@@ -62,7 +62,7 @@ The party can walk to any place on its map that it knows a way to. At a table wi
 - **Go to (`G`):** Choose a room that the party has entered, the stairs, or the way back to town.
 - **Return to town (`Shift+R`):** Away from the dungeon entrance, this walks the party there. Press it again at the entrance to return to town.
 
-A walk is a series of ordinary moves, so time passes and torches burn as they do when you move one square at a time. While the party walks, the line beside the actions shows where it is going. Select **Stop** or press `Esc` to end the walk where the party stands. Any other action you take also ends it.
+A walk is a series of ordinary moves, so time passes and torches burn as they do when you move one square at a time. While the party walks, the line above the actions shows where it is going. Select **Stop** or press `Esc` to end the walk where the party stands. Any other action you take also ends it.
 
 A walk opens closed doors that the party has already been through. When it knows another way, it goes around a new door, a stuck or locked door, and a trap that sprang. It ends early when:
 

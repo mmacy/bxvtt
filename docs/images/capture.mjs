@@ -16,6 +16,8 @@
 // screenshot needs, so a stray fight can't end up in a screenshot of exploring. If you change a command before a
 // screenshot, check every image after it.
 //
+// No picture shows an invite link, a return link, or an adventure other than the two samples in `adventures/`.
+//
 // Settings (environment variables):
 //
 // - BXAPI_URL: where bxapi listens. Default: http://127.0.0.1:8651
@@ -214,11 +216,25 @@ async function showNewest(page) {
     .catch(() => {});
 }
 
-/** Closes stage cards and toasts, scrolls the story to its end, moves the pointer away, waits for animation, and writes one screenshot. */
+/** Empties every field that shows an invite link or a return link, so no picture has one. */
+async function hideLinks(page) {
+  await page.evaluate(() => {
+    for (const field of document.querySelectorAll('input, textarea'))
+      if (/\/(join|return)\//.test(field.value)) field.style.color = 'transparent';
+  });
+  const shown = await page.evaluate(() => /\/(join|return)\/\S/.test(document.body.innerText));
+  if (shown) throw new Error('The page shows an invite link or a return link outside a field.');
+}
+
+/**
+ * Closes stage cards and toasts, scrolls the story to its end, hides links, moves the pointer away, waits for animation,
+ * and writes one screenshot.
+ */
 async function snap(page, name, { settle = 700 } = {}) {
   await closeStageCards(page);
   await dismissToasts(page);
   await showNewest(page);
+  await hideLinks(page);
   await page.mouse.move(2, 2);
   await sleep(settle);
   if (only !== undefined && !only.includes(name)) return;
@@ -437,14 +453,10 @@ async function openPlay(page, tableId) {
 
 /** The way into a game with no referee, and a game that one person plays. */
 async function playAlone() {
-  // A visitor has no profile.
+  // A visitor has no profile. The window is tall enough for all of the page.
   const visitor = await (await browser.newContext({ viewport, deviceScaleFactor: 1 })).newPage();
-  // These two pages are short, so the window is too.
-  await visitor.setViewportSize({ width: viewport.width, height: 720 });
   visitor.setDefaultTimeout(15_000);
   await visitor.goto(base);
-  await visitor.getByRole('link', { name: 'The Drowned Bell' }).waitFor();
-  await snap(visitor, 'home');
   await visitor.getByRole('link', { name: 'The Drowned Bell' }).click();
   await visitor.getByRole('button', { name: 'Play' }).waitFor();
   await snap(visitor, 'adventure');
@@ -453,10 +465,18 @@ async function playAlone() {
   const ana = await newPerson('Ana');
   const { tableId, begin, api } = await newGame(ana, [], EVEN_SEED);
   await begin();
-  await enterThePriory(api);
-  await api.send({ command_type: 'move_party', direction: 'north' });
+
+  // The rest card in town, before the party sets out.
   const page = await newPage(ana);
   await openPlay(page, tableId);
+  await page.locator('[data-rest-open]').click();
+  await page.getByRole('region', { name: 'Rest', exact: true }).waitFor();
+  await sleep(1500);
+  await snap(page, 'rest');
+  await page.keyboard.press('Escape');
+
+  await enterThePriory(api);
+  await api.send({ command_type: 'move_party', direction: 'north' });
   await expectMode(page, 'Exploring');
   await sleep(1500);
   await snap(page, 'play-alone');
@@ -491,6 +511,16 @@ async function playAlone() {
   await blur(page);
   await sleep(1500);
   await snap(page, 'end-of-game');
+
+  // The first page of a person who comes back. The shelf has an adventure that isn't one of bxvtt's samples, so the
+  // window ends above it.
+  await page.goto(base);
+  await page.getByRole('heading', { level: 1, name: 'Your games' }).waitFor();
+  const shelf = await page.getByRole('heading', { name: 'Adventures', exact: true }).boundingBox();
+  if (shelf === null) throw new Error('The first page has no adventures.');
+  await page.setViewportSize({ width: viewport.width, height: Math.floor(shelf.y) - 16 });
+  await sleep(500);
+  await snap(page, 'home');
 }
 
 /** A game that three friends play with no referee: the party page, the priory, and a battle that waits for a friend. */
@@ -523,6 +553,16 @@ async function playWithFriends() {
   await snap(anaPage, 'friends');
   await anaPage.keyboard.press('Escape');
   await blur(anaPage);
+
+  // Ben asks Ana for a search by a character that Ana plays.
+  const asked = (await api.game()).seats.find((seat) => seat.user_id === ana.user.id);
+  const { question } = await ben.call('POST', `/tables/${tableId}/order-questions`, {
+    command: { command_type: 'search', character_id: asked.member_id, kind: 'secret_doors' },
+  });
+  await anaPage.getByRole('button', { name: /^Not now/ }).waitFor();
+  await sleep(600);
+  await snap(anaPage, 'question');
+  await ben.call('POST', `/tables/${tableId}/order-questions/${question.id}/answer`, { answer: 'withdraw' });
 
   // Ana and Cy have declared, and the round waits for Ben.
   await meetTheGoblins(api);
@@ -594,7 +634,7 @@ async function playTheGame() {
       .click();
     await sleep(900);
   };
-  await wizard.getByRole('button', { name: /^Roll (ability scores|abilities)$/ }).click();
+  await wizard.getByRole('button', { name: 'Roll ability scores' }).click();
   await wizard.getByRole('region', { name: 'Classes', exact: true }).waitFor();
   await sleep(4500);
   await snap(theoPage, 'wizard-roll');
@@ -691,7 +731,9 @@ async function playTheGame() {
 
   // The town square, with its Town services and the bar with Set out, before anyone opens a page.
   await sleep(800);
+  await samPage.setViewportSize({ width: viewport.width, height: 1000 });
   await snap(samPage, 'town-square');
+  await samPage.setViewportSize(viewport);
 
   // Town: Sam shops for Tinks.
   await samPage.getByRole('button', { name: "Buy at Ostler's store" }).click();
@@ -895,7 +937,7 @@ async function playTheGame() {
   await ruthPage.reload();
   await expectMode(ruthPage, 'Exploring');
   await ruthPage.getByRole('tab', { name: 'Referee', exact: true }).click();
-  await ruthPage.getByRole('tab', { name: /^(Act|Quick actions)$/ }).click();
+  await ruthPage.getByRole('tab', { name: 'Quick actions' }).click();
   // The reload shows the aftermath card of the warden's cell battle over the map, so close it first.
   await closeAftermath(ruthPage);
   await sleep(1200);

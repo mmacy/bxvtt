@@ -12,19 +12,17 @@ You need a current browser on a computer or a phone, and the address of a bxvtt 
 
 ## Begin an adventure
 
-![The home page with the covers of three adventures under Adventures, the Add an adventure and Roll a dungeon buttons above them, and Open a link and Referee a table at the right](../images/home.webp)
-
-1. Under **Adventures**, select an adventure to read what it's about and why your party would go.
+1. On the home page, under **Adventures**, select an adventure. A cover shows the party it suits, whether it's a small, medium, or large adventure, and the credit from its file. Its page adds what it's about, why your party would go, and, under **About**, the version, what it's based on, and the licence, when the file states them.
 2. Select **Play**. If the server asks for the host key, get it from the person who runs the server. Your browser remembers it.
 
-   ![The page of The Drowned Bell, with its cover and the Play button at the left, and its description, the reasons to go, and the town at the right](../images/adventure.webp)
+   ![The page of The Drowned Bell: the cover with the credit, For 3 to 6 characters of level 1, and A medium adventure above the Play button, and at the right the description, Why go, the town of Hollin Ferry, and About with the version](../images/adventure.webp)
 
 3. Fill the party. Select **Roll a party** and the game makes the characters, or select **Make a character** to choose the class, the gear, and the name yourself, as [Create a character](getting-started.md#create-a-character) describes. **Use your characters** adds ones you made before. To change a character's name, select **Rename** in the menu on their row. You can rename your own characters and the rolled ones that you play. You can't rename them after the adventure begins.
 4. To play with friends, select **Copy link** and send them the link. They can join now or after the adventure begins.
 5. To play by other rules than standard B/X, select **Change rules**. For example, **Battles in dungeons** puts battles on a grid. You can't change the rules after the adventure begins.
 6. Select **Begin the adventure**. You need at least one character of your own in the party.
 
-![The party page with four characters in marching order, played by Ana, Ben, and Cy, the Begin the adventure button, and the Friends panel with the invite link](../images/party.webp)
+![The party page with four characters in marching order, played by Ana, Ben, and Cy, the Begin the adventure button, and the Friends panel with the Copy link button](../images/party.webp)
 
 The party starts in town. Read [Prepare in town](table-and-town.md#prepare-in-town) to buy gear and set out, and [Explore the dungeon](dungeon-exploration.md) for what comes next.
 
@@ -37,7 +35,7 @@ You can keep 20 adventures of your own. To remove one, open its page and select 
 
 ### What the badges mean
 
-The game checks each adventure for play with no referee. You can play an adventure with any of these badges:
+The game checks whether a party can finish each adventure with no referee. You can play an adventure with any of these badges:
 
 | Badge | Where | Meaning |
 | --- | --- | --- |
@@ -92,13 +90,17 @@ This brings back one game. Your other games and characters stay in your old brow
 
 ## Play with friends
 
-Anyone with a living character can act for the party: move it, open doors, rest, and answer the monsters. The line above the actions shows what a friend last did, such as "Cy opened the north door.", or what it caused, such as "Cy: The party rests until Day 7, 13:20." When your character pays for a friend's purchase, the line says how much. While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**. If you and a friend act at the same moment, the game takes one after the other. When your friend's act changes what yours was for, such as when they move the party, the game doesn't take yours, and you see who acted first.
+Anyone with a living character can act for the party: move it, open doors, rest, and answer the monsters. The line above the actions shows what a friend last did, such as "Cy opened the north door.", or what it caused, such as "Cy: The party rests until Day 7, 13:20." When your character pays for a friend's purchase, the line says how much. While a friend walks the party somewhere, the line shows where, and anyone can select **Stop**.
+
+If you and a friend act at the same moment, the game takes one act after the other. When your friend's act changes what yours was for, the game doesn't take yours, and the line says who was first, such as "Cy moved the party first." Look at what changed, and act again.
 
 You choose when your own characters search or talk to monsters. To have a friend's character do it, ask the friend:
 
 1. Open **Search** or **Talk**. Your characters come first, and each friend's characters are under the friend's name.
 2. Select a friend's character, such as the one marked **Ask Ben**. The line above the actions shows that you're waiting, and **Cancel** takes the question back.
 3. Your friend sees a card and selects **Search** or **Talk**, or **Not now**. The `Q` key moves focus to the card.
+
+![A question on a card over the map: Ben wants Varek to search for secret doors, with the Search and Not now buttons and the Q key](../images/question.webp)
 
 The question goes away if the party moves or the encounter changes. When your friend goes away before they answer, the line tells you, and you can give the order yourself.
 
@@ -118,13 +120,28 @@ When you have to leave for a while, open **Friends** and select **Step away** be
 
 An order that a friend gives in your place shows both names in the story, such as "Ana, for Garrick". When you come back, a notice names who gave orders for your characters and what your characters gave away.
 
+## Rest, and use what you find
+
+- **Rest:** **Rest** in the action bar opens a card that shows when the rest ends, who heals, and whether monsters can interrupt it, before the party rests. In town, press `Shift+R`, and in a dungeon, `Z`. See [Rest and prepare spells](table-and-town.md#rest-and-prepare-spells).
+- **Levers, shrines, and people:** The room and the town list what the party can do with each, with its price, such as "Buy Wat a drink, 5 sp". See [Use a lever, a shrine, or a ferryman](dungeon-exploration.md#use-a-lever-a-shrine-or-a-ferryman).
+
 ## Meet monsters and fight
 
-When the party meets monsters, anyone in the game can choose **Talk**, **Wait**, **Flee**, or **Fight** (see [Respond to an encounter](encounters-and-battle.md#respond-to-an-encounter)). In a battle, you declare for your own characters, and the round resolves when everyone has declared (see [Declare in a game with no referee](encounters-and-battle.md#declare-in-a-game-with-no-referee)).
+When the party meets monsters, anyone in the game can choose what the party does (see [Respond to an encounter](encounters-and-battle.md#respond-to-an-encounter)):
+
+- **Talk**, **Wait**, or **Fight**.
+- **Flee**, and then **Run**. One choice runs the whole chase (see [Run from a chase](encounters-and-battle.md#run-from-a-chase)).
+- **Part ways** with an indifferent or friendly group. If the group belongs in the room, it stays there, and the party can come back to it (see [Go back to a calm group](encounters-and-battle.md#go-back-to-a-calm-group)).
+
+In a battle, you declare for your own characters, and the round resolves when everyone has declared (see [Declare in a game with no referee](encounters-and-battle.md#declare-in-a-game-with-no-referee)).
+
+The game goes on after the last player character falls, as long as a retainer or a companion stands. After the fight, select **Play as** followed by a name to go on as one of them (see [When no player character stands](encounters-and-battle.md#when-no-player-character-stands-in-a-game-with-no-referee)).
 
 When the party wins the adventure or falls, the game ends and says what you can do next (see [End of the game](encounters-and-battle.md#end-of-the-game)).
 
 ## Come back to a game
+
+![The home page of a person who comes back: Your games with a game of The Drowned Bell, the place, the time, the party, and the Continue button, a Copy link button for the return link under it, and Open a link and Referee a table at the right](../images/home.webp)
 
 Your games are at the top of the home page when you come back, and **Continue** opens one. To delete a game that you started, or to leave one that a friend started, open the menu on its card. When you leave, your characters stay in the party, and a friend can play them.
 

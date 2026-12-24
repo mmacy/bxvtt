@@ -121,17 +121,17 @@ The town square's **Town services** card lists the places where the party can do
 | --- | --- | --- |
 | **Buy** | **Outfitter** | `O` |
 | **Sell** | **Treasure buyer** | `M` |
-| **Exchange** | **Money changer** | None |
+| **Exchange** | **Money changer** | `X` |
 | **Heal** | **Temple** | `T` |
 | **Hire** | **Hiring hall** | `H` |
 
-**Exchange** opens a dialog, and each other button opens a page. Select **Town square** at the top of the page to return to the square. The bar under the town has **Rest** and **Set out** in every town. **Rest** opens [the rest card](#rest-and-prepare-spells).
+**Exchange** opens a dialog, and each other button opens a page. Select **Town square** at the top of the page, or press `Esc`, to return to the square. The bar under the town has **Rest** and **Set out** in every town. **Rest** opens [the rest card](#rest-and-prepare-spells).
 
 ### People and places in town
 
 Some towns have people to talk to and things to use. They're listed under **People and places**, below the town's description. Each thing the party can do has a button with its price, such as "Buy Wat a drink, 5 sp" in Hollin Ferry, the town of The Drowned Bell. When the party can't do it, the button is unavailable, and hover or keyboard focus shows the reason. A person or a use that appears during play is marked **New**.
 
-![The town square of Hollin Ferry with the Town services cards for Ostler's store, the Temple of the Lantern, Widow Marl, The Smoked Eel, and Retainers, each with a Visit button, above the Ready for the dungeon? checklist, with Rest and Set out in the bar below](../images/town-square.webp)
+![The town square of Hollin Ferry. Under Town services, Ostler's store has a Buy button, the temple of the Lantern Heal, Widow Marl Exchange as the moneychanger and Sell as the gem buyer, and The Smoked Eel Hire. The town's description, with Buy Wat a drink, 5 sp, is at the left, and Rest and Set out are in the bar below](../images/town-square.webp)
 
 ### Day and night in town
 
@@ -180,6 +180,8 @@ A referee can exchange coins for any member. A player can exchange coins only fo
 
 When a caster in the party has nothing memorized and could prepare spells, the town square shows a **Spells to prepare** banner. It names who needs a night's rest before preparing spells and who can prepare spells now. **Rest and prepare** rests the party for a night and then prepares the spells of the casters you play. A caster with more spells than slots has a choice to make, so a dialog asks you which spells to prepare. If you play none of the casters, the button is **Rest for a night**. A caster who can prepare spells now has an **Open** button (such as **Open Mazpar's spells**). While the banner shows, the **Spells to prepare** line of the readiness checklist shows only its status.
 
+![The rest card over the town square, with 8 hours chosen: the rest ends on Day 1 at 16:00, and spell casters can prepare spells. Under that are the Rest and Spells and gear buttons](../images/rest.webp)
+
 Select **Rest** in the bar under the town, or press `Shift+R`, to open the rest card. A night's rest is already chosen, with its length as the label, such as **8 hours**. Select **Rest** or press `Enter` to start it. For a longer rest, select **Days** and enter how many, up to 28. `Enter` in that field starts the rest too. To close the card without a rest, press `Esc` or `Shift+R` again.
 
 The card shows what the rest does before you start it:
@@ -198,7 +200,7 @@ A rest of several days is one entry in the story, with the rations eaten and the
 
 A retainer is someone a player character pays to join the party. The player of the character who hires them, their employer, gives their orders. Hiring, paying, and dismissing all happen on one page. You can hire in a town with a hiring hall, and pay or dismiss retainers in any town.
 
-![The Retainers page in Hollin Ferry: the Settle up card lists a share of treasure of 24 gp each for Bram Stott and Nell Tarrow, each with an empty Bonus of 24 gp checkbox, above the Sell treasure first and Pay 48 gp buttons, the For hire card lists Yorick and Brisa, each with a Make an offer button](../images/retainers.webp)
+![The page of The Smoked Eel in Hollin Ferry: the Settle up card lists a share of treasure of 24 gp each for Bram Stott and Nell Tarrow, each with an empty Bonus of 24 gp checkbox, above the Sell treasure first and Pay 48 gp buttons, the For hire card lists Yorick and Brisa, each with a Make an offer button](../images/retainers.webp)
 
 1. Select **Hire** on the hiring hall's card (`H`).
 2. Select **Look for retainers**. The search takes a day, and the line beside the button gives the fee when the town charges one. Searching is a party action, so only the caller or a referee can do it, unless your referee lets anyone with a character act for the party. Everyone at the table sees who turns up under **For hire**. Another search can bring in new people, but some of those you haven't hired might leave.
