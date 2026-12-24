@@ -273,6 +273,8 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `POST /tables/{t}/saves/{save_id}/restore` | `restoreSave(tableId, saveId)` | Referee | `GameState` |
 | `POST /tables/{t}/saves/{save_id}/restore` | `askToRestore(tableId, saveId)` | Member of a game with no referee who is present | `RestoreAnswer`, with `201` for a restored game and `202` for a question. See [Restoring by agreement](#restoring-by-agreement). |
 | `POST /tables/{t}/restore-question/{question_id}/answer` | `answerRestore(tableId, questionId, answer)` | Member of a game with no referee: `agree` or `refuse` for anyone present except the asker, and `withdraw` for the asker | `RestoreQuestionResponse` |
+| `POST /tables/{t}/order-questions` | `askOrder(tableId, command, expectedRevision?)` | Member of a game with no referee who acts for the party | `AskOrderResponse`, with `201`. See [Asking a friend for an order](#asking-a-friend-for-an-order). |
+| `POST /tables/{t}/order-questions/{question_id}/answer` | `answerOrder(tableId, questionId, answer)` | Member of a game with no referee: `agree` or `refuse` for the member's player, and `withdraw` for the person who asked | `AnswerOrderResponse` |
 | `GET /tables/{t}/saves/{save_id}/document` | `exportSave(tableId, saveId)` | Referee | `bxapi` save JSON document |
 | `GET /tables/{t}/feed` | `getFeed(tableId, query?)` | Table member | `FeedPage` |
 | `POST /tables/{t}/feed` | `postFeed(tableId, body)` | Table member | `FeedEntry` |
@@ -381,7 +383,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Client to server | `resync` | Optional `feed_after`; requests a fresh `snapshot`. |
 | Client to server | `activity` | `activity`: the place in town that the person has open, or `null` to end their notice. See [What people see of each other](#what-people-see-of-each-other). |
 | Client to server | `stop_walk` | `user_id` of the walker. |
-| Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, `rejoin_requests` (referees, and every member of a game with no referee), and `activities` and `restore_question` (games with no referee only). |
+| Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, `rejoin_requests` (referees, and every member of a game with no referee), and `activities`, `restore_question`, and `order_questions` (games with no referee only). |
 | Server to client | `presence` | `presence.online` list of connected user IDs. A game with no referee also has `presence.away` and `presence.long_waits`. |
 | Server to client | `table` | Complete updated `TableDetail`, built for the recipient's current role (`invite_code` for referees only). |
 | Server to client | `game` | Complete role-projected `GameState`, or `null` in the lobby. |
@@ -395,6 +397,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Server to client | `activities` | `activities`: what the others in a game with no referee are doing. It replaces the client's list. |
 | Server to client | `walk_stopped` | `walk_id` of the recipient's walk, and `user_id` of the person who stopped it. |
 | Server to client | `restore_question` | `question`, the open `RestoreQuestion` or `null`, and `ended`, which states how the last one ended. Games with no referee only. See [Restoring by agreement](#restoring-by-agreement). |
+| Server to client | `order_questions` | `questions`, every open `OrderQuestion` that the recipient asked or has to answer, oldest first, and `ended`, which states how one ended or is `null`. Only those two people receive it, in games with no referee. See [Asking a friend for an order](#asking-a-friend-for-an-order). |
 | Server to client | `notice` | `code` (`table_changed`, `game_restored`, `game_started`, or `game_ended`) and `detail`. In a game with no referee that has one member, the browser that asked for a restore doesn't receive `game_restored`. |
 | Server to client | `heartbeat` | `server_time`. |
 | Server to client | `error` | `code` and `detail` when a client frame fails validation or rate limits, or before the server closes a socket whose snapshot it can't build (`bxapi_unavailable`, `bxapi_outdated`, or `game_missing`; see [A game that can't be loaded](#a-game-that-cant-be-loaded)). When the client sends one kind of frame too often, `refused` has that kind (`activity`, `stop_walk`, `ping`, or `resync`), and `retry_after` has the seconds to wait. When an IP address sends too many tokens that don't work, the answer to `auth` is `rate_limited` with `retry_after` and `reason: "unauthorized"`. |
@@ -629,6 +632,30 @@ A restore starts the revision at 0 again, at a table with a referee too, so an o
 | `DELETE …/game/declarations/{member_id}`, `DELETE …/game/tactical/declarations/{member_id}` | Query string |
 
 `game_number` is optional, and an order without it runs in the game that is on. `BxvttClient` adds it to every order by itself. It learns the number from each `GameState` in a response, and from the WebSocket when you pass it to the connection: `new TableConnection({ token, tableId, client })`. A client that reads the game only over HTTP isn't told about a restore, so its next order gets a `revision_conflict`. Call `getGame` again before you send another order. Until then, the client still sends the old number.
+
+### Asking a friend for an order
+
+In a game with no referee, `askOrder` asks a member's player to have the member talk or search. [Asking a friend for an order](../architecture.md#asking-a-friend-for-an-order) in the architecture document states the rules. `command` is one of these:
+
+- `{ "command_type": "parley", "character_id": "character-0002" }`
+- `{ "command_type": "search", "character_id": "character-0002", "kind": "secret_doors" }`, where `kind` can also be `room_traps` or `construction`
+
+An `OrderQuestion` has the question's `id`, the `user_id` of the person who asked, the `player_id` of the member's player, the `command`, and `asked_at`. Asking for the same order again returns the open question.
+
+`askOrder` answers `403 forbidden` when the person can give the order themselves, doesn't act for the party, or stepped away, and when the command isn't available now. It answers `409 revision_conflict` when the game has moved on.
+
+`answerOrder` returns `result`. After `agree` it is the `CommandResult` of the order, with `accepted: false` when `bxapi` refused it, and otherwise it is `null`. The request answers `404 not_found` for a question that isn't open or that involves two other people, and `403 forbidden` for an answer that isn't the person's to give.
+
+When a question ends, `ended.reason` in the `order_questions` frame is one of these:
+
+| `reason` | Cause |
+| --- | --- |
+| `answered` | The member's player gave the order. The game may have refused it. |
+| `refused` | The member's player refused. |
+| `withdrawn` | The person who asked withdrew the question, asked something else, became away, or left. |
+| `over` | The question no longer fits the game, or the member's player is away, left, or no longer plays the member. |
+
+A question also ends when the server restarts, and no frame says so.
 
 ### Restoring by agreement
 

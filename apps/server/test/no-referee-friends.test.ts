@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttClient, BxvttProblemError } from '@bxvtt/shared/client';
 import type {
+  AskedOrder,
   Command,
   PersonActivity,
   Problem,
@@ -295,6 +296,13 @@ describe('what the people in a game with no referee see of each other', () => {
       const refused = await problemOf(alice.client.sendCommand(id, WEST, undefined, walk));
       expect(refused).toMatchObject({ code: 'walk_stopped', acted_first: { user_id: bob.id } });
       expect(refused).not.toHaveProperty('stopped_by');
+      // A search is Odo's own order, and it holds the party up all the same.
+      const next = walkTo({ kind: 'way_out' });
+      await alice.client.sendCommand(id, WEST, undefined, next);
+      await waitFor(() => shown(bobs).length > 0);
+      const search = { command_type: 'search', character_id: 'character-0002', kind: 'secret_doors' };
+      expect((await bob.client.sendCommand(id, search)).rejections).toEqual([]);
+      await waitFor(() => shown(bobs).length === 0);
     });
 
     it('ends when the game refuses a step, when nobody renews it, and when the walker disconnects', async () => {
@@ -467,14 +475,24 @@ describe('what the people in a game with no referee see of each other', () => {
 
     it('names the member it is about, as the players know them', async () => {
       const { id, bobs } = await inTheMill();
-      const search = { command_type: 'search', character_id: 'character-0001', kind: 'secret_doors' };
+      const search: AskedOrder = {
+        command_type: 'search',
+        character_id: 'character-0001',
+        kind: 'secret_doors',
+      };
       // Each search that the game accepts changes the game, and the second one here is refused.
-      const first = await bob.client.sendCommand(id, search);
-      const second = await bob.client.sendCommand(id, search);
+      const first = await alice.client.sendCommand(id, search);
+      const second = await alice.client.sendCommand(id, search);
       expect([first.accepted, second.accepted]).toEqual([true, false]);
+      await settled(bobs);
+      expect(refusals(bobs)).toEqual([]);
+      // Alice's own order is hers alone, and one that Bob asked for is news to him.
+      const { question } = await bob.client.askOrder(id, search);
+      const { result } = await alice.client.answerOrder(id, question.id, 'agree');
+      expect(result?.accepted).toBe(false);
       await waitFor(() => refusals(bobs).length === 1);
       const [entry] = refusals(bobs);
-      expect(entry).toMatchObject({ user_id: bob.id, names: { members: { 'character-0001': 'Wren' } } });
+      expect(entry).toMatchObject({ user_id: alice.id, names: { members: { 'character-0001': 'Wren' } } });
       expect(describeRecordedRejections(entry?.rejections ?? [], namesOnly(entry))).toMatch(
         /^Wren has already/,
       );

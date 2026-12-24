@@ -1,10 +1,15 @@
 import { useEffect, useLayoutEffect } from 'react';
 import {
+  getApi,
+  personAt,
+  reportError,
   useActionLine,
   useCaller,
   useNoReferee,
+  useOrderQuestions,
   useShortcut,
   useShownMode,
+  useTableDetail,
   useTableSettings,
   useTableStore,
 } from '@/app';
@@ -61,7 +66,7 @@ function CallerStatus() {
 
 /**
  * The line beside the actions: the person's own walk with **Stop**, what just happened, such as a refusal, a friend's
- * walk, what the control under the pointer does, or what a friend just did. It stays mounted while it is empty, so a
+ * walk, the wait for a friend's answer with **Cancel**, what the control under the pointer does, or what a friend just did. It stays mounted while it is empty, so a
  * screen reader hears the next refusal. The newest of the two things that happened takes the line from the other. At a
  * table with a referee a refusal shows beside the party on the map, so the line leaves it out.
  */
@@ -87,6 +92,16 @@ function ActionLine() {
     const timer = setTimeout(() => setNotice(null), messageDuration(notice));
     return () => clearTimeout(timer);
   }, [notice, setNotice]);
+  const { asked } = useOrderQuestions();
+  const askedId = asked?.id;
+  // What the last act did is old once the person asks a friend.
+  useEffect(() => {
+    if (askedId === undefined) return;
+    setNotice(null);
+    const feedback = useMapFeedback.getState();
+    if (feedback.message !== null) feedback.clear(feedback.message.id);
+  }, [askedId, setNotice]);
+  const table = useTableDetail();
   const walk = useTableStore((s) => s.walk);
   const endWalk = useTableStore((s) => s.endWalk);
   useShortcut({
@@ -116,6 +131,18 @@ function ActionLine() {
       <div className={styles.actionLine}>
         <StatusLine icon="footprints" announce="status" action={{ label: 'Stop', onClick: endWalk }}>
           {walk.line}
+        </StatusLine>
+      </div>
+    );
+  }
+  if (asked !== null && table !== null && said === null) {
+    const cancel = () => {
+      getApi().answerOrder(table.id, asked.id, 'withdraw').catch(reportError);
+    };
+    return (
+      <div className={styles.actionLine}>
+        <StatusLine announce="status" action={{ label: 'Cancel', onClick: cancel }}>
+          {`Waiting for ${personAt(table, asked.player_id)} to answer.`}
         </StatusLine>
       </div>
     );

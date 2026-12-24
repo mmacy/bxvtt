@@ -1,4 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+/**
+ * Gives the keyboard a place to go on from after an answer takes its whole card off the screen: the page's main part, unless
+ * focus has gone somewhere else.
+ *
+ * @returns A function that the card calls when the person answers.
+ */
+export function useFocusAfterAnswer(): () => void {
+  const answered = useRef(false);
+  useEffect(
+    () => () => {
+      if (!answered.current) return;
+      window.requestAnimationFrame(() => {
+        if (document.activeElement === document.body) document.querySelector<HTMLElement>('main')?.focus();
+      });
+    },
+    [],
+  );
+  return useCallback(() => {
+    answered.current = true;
+  }, []);
+}
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea';
 

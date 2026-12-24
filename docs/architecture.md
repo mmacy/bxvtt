@@ -79,7 +79,7 @@ Before forwarding a command to `bxapi`, the server reads whose order it is from 
 
 Each entry in the catalog has a `kind` (`play` or `referee`), an `order` (`party`, `member`, or `varies`), and `order_fields`, the fields that name the members whose order the command is. `commandOrders(entry, refereed)` in `packages/shared/src/protocol/authority.ts` turns an entry into the class and the `member_field` that `LegalCommand` states. A command that a later `bxapi` adds needs no change to the server when its entry orders nobody, or one member in one field. The server treats a new command with any other entry, such as one that lists several members, as a referee command, so players can't send it. A command whose order varies is the party's when it names nobody. At a refereed table it is also the party's when it names someone, as `take_treasure` does with `recipient_id`.
 
-The same file has every rule that differs from the catalog. `search` and `parley` are party commands. These commands have a rule of their own too:
+The same file has every rule that differs from the catalog. `search` and `parley` are party commands at a refereed table, and member commands in a game with no referee. These commands have a rule of their own too:
 
 - **`take_tactical_action`:** a member command whose member is nested, so `member_field` is the dotted path `action.character_id`.
 - **`end_tactical_turn`:** a party command whose `member_field` is `character_id`. Without a member it ends the party's turn, and the caller's rule applies. With one, it is that member's command, and only the user who gives the member's orders or a referee may send it. A player's command without a member is refused while it would end the turn of a member whom only a referee orders. During that time, whoever acts for the party may also end the turn of any member whom a player orders, by name. `turnsEndedTogether(view, ruleset, sessionPlays)` in `@bxvtt/shared/protocol` lists the members whose turns the unnamed command would end. `sessionPlays` is `TacticalState.session_plays`, because nobody ends the turn of a confused member whom the session plays.
@@ -224,7 +224,7 @@ Every member is a player, so what a member may do depends on the characters they
 
 - **A command that orders members** comes from someone who may give the orders of every member it orders. `sell_treasure` orders the members who carry the goods. `take_treasure`, `evade`, and `use_feature` order the member they name.
 - **A command that names nobody** comes from anyone who acts for the party.
-- **`search` and `parley`** come from anyone who acts for the party, and may name any member.
+- **`search` and `parley`** order the member they name. A person who acts for the party can ask that member's player for one. See [Asking a friend for an order](#asking-a-friend-for-an-order).
 - **`purchase_healing`** comes from anyone who acts for the party, or from the person who gives the patient's orders.
 - **`end_tactical_turn` with no member** ends every turn that is due, and comes from anyone who acts for the party.
 - **A command whose `kind` is `referee`** comes from nobody. `bxapi` would accept one, because the server's key may send any command, so the server refuses it with `referee_command`.
@@ -310,6 +310,25 @@ A notice ends when the person's browser says so, when the connection that opened
 **When two acts cross,** the `revision_conflict` that the second person gets has `acted_first`: the person whose command came first and the `seq` of its feed entry. The server leaves `acted_first` out when it can't name the right person: when nobody else has sent a command since, when nobody else has acted since a restore, when `bxapi` reports the conflict itself, and when 50 or more commands came between.
 
 A table with a referee has none of this. `apps/server/test/no-referee-friends.test.ts` tests each rule.
+
+### Asking a friend for an order
+
+In a game with no referee, talking and searching are the order of the member who does it. A person who acts for the party can ask that member's player for either one, and play continues while the player decides. `OrderQuestions` in `apps/server/src/game/order-questions.ts` implements the questions. The server sends a question only to the person who asked and to the member's player.
+
+When the player agrees, the server sends the command as the player's, through the same checks as any order. If `bxapi` refuses the command, the feed tells everyone why, because the person who asked is waiting for the result. If the command never reaches `bxapi`, the question stays open and the player can answer again.
+
+A person can ask only about a member whose player is present. While the player is [away](#people-who-are-away), anyone who is present gives the order themselves. Each person has at most one open question, and a new one replaces it. The game waits for the player's answer, so a player who does nothing for 2 minutes after the question opens becomes away.
+
+A question ends in these cases:
+
+- The member's player answers it, or gives the same order without answering.
+- The person who asked withdraws it, asks something else, becomes away, or leaves the game.
+- The member's player becomes away or leaves the game, or someone else now plays the member.
+- The party moves, or an encounter starts, changes, or ends. An encounter changes when the monsters' stance or numbers change, or when a pursuit starts or ends.
+- The member dies, the game ends, or a save is restored.
+- The server restarts, because it stores questions in memory.
+
+Trading places in a battle and taking goods from a friend's helpless character have no question.
 
 ### Restoring by agreement
 

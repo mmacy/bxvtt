@@ -18,6 +18,7 @@ import type {
   LevelRef,
   MapPing,
   Notes,
+  OrderQuestion,
   PersonActivity,
   Presence,
   Role,
@@ -99,6 +100,8 @@ export interface TableData {
   activities: readonly PersonActivity[];
   /** The open question about restoring a save, in a game with no referee, or `null`. */
   restoreQuestion: RestoreQuestion | null;
+  /** The open questions about an order that this user asked a friend or has to answer, oldest first. */
+  orderQuestions: readonly OrderQuestion[];
   /** The game for this user's role, or `null` in the lobby. */
   game: GameState | null;
   declarations: DeclarationsState | null;
@@ -204,6 +207,7 @@ export function initialTableData(tableId: string): TableData {
     longWaits: [],
     activities: [],
     restoreQuestion: null,
+    orderQuestions: [],
     game: null,
     declarations: null,
     tactical: null,
@@ -352,6 +356,7 @@ export function reduceServerMessage(
         ...presenceOf(message.presence),
         activities: message.activities ?? [],
         restoreQuestion: message.restore_question ?? null,
+        orderQuestions: message.order_questions ?? [],
         game,
         declarations: message.declarations,
         tactical: message.tactical ?? null,
@@ -436,6 +441,8 @@ export function reduceServerMessage(
     // The session says how a question ended.
     case 'restore_question':
       return { restoreQuestion: message.question };
+    case 'order_questions':
+      return { orderQuestions: message.questions };
   }
 }
 

@@ -60,13 +60,14 @@ export class SharedRefusals {
 
   /**
    * Adds a refused decision of the party to the feed, as codes and names that each browser words. A refused order for one
-   * member stays with its sender, and so does every refusal at a refereed table and in a game that a person plays alone.
+   * member stays with its sender, unless a friend asked for it, and so does every refusal at a refereed table and in a game that a person plays alone.
    *
    * @param live - The game, which the refusal left as it was.
    * @param userId - Who tried.
    * @param command - The command.
    * @param entry - The command's entry in bxapi's catalog.
    * @param rejections - Why bxapi refused it.
+   * @param asked - Whether the command answers a friend's question.
    */
   async share(
     live: LiveGame,
@@ -74,11 +75,13 @@ export class SharedRefusals {
     command: Command,
     entry: CatalogOrder,
     rejections: readonly Rejection[],
+    asked: boolean,
   ): Promise<void> {
     const { tableId } = live;
     if (rejections.length === 0 || this.ctx.tables.isRefereed(tableId)) return;
-    if (commandOrders(entry, false).class !== 'party') return;
-    if (membersOrdered(entry, command, live.view).length > 0) return;
+    const partys =
+      commandOrders(entry, false).class === 'party' && membersOrdered(entry, command, live.view).length === 0;
+    if (!partys && !asked) return;
     if (this.ctx.db.all('SELECT user_id FROM members WHERE table_id = ? LIMIT 2', tableId).length < 2) return;
     // Without the schema the server can't tell the sender's own text, so the refusal stays with the sender.
     const words = await this.catalog.schemaWords(entry.command_type).catch(() => null);
