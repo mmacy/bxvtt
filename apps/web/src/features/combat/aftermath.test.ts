@@ -118,7 +118,7 @@ describe('how a fight ended', () => {
       ],
       emptyContext(),
     );
-    expect(parted.title).toMatch(/^The party and .+ part ways$/);
+    expect(parted.title).toMatch(/^The party leaves .+$/);
     expect(parted.sentence).toBe('');
   });
 

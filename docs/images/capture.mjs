@@ -206,7 +206,7 @@ const blur = (page) => page.evaluate(() => document.activeElement?.blur());
 /** Scrolls the story to its last entry when a button over it offers that. An open dialog leaves the story as it is. */
 async function showNewest(page) {
   if ((await page.getByRole('dialog').count()) > 0) return;
-  const button = page.getByRole('button', { name: /^(Newest|\d+ new entr(y|ies))$/ });
+  const button = page.getByRole('button', { name: 'Newest' });
   if ((await button.count()) === 0) return;
   await button
     .first()

@@ -214,7 +214,7 @@ describe('the battle board when the encounter ends', () => {
     breakOff([], true);
     expect(screen.queryByRole('region', { name: /^Battle, round/ })).toBeNull();
     expect(useCombatStage.getState().aftermath).toBeNull();
-    expect(region()?.textContent).toMatch(/^The party and .+ part ways\.$/);
+    expect(region()?.textContent).toMatch(/^The party leaves .+\.$/);
     await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
   });
 

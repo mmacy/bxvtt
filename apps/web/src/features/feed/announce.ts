@@ -1,5 +1,5 @@
 import type { FeedEntry, GameEntry, SystemEntry } from '@bxvtt/shared/protocol';
-import type { TextContext } from '@bxvtt/shared/text';
+import { hasAuthorsWords, type TextContext } from '@bxvtt/shared/text';
 import { isRunningOn } from '@/app';
 import { rollSentence } from './model/dice';
 import { markupText, parseMarkup } from './model/markup';
@@ -91,8 +91,8 @@ export function announcementFor(
         .map((line) => line.text)
         .filter((each, index, all) => each !== all[index - 1])
         .join(' ');
-      // What a use did is in its author's words, which can be long, so they are read to the end.
-      return entry.command_type === 'use_feature' ? text : clip(text);
+      // An author's words can be long, and they are read to the end.
+      return hasAuthorsWords(entry.events) ? text : clip(text);
     }
   }
 }

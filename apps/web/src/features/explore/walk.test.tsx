@@ -27,7 +27,7 @@ import { StoryProvider } from '@/features/feed';
 import { RestCard } from '@/features/rest';
 import { ShellActionBar } from '@/features/table/ShellActionBar';
 import { aimAt, aimHint } from './aim';
-import { outcomeText } from './useExploreSend';
+import { contextAfter, outcomeText } from './useExploreSend';
 import { knownDoors } from './doorMarks';
 import { useMapFeedback } from './feedback';
 import { useLoreStore } from './lore';
@@ -277,6 +277,46 @@ describe('what an act did, for the line beside the actions', () => {
     expect(
       outcomeText([out, out, out, out, out, out], [], ctx, false, true)?.match(/burns out/g),
     ).toHaveLength(6);
+  });
+});
+
+describe('the context for what an act did', () => {
+  it('names the creatures of the answer, and never those of the encounter before it', () => {
+    const met = fixtureSnapshot('encounter', 'player').game;
+    if (!met?.view.encounter) throw new Error('The fixture has no encounter.');
+    const group = met.view.encounter.groups[0];
+    if (group === undefined) throw new Error('The encounter has no group.');
+    // The party beat goblins here, and the screen still knows them when the answer to a rest brings stirges.
+    const known = contextFromPlayerView(met.view);
+    const stirges = { ...group, id: 'group-0009', label: 'stirge', label_plural: 'stirges', count: 4 };
+    const next = {
+      ...met,
+      view: { ...met.view, encounter: { ...met.view.encounter, groups: [stirges] } },
+    } as typeof met;
+    const hostile = {
+      event_type: 'stance_changed',
+      code: 'encounter.stance.changed',
+      visibility: 'player',
+      stance: 'hostile',
+    } as unknown as GameEvent;
+    expect(outcomeText([hostile], [], known, false)).toBe('The goblins are hostile.');
+    expect(outcomeText([hostile], [], contextAfter(known, next), false)).toBe('The stirges are hostile.');
+  });
+
+  it('says when a rest ended, as the story does', () => {
+    const { game } = fixtureSnapshot('exploring', 'player');
+    if (!game) throw new Error('The fixture has no game.');
+    const after = { ...game, view: { ...game.view, start_hour: 8, clock_rounds: 60 * 6 } } as typeof game;
+    const rested = {
+      event_type: 'rested',
+      code: 'exploration.rest.completed',
+      visibility: 'player',
+      kind: 'turn',
+    } as unknown as GameEvent;
+    const ctx = contextFromPlayerView(after.view);
+    expect(outcomeText([rested], [], contextAfter(ctx, after), false)).toBe(
+      'The party rests until Day 1, 09:00.',
+    );
   });
 });
 

@@ -146,7 +146,11 @@ function memberRemoved(event: EventOf<'member_removed'>, entry: Entry, ctx: Text
     case 'left_behind':
       return { ...base, text: `The party leaves ${name} behind.` };
     case 'retired':
-      return { ...base, text: `${name} retires.` };
+      // With no referee, a character retires by **Leave in town**.
+      return {
+        ...base,
+        text: ctx.noReferee === true ? `${name} stays in ${ctx.townName ?? 'town'}.` : `${name} retires.`,
+      };
     case 'deserted': {
       const deserting = eventAbout(entry, 'control_changed', event.character_id);
       const cause = deserting === undefined ? null : desertionCause(deserting, entry, ctx);
@@ -542,7 +546,7 @@ export function describePeople(event: PeopleEvent, entry: Entry, ctx: TextContex
  * - A change of orders or terms that comes with the member's change of kind or their desertion.
  * - A settlement that nobody stayed for, and an award to a member who keeps none of it.
  * - Each day of a rest of several days, whose end `rest_ended` says, or the last day's line when the rest ends the game.
- * - A member's exhaustion after a chase, which one line says of the party.
+ * - A member's exhaustion after a chase, and its end after a rest, which one line says of the party.
  *
  * @param event - The event.
  * @param entry - Every event of its entry that the reader sees.
@@ -566,6 +570,11 @@ export function saidElsewhere(event: GameEvent | LooseEvent, entry: Entry): bool
     case 'condition_gained':
       return (
         typed.condition === 'exhausted' && entry.some((other) => other.code === 'encounter.exhaustion.gained')
+      );
+    case 'condition_removed':
+      return (
+        typed.condition === 'exhausted' &&
+        entry.some((other) => other.code === 'encounter.exhaustion.recovered')
       );
     case 'control_changed':
       return typed.code === 'session.retainer.deserting'

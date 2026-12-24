@@ -678,18 +678,21 @@ export function healingServiceDescription(service: string): string {
   return lookup(HEALING_SERVICES, service)?.description ?? `${fallbackLabel(service)}.`;
 }
 
+/** An escape reads the same before a chase and at the end of one. */
+const getsAway = (subject: Audience) => `The party gets away from ${subject.text}.`;
+
 const ENCOUNTER_OUTCOMES: Record<
   string,
   { label: string; sentence: string | ((subject: Audience) => string) }
 > = {
   victory: { label: 'Victory', sentence: 'The party wins the fight.' },
-  evaded: { label: 'Evaded', sentence: (subject) => `The party gets away from ${subject.text}.` },
-  escaped: { label: 'Escaped', sentence: 'The party escaped the chase.' },
+  evaded: { label: 'Evaded', sentence: getsAway },
+  escaped: { label: 'Escaped', sentence: getsAway },
   turned: { label: 'Turned', sentence: 'The undead are driven off.' },
   parley: { label: 'Parley', sentence: (subject) => `The party and ${subject.text} come to terms.` },
   departed: {
     label: 'Departed',
-    sentence: (subject) => `The party and ${subject.text} part ways.`,
+    sentence: (subject) => `The party leaves ${subject.text}.`,
   },
 };
 

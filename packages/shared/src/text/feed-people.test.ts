@@ -349,8 +349,8 @@ describe('the groups in the feed (#232)', () => {
     expect(told('evaded', goblins())).toBe('The party gets away from the goblins.');
     expect(told('turned', goblins())).toBe('The undead are driven off.');
     expect(told('parley', magCorrie())).toBe('The party and Mag Corrie come to terms.');
-    expect(told('departed', goblins())).toBe('The party and the goblins part ways.');
-    expect(told('departed', magCorrie())).toBe('The party and Mag Corrie part ways.');
+    expect(told('departed', goblins())).toBe('The party leaves the goblins.');
+    expect(told('departed', magCorrie())).toBe('The party leaves Mag Corrie.');
     expect(encounterOutcomeSentence('evaded', { text: 'the monsters', plural: true })).toBe(
       'The party gets away from the monsters.',
     );

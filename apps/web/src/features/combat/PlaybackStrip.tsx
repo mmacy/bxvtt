@@ -7,6 +7,7 @@ import {
   joinList,
   memberName,
   type EventIcon,
+  type EventLine,
   type TextContext,
 } from '@bxvtt/shared/text';
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -150,6 +151,14 @@ export interface PlaybackStripProps {
 /** The keys of the playback controls. */
 export const PLAYBACK_KEYS = { pause: 'k', forward: '.', back: ',', skip: 'escape' } as const;
 
+/**
+ * The number of a round of a chase that goes on, such as "Chase round 2.", which stands for its sentence in the
+ * encounter's panel: the panel states the distance above it. `undefined` for any other line.
+ */
+function roundNumber(line: EventLine): string | undefined {
+  return line.code === 'encounter.pursuit.round' ? line.detail : undefined;
+}
+
 /** What the strip says about the last round at rest, or `null` when it has nothing to say. */
 function restingResult(
   last: PlaybackItem | null,
@@ -158,7 +167,8 @@ function restingResult(
 ): { chips: ReturnType<typeof digestChips>; finalLine: string | null } | null {
   if (last === null) return null;
   const chips = digestChips(last.digest, ctx);
-  const finalLine = last.beats.at(-1)?.lines.at(-1)?.text ?? quietText?.(last) ?? null;
+  const line = last.beats.at(-1)?.lines.at(-1);
+  const finalLine = (last.chase && line && roundNumber(line)) || (line?.text ?? quietText?.(last) ?? null);
   return chips.length === 0 && !finalLine ? null : { chips, finalLine };
 }
 
@@ -402,20 +412,22 @@ function useFold(
  *
  * @param beat - The beat on screen.
  * @param box - The strip's text box, or `null` before it is attached.
- * @param numbered - Whether a round of a chase shows its number. A screen reader doesn't read it, because the rounds go by
- *   faster than it speaks.
+ * @param numbered - Whether the beat is part of a chase in the encounter's panel. A round then shows its number, and one
+ *   that goes on shows nothing else. A screen reader reads the round's sentence and not its number, because the rounds go
+ *   by faster than it speaks.
  */
 function BeatText({ beat, box, numbered }: { beat: Beat; box: HTMLDivElement | null; numbered: boolean }) {
   const [first, ...rest] = beat.lines;
   const { shown, content } = useFold(box, Math.min(2, rest.length));
   const { visible, folded, more } = foldLines(rest, shown);
   const fold = folded.length > 0;
+  const goesOn = numbered && first !== undefined && roundNumber(first) !== undefined;
   return (
     <div ref={content} className={styles.stripText}>
       {first && (
         <p
           className={cx(
-            styles.stripLine,
+            goesOn ? 'visually-hidden' : styles.stripLine,
             first.tone === 'bad' || first.tone === 'danger'
               ? styles.toneBad
               : first.tone === 'good' && styles.toneGood,
@@ -430,7 +442,7 @@ function BeatText({ beat, box, numbered }: { beat: Beat; box: HTMLDivElement | n
         </p>
       )}
       {numbered && first?.eventType === 'pursuit' && first.detail !== undefined && (
-        <p className={styles.stripSub} aria-hidden="true">
+        <p className={goesOn ? styles.stripLine : styles.stripSub} aria-hidden="true">
           {first.detail}
         </p>
       )}

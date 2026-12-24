@@ -79,6 +79,17 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 
 ### Fixed
 
+- **The story follows its newest line (`@bxvtt/web`):** It could stop following after a retreat, a chase, or a pass through it with `Tab`, and it stayed where it was even after a restore. Now it stops only when you scroll back to read. A **Newest** button under the story takes you back to the end. It replaces the buttons that covered a line of the story and gave a wrong count.
+- **The monsters in the line beside the actions (`@bxvtt/web`):** In a game with no referee, when monsters interrupted a rest, the line could name the ones the party fought before, such as "The goblins are hostile." It also gives the time a rest ended, as the story does.
+- **An author's words on a phone (`@bxvtt/web`):** In a game with no referee, the line beside the actions shows the whole text of a trap, a hazard, or a person's answer until the next act. It cut off a long one.
+- **Who paid (`@bxvtt/web`):** The story's line for a purchase or for healing names each payer and the amount, unless the buyer paid alone. You had to open the line to read them.
+- **The story's wording (`@bxvtt/web`):** These changes are at every table, except the line for **Leave in town**:
+  - **Prices:** A character pays coins or gives goods for a use, such as "Tobin pays 1 electrum piece." The story said that the character lost them, which it now says only of a trap, a thief, or another effect.
+  - **Traps:** The author's text for a trap comes after the line for the search that found it.
+  - **Exhaustion:** The end of it is one line for the party, and no longer a second line for each member.
+  - **Leaving monsters:** "The party leaves the goblins." replaces "The party and the goblins part ways.", and "The party gets away from the goblins." is the one line for every escape. While a chase plays, the encounter shows the distance once.
+  - **Sales:** The line for a sale names the piece sold.
+  - **People in town:** The line for a roll says that the party spends a day finding a new character, who might never join. After **Leave in town**, the line says that the character stays in town, with the town's name when it has one.
 - **What a thing says on a phone (`@bxvtt/web`):** In a game with no referee, the line beside the actions shows all that a use of a thing did while the story isn't beside it. It showed two lines and cut off the rest.
 - **The end of an encounter on a phone (`@bxvtt/web`):** In a game with no referee, a screen reader hears once how the person's own act ended an encounter. The closing card and the line beside the actions could both say it.
 - **The line after a paid use (`@bxvtt/web`):** An event that bxvtt has no words for shows its own message from bxapi. After a use with a price, it showed the message of the event before it.

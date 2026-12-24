@@ -118,6 +118,23 @@ describe('the line beside the actions', () => {
       expect(within(line).getByRole('status')).toHaveTextContent('The floor tips.');
     });
 
+    it("has a friend's trap in its author's words, in place of who moved the party", () => {
+      const { snapshot, ruth } = game();
+      const { container, store } = play(snapshot);
+      act(() => setPageCollapsed(true));
+      const trap = {
+        event_type: 'trap',
+        code: 'exploration.trap.sprung',
+        visibility: 'player',
+        narrative: LONG,
+      };
+      const events = [trap] as unknown as GameEntry['events'];
+      act(() => store.setState({ feed: [entry(5, ruth, { events })] }));
+      const line = statusLine(container);
+      expect(line).toHaveAttribute('data-whole');
+      expect(line).toHaveTextContent(`Ruth: ${LONG}`);
+    });
+
     it('keeps all of a long result after the time to read a short one, until the next act', () => {
       vi.useFakeTimers();
       const { container } = play(game().snapshot);

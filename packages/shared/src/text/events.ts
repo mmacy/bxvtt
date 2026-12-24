@@ -394,16 +394,28 @@ function durationPhrase(amount: number, unit: TimeUnitName): string {
 const NPC_PARTY_LEVELS: Record<string, string> = { basic: 'low-level', expert: 'higher-level' };
 
 /**
- * Who paid for something the party bought, when anyone but the buyer did: "Wren pays 5 gp and Odo pays 10 gp."
- * An event from before osrlib 2.37.0 has no payers for equipment, which the buyer paid for alone.
+ * Who paid for something the party bought, as a sentence after the purchase's own, when anyone but the buyer paid:
+ * " Wren pays 5 gp and Odo pays 10 gp." It is part of the line and not its detail, so a friend whose character paid reads
+ * it without opening anything. An event from before osrlib 2.37.0 has no payers for equipment, which the buyer paid for
+ * alone.
  */
 function paymentText(
   event: { character_id: string; payers?: readonly string[]; payments_gp?: readonly number[] },
   ctx: TextContext,
-): string | undefined {
+): string {
   const { payers = [], payments_gp: payments = [] } = event;
-  if (payers.every((payer) => payer === event.character_id)) return undefined;
-  return `${joinList(payers.map((payer, index) => `${memberName(payer, ctx)} pays ${formatGold(payments[index] ?? 0)}`))}.`;
+  if (payers.every((payer) => payer === event.character_id)) return '';
+  return ` ${joinList(payers.map((payer, index) => `${memberName(payer, ctx)} pays ${formatGold(payments[index] ?? 0)}`))}.`;
+}
+
+/**
+ * Whether a removal of items or coins is the price of a use. The event has no cause, and osrlib states the order: what
+ * each member pays comes before the `feature_used` of the act they paid for. What a trap, a trigger, or a referee takes
+ * comes after that event, or in an entry without one.
+ */
+function paysForUse(event: GameEvent | LooseEvent, entry: ReadonlyArray<GameEvent | LooseEvent>): boolean {
+  const at = entry.indexOf(event);
+  return at !== -1 && entry.slice(at + 1).some((later) => later.event_type === 'feature_used');
 }
 
 /**
@@ -750,9 +762,6 @@ const DETECTION_ACTIONS: Record<string, { verb: string; pass: string; fail: stri
     fail: 'and the roll fails',
   },
 };
-
-/** The line for a party that gets away at the end of a chase, which the stage also says when the encounter closes. */
-export const PARTY_ESCAPES_CHASE = 'The party escapes the chase.';
 
 /** The outcomes of an encounter that can end with no battle, whose feed line is the outcome's sentence. */
 const OUTCOMES_TOLD: ReadonlySet<string> = new Set(['parley', 'evaded', 'departed', 'turned']);
@@ -2005,12 +2014,12 @@ function describeKnown(
       const share = event.origin === 'treasure' && (exact || event.coins_gp_value > 0);
       return {
         // A purchase lists one ID per lot, so two lots of torches are 12 torches.
-        text: `${who} ${verb} ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx, { lots: event.origin === 'purchase', worth: share })}.`,
+        text: `${who} ${verb} ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx, { lots: event.origin === 'purchase', worth: share })}.${paymentText(event, ctx)}`,
         detail: share
           ? exact
             ? 'Every coin is shared out, and the odd ones go to the front of the marching order.'
             : 'Coins count by their worth in whole gold pieces, rounded down. Every coin is shared out, and the odd ones go to the front of the marching order.'
-          : paymentText(event, ctx),
+          : undefined,
         category: event.origin === 'treasure' ? 'treasure' : 'item',
         tone: 'good',
         icon: event.item_ids.length === 0 ? 'coins' : 'chest',
@@ -2307,7 +2316,7 @@ function describeKnown(
           };
         case 'encounter.pursuit.escaped':
           return {
-            text: PARTY_ESCAPES_CHASE,
+            text: encounterOutcomeSentence('escaped', encounterAudience(ctx)),
             detail: `Chase round ${event.round}.`,
             category: 'encounter',
             tone: 'good',
@@ -2789,7 +2798,12 @@ function describeKnown(
     }
     case 'treasure_sold':
       return {
-        text: `${memberName(event.character_id, ctx)} sells ${countA(event.instance_ids.length, 'valuable')} for ${formatGold(event.gp_value)}.`,
+        // An event from before osrlib 2.12 names no piece.
+        text: `${memberName(event.character_id, ctx)} sells ${
+          Object.keys(event.item_names ?? {}).length > 0
+            ? goodsText(event.instance_ids, null, 0, ctx)
+            : countA(event.instance_ids.length, 'valuable')
+        } for ${formatGold(event.gp_value)}.`,
         category: 'town',
         tone: 'good',
         icon: 'coins',
@@ -2823,8 +2837,7 @@ function describeKnown(
       const who = memberName(event.character_id, ctx);
       const service = healingServiceLabel(event.service).toLowerCase();
       return {
-        text: `${who} buys ${service} at the temple for ${formatGold(event.cost_gp)}.`,
-        detail: paymentText(event, ctx),
+        text: `${who} buys ${service} at the temple for ${formatGold(event.cost_gp)}.${paymentText(event, ctx)}`,
         category: 'town',
         tone: 'info',
         icon: 'heart',
@@ -3085,13 +3098,14 @@ function describeKnown(
       // A payment by value comes back with change (osrlib 2.18.0), and a use's price can have items too (osrlib 2.38.0).
       // Any other removal has no change.
       const change = exactCoins(event.change);
+      const price = paysForUse(event, entry);
+      const coins = exactCoins(event.coins) !== undefined || event.coins_gp_value > 0;
+      const verb = change !== undefined || (price && coins) ? 'pays' : price ? 'gives' : 'loses';
+      const back = change === undefined ? '' : ` and gets ${joinList(change)} in change`;
       return {
-        text:
-          change !== undefined
-            ? `${memberName(event.character_id, ctx)} pays ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)} and gets ${joinList(change)} in change.`
-            : `${memberName(event.character_id, ctx)} loses ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)}.`,
+        text: `${memberName(event.character_id, ctx)} ${verb} ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)}${back}.`,
         category: 'item',
-        tone: 'bad',
+        tone: price ? 'neutral' : 'bad',
         icon: 'chest',
         ids: [event.character_id],
         amount: event.coins_gp_value > 0 ? event.coins_gp_value : undefined,
@@ -3279,7 +3293,7 @@ function describeKnown(
     }
     case 'recruit_rolled':
       return {
-        text: 'A new character comes to town.',
+        text: 'The party spends a day finding a new character.',
         detail: Object.entries(event.ability_rolls.scores)
           .map(([ability, score]) => `${abilityLabel(ability, 'short')} ${score}`)
           .join(', '),
@@ -3770,6 +3784,55 @@ function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext, daysRest
   return { lines, ordinary: plain ? ordinary : null };
 }
 
+/** The events whose `narrative` says what an act did. An arrival's shows in its room, and a quest's in the journal. */
+const AUTHORED: ReadonlySet<string> = new Set([
+  'door',
+  'feature_used',
+  'hazard_applied',
+  'trap',
+  'trigger_fired',
+]);
+
+/** Whether the adventure's author wrote what a player reads about these events, which can run to several sentences. */
+export function hasAuthorsWords(events: ReadonlyArray<GameEvent | LooseEvent>): boolean {
+  return events.some(
+    (event) =>
+      AUTHORED.has(event.event_type) &&
+      isPlayerVisible(event) &&
+      'narrative' in event &&
+      typeof event.narrative === 'string' &&
+      event.narrative.trim() !== '',
+  );
+}
+
+/**
+ * The order in which events read: a trap that a search found comes after the search, which says who found it. osrlib
+ * sends the trap first.
+ *
+ * @param events - The events.
+ * @param indexes - The places of the events that read, in osrlib's order.
+ */
+function searchesFirst(events: ReadonlyArray<GameEvent | LooseEvent>, indexes: readonly number[]): number[] {
+  const order = [...indexes];
+  for (const index of indexes) {
+    const trap = events[index];
+    if (trap?.event_type !== 'trap' || trap.code !== 'exploration.trap.found') continue;
+    const search = indexes.find(
+      (later) =>
+        later > index &&
+        events[later]?.event_type === 'search_completed' &&
+        searchNamesTrap(events[later] as SearchEvent, trap as TrapEvent),
+    );
+    if (search === undefined) continue;
+    order.splice(order.indexOf(index), 1);
+    // Several traps of one search keep their own order after it.
+    let to = order.indexOf(search) + 1;
+    while (order[to] !== undefined && (order[to] ?? 0) < search) to += 1;
+    order.splice(to, 0, index);
+  }
+  return order;
+}
+
 /**
  * Describe the events of a command outcome as lines of the game log.
  *
@@ -3786,12 +3849,15 @@ export function describeEvents(
   const dropRedundant = options.dropRedundant ?? true;
   const collapse = options.collapseChecks ?? true;
   // Filter the events and their messages together, so each message stays with its own event.
-  const kept = events.flatMap((event, index) =>
-    !options.only ||
-    ((options.only === 'player') === isPlayerVisible(event) &&
-      !(options.only === 'player' && event.event_type === 'hit_points_reported'))
-      ? [index]
-      : [],
+  const kept = searchesFirst(
+    events,
+    events.flatMap((event, index) =>
+      !options.only ||
+      ((options.only === 'player') === isPlayerVisible(event) &&
+        !(options.only === 'player' && event.event_type === 'hit_points_reported'))
+        ? [index]
+        : [],
+    ),
   );
   const list = kept.flatMap((index) => (events[index] === undefined ? [] : [events[index]]));
   const messages = kept.map((index) => options.messages?.[index]);
