@@ -1,3 +1,4 @@
+export { NewCharacterOverlay } from './NewCharacter';
 export { PartyPanel } from './PartyPanel';
 export { CharacterSheet } from './CharacterSheet';
 export type { CharacterSheetProps } from './CharacterSheet';

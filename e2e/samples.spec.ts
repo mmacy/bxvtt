@@ -103,6 +103,24 @@ test('alone in The Drowned Bell: the town, a drink for Wat, a trade with the Dra
     expect(copper(await client.getGame(tableId))).toBe(50);
   });
 
+  await test.step('on a phone, where no story is beside it, the line has all that Wat says', async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await force(wren, started, [{ command_type: 'grant_coins', character_id: first.id, coins: { sp: 5 } }]);
+    await people(page).getByRole('button', { name: 'Buy Wat a drink, 5 sp' }).click();
+    await expect(line(page)).toHaveText(RUMOUR);
+    const text = line(page).getByRole('status');
+    expect(await text.evaluate((each) => each.scrollHeight - each.clientHeight)).toBeLessThanOrEqual(1);
+    const lines = await text.evaluate(
+      (each) => each.clientHeight / Number.parseFloat(getComputedStyle(each).lineHeight),
+    );
+    expect(lines).toBeGreaterThan(2);
+    await expect(text).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `${SCREENS_DIR}/samples-wat-phone.png` });
+    // Beside the story the line keeps to two lines.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(line(page)).not.toHaveAttribute('data-whole');
+  });
+
   await test.step('the Drain Folk trade for standard rations alone', async () => {
     await enterDungeon(client, tableId, 'priory');
     const { view } = await client.getGame(tableId);

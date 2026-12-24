@@ -401,7 +401,6 @@ ALTER TABLE saves ADD COLUMN door_marks_json TEXT;
  * - `adventure_key` is bxapi's ID, or `sample:` and the file's hash for a file that comes with the server.
  * - `combat_mode` is the mode of the games that the review is about.
  * - `engine_version` is the version of the engine that reviewed the adventure.
- * - `gone` is 1 once bxapi has answered that it has no such adventure.
  */
 const ADVENTURE_CHECKS = `
 CREATE TABLE adventure_checks (
@@ -412,7 +411,6 @@ CREATE TABLE adventure_checks (
   not_checked INTEGER NOT NULL DEFAULT 0,
   never_happens INTEGER NOT NULL DEFAULT 0,
   needs_referee INTEGER NOT NULL DEFAULT 0,
-  gone INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (adventure_key, combat_mode)
 );
 `;

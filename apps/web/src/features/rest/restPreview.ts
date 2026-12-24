@@ -67,6 +67,8 @@ export function previewRest(
   // Each day after the first has one feeding, whatever the first has.
   const feedings = rest.feedings + (length - 1);
   const { supplies } = view;
+  if (view.location.kind === 'town' && supplies && feedings > 0 && supplies.food_days > 0)
+    notes.push('The party eats its own rations.');
   if (view.location.kind !== 'town' && supplies && feedings > 0 && (length > 1 || hunger)) {
     if (feedings > supplies.food_days) notes.push("The party's rations won't last that long.");
     if (view.location.kind === 'dungeon' && supplies.water_short_ids.length > 0)

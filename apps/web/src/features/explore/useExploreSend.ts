@@ -52,17 +52,24 @@ const QUIET_COMMANDS: ReadonlySet<string> = new Set([
 const OUTCOME_SKIPS: ReadonlySet<string> = new Set(['time', 'journal', 'quest']);
 
 /**
- * The events of a command without what the party paid for a use of a thing, when the use has a text of its own. The use
- * had its price on it, so the line has room for what the use did. The story has both.
+ * The events of a command, each with its message, without what the party paid for a use of a thing, when the use has a
+ * text of its own. The use had its price on it, so the line has room for what the use did. The story has both.
  */
-function withoutPrice(events: Parameters<typeof describeEvents>[0]): Parameters<typeof describeEvents>[0] {
+function withoutPrice(
+  events: Parameters<typeof describeEvents>[0],
+  messages: readonly string[],
+): { events: Parameters<typeof describeEvents>[0]; messages: string[] } {
   const used = events.findIndex(
     (event) =>
       event.event_type === 'feature_used' &&
       typeof event['narrative'] === 'string' &&
       event['narrative'].trim() !== '',
   );
-  return events.filter((event, index) => index > used || event.event_type !== 'items_removed');
+  const stays = (index: number) => index > used || events[index]?.event_type !== 'items_removed';
+  return {
+    events: events.filter((_, index) => stays(index)),
+    messages: messages.filter((_, index) => stays(index)),
+  };
 }
 
 /**
@@ -74,7 +81,8 @@ export function outcomeLine(
   messages: readonly string[],
   ctx: TextContext,
 ): string | null {
-  const lines = describeEvents(withoutPrice(events), ctx, { only: 'player', messages: [...messages] });
+  const told = withoutPrice(events, messages);
+  const lines = describeEvents(told.events, ctx, { only: 'player', messages: told.messages });
   return (lines.find((line) => !OUTCOME_SKIPS.has(line.category)) ?? lines[0])?.text ?? null;
 }
 
@@ -86,6 +94,7 @@ const LINE_ROOM = 110;
  * time passing, as far as the line has room, such as a trap and the damage it does.
  *
  * @param step - Whether the command was a step, whose move and door the map shows. The rest of what it did counts.
+ * @param whole - Whether the line has room for everything, as it does for a use while the story is out of sight.
  * @returns The text, or `null` when a step did nothing else.
  */
 export function outcomeText(
@@ -93,22 +102,24 @@ export function outcomeText(
   messages: readonly string[],
   ctx: TextContext,
   step: boolean,
+  whole = false,
 ): string | null {
-  const lines = describeEvents(withoutPrice(events), ctx, { only: 'player', messages: [...messages] });
+  const told = withoutPrice(events, messages);
+  const lines = describeEvents(told.events, ctx, { only: 'player', messages: told.messages });
   // The end of a rest of several days says how long it was and what stopped it. The days before it are the story's.
   const restEnded = lines.find((line) => line.eventType === 'rest_ended');
   if (restEnded !== undefined) return restEnded.text;
-  const told = lines.filter(
+  const results = lines.filter(
     (line) =>
       !OUTCOME_SKIPS.has(line.category) &&
       !(step && (line.category === 'movement' || line.category === 'door' || line.category === 'encounter')),
   );
-  if (told.length === 0) return step ? null : (lines[0]?.text ?? null);
+  if (results.length === 0) return step ? null : (lines[0]?.text ?? null);
   // The page announces where the party arrives, so the line has an arrival only when the command did nothing else.
-  const others = told.filter((line) => line.eventType !== 'location_entered');
+  const others = results.filter((line) => line.eventType !== 'location_entered');
   let text = '';
-  for (const line of others.length > 0 ? others : told) {
-    if (text !== '' && text.length + line.text.length >= LINE_ROOM) break;
+  for (const line of others.length > 0 ? others : results) {
+    if (!whole && text !== '' && text.length + line.text.length >= LINE_ROOM) break;
     text = text === '' ? line.text : `${text} ${line.text}`;
   }
   return text;
@@ -202,11 +213,19 @@ export function useExploreSend(): {
         } else if (noReferee) {
           // A step that a trap or a dying torch interrupts says so, which is also why a walk stopped there. A meeting has
           // its own place on screen.
-          const line = outcomeText(result.result.events, result.result.messages, ctxRef.current, quiet);
+          // What a use did is in its author's words, and without the story beside it the line is where they're read.
+          const whole = command.command_type === 'use_feature' && onCard;
+          const line = outcomeText(
+            result.result.events,
+            result.result.messages,
+            ctxRef.current,
+            quiet,
+            whole,
+          );
           // Without the page column, the encounter's card plays what an act during the encounter did.
           const played = result.result.game.mode === 'encounter' && onCard;
           if (line !== null && !played && (!quiet || result.result.game.mode === 'exploring'))
-            say(line, 'info');
+            say(line, 'info', whole);
         } else if (!quiet) {
           const line = outcomeLine(result.result.events, result.result.messages, ctxRef.current);
           if (line) say(line, 'info');

@@ -30,6 +30,8 @@ interface KeptGame {
   view: PlayerView | null;
   referee: RefereeState | null;
   behind: boolean;
+  /** Each member at the beat on screen, or `null` when no round has played. */
+  states: Record<string, PlaybackMemberState> | null;
 }
 
 function useKeptGame(): KeptGame {
@@ -37,14 +39,19 @@ function useKeptGame(): KeptGame {
   const referee = useRefereeState();
   const behind = useBoardBehind();
   const [kept, setKept] = useState({ view, referee });
+  // The board stops publishing a moment before the shell lets go of the encounter, and the last beat stays until then.
+  const published = useCombatStage((s) => s.memberStates);
+  const [lastStates, setLastStates] = useState(published);
+  const states = published ?? (behind ? lastStates : null);
+  if (lastStates !== states) setLastStates(states);
   if (!behind && (kept.view !== view || kept.referee !== referee)) setKept({ view, referee });
   return useMemo(
     // A referee who turns the lens off sees no referee state at once, also while a round plays.
     () =>
       behind
-        ? { view: kept.view, referee: referee === null ? null : kept.referee, behind }
-        : { view, referee, behind },
-    [behind, kept, view, referee],
+        ? { view: kept.view, referee: referee === null ? null : kept.referee, behind, states }
+        : { view, referee, behind, states },
+    [behind, kept, view, referee, states],
   );
 }
 
@@ -85,10 +92,9 @@ function viewAtBeat(
 export function useShownGame(): KeptGame {
   const own = useKeptGame();
   const shared = useContext(ShownGameContext);
-  const { view, referee, behind } = shared ?? own;
-  const states = useCombatStage((s) => s.memberStates);
+  const { view, referee, behind, states } = shared ?? own;
   return useMemo(
-    () => ({ view: viewAtBeat(view, states), referee, behind }),
+    () => ({ view: viewAtBeat(view, states), referee, behind, states }),
     [view, referee, behind, states],
   );
 }

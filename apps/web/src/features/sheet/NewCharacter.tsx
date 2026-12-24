@@ -1,23 +1,37 @@
 import type { Rejection } from '@bxvtt/shared/bxapi';
 import { RECRUIT_COMMANDS } from '@bxvtt/shared/protocol';
 import { abilityLabel, classLabel, describeRejectionsText, spellName } from '@bxvtt/shared/text';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import {
   GAME_CHANGED,
   recruitKey,
   useAlone,
   useAuthors,
   useCanSend,
+  useNoReferee,
   usePlayerView,
   useRuleTable,
   useSendCommand,
+  useShownMode,
   useSpellCatalog,
   useStoryFeed,
+  useTableUi,
   useTableUser,
   useTextContext,
   type SendResult,
 } from '@/app';
-import { Banner, Button, Dialog, Field, RadioGroup, StatBox, StatusLine, Stepper, TextInput } from '@/ui';
+import {
+  Banner,
+  Button,
+  Dialog,
+  Field,
+  isShown,
+  RadioGroup,
+  StatBox,
+  StatusLine,
+  Stepper,
+  TextInput,
+} from '@/ui';
 import { storyLine } from '../feed';
 import { AdjustStep } from '../wizard/AdjustStep';
 import { characterNameProblem } from '../wizard/characterName';
@@ -91,18 +105,13 @@ function useReasonText(): (rejections: readonly Rejection[] | undefined, command
 }
 
 /**
- * **Add a character** in the town of a game with no referee, and its dialog of two steps: `roll_recruit` rolls ability
- * scores, and `enrol_recruit` makes them a party member.
- *
- * The game holds one set of scores for the whole party, so everyone who opens the dialog sees the same scores, after a
- * reload too. A new roll replaces them, and with them whatever a friend had chosen for the old ones. Focus moves to the new
- * member's name after an add.
+ * **Add a character** in the town of a game with no referee, which opens {@link NewCharacterOverlay}.
  *
  * @param primary - Whether the button is the panel's main one, for a person with no character.
  */
 export function NewCharacter({ primary = false }: { primary?: boolean }) {
   const view = usePlayerView();
-  const [open, setOpen] = useState(false);
+  const setOpen = useTableUi((s) => s.setNewCharacterOpen);
   const permission = useCanSend('roll_recruit');
   const reason = useReasonText();
   // Scores that wait can still be given a class, so a refused roll disables the button only when none do.
@@ -110,22 +119,47 @@ export function NewCharacter({ primary = false }: { primary?: boolean }) {
     permission.reason ??
     (view?.town_recruit ? null : reason(view?.town_roll_recruit_rejections, 'roll_recruit'));
   return (
-    <>
-      <div>
-        <Button
-          size="sm"
-          variant={primary ? 'primary' : 'ghost'}
-          icon="plus"
-          disabled={blocked !== null}
-          disabledReason={blocked}
-          onClick={() => setOpen(true)}
-        >
-          Add a character
-        </Button>
-      </div>
-      {open && <NewCharacterDialog onClose={() => setOpen(false)} />}
-    </>
+    <div data-new-character="">
+      <Button
+        size="sm"
+        variant={primary ? 'primary' : 'ghost'}
+        icon="plus"
+        disabled={blocked !== null}
+        disabledReason={blocked}
+        onClick={() => setOpen(true)}
+      >
+        Add a character
+      </Button>
+    </div>
   );
+}
+
+/** Where focus goes when the dialog closes after the button that opened it has gone, as when the window's width changed. */
+const OPENER: RefObject<HTMLElement | null> = {
+  get current() {
+    const button = document.querySelector<HTMLElement>('[data-new-character] button');
+    return isShown(button) ? button : document.querySelector<HTMLElement>('main');
+  },
+};
+
+/**
+ * The dialog that adds a character, in two steps: `roll_recruit` rolls ability scores, and `enrol_recruit` makes them a
+ * party member. The shell renders it, so it stays with what the person entered when the party column becomes a drawer. It
+ * closes when the party leaves town.
+ *
+ * The game holds one set of scores for the whole party, so everyone who opens the dialog sees the same scores, after a
+ * reload too. A new roll replaces them, and with them whatever a friend had chosen for the old ones. Focus moves to the new
+ * member's name after an add.
+ */
+export function NewCharacterOverlay() {
+  const open = useTableUi((s) => s.newCharacterOpen);
+  const setOpen = useTableUi((s) => s.setNewCharacterOpen);
+  const noReferee = useNoReferee();
+  const inTown = useShownMode() === 'town' && noReferee;
+  useEffect(() => {
+    if (!inTown) setOpen(false);
+  }, [inTown, setOpen]);
+  return open && inTown ? <NewCharacterDialog onClose={() => setOpen(false)} /> : null;
 }
 
 /**
@@ -316,6 +350,7 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
       size="lg"
       footer={footer}
       dismissOnOutsideClick={false}
+      returnFocus={OPENER}
     >
       <div className={wizard.stepBody}>
         <div>

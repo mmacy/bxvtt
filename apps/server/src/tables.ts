@@ -1531,8 +1531,18 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       const entry = tables.roster(tableId).find((candidate) => candidate.id === entryId);
       if (entry === undefined) notFound('roster entry', entryId);
       const playerId = tables.playerOf(tableId, entry.owner_user_id, null);
-      if (playerId === null) throw new ApiError('forbidden', `${entry.name} has no player.`);
-      if (playerId !== user.id) throw playedBy(ctx, playerId, entry.name);
+      // A stored character is its owner's, whoever plays it here. A character that the game made is nobody's.
+      const owner = ctx.db.get(
+        'SELECT owner_user_id FROM characters WHERE id = ? AND table_id IS NULL',
+        entry.character_id,
+      );
+      const mayRename = owner === undefined ? playerId : str(owner, 'owner_user_id');
+      if (mayRename !== user.id) {
+        if (playerId === null) throw new ApiError('forbidden', `${entry.name} has no player.`);
+        // Someone who plays a friend's character has no Rename in the menu, and who plays them isn't the reason.
+        if (playerId === user.id) throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
+        throw playedBy(ctx, playerId, entry.name);
+      }
       await ctx.characters.rename(entry.character_id, name, request.id);
       // A character of a person's own can be on the roster of several tables.
       const listing = ctx.db.all(

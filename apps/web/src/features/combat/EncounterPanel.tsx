@@ -11,7 +11,8 @@ import {
   capitalizeFirst,
   type TextContext,
 } from '@bxvtt/shared/text';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { GameEntry } from '@bxvtt/shared/protocol';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   formatShortcut,
   isChaseEntry,
@@ -50,7 +51,7 @@ import {
   type IconName,
 } from '@/ui';
 import { ThingsMenu } from '@/features/explore';
-import { closeEncounter, gameGaveWay, openEncounter, usePanelFocus } from './encounterEnd';
+import { closeEncounter, gameGaveWay, lineTellsEnd, openEncounter, usePanelFocus } from './encounterEnd';
 import { playbackStart, rememberPlayedTo, snapshotBefore, useCombatMemory } from './memory';
 import { turningRejections } from './model';
 import { PlaybackStrip } from './PlaybackStrip';
@@ -67,13 +68,7 @@ import {
 import { whoTakeOrders } from './people';
 import { StanceBadge } from './StanceBadge';
 import { useCombatUi } from './state';
-import {
-  ACCEPT_ALL,
-  usePlayback,
-  usePlaybackStory,
-  usePublishPlayback,
-  type PlaybackView,
-} from './usePlayback';
+import { usePlayback, usePlaybackStory, usePublishPlayback, type PlaybackView } from './usePlayback';
 import { EncounterResult } from './EncounterResult';
 import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
@@ -111,13 +106,17 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   // loads still plays (#29). `usePlayback` reads `afterSeq` once, when the panel mounts.
   // In the page column a result is the newest line of the story above, so only a chase plays here.
   const told = docked;
+  const accept = useCallback(
+    (entry: GameEntry) => isChaseEntry(entry) || (!told && !lineTellsEnd(store.getState(), entry)),
+    [told, store],
+  );
   const startPaused = usePreferences((s) => s.startPaused);
   const newestChase = useTableStore((s) => {
     const entry = s.feed.findLast((each) => each.kind === 'game');
     return entry?.kind === 'game' && isChaseEntry(entry);
   });
   const playback = usePlayback({
-    accept: told ? isChaseEntry : ACCEPT_ALL,
+    accept,
     afterSeq: playbackStart(tableId, store.getState().modeStartSeq),
     pauseNew: startPaused && newestChase,
     untilBattle: true,

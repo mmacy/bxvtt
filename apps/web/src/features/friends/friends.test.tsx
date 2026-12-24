@@ -1,9 +1,9 @@
 /** What the play screen of a game with no referee shows about the friends in it. */
 import type { DeclarationsState, FeedEntry, GameEntry, GameState, SystemEntry } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useActionLine } from '@/app';
+import { setPageCollapsed, useActionLine } from '@/app';
 import { announceNotice } from '@/app/table/session';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type RenderWithTableOptions } from '@/app/testing/renderWithTable';
@@ -93,6 +93,47 @@ describe('the line beside the actions', () => {
     act(() => useMapFeedback.getState().clear(useMapFeedback.getState().message?.id ?? 0));
     act(() => store.setState({ feed: [opened, entry(6, me)] }));
     expect(line).toHaveAttribute('data-empty');
+  });
+
+  describe('while the story is out of sight', () => {
+    afterEach(() => {
+      setPageCollapsed(false);
+      vi.useRealTimers();
+    });
+
+    const LONG = 'Wat drinks before he talks. '.repeat(20).trim();
+
+    it('has all that a use by a friend did', () => {
+      const { snapshot, ruth } = game();
+      const { container, store } = play(snapshot);
+      act(() => setPageCollapsed(true));
+      const events = [
+        { event_type: 'feature_used', code: 'exploration.feature.used', label: 'Ring', narrative: LONG },
+        { event_type: 'trap', code: 'exploration.trap.sprung', narrative: 'The floor tips.' },
+      ].map((event) => ({ ...event, visibility: 'player' })) as unknown as GameEntry['events'];
+      act(() => store.setState({ feed: [entry(5, ruth, { command_type: 'use_feature', events })] }));
+      const line = statusLine(container);
+      expect(line).toHaveAttribute('data-whole');
+      expect(line).toHaveTextContent(`Ruth: ${LONG} The floor tips.`);
+      expect(within(line).getByRole('status')).toHaveTextContent('The floor tips.');
+    });
+
+    it('keeps all of a long result after the time to read a short one, until the next act', () => {
+      vi.useFakeTimers();
+      const { container } = play(game().snapshot);
+      act(() => setPageCollapsed(true));
+      const line = statusLine(container);
+      act(() => useMapFeedback.getState().say(LONG, 'info', true));
+      expect(line).toHaveAttribute('data-whole');
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(line).toHaveTextContent(LONG);
+      expect(line).toHaveAttribute('data-whole');
+      fireEvent.pointerDown(line);
+      expect(line).toHaveTextContent(LONG);
+      act(() => useMapFeedback.getState().say('No way west.'));
+      expect(line).toHaveTextContent(/^No way west\.$/);
+      expect(line).not.toHaveAttribute('data-whole');
+    });
   });
 
   it('says what a friend tried when the game refused it, and which character they gave', () => {

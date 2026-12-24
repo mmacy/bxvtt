@@ -155,6 +155,30 @@ test('a friend joins a running game with no character and adds one in town', asy
   expect(now.seats.filter((seat) => seat.user_id === ben.id)).toHaveLength(1);
 });
 
+test('Add a character keeps what a person entered while the window changes its width', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const { page } = ana;
+  const { tableId } = await startGameWithNoReferee({ starter: ana });
+  await openGame(page, tableId);
+  const dialog = page.getByRole('dialog', { name: 'Add a character' });
+  await page.getByRole('button', { name: 'Add a character' }).click();
+  await dialog.getByRole('button', { name: 'Roll ability scores' }).click();
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Una');
+  await dialog.getByRole('radio', { name: 'Neutral' }).click();
+  // The party column is a drawer on a narrow window, and stands beside the map on a wide one.
+  for (const width of [700, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole('button', { name: 'Add a character', includeHidden: true })).toHaveCount(
+      width === 700 ? 0 : 1,
+    );
+    await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Una');
+    await expect(dialog.getByRole('radio', { name: 'Neutral' })).toBeChecked();
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add a character' })).toBeFocused();
+});
+
 test("a friend's roll clears the class another person chose, and the dialog says who rolled", async ({
   crew,
 }) => {

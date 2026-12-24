@@ -46,10 +46,14 @@ function verdictOf(row: Row): AdventureCheck | null {
  * Nobody waits for a review. A read answers with what the server has, and when that is missing or another version of the
  * engine made it, the server asks bxapi for the next reader, one adventure at a time. An adventure that nobody looks at is
  * never reviewed, so an update of the engine starts no burst of requests.
+ *
+ * When bxapi answers that it has no such adventure, the server doesn't ask again until it restarts. The mark stays in
+ * memory, because a host can put bxapi's database back from a copy, which brings the adventure back.
  */
 export class AdventureChecks {
   private readonly waiting = new Map<string, { key: string; mode: CombatMode }>();
   private readonly retryAt = new Map<string, number>();
+  private readonly gone = new Set<string>();
   private readonly logged = new Set<string>();
   private running: Promise<void> | null = null;
   private closed = false;
@@ -83,9 +87,7 @@ export class AdventureChecks {
       mode,
     );
     const { version } = this.ctx.engine;
-    const current =
-      row !== undefined &&
-      (num(row, 'gone') === 1 || version === null || str(row, 'engine_version') === version);
+    const current = row !== undefined && (version === null || str(row, 'engine_version') === version);
     if (!current) this.ask(key, mode);
     return row === undefined ? null : verdictOf(row);
   }
@@ -125,7 +127,7 @@ export class AdventureChecks {
 
   private ask(key: string, mode: CombatMode): void {
     const id = `${mode} ${key}`;
-    if (this.closed || (this.retryAt.get(id) ?? 0) > this.ctx.config.clock.now()) return;
+    if (this.closed || this.gone.has(id) || (this.retryAt.get(id) ?? 0) > this.ctx.config.clock.now()) return;
     this.waiting.set(id, { key, mode });
     this.running ??= this.run();
   }
@@ -144,12 +146,11 @@ export class AdventureChecks {
           this.retryAt.delete(id);
         } catch (error) {
           if (this.closed) break;
-          this.failed(id, key, mode, error);
+          this.failed(id, key, error);
         }
         this.waiting.delete(id);
       }
     } catch (error) {
-      // Such as a full disk, which refuses the note that an adventure is gone. The next read asks again.
       this.waiting.clear();
       this.ctx.log.warn({ err: error }, 'could not check the adventures');
     } finally {
@@ -176,16 +177,11 @@ export class AdventureChecks {
     return review.summary;
   }
 
-  private failed(id: string, key: string, mode: CombatMode, error: unknown): void {
+  private failed(id: string, key: string, error: unknown): void {
     const problem = error instanceof BxapiProblem ? error : null;
     if (problem?.code === 'not_found') {
-      // bxapi gives no ID twice, so the server never asks again. What an earlier review found stays.
-      this.ctx.db.run(
-        `INSERT INTO adventure_checks (adventure_key, combat_mode, engine_version, gone) VALUES (?, ?, '', 1)
-           ON CONFLICT (adventure_key, combat_mode) DO UPDATE SET gone = 1`,
-        key,
-        mode,
-      );
+      // What an earlier review found stays.
+      this.gone.add(id);
       return;
     }
     this.retryAt.set(id, this.ctx.config.clock.now() + RETRY_MS);

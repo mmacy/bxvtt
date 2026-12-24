@@ -91,6 +91,20 @@ describe('what a rest will do', () => {
     expect(notes(short('town'), 'day', 28, true)).toEqual([]);
   });
 
+  it('says in town that the party eats its rations while it has some', () => {
+    const OWN = 'The party eats its own rations.';
+    const notes = (stage: 'town' | 'exploring', food_days: number, kind: 'night' | 'day', feedings = 1) => {
+      const view = viewOf(stage, { feedings });
+      view.supplies = { food_days, water_short_ids: [] } as unknown as View['supplies'];
+      return previewRest(view, kind, 1, false)?.notes;
+    };
+    expect(notes('town', 2, 'day')).toContain(OWN);
+    expect(notes('town', 0, 'day')).not.toContain(OWN);
+    expect(notes('exploring', 2, 'day')).not.toContain(OWN);
+    // No meal comes during the night.
+    expect(notes('town', 2, 'night', 0)).not.toContain(OWN);
+  });
+
   it('offers one turn only away from town', () => {
     expect(restKinds(viewOf('town'))).toEqual(['night', 'day']);
     expect(restKinds(viewOf('exploring'))).toEqual(['turn', 'night', 'day']);

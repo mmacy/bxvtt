@@ -103,17 +103,20 @@ export function announcementFor(
  *
  * @param entry - The friend's entry.
  * @param ctx - The text context.
+ * @param whole - Whether to give every line that matters and not only the first, for a line with room for them.
  */
-export function storyLine(entry: GameEntry, ctx: TextContext): string | null {
+export function storyLine(entry: GameEntry, ctx: TextContext, whole = false): string | null {
   const lines = narrateEntry(entry, ctx, { lens: false }).items.flatMap((item) =>
-    item.kind === 'line' ? [item.line] : [],
+    item.kind === 'line' ? [item.line] : whole && item.kind === 'trap' ? item.lines : [],
   );
   // Running on in a chase tells how far it came, not how its first round went.
   if (isRunningOn(entry)) return lines.findLast((line) => line.eventType === 'pursuit')?.text ?? null;
   // What a use cost comes before what it did, and the friends read what it did.
   const told =
     entry.command_type === 'use_feature' ? lines.filter((line) => line.eventType !== 'items_removed') : lines;
-  return (told.find((line) => line.weight !== 'minor') ?? told[0] ?? lines[0])?.text ?? null;
+  const weighty = told.filter((line) => line.weight !== 'minor');
+  if (whole && weighty.length > 0) return weighty.map((line) => line.text).join(' ');
+  return (weighty[0] ?? told[0] ?? lines[0])?.text ?? null;
 }
 
 /**

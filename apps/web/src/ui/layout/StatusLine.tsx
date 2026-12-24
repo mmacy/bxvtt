@@ -3,6 +3,7 @@ import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
+import { useScrolls } from '../lib/hooks';
 import styles from './StatusLine.module.css';
 
 export interface StatusLineAction {
@@ -24,6 +25,8 @@ interface StatusLineBase {
    * it's empty, because a screen reader hears only changes to a line that is already on the page.
    */
   announce?: 'status' | 'none';
+  /** Shows a long sentence to its end and not only two lines of it. Past a part of the window, the line scrolls. */
+  whole?: boolean;
   className?: string;
 }
 
@@ -44,8 +47,8 @@ export type StatusLineProps = StatusLineBase &
 
 /**
  * The line beside the party's actions: a hint, a walk with **Stop**, a refusal, or what a friend just did. Pass it as
- * the `status` of an `ActionBar`. A long sentence wraps to two lines and then ends in an ellipsis. When the
- * button goes after a press or while it has focus, focus goes to the line, so the next Tab starts there.
+ * the `status` of an `ActionBar`. A long sentence wraps to two lines and then ends in an ellipsis, unless `whole` is set.
+ * When the button goes after a press or while it has focus, focus goes to the line, so the next Tab starts there.
  */
 export function StatusLine({
   children,
@@ -54,11 +57,13 @@ export function StatusLine({
   icon,
   action,
   announce = 'none',
+  whole = false,
   className,
 }: StatusLineProps) {
   const empty = children === undefined || children === null || children === '';
   const spoken = !empty && announce === 'status';
   const line = useRef<HTMLDivElement>(null);
+  const scrolls = useScrolls(line);
   /** Whether the person pressed the button or is on it. A button that leaves the page sends no blur event. */
   const held = useRef(false);
   const hasAction = !empty && action !== undefined;
@@ -76,10 +81,12 @@ export function StatusLine({
   return (
     <div
       ref={line}
-      tabIndex={-1}
+      // Only a whole sentence scrolls. The keyboard then reaches the line to scroll it.
+      tabIndex={whole && scrolls ? 0 : -1}
       className={cx(styles.line, className)}
       data-status-line=""
       data-empty={empty ? '' : undefined}
+      data-whole={whole && !empty ? '' : undefined}
     >
       {!empty &&
         (person ? (

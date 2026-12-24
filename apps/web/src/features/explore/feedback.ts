@@ -13,6 +13,8 @@ export interface MapMessage {
   tone: 'refused' | 'info';
   /** Whether the reader has had time to read it, so a hint or a friend's news may take the line from it. */
   read: boolean;
+  /** Whether the line beside the actions shows all of it, and not two lines. */
+  whole: boolean;
 }
 
 /** Where the open scene panel is, in the stage's coordinates, and whether "Show more" has made it tall. */
@@ -30,7 +32,7 @@ interface FeedbackState {
   setSceneRect: (rect: SceneRect | null) => void;
   /** The last refused step, which the map shows as a bump against that side of the party's cell. */
   bump: { id: number; direction: Direction } | null;
-  say: (text: string, tone?: MapMessage['tone']) => void;
+  say: (text: string, tone?: MapMessage['tone'], whole?: boolean) => void;
   bumpInto: (direction: Direction) => void;
   clear: (id: number) => void;
   /** Counts the requests to open the scene panel where it is drawn over the map, such as `Shift` `G` over a folded one. */
@@ -67,9 +69,9 @@ export const useMapFeedback = create<FeedbackState>()((set, get) => ({
     if (now === sceneRect || (now !== null && sceneRect !== null && sameRect(now, sceneRect))) return;
     set({ sceneRect });
   },
-  say: (text, tone = 'refused') => {
+  say: (text, tone = 'refused', whole = false) => {
     counter += 1;
-    set({ message: { id: counter, text, tone, read: false } });
+    set({ message: { id: counter, text, tone, read: false, whole } });
   },
   bumpInto: (direction) => {
     counter += 1;
@@ -130,6 +132,9 @@ export function useMessageLife(): void {
     };
     const act = (event: Event) => {
       if (event instanceof KeyboardEvent && NOT_AN_ACT.has(event.key)) return;
+      // A long result scrolls in the line, and scrolling is part of reading it.
+      if (event.target instanceof Element && event.target.closest('[data-status-line][data-whole]') !== null)
+        return;
       pass();
     };
     // The message comes after the state that its own act led to, so any other state is someone else's doing.

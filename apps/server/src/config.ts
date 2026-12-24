@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COMMAND_TIME_LIMIT_MS } from '@bxvtt/shared/protocol';
 import type { Clock } from './util';
 import { SYSTEM_CLOCK } from './util';
 
@@ -240,7 +241,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     rejoinAbandonMs: 20_000,
     rejoinClaimMs: 30_000,
     quotas: { ...DEFAULT_QUOTAS },
-    bxapiTimeoutMs: 15_000,
+    bxapiTimeoutMs: COMMAND_TIME_LIMIT_MS,
   };
 }
 

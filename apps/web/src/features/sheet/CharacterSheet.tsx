@@ -138,28 +138,34 @@ function EffectParts({ modifiers }: { modifiers: Parameters<typeof effectParts>[
  * One party member's sheet: abilities, saves, inventory, spells, and the member actions the user may take.
  * The shell renders it and opens it from `useTableUi().openCharacterSheet(memberId)`.
  */
-export function CharacterSheet({ memberId, onClose, tab }: CharacterSheetProps) {
-  const live = usePerson(memberId);
+export function CharacterSheet({ memberId: openId, onClose, tab: openTab }: CharacterSheetProps) {
+  const live = usePerson(openId);
   // While the board plays a round, the sheet shows the member at the beat on screen, as the party panel does.
   const { view: shown } = useShownGame();
   const seats = useSeats();
   const company = useCompany(shown === null ? undefined : { view: shown, seats });
-  const person = company.find((each) => each.id === memberId) ?? live;
-  const returnFocus = useMemberRowRef(memberId);
-  const newLevel = useSheetNewLevel(memberId);
+  const here = company.find((each) => each.id === openId) ?? live;
+  const returnFocus = useMemberRowRef(openId);
+  const badge = useSheetNewLevel(openId);
+  // The drawer takes a moment to slide away. Until it's gone it shows the sheet as it was, also of someone who left.
+  const [last, setLast] = useState({ person: here, tab: openTab, newLevel: badge });
+  if (here !== null && (last.person !== here || last.tab !== openTab || last.newLevel !== badge))
+    setLast({ person: here, tab: openTab, newLevel: badge });
+  const { person, tab, newLevel } = openId === null ? last : { person: here, tab: openTab, newLevel: badge };
   // Someone who leaves the party takes their sheet with them, whoever sent them away.
   const present = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if (person !== null) present.current = person.id;
-    else if (memberId !== null && present.current === memberId) {
+    if (openId === null) return;
+    if (here !== null) present.current = here.id;
+    else if (present.current === openId) {
       present.current = null;
       onClose();
       focusWhenSettled(marchingOrderHeading);
     }
-  }, [memberId, person, onClose]);
+  }, [openId, here, onClose]);
   return (
     <Drawer
-      open={memberId !== null}
+      open={openId !== null}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}

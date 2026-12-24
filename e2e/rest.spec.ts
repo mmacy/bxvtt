@@ -53,7 +53,7 @@ test('28 days in town are one entry of a few lines for both friends', async ({ c
     await expect(clock(person.page)).toHaveText(end);
     await expect(story(person.page).getByText(`The party rests until ${end}.`)).toHaveCount(1);
     await expect(story(person.page).getByText('The party rests for a full day.')).toHaveCount(0);
-    await expect(story(person.page).getByText("The party eats and drinks 28 days' rations.")).toHaveCount(1);
+    await expect(story(person.page).getByText('The party eats and drinks for 28 days.')).toHaveCount(1);
   }
   // Nothing asks a friend about a rest.
   await expect(cy.page.getByRole('button', { name: 'Agree' })).toHaveCount(0);

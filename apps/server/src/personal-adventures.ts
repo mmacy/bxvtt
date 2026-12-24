@@ -237,6 +237,8 @@ function bodyError(error: unknown): unknown {
 export class PersonalAdventures {
   /** Runs one person's additions one at a time, so the same file twice at once makes one adventure. */
   private readonly additions = new KeyedMutex();
+  /** The adventures whose info bxapi refused to give again, which the log has named. */
+  private readonly unreadable = new Set<string>();
   private includedList: { items: Promise<IncludedAdventure[]>; at: number } | null = null;
 
   /**
@@ -478,7 +480,8 @@ export class PersonalAdventures {
 
   /**
    * Reads bxapi's info again for each stored adventure whose copy has no `size`, because bxapi 0.24.0 or earlier wrote it.
-   * bxapi recomputes the info when a host converts its database. An adventure that bxapi no longer has keeps its copy.
+   * bxapi recomputes the info when a host converts its database. An adventure that bxapi no longer has keeps its copy,
+   * and the log says so once while the server runs.
    */
   async refreshInfo(): Promise<void> {
     const { bxapi, db, engine, log } = this.ctx;
@@ -499,9 +502,16 @@ export class PersonalAdventures {
           const merged = { ...json<StoredAdventure>(row, 'info_json'), ...info };
           db.run(`UPDATE ${table} SET info_json = ? WHERE ${key} = ?`, JSON.stringify(merged), id);
         } catch (error) {
-          log.warn({ err: error, adventure: id }, "could not read an adventure's info again; will try later");
+          // The cleanup comes back every hour. An adventure that bxapi has lost gives the same answer each time.
+          const answered = error instanceof BxapiProblem;
+          if (!answered || !this.unreadable.has(id))
+            log.warn(
+              { err: error, adventure: id },
+              "could not read an adventure's info again; will try later",
+            );
           // bxapi is away, so the next one would fail too.
-          if (!(error instanceof BxapiProblem)) return;
+          if (!answered) return;
+          this.unreadable.add(id);
         }
       }
     }

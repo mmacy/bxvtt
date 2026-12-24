@@ -1,8 +1,17 @@
 /** A chase in one input: the flight sends both commands, and the panel plays the rounds that come back. */
+import { COMMAND_TIME_LIMIT_MS } from '@bxvtt/shared/protocol';
 import type { CommandResult, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { ShownGameProvider, ShownModeProvider, useGameMode, useHeldMode, usePartyLight } from '@/app';
+import { useLayoutEffect, type ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ShownGameProvider,
+  ShownModeProvider,
+  useGameMode,
+  useHeldMode,
+  usePartyLight,
+  useShownGame,
+} from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { useCombatStage } from '@/app/combatStage';
@@ -99,13 +108,14 @@ function Light() {
 }
 
 /** The panel as the stage shows it, for as long as the shown mode is the encounter. */
-function Host() {
+function Host({ beside }: { beside?: ReactNode }) {
   const mode = useHeldMode();
   return (
     <ShownModeProvider mode={mode}>
       <ShownGameProvider>
         <p data-testid="modes">{`${useGameMode()} ${mode}`}</p>
         <Light />
+        {beside}
         {mode === 'encounter' && <EncounterPanel />}
       </ShownGameProvider>
     </ShownModeProvider>
@@ -201,6 +211,54 @@ describe('a flight', () => {
   });
 });
 
+describe('a command of a flight that gets no answer', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => vi.useRealTimers());
+
+  it.each([['the flight'], ['the running']])('gives the choices back when %s hangs', async (which) => {
+    const { snapshot, game } = met();
+    const chased = after(game, 1, 20);
+    const api = createFakeApi();
+    if (which === 'the running') api.sendCommand.mockResolvedValueOnce(answer(chased));
+    api.sendCommand.mockReturnValueOnce(new Promise(() => {}));
+    await run(api, snapshot);
+    await waitFor(() => expect(sent(api)).toHaveLength(which === 'the running' ? 2 : 1));
+    await act(() => vi.advanceTimersByTimeAsync(COMMAND_TIME_LIMIT_MS - 2000));
+    expect(choices()).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(choices()).toBeInTheDocument();
+    expect(await screen.findByText("The bxvtt server isn't responding")).toBeInTheDocument();
+  });
+
+  it.each([['the flight'], ['the running']])(
+    'does nothing with an answer to %s that comes late',
+    async (which) => {
+      const { snapshot, game } = met();
+      const chased = after(game, 1, 20);
+      const api = createFakeApi();
+      const running = which === 'the running';
+      if (running) api.sendCommand.mockResolvedValueOnce(answer(chased));
+      let arrive: (result: CommandResult) => void = () => {};
+      api.sendCommand.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+      const { store } = await run(api, snapshot);
+      await waitFor(() => expect(sent(api)).toHaveLength(running ? 2 : 1));
+      await act(() => vi.advanceTimersByTimeAsync(COMMAND_TIME_LIMIT_MS));
+      expect(choices()).toBeInTheDocument();
+      // The server did apply it. The table's connection has the new game, and then the answer comes too.
+      const next = running ? after(game, 2, 40) : chased;
+      act(() => store.getState().receiveGame(next));
+      expect(screen.queryByRole('button', { name: 'Flee' })).toBeNull();
+      const before = store.getState();
+      await act(async () => arrive(answer(next)));
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(sent(api)).toHaveLength(running ? 2 : 1);
+      expect(store.getState().game).toBe(before.game);
+      expect(store.getState().feed).toBe(before.feed);
+      expect(await screen.findAllByRole('button', { name: 'Keep running' })).toHaveLength(1);
+    },
+  );
+});
+
 describe('waiting', () => {
   it('lets one round pass outside a chase', async () => {
     const { snapshot, game } = met();
@@ -279,6 +337,44 @@ describe('the playback of a chase', () => {
     await user.click(skip);
     await waitFor(() => expect(screen.getByTestId('light')).toHaveTextContent('The party has no light.'));
   });
+
+  it('never takes the Exhausted badge away once the chase has shown it', async () => {
+    const { snapshot, game } = met(20);
+    const shown: boolean[] = [];
+    function Watch() {
+      const { view } = useShownGame();
+      const exhausted = view?.party[0]?.conditions.includes('exhausted') ?? false;
+      useLayoutEffect(() => {
+        shown.push(exhausted);
+      });
+      return null;
+    }
+    const { store } = renderWithTable(<Host beside={<Watch />} />, { snapshot, api: createFakeApi() });
+    const over = after(game, 1, null);
+    const tired = game.view.party.map((member) => ({
+      ...member,
+      conditions: [...member.conditions, 'exhausted'],
+    })) as typeof game.view.party;
+    const gained = game.view.party.map((member) => ({
+      event_type: 'condition_gained',
+      code: 'combat.condition.gained',
+      visibility: 'player',
+      target_id: member.id,
+      condition: 'exhausted',
+    })) as unknown as AnyEvent[];
+    act(() => {
+      store.getState().receiveGame({ ...over, view: { ...over.view, party: tired } });
+      const events = [...rounds(3), ...gained, ...escaped(5)];
+      store.getState().receive({ type: 'feed', entry: entry(snapshot, game, 1, 'wait', events) });
+    });
+    await screen.findByRole('button', { name: 'Skip' });
+    await waitFor(() => expect(screen.getByTestId('modes')).toHaveTextContent('exploring exploring'), {
+      timeout: 10_000,
+    });
+    expect(shown[0]).toBe(false);
+    expect(shown.slice(shown.indexOf(true))).not.toContain(false);
+    expect(shown.at(-1)).toBe(true);
+  }, 15_000);
 
   it('gives the choices back when the chase stops early', async () => {
     const { user } = arrive(40, [...rounds(3), round(5, 40)]);

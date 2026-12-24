@@ -202,18 +202,39 @@ export async function layoutProblems(page: Page): Promise<string[]> {
   });
 }
 
-/** Follows the live regions from now on. The function it returns gives each text that one of them has had, in order. */
-export async function liveTexts(page: Page): Promise<() => Promise<string[]>> {
-  const heard = await page.evaluateHandle(() => {
+/**
+ * Follows the live regions from now on. The function it returns gives each text that one of them has had, in order. Two
+ * regions with the same text give it twice.
+ *
+ * @param page - The page to follow.
+ * @param options - `added` counts the text that a region has when it comes onto the page, which some screen readers read.
+ */
+export async function liveTexts(
+  page: Page,
+  { added = false }: { added?: boolean } = {},
+): Promise<() => Promise<string[]>> {
+  const heard = await page.evaluateHandle((withAdded) => {
+    const regions = '[aria-live="polite"], [role="status"]';
     const texts: string[] = [];
+    const last = new WeakMap<Element, string>();
+    const hear = (region: Element | null | undefined) => {
+      const text = region?.textContent ?? '';
+      if (region == null || last.get(region) === text) return;
+      last.set(region, text);
+      if (text !== '') texts.push(text);
+    };
     new MutationObserver((changes) => {
-      for (const { target } of changes) {
-        const element = target instanceof Element ? target : target.parentElement;
-        const text = element?.closest('[aria-live="polite"], [role="status"]')?.textContent ?? '';
-        if (text !== '' && texts.at(-1) !== text) texts.push(text);
+      for (const { target, addedNodes } of changes) {
+        hear((target instanceof Element ? target : target.parentElement)?.closest(regions));
+        if (!withAdded) continue;
+        for (const node of addedNodes) {
+          if (!(node instanceof Element)) continue;
+          if (node.matches(regions)) hear(node);
+          node.querySelectorAll(regions).forEach(hear);
+        }
       }
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
     return texts;
-  });
+  }, added);
   return () => heard.jsonValue();
 }

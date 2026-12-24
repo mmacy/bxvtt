@@ -1,7 +1,7 @@
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { CommandResult } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCombatStage, usePreferences, useRefereePerson, useTableUi } from '@/app';
 import { fixtureSnapshot, type FixtureRole, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
@@ -158,8 +158,9 @@ function refused(snapshot: Snapshot, code: string): CommandResult {
 
 function SheetFromUi() {
   const memberId = useTableUi((s) => s.sheetMemberId);
+  const tab = useTableUi((s) => s.sheetTab);
   const close = useTableUi((s) => s.closeCharacterSheet);
-  return <CharacterSheet memberId={memberId} onClose={close} />;
+  return <CharacterSheet memberId={memberId} tab={tab ?? undefined} onClose={close} />;
 }
 
 function open(snapshot: Snapshot, sheet: string | null = null, api: FakeApi = createFakeApi()) {
@@ -668,6 +669,59 @@ describe('Choose a class', () => {
     expect(within(row('Hild')).queryByText('Choose a class')).not.toBeInTheDocument();
     act(() => useTableUi.getState().openCharacterSheet(HILD));
     expect(screen.queryByText(/can take a class/)).not.toBeInTheDocument();
+  });
+});
+
+describe('the sheet while it closes', () => {
+  /** Has the drawer slide away, as the style sheet does in a browser. */
+  const animate = () => {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const styles = real(element, pseudo);
+      return new Proxy(styles, {
+        get: (target, name) => {
+          if (name === 'animationName') return `drawer-${element.getAttribute('data-state')}`;
+          const value: unknown = Reflect.get(target, name);
+          return typeof value === 'function' ? (value.bind(target) as unknown) : value;
+        },
+      });
+    });
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  const closing = () => {
+    const drawer = document.querySelector('[role="dialog"][data-state="closed"]');
+    if (!(drawer instanceof HTMLElement)) throw new Error('No sheet is closing.');
+    return drawer;
+  };
+
+  it('shows the same tab of the same character', () => {
+    animate();
+    open(party('player'));
+    act(() => useTableUi.getState().openCharacterSheet(BRENNA, 'inventory'));
+    act(() => useTableUi.getState().closeCharacterSheet());
+    expect(closing()).not.toHaveTextContent('Character not in party');
+    expect(closing()).toHaveTextContent('Brenna');
+    expect(
+      within(closing()).getByRole('tab', { name: 'Inventory', hidden: true }).getAttribute('aria-selected'),
+    ).toBe('true');
+  });
+
+  it('shows a character who has left', () => {
+    animate();
+    const snapshot = party('player');
+    const { store } = open(snapshot, HILD);
+    const game = gameOf(snapshot);
+    const left = game.view.party.filter((member) => member.id !== HILD);
+    act(() =>
+      store.getState().receiveGame({
+        ...game,
+        revision: game.revision + 1,
+        view: { ...game.view, party: left },
+      }),
+    );
+    expect(closing()).toHaveTextContent('Hild');
+    expect(closing()).not.toHaveTextContent('Character not in party');
   });
 });
 
