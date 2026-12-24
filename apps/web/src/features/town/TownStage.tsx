@@ -152,7 +152,8 @@ export function TownStage() {
       className={styles.stage}
       onKeyDown={(event) => {
         // The shortcut leaves a field alone, because Escape empties a search. A field with nothing to empty lets go.
-        if (event.key !== 'Escape' || event.defaultPrevented || !onPage || restOpen) return;
+        // A key held after it closed a dialog doesn't leave the page too.
+        if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || !onPage || restOpen) return;
         const field = event.target;
         if (field instanceof HTMLInputElement && field.type === 'search' && field.value !== '') return;
         if (!event.currentTarget.contains(field as Node)) return;

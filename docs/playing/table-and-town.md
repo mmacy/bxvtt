@@ -147,7 +147,7 @@ The town square's picture follows the time of day. By day the sky is blue with a
 
 ![The page of Ostler's store with a Town square button at the top, the characters to shop for with 4 items in Tinks's cart, and the list of items with an Add button each, with Rest and Set out in the bar below](../images/town.webp)
 
-The **Ready for the dungeon?** card starts with who is hurt or has a condition, and a button with the temple's name opens its page when the town has a temple. It then checks whether the party has prepared spells (**Spells to prepare**), a light source, a tinder box, rations, and rope. **Shop** beside a line opens the outfitter with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
+The **Ready for the dungeon?** card starts with who is hurt or has a condition, and **Go to** followed by the temple's name opens its page when the town has a temple. It then checks whether the party has prepared spells (**Spells to prepare**), a light source, a tinder box, rations, and rope. **Go to** followed by the store's name, beside a line, opens the store with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
 
 ### Heal and recover at the temple
 

@@ -177,7 +177,7 @@ describe('the temple for a party that is home hurt', () => {
     member(snapshot, 'Wren').current_hp = 1;
     giveValuables(snapshot, 'Brenna', [{ id: 'gem-1', kind: 'gem', name: 'Ruby', value: 50 }]);
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: 'Temple' }));
+    await user.click(screen.getByRole('button', { name: 'Go to the temple' }));
     const patients = await screen.findByRole('group', { name: 'Patient' });
     const [brenna, wren] = within(patients).getAllByRole('button');
     // The patients keep the marching order.
@@ -197,7 +197,7 @@ describe('the temple for a party that is home hurt', () => {
     gameOf(snapshot).view.town_healing_funds_gp = 5;
     member(snapshot, 'Wren').current_hp = 1;
     const { user } = setup(snapshot);
-    await user.click(screen.getByRole('button', { name: 'Temple' }));
+    await user.click(screen.getByRole('button', { name: 'Go to the temple' }));
     await screen.findByRole('group', { name: 'Patient' });
     expect(screen.queryByRole('button', { name: 'Sell treasure' })).not.toBeInTheDocument();
   });

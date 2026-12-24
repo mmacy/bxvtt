@@ -156,6 +156,11 @@ interface RequestOptions {
   token?: string;
   /** Extra headers. */
   headers?: Record<string, string>;
+  /**
+   * Asks the server whether a stored copy is current before using it. A browser can still have a copy from an older
+   * bxvtt, which let it use one for an hour without asking.
+   */
+  revalidate?: boolean;
 }
 
 /** The header that carries a host key, or no header without one. */
@@ -249,7 +254,12 @@ export class BxvttClient {
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(options.body);
     }
-    const response = await this.fetchImpl(url, { method, headers, body });
+    const response = await this.fetchImpl(url, {
+      method,
+      headers,
+      body,
+      ...(options.revalidate === true ? { cache: 'no-cache' as const } : {}),
+    });
     if (response.status === 204) return null as T;
     const text = await response.text();
     const parsed = parseJson(text);
@@ -876,7 +886,7 @@ export class BxvttClient {
    * @param query - Query parameters such as `q` or `limit`.
    */
   rules<T = unknown>(path: string, query?: Record<string, string | number | undefined>): Promise<T> {
-    return this.request('GET', `/api/rules/${path.replace(/^\//, '')}`, { query });
+    return this.request('GET', `/api/rules/${path.replace(/^\//, '')}`, { query, revalidate: true });
   }
 
   /**
@@ -920,7 +930,7 @@ export class BxvttClient {
    * @param catalog - `classes`, `equipment`, `monsters`, `spells`, or `magic-items`.
    */
   fullCatalog<C extends FullCatalogName>(catalog: C): Promise<FullCatalog<C>> {
-    return this.request('GET', `/api/catalogs/${catalog}`);
+    return this.request('GET', `/api/catalogs/${catalog}`, { revalidate: true });
   }
 
   /**

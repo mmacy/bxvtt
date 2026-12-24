@@ -36,14 +36,30 @@ test('a night in town takes two keys, and ends when the card said', async ({ cre
   await expect(clock(page)).toHaveText(end);
 });
 
-test('the days field takes no more than the game does', async ({ crew }) => {
+test('the days field takes one day until the limit comes, and then no more than the game does', async ({
+  crew,
+}) => {
   const wren = await crew.person('Wren');
   const { page } = wren;
   const { tableId } = await startGameWithNoReferee({ starter: wren });
+  // The limit is in the command's schema, which this browser waits for.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/api/rules/commands/rest', async (route) => {
+    await held;
+    await route.continue();
+  });
   await openGame(page, tableId);
   await page.keyboard.press('Shift+R');
   await restCard(page).getByRole('radio', { name: 'Days' }).click();
-  await restCard(page).getByRole('spinbutton', { name: 'Days' }).fill('29');
+  const days = restCard(page).getByRole('spinbutton', { name: 'Days' });
+  await days.fill('29');
+  await expect(ends(page)).toHaveText(/^Day 2, /);
+  const loaded = page.waitForResponse('**/api/rules/commands/rest');
+  answer();
+  await loaded;
+  await expect(days).toHaveAttribute('aria-valuemax', '28');
+  await days.fill('29');
   await expect(ends(page)).toHaveText(/^Day 29, /);
   await restNow(page).click();
   await expect(restCard(page)).toHaveCount(0);

@@ -129,7 +129,7 @@ function RoomShortcut({ run }: { run: () => void }) {
  * The room at the top of the page column, in every mode: its name, its text on paper, and the things here with a button
  * for each act. In town it has the town's name and text, and the people and places there. During an encounter the things
  * stay, with their buttons off except for what the party can do beside calm creatures. The text folds to three lines in a
- * battle, and in an encounter when the things would otherwise be out of sight. The texts of a
+ * battle, and to two in an encounter when the things would otherwise be out of sight. The texts of a
  * dungeon and a level are in the story. While the last round of a fight plays, the block stays as it was before that
  * round.
  *
@@ -238,7 +238,7 @@ export function RoomBlock() {
                 key={`${place.key} ${place.text}`}
                 text={place.text}
                 variant="card"
-                {...(folds ? { clampLines: 3 } : {})}
+                {...(folds ? { clampLines: fighting ? 3 : 2 } : {})}
               />
             </Parchment>
           )}

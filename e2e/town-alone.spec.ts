@@ -45,7 +45,9 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
   });
 
   await test.step('the temple heals Yorick', async () => {
-    await main(page).getByRole('button', { name: PLACES.temple, exact: true }).click();
+    await main(page)
+      .getByRole('button', { name: `Go to ${PLACES.temple}`, exact: true })
+      .click();
     await expect(main(page).getByRole('heading', { name: PLACES.temple, level: 2 })).toBeFocused();
     await expect(page.getByRole('group', { name: 'Patient' }).getByRole('button').first()).toHaveAttribute(
       'aria-pressed',
@@ -108,7 +110,9 @@ test('a party that is sick and can’t pay the temple rests, readies a spell, an
   await openGame(page, tableId);
   await expect(main(page).getByText('Yorick and 3 others are diseased. Yorick is hurt.')).toHaveCount(1);
 
-  await main(page).getByRole('button', { name: PLACES.temple, exact: true }).click();
+  await main(page)
+    .getByRole('button', { name: `Go to ${PLACES.temple}`, exact: true })
+    .click();
   const cure = page.getByRole('button', { name: 'Buy cure disease for Yorick' });
   await expect(cure).toBeDisabled();
   await expect(cure).toHaveAccessibleDescription(/^The party can pay [\d,]+ gp\.$/);
@@ -116,7 +120,9 @@ test('a party that is sick and can’t pay the temple rests, readies a spell, an
   await page.getByRole('button', { name: 'Sell everything' }).click();
   await expect(main(page).getByRole('checkbox')).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to the town square' }).click();
-  await main(page).getByRole('button', { name: PLACES.temple, exact: true }).click();
+  await main(page)
+    .getByRole('button', { name: `Go to ${PLACES.temple}`, exact: true })
+    .click();
   await expect(cure).toBeDisabled();
   await expect(main(page).getByRole('button', { name: 'Sell treasure' })).toHaveCount(0);
 

@@ -64,13 +64,13 @@
   font-weight: var(--weight-semibold);
 }
 
-.serviceDetail,
 .funds {
   margin: 0 0 var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }
 
+.serviceDetail,
 .pays {
   margin: var(--space-0-5) 0 0;
   color: var(--color-text-muted);

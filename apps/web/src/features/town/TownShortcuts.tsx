@@ -39,9 +39,9 @@ function HireAction() {
 
 /**
  * The town's keyboard shortcuts and command palette actions: the outfitter, the temple, the treasure buyer, the
- * retainers, the money changer, resting, and setting out. A shortcut to a place has the verb of the place's card. They add no controls to the screen, because the square's cards and the
- * town's bar already show them. Each is enabled only when its command is legal and the viewer may send
- * it, which leaves out what the town lacks.
+ * retainers, the money changer, resting, and setting out. A shortcut to a place has the verb of the place's card. They
+ * add no controls to the screen, because the square's cards and the town's bar already show them. Each is enabled only
+ * when its command is legal and the viewer may send it, which leaves out what the town lacks.
  */
 export function TownShortcuts() {
   const services = useTownServices();

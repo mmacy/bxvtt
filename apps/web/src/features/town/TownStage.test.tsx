@@ -639,7 +639,8 @@ describe('the outfitter', () => {
     const game = snapshot.game as GameState;
     for (const member of game.view.party) member.inventory = { ...member.inventory, items: [] } as never;
     const { user } = setup(snapshot);
-    expect(screen.queryByRole('button', { name: 'Shop' })).not.toBeInTheDocument();
+    // Each line of the checklist on the square goes there too, by the same words.
+    expect(screen.getAllByRole('button', { name: "Go to Pell's counter" }).length).toBeGreaterThan(1);
     await user.click(await screen.findByRole('button', { name: 'Set out' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();

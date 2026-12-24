@@ -74,7 +74,9 @@ export function Treasure() {
   const allowed = open.length > 0;
   const explanation = allowed ? '' : (holders[0]?.refusal ?? '');
   const unsaid = useUnsaidReason(explanation);
-  const explanationId = useId();
+  const noticeId = useId();
+  // While the notice is on the page it is the reason, so the buttons have no other.
+  const explainedBy = unsaid === null ? undefined : noticeId;
   const all = sellers.flatMap((holder) => holder.valuables);
   const live = new Set(all.map((valuable) => valuable.instanceId));
   const chosen = all.filter((valuable) => picked.has(valuable.instanceId) && live.has(valuable.instanceId));
@@ -115,7 +117,7 @@ export function Treasure() {
       <PlaceHeader icon="gem" title={title} />
 
       {unsaid !== null && (
-        <div id={explanationId}>
+        <div id={noticeId}>
           <Banner tone="info">{unsaid}</Banner>
         </div>
       )}
@@ -228,7 +230,7 @@ export function Treasure() {
                   disabledReason={
                     allowed ? 'Select something to sell.' : unsaid === null ? explanation : null
                   }
-                  disabledBy={explanationId}
+                  disabledBy={explainedBy}
                   onClick={() => void sell(chosen)}
                 >
                   Sell selected
@@ -238,7 +240,7 @@ export function Treasure() {
                   loading={pending}
                   disabled={all.length === 0 || !allowed}
                   disabledReason={unsaid === null ? explanation : null}
-                  disabledBy={explanationId}
+                  disabledBy={explainedBy}
                   onClick={() => void sell(all)}
                 >
                   Sell everything

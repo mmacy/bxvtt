@@ -114,6 +114,28 @@ test("beside a calm group each thing's line shows whole, and a list that goes on
   await expect(page.getByRole('menu').getByText(LONG_SLATE)).toBeInViewport({ ratio: 1 });
 });
 
+test('on a short screen the message field, which friends have, leaves the encounter uncovered', async ({
+  crew,
+}) => {
+  const wren = await crew.person('Wren');
+  const cy = await crew.person('Cy');
+  const { page, client } = wren;
+  const { tableId } = await gameOnTheRoad({ starter: wren, friends: [cy] });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openGame(page, tableId);
+  await send(client, tableId, { command_type: 'move_party', direction: 'east' });
+  await expect(encounter(page)).toBeVisible();
+  const top = async () => (await encounter(page).boundingBox())?.y ?? 0;
+  const field = page.getByRole('textbox', { name: 'Message your friends' });
+  const bottom = async () => {
+    const box = await field.boundingBox();
+    return (box?.y ?? 0) + (box?.height ?? 0);
+  };
+  await expect.poll(async () => (await top()) - (await bottom())).toBeGreaterThan(0);
+  // The story's newest line is in sight above the field.
+  await expect(story(page).getByText(/take no interest in the party/)).toBeInViewport();
+});
+
 test('a walk goes past a group the party left, and stops when the group reads differently', async ({
   crew,
 }) => {

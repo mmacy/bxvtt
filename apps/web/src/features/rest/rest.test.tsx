@@ -119,7 +119,11 @@ describe('what a rest will do', () => {
   });
 });
 
-function setup(change: (snapshot: Snapshot) => void = () => undefined, loaded = true) {
+/** The schema of the days field. `null` is a schema that never comes. */
+function setup(
+  change: (snapshot: Snapshot) => void = () => undefined,
+  days: { maximum?: number } | null = { maximum: 28 },
+) {
   const snapshot = fixtureSnapshot('town', 'player');
   snapshot.table = {
     ...snapshot.table,
@@ -131,8 +135,8 @@ function setup(change: (snapshot: Snapshot) => void = () => undefined, loaded = 
   game.start_hour = 8;
   change(snapshot);
   const api = createFakeApi();
-  if (!loaded) api.rules.mockReturnValue(new Promise(() => undefined));
-  else api.rules.mockResolvedValue({ json_schema: { properties: { days: { maximum: 28 } } } } as never);
+  if (days === null) api.rules.mockReturnValue(new Promise(() => undefined));
+  else api.rules.mockResolvedValue({ json_schema: { properties: { days } } } as never);
   const rendered = renderWithTable(
     <>
       <ShortcutLayer />
@@ -250,8 +254,11 @@ describe('the rest card in town', () => {
     );
   });
 
-  it('takes no more than one day until the game says how many it accepts', async () => {
-    const { user, bar, card } = setup(undefined, false);
+  it.each([
+    ['before the schema loads', null],
+    ['with an older schema that states no limit', {}],
+  ])('takes no more than one day %s', async (_when, schema) => {
+    const { user, bar, card } = setup(undefined, schema);
     await user.click(bar().getByRole('button', { name: 'Rest' }));
     await user.click(card().getByRole('radio', { name: 'Days' }));
     const days = card().getByRole('spinbutton', { name: 'Days' });
