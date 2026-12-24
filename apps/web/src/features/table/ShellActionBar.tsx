@@ -13,6 +13,7 @@ import {
   useOrderQuestions,
   useShortcut,
   useShownMode,
+  useStoryFeed,
   useTableDetail,
   useTableSettings,
   useTableStore,
@@ -75,25 +76,30 @@ const arrivals = scopedStorage('arrival', 'local');
 
 /**
  * Tells a person who comes into a game with no referee while the party is out of town, and who has no character, when they
- * can add one. The line says it once in each game, and the party column keeps saying it.
+ * can add one. The line says it once in each game, and the party column keeps saying it. A friend's next act takes the line
+ * from it.
+ *
+ * @returns The newest entry of the story when the line said it, so an older act doesn't take the line, or `null`.
  */
-function useArrivalLine(): void {
+function useArrivalLine(): number | null {
   const noReferee = useNoReferee();
   const inTown = useGameMode() === 'town';
   const none = useMySeats().length === 0;
   const me = useTableUser()?.id;
   const session = useGame()?.session_id;
+  const newest = useStoryFeed().entries.at(-1)?.seq ?? 0;
   // Only what is so on arrival counts, not a character given away later or a party that sets out.
-  const [key] = useState(() => {
+  const [arrived] = useState(() => {
     if (!noReferee || inTown || !none || me === undefined || session === undefined) return null;
     const own = `${me}.${session}`;
-    return arrivals.read(own) === null ? own : null;
+    return arrivals.read(own) === null ? { key: own, newest } : null;
   });
   useEffect(() => {
-    if (key === null) return;
-    arrivals.write(key, true);
-    useActionLine.getState().setAnswer(WHEN_TO_ADD);
-  }, [key]);
+    if (arrived === null) return;
+    arrivals.write(arrived.key, true);
+    useMapFeedback.getState().say(WHEN_TO_ADD, 'info');
+  }, [arrived]);
+  return arrived?.newest ?? null;
 }
 
 /**
@@ -117,7 +123,7 @@ function ActionLine() {
     setOnScreen(true);
     return () => setOnScreen(false);
   }, [setOnScreen]);
-  useArrivalLine();
+  const arrivedAt = useArrivalLine();
   useEffect(() => {
     if (answer === null) return;
     useMapFeedback.getState().say(answer, 'answer');
@@ -161,7 +167,7 @@ function ActionLine() {
   const said = (told?.read === true ? null : told?.text) ?? notice;
   // What a friend did gives way to what the person did or points at. A friend's walk gives way only to what just happened,
   // such as a refusal, and keeps **Stop** beside it.
-  const news = useFriendNews();
+  const news = useFriendNews(arrivedAt);
   const { shown } = useStory();
   const stop = news?.stop;
   const friends = news !== null && said === null && (stop !== undefined || hint === null) ? news : null;

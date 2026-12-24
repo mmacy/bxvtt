@@ -81,8 +81,10 @@ function unseenMessage(feed: readonly FeedEntry[], me: string | null, seen: numb
  * takes the party on, a message in a story that is out of sight, a place in town that a friend has open, or the last act
  * for the party. Once the viewer asks a friend for an order, only what happened after that is news, also when the question
  * ends. A person alone and a table with a referee have none.
+ *
+ * @param after - The newest story entry that is too old to be news, or `null`.
  */
-export function useFriendNews(): FriendNews | null {
+export function useFriendNews(after: number | null): FriendNews | null {
   const noReferee = useNoReferee();
   const alone = useAlone();
   const authorOf = useAuthors();
@@ -100,7 +102,9 @@ export function useFriendNews(): FriendNews | null {
   if (asked !== null && asked.asked_at !== askedAt) setAskedAt(asked.asked_at);
   if (!noReferee || alone || view === null) return null;
   const isOld = (entry: FeedEntry | null) =>
-    entry !== null && askedAt !== null && Date.parse(entry.created_at) <= Date.parse(askedAt);
+    entry !== null &&
+    ((after !== null && entry.seq <= after) ||
+      (askedAt !== null && Date.parse(entry.created_at) <= Date.parse(askedAt)));
   const personOf = (id: string | null) => {
     const member = authorOf(id);
     return member === null || member.user_id === me ? undefined : member;

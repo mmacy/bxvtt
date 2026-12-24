@@ -96,6 +96,10 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
     await read(page, 'in town, the first step of a new character', 'Roll ability scores');
     await friend.client.sendCommand(tableId, { command_type: 'roll_recruit' });
     const dialog = page.getByRole('dialog', { name: 'Add a character' });
+    await read(page, "in town, on a friend's ability scores", 'rolled these scores.');
+    await dialog.getByRole('button', { name: 'Roll again' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Roll again' }).click();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Add to party' }).click();
     await dialog.getByRole('radio', { name: /^Magic-user/i }).click();
     await read(page, 'in town, the second step of a new character', 'Enter a name.');

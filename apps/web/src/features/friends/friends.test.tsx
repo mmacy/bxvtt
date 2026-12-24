@@ -290,6 +290,12 @@ describe('the line beside the actions', () => {
       const said = reasons(first.container);
       expect(said.length).toBeGreaterThan(3);
       expect(new Set(said)).toEqual(new Set(['You have no character in the party.']));
+      // What a friend did before the arrival is old, and what they do after it is news.
+      fireEvent.keyDown(document.body, { key: 'x' });
+      act(() => useMapFeedback.setState({ message: null }));
+      expect(statusLine(first.container)).toHaveAttribute('data-empty');
+      act(() => first.store.setState({ feed: [entry(5, ruth), entry(6, ruth)] }));
+      expect(statusLine(first.container)).toHaveTextContent('Ruth moved the party.');
       first.unmount();
       expect(statusLine(play(snapshot).container)).toHaveTextContent('Ruth moved the party.');
     });
