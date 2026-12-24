@@ -6,10 +6,11 @@
 import type { CompanionView, MemberView, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { conditionLabel, type TextContext } from '@bxvtt/shared/text';
 import { levelClassLine } from '@/app/display';
+import { STATUS_LABELS } from './model';
 import { choiceTipLine, menuChoices, noChoiceReason, type BodyAt, type Choice, type Place } from './choices';
 
 /** The most lines a tip shows. */
-export const TIP_LINES = 4;
+export const TIP_LINES = 5;
 
 /** What the tip may say about the figure under the pointer, from the board's own figures. */
 export interface TipToken {
@@ -18,6 +19,8 @@ export interface TipToken {
   /** A monster's hit points, which the board gives only to a referee with the lens on. */
   hp?: { current: number; max: number } | null;
   unseen?: boolean;
+  /** Whether the game plays the member's turn this round. */
+  played?: boolean;
   /** Whether the referee's state lists the invisible condition on the monster, for an unseen one. */
   invisible?: boolean;
 }
@@ -80,6 +83,7 @@ export function tipLines(input: TipInput): string[] {
         lines.push(`${Math.max(0, member.current_hp)} of ${member.max_hp} hit points`);
       const conditions = member.conditions.map(conditionLabel);
       if (conditions.length > 0) lines.push(conditions.join(', '));
+      if (token.played) lines.push(STATUS_LABELS.played);
     }
     return lines.slice(0, TIP_LINES);
   }

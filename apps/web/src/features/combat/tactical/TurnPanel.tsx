@@ -32,7 +32,6 @@ import {
   useTextContext,
 } from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
-import { actsWithoutOrders } from '../confusion';
 import { FreeReadyButton, readyingIsFree } from '../FreeReady';
 import { type ActingMember } from '../model';
 import type { BattlePerson } from '../people';
@@ -285,7 +284,7 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
   const section = useRef<HTMLElement>(null);
   if (view === null || state === null) return null;
 
-  const status = memberStatus(view, member.id, state.session_plays);
+  const status = memberStatus(view, member.id);
   const owner = people.ownerOf(member.id);
   const yours = mine.includes(member.id);
   const preview = state.turns[member.id];
@@ -307,11 +306,9 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
         {describeRejection({ code: 'tactical.actor.waiting', params: { character: member.id } }, ctx)}
       </p>
     );
-  } else if (status === 'left') {
+  } else if (status === 'left' || status === 'played') {
+    // The Party list under the panel says so.
     body = null;
-  } else if (status === 'confused') {
-    // Nobody gives a deserter orders, so there are none to act without.
-    body = yours && !member.deserting && <p className={styles.hint}>{actsWithoutOrders(member.name)}</p>;
   } else if (sheet === null) {
     // A companion whom the referee controls. The status line says who everyone waits for.
     body = referee && acting && (
@@ -340,7 +337,7 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
       <div className={styles.card} data-turn-card="">
         <div className={styles.cardHead}>
           <h3 className={styles.name}>{member.name}</h3>
-          {member.deserting && !dead ? (
+          {member.deserting && !dead && status !== 'played' ? (
             <Badge tone="danger">Deserting</Badge>
           ) : member.companion !== null && sheet === null ? (
             <OrdersMark id={member.id} person={member} />

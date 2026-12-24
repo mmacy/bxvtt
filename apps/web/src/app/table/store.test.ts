@@ -130,7 +130,6 @@ describe('reduceServerMessage', () => {
       refusals: [],
       previous: {},
       turns: {},
-      session_plays: [],
       unavailable: false,
     };
     state = apply(state, { type: 'tactical', tactical });

@@ -85,6 +85,8 @@ export interface BoardToken {
   selected?: boolean;
   /** Whether the selected member can attack or choose this figure. */
   target?: boolean;
+  /** Whether the game plays the member's turn this round, so nobody gives them orders. */
+  played?: boolean;
   /** A figure the party can't see, which only a referee's board shows. */
   unseen?: boolean;
   /** Whether to draw the hit point bar of a figure that is unhurt, as the referee's lens does for every monster. */

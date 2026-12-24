@@ -28,7 +28,6 @@ import styles from './tactical.module.css';
  */
 function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
   const view = useTacticalView();
-  const { state } = useTacticalSlice();
   const inPhases = usePartyInPhases();
   if (view === null) return null;
   return (
@@ -36,7 +35,7 @@ function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
       <SectionLabel>Party</SectionLabel>
       <ul className={styles.members}>
         {fighters.map((fighter) => {
-          const status = listedStatus(memberStatus(view, fighter.person.id, state?.session_plays), inPhases);
+          const status = listedStatus(memberStatus(view, fighter.person.id), inPhases);
           return (
             <li key={fighter.person.id}>
               <MemberLine fighter={fighter} status={status}>
