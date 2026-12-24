@@ -142,6 +142,102 @@
                     ]
                   },
                   {
+                    "id": "board",
+                    "kind": "custom",
+                    "description": "A board has the marks of nine pilots.",
+                    "referee_notes": "REFEREE-ONLY Eight of them drowned.",
+                    "uses": [
+                      {
+                        "id": "pilot-1-secret",
+                        "label": "Read the mark of Aldous",
+                        "turns": 0
+                      },
+                      {
+                        "id": "pilot-2-secret",
+                        "label": "Read the mark of Berrin",
+                        "turns": 0
+                      },
+                      {
+                        "id": "pilot-3-secret",
+                        "label": "Read the mark of Cass",
+                        "turns": 0
+                      },
+                      {
+                        "id": "pilot-4-secret",
+                        "label": "Read the mark of Dunstan",
+                        "turns": 0
+                      },
+                      {
+                        "id": "pilot-5-secret",
+                        "label": "Read the mark of Ede",
+                        "turns": 0
+                      },
+                      {
+                        "id": "pilot-6-secret",
+                        "label": "Read the mark of Fenn",
+                        "turns": 0
+                      },
+                      {
+                        "id": "pilot-7-secret",
+                        "label": "Read the mark of Gorse",
+                        "turns": 0
+                      },
+                      {
+                        "id": "pilot-8-secret",
+                        "label": "Read the mark of Hob",
+                        "turns": 0
+                      },
+                      {
+                        "id": "pilot-9-secret",
+                        "label": "Read the mark of Isolde",
+                        "turns": 0
+                      },
+                      {
+                        "id": "cut-secret",
+                        "label": "Cut the names of the whole party into the last clear space on the board",
+                        "turns": 0,
+                        "price": {
+                          "value_cp": 250,
+                          "items": [
+                            {
+                              "item_id": "torch",
+                              "quantity": 1
+                            }
+                          ]
+                        },
+                        "narrative": {
+                          "success": "The names join the others."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "north-post",
+                    "kind": "custom",
+                    "description": "A mooring post leans at the north edge.",
+                    "referee_notes": "REFEREE-ONLY Nothing is tied here.",
+                    "use": {
+                      "label": "Loose the line",
+                      "turns": 0,
+                      "narrative": {
+                        "success": "The north line falls slack."
+                      }
+                    }
+                  },
+                  {
+                    "id": "south-post",
+                    "kind": "custom",
+                    "description": "A mooring post leans at the south edge.",
+                    "referee_notes": "REFEREE-ONLY Nothing is tied here.",
+                    "use": {
+                      "label": "Loose the line",
+                      "turns": 0,
+                      "narrative": {
+                        "success": "The south line falls slack."
+                      }
+                    }
+                  },
+                  {
                     "id": "shrine",
                     "kind": "custom",
                     "description": "A heron of black wood stands in a niche.",

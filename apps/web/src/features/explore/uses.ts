@@ -64,6 +64,7 @@ export function entryForUse(
     type: 'submenu',
     label,
     icon,
+    description,
     items: [
       { type: 'label', label: 'Choose who does this' },
       ...able.map((member) => ({
@@ -81,16 +82,21 @@ export function entryForUse(
 
 /**
  * The uses of every thing where the party stands, for a menu, while the party explores. A thing with several uses has the
- * start of its description over them.
+ * start of its description over them, and so has each of two things whose one use has the same label.
  */
 export function thingUseEntries(ctx: ActionContext): MenuEntry[] {
   if (ctx.here?.exploring !== true) return [];
   const things = featuresToUse(ctx.here);
   const entries = (thing: HereFeature) => thing.uses.map((use) => entryForUse(ctx, thing, use));
+  const plain = ({ id, uses: [use, ...others] }: HereFeature) =>
+    others.length === 0 &&
+    !things.some(
+      (other) => other.id !== id && other.uses.length === 1 && other.uses[0]?.label === use?.label,
+    );
   return joinGroups(
-    things.filter((thing) => thing.uses.length === 1).flatMap(entries),
+    things.filter(plain).flatMap(entries),
     ...things
-      .filter((thing) => thing.uses.length > 1)
+      .filter((thing) => !plain(thing))
       .map((thing): MenuEntry[] => {
         const name = cacheSnippet(thing);
         return [...(name === null ? [] : [{ type: 'label' as const, label: name }]), ...entries(thing)];

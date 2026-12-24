@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { usePlaceNews } from '@/app';
 import { Badge, Button, DropdownMenu } from '@/ui';
 import type { ActionContext } from './actions';
+import { focusMapAfterAct } from './mapFocus';
 import { entryForUse, usesRefusal, type UsableThing } from './uses';
 import styles from './explore.module.css';
 
@@ -15,7 +16,8 @@ function useFreshUses(thing: UsableThing): string[] {
 /**
  * The control on a thing's row for what the party can do with it: a button for one use, with the author's label and the
  * price, and one menu for several. A use that only some members can do lists the members. A room's things have it, and it
- * reads nothing of the room, so that a person or a place in town can have it too.
+ * reads nothing of the room, so that a person or a place in town can have it too. While the party explores, focus goes to
+ * the map after an act, so the arrow keys move the party.
  *
  * @param thing - The thing and its uses, which are the ones bxapi offers now.
  * @param blocked - Why nothing here can be done, which turns the control off, or `null`.
@@ -36,6 +38,13 @@ export function ThingUses({
   // The click that opens the menu takes the marks off the page, so the menu remembers them until it closes.
   const [marked, setMarked] = useState<readonly string[]>([]);
   if (fresh.length > 0 && fresh.some((id) => !marked.includes(id))) setMarked(fresh);
+  const acting: ActionContext = {
+    ...ctx,
+    run: (command, options) => {
+      ctx.run(command, options);
+      if (ctx.view.mode === 'exploring') focusMapAfterAct();
+    },
+  };
   const [only] = thing.uses;
   if (only === undefined) return null;
   const refusal = blocked ?? usesRefusal(ctx, thing);
@@ -47,7 +56,7 @@ export function ThingUses({
     'aria-describedby': describedBy,
   } as const;
   if (thing.uses.length === 1) {
-    const entry = entryForUse(ctx, thing, only);
+    const entry = entryForUse(acting, thing, only);
     const off = refusal ?? (entry.disabled === true ? (entry.disabledReason ?? null) : null);
     return (
       <div className={styles.sceneRowButtons}>
@@ -82,7 +91,7 @@ export function ThingUses({
       {badge}
       <DropdownMenu
         align="end"
-        items={thing.uses.map((use) => entryForUse(ctx, thing, use, marked.includes(use.id)))}
+        items={thing.uses.map((use) => entryForUse(acting, thing, use, marked.includes(use.id)))}
         onOpenChange={(open) => {
           if (!open) setMarked([]);
         }}

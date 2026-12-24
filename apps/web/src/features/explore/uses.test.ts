@@ -71,10 +71,16 @@ describe('entryForUse', () => {
 
   it('asks who does it when the answers differ, able members first and the others off with the reason', () => {
     const { ctx, run } = context();
-    const entry = entryForUse(ctx, ferryman, {
-      ...ask,
-      member_rejections: { [WREN]: asleep(WREN), [ODO]: [], [HILD]: [] },
-    });
+    const entry = entryForUse(
+      ctx,
+      ferryman,
+      {
+        ...ask,
+        member_rejections: { [WREN]: asleep(WREN), [ODO]: [], [HILD]: [] },
+      },
+      true,
+    );
+    expect(entry).toMatchObject({ description: 'New' });
     if (entry.type !== 'submenu') throw new Error('Nobody asked who does it.');
     expect(entry.items).toMatchObject([
       { type: 'label', label: 'Choose who does this' },
@@ -125,6 +131,27 @@ describe('usesRefusal', () => {
 });
 
 describe('thingUseEntries', () => {
+  it('names two things whose one use has the same label', () => {
+    const { ctx } = context();
+    const post = (id: string, description: string) =>
+      hereFeature({
+        id,
+        kind: 'custom',
+        description,
+        uses: [aUse({ id: `use:${id}`, label: 'Loose the line' })],
+      });
+    const features = [post('a', 'The north post.'), post('b', 'The south post.')];
+    const here = { exploring: true, features } as unknown as ActionContext['here'];
+    const entries = thingUseEntries({ ...ctx, here });
+    expect(entries.map((entry) => ('label' in entry ? entry.label : '-'))).toEqual([
+      'The north post.',
+      'Loose the line',
+      '-',
+      'The south post.',
+      'Loose the line',
+    ]);
+  });
+
   it('puts the start of the description over a thing with several uses', () => {
     const { ctx } = context();
     const bell = hereFeature({

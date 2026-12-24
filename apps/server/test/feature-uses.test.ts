@@ -183,6 +183,10 @@ describe.each([
       await expect(alice.client.sendCommand(tableId, forOdo)).rejects.toMatchObject({
         problem: { code: 'forbidden' },
       });
+      // While Bob is away, whoever is here stands in for him.
+      await bob.client.setAway(tableId, true);
+      await must(alice, forOdo);
+      await bob.client.setAway(tableId, false);
       await must(bob, forOdo);
     }
     const { events } = await must(alice, await useOf('ferryman', 'Ask about the river'));
@@ -210,8 +214,12 @@ describe.each([
   });
 
   it('offers a use beside calm creatures, and refuses each one while creatures that aren’t calm are here', async () => {
+    const bell = await useOf('green bell', 'Ring the bell');
     const met = await must(alice, { command_type: 'move_party', direction: 'east' });
     expect(met.game.mode).toBe('encounter');
+    // The bell is in the room the party left.
+    const left = await alice.client.sendCommand(tableId, bell);
+    expect(left.rejections.map(({ code }) => code)).toEqual(['exploration.feature.unknown']);
     await must(alice, await useOf('winch', 'Turn the winch'));
     await must(alice, { command_type: 'part_ways' });
     const { game } = await must(alice, { command_type: 'move_party', direction: 'east' });

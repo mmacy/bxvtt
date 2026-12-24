@@ -7,13 +7,25 @@ import { describeViolations, seriousViolations } from './support/a11y';
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
 import { force, gameOnTheJetty, openGame, reedLanding } from './support/game';
-import { openScene, scenePanel } from './support/map';
+import { dungeonMap, openScene, scenePanel } from './support/map';
 import { enterDungeon, openTable, send, setupTable } from './support/table';
 
 const PHONE = { viewport: { width: 390, height: 844 } };
 
 /** The row of the thing whose description contains some words. */
 const row = (page: Page, words: string) => scenePanel(page).getByRole('listitem').filter({ hasText: words });
+
+/** The board's last use, whose words are longer than a menu is wide. */
+const LONG_USE =
+  'Cut the names of the whole party into the last clear space on the board, 2 gp, 5 sp, and a torch';
+
+/** Expects every word of the board's last use to be inside its item. */
+async function readsWhole(page: Page): Promise<void> {
+  const label = page.getByRole('menuitem', { name: LONG_USE }).getByText(LONG_USE);
+  await label.scrollIntoViewIfNeeded();
+  await expect(label).toBeInViewport({ ratio: 1 });
+  expect(await label.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+}
 
 /** The line beside the party's actions. */
 const line = (page: Page) => page.locator('[data-status-line]');
@@ -57,7 +69,7 @@ test('each use of a thing has its price and its answer, and a use that appears i
 
   await row(page, 'heron').getByRole('button', { name: 'Use' }).click();
   await expect(items).toHaveText([
-    'Light the lamp, torch',
+    'Light the lamp, a torch',
     'Leave an offering, 5 gp and 2 torches',
     /^Gild the heron, 800,000 gp/,
   ]);
@@ -103,6 +115,7 @@ test('a use asks who does it only while the answers of the members differ, by ke
     },
   });
   await expect(line(page)).toHaveText('The note goes out over the reeds.');
+  await expect(dungeonMap(page)).toBeFocused();
 
   // A thing with several opens the list beside the use.
   await row(page, 'ferryman').getByRole('button', { name: 'Use' }).focus();
@@ -112,6 +125,30 @@ test('a use asks who does it only while the answers of the members differ, by ke
   await expect(page.getByRole('menuitem', { name: second.name })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(line(page)).toHaveText('He says the water is low.');
+  await expect(dungeonMap(page)).toBeFocused();
+});
+
+test('ten uses, a long label, and two things alike each work', async ({ crew }) => {
+  const wren = await crew.person('Wren');
+  const { page } = wren;
+  const { tableId } = await gameOnTheJetty({ starter: wren });
+  await openGame(page, tableId);
+  await openScene(page);
+  await row(page, 'nine pilots').getByRole('button', { name: 'Use' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem')).toHaveCount(10);
+  await page.keyboard.press('End');
+  await expect(page.getByRole('menuitem', { name: LONG_USE })).toBeFocused();
+  await readsWhole(page);
+  await page.screenshot({ path: `${SCREENS_DIR}/uses-ten.png` });
+  await page.keyboard.press('Enter');
+  await expect(line(page)).toHaveText('The names join the others.');
+
+  for (const side of ['south', 'north']) {
+    await row(page, `the ${side} edge`).getByRole('button', { name: 'Loose the line' }).click();
+    await expect(line(page)).toHaveText(`The ${side} line falls slack.`);
+    await expect(dungeonMap(page)).toBeFocused();
+  }
 });
 
 test('on a phone the menu, the list of members, and the reasons fit the screen', async ({ crew }) => {
@@ -136,6 +173,13 @@ test('on a phone the menu, the list of members, and the reasons fit the screen',
   await page.screenshot({ path: `${SCREENS_DIR}/uses-phone.png` });
   await member.click();
   await expect(line(page)).toHaveText('He bites the coin.');
+  // The new use asks who does it, and still has its mark.
+  await row(page, 'ferryman').getByRole('button', { name: 'Use' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Board the ferry' })).toHaveAccessibleDescription('New');
+  await page.keyboard.press('Escape');
+  await row(page, 'nine pilots').getByRole('button', { name: 'Use' }).click();
+  await readsWhole(page);
+  await page.screenshot({ path: `${SCREENS_DIR}/uses-ten-phone.png` });
 });
 
 test('calm creatures leave a thing its use, and hostile ones turn its button off', async ({ crew }) => {
@@ -180,6 +224,9 @@ test("a friend's member isn't on the list, and their refusal isn't a reason to a
   await row(ana.page, 'green bell').getByRole('button', { name: 'Ring the bell' }).click();
   await expect(line(ana.page)).toHaveText('The note goes out over the reeds.');
   await expect(ana.page.getByRole('menu')).toHaveCount(0);
+  await expect(
+    ben.page.getByRole('region', { name: 'Story' }).getByText('The note goes out over the reeds.'),
+  ).toHaveCount(1);
   // Ben's only member can't, and the party still can.
   await row(ben.page, 'green bell').getByRole('button', { name: 'Ring the bell' }).click();
   await expect(line(ben.page)).toHaveText('The note goes out over the reeds.');
@@ -198,7 +245,7 @@ test("a friend's member isn't on the list, and their refusal isn't a reason to a
   await expect(members.filter({ hasText: first.name })).toHaveCount(0);
 });
 
-test('at a table with a referee the caller has the same row, and another player reads why not', async ({
+test('at a table with a referee the caller and the referee have the same row, and another player reads why not', async ({
   crew,
 }) => {
   const ruth = await crew.person('Ruth');
@@ -234,4 +281,9 @@ test('at a table with a referee the caller has the same row, and another player 
   await expect(
     sam.page.getByRole('region', { name: 'Story' }).getByText('He says the water is low.'),
   ).toBeVisible();
+  await openTable(ruth.page, setup.path);
+  await openScene(ruth.page);
+  await row(ruth.page, 'ferryman').getByRole('button', { name: 'Use' }).click();
+  await ruth.page.getByRole('menuitem', { name: 'Pay the toll, 2 gp and 5 sp' }).click();
+  await expect(sam.page.getByRole('region', { name: 'Story' }).getByText('He bites the coin.')).toBeVisible();
 });

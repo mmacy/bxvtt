@@ -204,9 +204,13 @@ describe('the uses of a feature', () => {
       featureUseLabel({ label: 'Light the lamp', price });
     expect(label(null)).toBe('Light the lamp');
     expect(label({ value_cp: 250, items: [] })).toBe('Light the lamp, 2 gp and 5 sp');
-    expect(label({ value_cp: 0, items: [{ ...torch, quantity: 1 }] })).toBe('Light the lamp, torch');
+    expect(label({ value_cp: 0, items: [{ ...torch, quantity: 1 }] })).toBe('Light the lamp, a torch');
     expect(label({ value_cp: 1000, items: [{ ...torch, quantity: 2 }] })).toBe(
       'Light the lamp, 10 gp and 2 torches',
+    );
+    // Coins and items are one list, so "and" comes once.
+    expect(label({ value_cp: 250, items: [{ ...torch, quantity: 1 }] })).toBe(
+      'Light the lamp, 2 gp, 5 sp, and a torch',
     );
   });
 

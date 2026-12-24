@@ -450,14 +450,17 @@ export function formatGold(gp: number): string {
  * 3 sp, and 5 cp`, or `nothing`. bxapi gives a wage and a debt in copper pieces.
  */
 export function formatCopper(cp: number): string {
+  return joinList(copperParts(cp)) || 'nothing';
+}
+
+/** The coins of {@link formatCopper}, for a list that names other things too: `2 gp` and `5 sp`. It's empty for 0. */
+export function copperParts(cp: number): string[] {
   const parts = [
     [Math.floor(cp / 100), 'gp'],
     [Math.floor((cp % 100) / 10), 'sp'],
     [cp % 10, 'cp'],
   ] as const;
-  return (
-    joinList(parts.flatMap(([n, coin]) => (n === 0 ? [] : [`${formatInteger(n)} ${coin}`]))) || 'nothing'
-  );
+  return parts.flatMap(([n, coin]) => (n === 0 ? [] : [`${formatInteger(n)} ${coin}`]));
 }
 
 /**

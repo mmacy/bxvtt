@@ -105,6 +105,8 @@ The Toll at Crookback Bridge uses open sky and darkness. See [Included and custo
 
 The room's list has the buttons for treasure, dropped goods, and stairs. `U` takes the stairs, trapdoor, or chute that the party stands on.
 
+Right-click any square, wall, or door on the map (or press `Shift+F10` with the map focused) to open a context menu with the actions valid at that spot.
+
 ### Use a lever, a shrine, or a ferryman
 
 Some things in a room have a use, such as a lever to pull or a ferryman to pay. The room's list shows what the party can do with each:
@@ -115,8 +117,6 @@ Some things in a room have a use, such as a lever to pull or a ferryman to pay. 
 - **Who does it:** When some of the characters you give orders to can do it and others can't, choose who does it. Otherwise the first character in marching order who can act does it.
 
 A use can appear or go away as the adventure goes on. A new one has a **New** badge until your next click or key. While the party meets monsters that aren't calm, the buttons are unavailable. Beside calm ones, you can still use what's in the room.
-
-Right-click any square, wall, or door on the map (or press `Shift+F10` with the map focused) to open a context menu with the actions valid at that spot.
 
 ### Doors
 

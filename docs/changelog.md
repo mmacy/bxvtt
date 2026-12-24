@@ -29,6 +29,7 @@ This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later.
 ### Changed
 
 - **Calm monsters don't stop you from using what's in the room (`@bxvtt/web`):** During an encounter with calm monsters, the levers and other things in the room keep their buttons. With other monsters there, each button is unavailable, with a reason such as "The goblins are here."
+- **A long menu item wraps (`@bxvtt/web`):** Before, the end of a long label was cut off.
 - **The room's list replaces Use something here (`@bxvtt/web`):** The **More** menu no longer has the form.
 - **A retainer can take over for an employer turned to stone (`@bxvtt/web`, `@bxvtt/server`):** Before, the employer had to be dead.
 - **The party pays for equipment (`@bxvtt/web`):** The buyer pays first, and then the rest of the party in marching order. The feed says who paid. The outfitter refuses a purchase only when the whole party doesn't have the coins, so it no longer offers **Give coins**.

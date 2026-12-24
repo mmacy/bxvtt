@@ -28,7 +28,7 @@ import { adventureGates, gateConditions, triggerTitle, triggerTitles, type GateS
 import {
   capitalizeFirst,
   classInSentence,
-  formatCopper,
+  copperParts,
   formatInteger,
   joinList,
   lowerFirst,
@@ -499,11 +499,10 @@ function registerItemNames(
   }
 }
 
-/** What a use costs, for the middle of a sentence: `150 gp`, or `10 gp and 2 torches`. */
+/** What a use costs, as one list: `150 gp`, `10 gp and 2 torches`, or `2 gp, 5 sp, and a torch`. */
 function priceText(price: components['schemas']['PriceView']): string {
-  const coin = price.value_cp ?? 0;
   return joinList([
-    ...(coin > 0 ? [formatCopper(coin)] : []),
+    ...copperParts(price.value_cp ?? 0),
     ...(price.items ?? []).map(({ name = '', name_plural = '', quantity = 1 }) =>
       quantity === 1
         ? itemPhrase(itemNounFromName(name))
@@ -514,7 +513,7 @@ function priceText(price: components['schemas']['PriceView']): string {
 
 /**
  * What to call a use of a feature on its button: the author's label, and what the use costs, such as `Ring the bell`,
- * `Buy a rumour, 10 gp`, `Light the lamp, torch`, or `Leave an offering, 5 gp and 2 torches`.
+ * `Buy a rumour, 10 gp`, `Light the lamp, a torch`, or `Leave an offering, 5 gp and 2 torches`.
  *
  * @param use The use, from the player view.
  */
@@ -522,13 +521,7 @@ export function featureUseLabel(use: {
   label: string;
   price?: components['schemas']['PriceView'] | null;
 }): string {
-  const coin = use.price?.value_cp ?? 0;
-  const cost = joinList([
-    ...(coin > 0 ? [formatCopper(coin)] : []),
-    ...(use.price?.items ?? []).map(({ name = '', name_plural = '', quantity = 1 }) =>
-      quantity === 1 ? name : `${formatInteger(quantity)} ${name_plural || name}`,
-    ),
-  ]);
+  const cost = use.price == null ? '' : priceText(use.price);
   return cost === '' ? use.label : `${use.label}, ${cost}`;
 }
 
