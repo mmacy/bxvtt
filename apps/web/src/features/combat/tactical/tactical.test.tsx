@@ -1,5 +1,5 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
-import type { CommandResult, GameState } from '@bxvtt/shared/protocol';
+import type { CommandResult, FeedEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
@@ -282,6 +282,80 @@ describe('confirmations', () => {
     expect(within(dialog).getByText(/^Brenna won't get to /)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  describe('after a move', () => {
+    /** The fixture's round, in which each member with an ID in `movers` has moved and can move farther, and no more. */
+    function afterMoves(movers: readonly string[], others: readonly string[] = []) {
+      const snapshot = fixtureSnapshot('tactical-round', 'player');
+      const { game, tactical } = snapshot;
+      const view = game?.view.encounter?.tactical;
+      if (!game || !view || !tactical) throw new Error('The fixture has no battle on the grid.');
+      const event = (fields: Record<string, unknown>) => ({ visibility: 'player', ...fields });
+      const entries = [
+        {
+          kind: 'game',
+          id: 'entry-1',
+          seq: 1,
+          session_id: game.session_id,
+          events: [
+            event({ event_type: 'tactical_round', code: 'tactical.round.opened', round: view.round }),
+            ...movers.map((id) =>
+              event({
+                event_type: 'combatant_moved',
+                code: 'tactical.combatant.moved',
+                combatant_id: id,
+                cost: 2,
+                path: [
+                  [0, 0],
+                  [1, 0],
+                ],
+              }),
+            ),
+          ],
+        } as unknown as FeedEntry,
+      ];
+      snapshot.feed = { entries, has_more: false };
+      for (const id of [...movers, ...others])
+        Object.assign(tactical.turns[id] ?? {}, { attacks: [], body_attacks: [], magic: [] });
+      return snapshot;
+    }
+
+    it("ends the member's turn with no question when only movement is left over", async () => {
+      const api = createFakeApi();
+      const snapshot = afterMoves(['character-0001']);
+      api.sendCommand.mockResolvedValue(accepted(snapshot.game as GameState));
+      useTacticalUi.setState({ selected: 'character-0001' });
+      const { user } = screenOf(snapshot, api);
+      await user.click(screen.getByRole('button', { name: "End Brenna's turn" }));
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(api.sendCommand).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves such a member out of the question that ends the party's turn", async () => {
+      const snapshot = afterMoves(['character-0001']);
+      useTacticalUi.setState({ selected: 'character-0001' });
+      const { user } = screenOf(snapshot);
+      await user.click(screen.getByRole('button', { name: "End the party's turn" }));
+      const dialog = await screen.findByRole('alertdialog', { name: "End the party's turn?" });
+      expect(dialog).not.toHaveTextContent('Brenna');
+      expect(dialog).toHaveTextContent('Wren');
+    });
+
+    it('turns Delay off with the reason, and leaves it on for a member who has not moved', () => {
+      const moved = afterMoves(['character-0001']);
+      if (moved.table) moved.table.settings.ruleset.individual_initiative = true;
+      useTacticalUi.setState({ selected: 'character-0001' });
+      const first = screenOf(moved);
+      const delay = screen.getByRole('button', { name: /^Delay/ });
+      expect(delay).toHaveAttribute('aria-disabled', 'true');
+      expect(delay).toHaveAccessibleDescription('Brenna has spent movement this turn.');
+      first.unmount();
+      const still = afterMoves([]);
+      if (still.table) still.table.settings.ruleset.individual_initiative = true;
+      screenOf(still);
+      expect(screen.getByRole('button', { name: /^Delay/ })).not.toHaveAttribute('aria-disabled', 'true');
+    });
   });
 
   it("asks before ending the party's turn while members can still act", async () => {

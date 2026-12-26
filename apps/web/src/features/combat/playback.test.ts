@@ -103,7 +103,6 @@ const round: AnyEvent[] = [
     keys: [],
     non_regenerable: false,
   }),
-  p({ event_type: 'monster_fled', code: 'battle.side.fled', group_id: 'group-0001' }),
   {
     event_type: 'morale_checked',
     code: 'combat.morale.broke',
@@ -114,6 +113,7 @@ const round: AnyEvent[] = [
     modifier: 0,
     held: false,
   },
+  p({ event_type: 'monster_fled', code: 'battle.side.fled', group_id: 'group-0001' }),
   {
     event_type: 'effect_ticked',
     code: 'effects.effect.ticked',
@@ -148,8 +148,15 @@ describe('buildBeats', () => {
     const ctx = contextFromPlayerView(view);
     const player = buildBeats(round, ctx, { includeReferee: false, lookup });
     const referee = buildBeats(round, ctx, { includeReferee: true, lookup });
-    expect(player.some((b) => b.referee)).toBe(false);
-    expect(referee.filter((b) => b.referee)).toHaveLength(1);
+    // A beat can join a referee event with the public one that says the same, so this looks inside every beat.
+    const hidden = (beats: ReturnType<typeof buildBeats>) =>
+      beats
+        .flatMap((b) => [...b.events, ...(b.applies ?? [])])
+        .filter((e) => e.visibility === 'referee')
+        .map((e) => e.event_type);
+    expect(hidden(player)).toEqual([]);
+    expect(hidden(referee)).toContain('morale_checked');
+    expect(player.some((b) => b.events.some((e) => e.event_type === 'monster_fled'))).toBe(true);
     expect(referee.flatMap((b) => b.events).some((e) => e.event_type === 'effect_ticked')).toBe(false);
   });
 
@@ -539,7 +546,7 @@ describe('the melee on the track during playback', () => {
   it('words the blow with the moment the group turned to run, with the dice under it (R-4, R-12, R-13)', () => {
     const { beats } = blowOnTheRun('combat.attack.hit');
     expect(beats.map((beat) => beat.lines.map((line) => line.text))).toEqual([
-      ['The goblins break and run.'],
+      ["The goblins' morale breaks."],
       ['The goblins are now 90 feet away.'],
       ['Brenna hits Goblin 2 from behind with a dagger for 4 damage.'],
     ]);

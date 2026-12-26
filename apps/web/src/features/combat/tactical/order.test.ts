@@ -1,6 +1,6 @@
 import type { TacticalBattle, TacticalView } from '@bxvtt/shared/bxapi';
 import { describe, expect, it } from 'vitest';
-import { buildStrip, clipOf, greyed, NOT_CLIPPED, placeName, stripLabel } from './order';
+import { buildStrip, clipOf, greyed, NOT_CLIPPED, placeName, placesHeight, stripLabel } from './order';
 
 function viewOf(fields: Partial<TacticalView>): TacticalView {
   return {
@@ -69,6 +69,22 @@ describe('the strip under individual initiative', () => {
     expect(strip.kind === 'order' && strip.entries.map((e) => [e.id, e.state])).toEqual([
       ['character-0002', 'delayed'],
       ['monster-0001', 'waiting'],
+    ]);
+  });
+
+  it('marks a member whose delayed turn has come back as acting, and as done once it is over', () => {
+    const view = viewOf({
+      order: ['character-0002', 'character-0001'],
+      delayed: ['character-0001', 'character-0002'],
+      acting: ['character-0001'],
+    });
+    view.combatants = view.combatants.map((entry) =>
+      entry.id === 'character-0002' ? { ...entry, turn_over: true } : entry,
+    );
+    const strip = buildStrip({ view, ...base });
+    expect(strip.kind === 'order' && strip.entries.map((e) => [e.id, e.state])).toEqual([
+      ['character-0002', 'done'],
+      ['character-0001', 'acting'],
     ]);
   });
 
@@ -216,6 +232,22 @@ describe('the greyed strip', () => {
 it('names an entry by the combatant and its state', () => {
   expect(placeName('Wren', 'acting')).toBe('Wren, acting');
   expect(placeName('Goblin 2', 'done')).toBe('Goblin 2, done');
+});
+
+describe('how tall the wrapped places are', () => {
+  /** Places on lines of 28 pixels, 6 apart, with the given number on each line. */
+  const lines = (...counts: number[]) =>
+    counts.flatMap((count, line) =>
+      Array.from({ length: count }, () => ({ top: 8 + line * 34, bottom: 36 + line * 34 })),
+    );
+
+  it('fits every line up to three, and stops at the third', () => {
+    expect(placesHeight([])).toBe(0);
+    expect(placesHeight(lines(4))).toBe(28);
+    expect(placesHeight(lines(7, 5))).toBe(62);
+    expect(placesHeight(lines(7, 7, 6))).toBe(96);
+    expect(placesHeight(lines(5, 5, 5, 5))).toBe(96);
+  });
 });
 
 describe('where the strip is clipped', () => {

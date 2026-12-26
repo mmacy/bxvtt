@@ -145,14 +145,43 @@ describe('the first round of the fixture', () => {
   });
 
   it('lists only the statuses that single a member out while the party acts in phases', () => {
-    expect(listedStatus('acting', true)).toBeNull();
-    expect(listedStatus('waiting', true)).toBeNull();
-    for (const status of ['done', 'delayed', 'disrupted', 'entering', 'left'] as const) {
-      expect(listedStatus(status, true)).toBe(status);
-    }
-    expect(listedStatus('acting', false)).toBe('acting');
-    expect(listedStatus('waiting', false)).toBe('waiting');
-    expect(listedStatus(null, true)).toBeNull();
+    const wren = 'character-0001';
+    const listed = (patch: Partial<TacticalView>, inPhases: boolean) =>
+      listedStatus({ ...view, acting: [], ...patch }, wren, inPhases);
+    expect(listed({ acting: [wren] }, true)).toBeNull();
+    expect(listed({}, true)).toBeNull();
+    expect(listed({ delayed: [wren] }, true)).toBe('delayed');
+    expect(listed({ left: [wren] }, true)).toBe('left');
+    expect(listed({ waiting: [wren] }, true)).toBe('entering');
+    expect(listed({ acting: [wren] }, false)).toBe('acting');
+    expect(listed({}, false)).toBe('waiting');
+    expect(listed({ round_open: false }, true)).toBeNull();
+    // Everyone acts at once in phases, so a lost spell singles its caster out. In a turn of their own, acting does.
+    expect(listed({ acting: [wren], disrupted: [wren] }, true)).toBe('disrupted');
+    expect(listed({ acting: [wren], disrupted: [wren], delayed: [wren] }, false)).toBe('acting');
+    expect(listed({ disrupted: [wren] }, false)).toBe('disrupted');
+  });
+
+  it('says that a member who delayed is delayed only until their turn comes back', () => {
+    const at = (patch: Partial<TacticalView>, over = false): TacticalView => ({
+      ...view,
+      delayed: ['character-0001'],
+      combatants: view.combatants.map((entry) =>
+        entry.id === 'character-0001' ? { ...entry, turn_over: over } : entry,
+      ),
+      ...patch,
+    });
+    expect(memberStatus(at({ acting: ['character-0002'] }), 'character-0001')).toBe('delayed');
+    expect(memberStatus(at({ acting: ['character-0001'] }), 'character-0001')).toBe('acting');
+    expect(memberStatus(at({ acting: ['character-0002'] }, true), 'character-0001')).toBe('done');
+  });
+
+  it('says that a move ends next to an enemy only when no web ends it', () => {
+    const move = { square: [1, 0], via: [0, 0], cost: 2, movement_left: 10, ends_move: true };
+    const hint = (hazards: string[]) =>
+      moveHint(preview({ moves: [{ ...move, hazards }] as TacticalTurnPreview['moves'] }), emptyContext());
+    expect(hint([])).toBe('Select a highlighted square to move. A move ends next to an enemy.');
+    expect(hint(['web'])).toBe('Select a highlighted square to move.');
   });
 
   it('names the next round between rounds', () => {

@@ -17,8 +17,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A page on designing adventures for play with no referee (docs):** [Design an adventure for play with no referee](adventures/designing-for-no-referee.md) covers choices, people, room texts, danger, and endings.
 - **`by_itself` in the request that opens a round on a grid (`@bxvtt/server`, `@bxvtt/shared`):** A client that opens a round without the user asking sends `by_itself: true` to `POST /api/tables/{t}/game/tactical/round`, or passes `byItself` to `openTacticalRound`. If the round is already open, the server doesn't send the user a `table_changed` notice.
 
+### Changed
+
+- **A shorter wait on your turn (`@bxvtt/server`):** When you play with friends and no referee, the game marks you as away after 1 minute without input on your turn in a battle on a grid with individual initiative. A friend who is present can then give orders for your characters. The limit for other waits for input stays at 2 minutes.
+
 ### Fixed
 
+- **Taking over a character starts a fresh count (`@bxvtt/server`):** In games with no referee, the server no longer counts time before a friend gave you a character or time from an earlier wait in the round. If you delay, the count starts again when your turn comes back. It also starts again when the game goes back to a save.
 - **Giving an item and waking a sleeper ask before they end a phase (`@bxvtt/web`):** In a battle on a grid, both count as acts of the spells phase. Before, they ended the movement and missile fire phases for the whole party without asking.
 - **A question in a battle on a grid follows the battle (`@bxvtt/web`):** While a question such as **End the movement phase?** is open, it names only the characters who still lose something. It closes when its action is no longer possible, when nobody loses anything by it, or when the battle ends. When the words of an open question change, or another question takes its place, the confirm button does nothing for half a second, so a double click can't answer words you haven't read.
 - **Waiting for your phase doesn't make you away (`@bxvtt/server`):** In a battle on a grid in a game with no referee, the 2 minutes without input don't count while someone else has something to do in an earlier phase.
@@ -32,6 +37,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Raise dead on the battle grid (`@bxvtt/web`):** When a party member has died, the button for *raise dead* opens a menu with the member's name. The menu also lists **Destroy undead**, which takes a monster on the board. Before, you could only choose creatures on the board, where dead party members don't appear.
 - **Targets that die while you choose (`@bxvtt/web`):** If a creature dies while you're choosing a target, you can no longer select it. Before, the board still offered it and the game refused the spell.
 - **Bodies under the keyboard cursor (`@bxvtt/web`):** If a monster dies on the square under the cursor, your screen reader announces the body as soon as it appears.
+- **Turn order wraps on wide screens (`@bxvtt/web`):** In a battle on a grid, the order strip shows up to three lines of names and scrolls to the current turn. The board stays in place as combatants fall. On narrow screens, the strip still scrolls sideways.
+- **Delayed turns in the Party list (`@bxvtt/web`):** When a delayed turn comes up, the **Party** list shows **Acting**. The list and the order strip used to mark the character as delayed even after the turn ended.
+- **A caster's turn after a disrupted spell (`@bxvtt/web`):** With individual initiative, the **Party** list shows **Acting** on the caster's turn. The caster's card shows **Spell disrupted**.
+- **Moves that end in a web (`@bxvtt/web`):** When a web stops a character, the tip reads "The move ends here." Your screen reader announces where the move ends. Both used to say the character would stop next to an enemy.
+- **Screen reader announcements when you switch characters (`@bxvtt/web`):** When you switch characters without moving the cursor, your screen reader announces any change in what `Enter` does.
+- **Moving onto a square with a body (`@bxvtt/web`):** Clicking a highlighted square or pressing `Enter` moves your character there. A click used to strike the body and end the turn. You can still choose a blow from the square's menu or **Strike a body**.
+- **Delay after spending movement (`@bxvtt/web`):** **Delay** becomes unavailable when a character spends movement, even on a blocked step. If you restore a game you saved after a move, the game can still offer **Delay** and then refuse it.
+- **Monsters that flee (`@bxvtt/web`):** The story and the account of the monsters' turns report when morale breaks. They used to say a monster ran even if it never moved. When fear or turning forces some monsters to flee, the story gives their number. The account reports an escape only when the monsters get away.
+- **Unused movement at the end of a turn (`@bxvtt/web`):** After a move, the game skips the question about ending a turn if only movement remains. This also applies to the party's turn. The question about ending the movement phase still names other characters who can move.
 
 ## [0.27.0] - 2026-12-25
 

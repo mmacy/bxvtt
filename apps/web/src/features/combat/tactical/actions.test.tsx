@@ -663,6 +663,26 @@ describe('the other actions', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Cast / })).not.toBeInTheDocument();
   });
+
+  it('shows the spell disrupted badge on the card once the caster takes a turn of their own', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const view = snapshot.game?.view.encounter?.tactical;
+    if (!view || !snapshot.table) throw new Error('The fixture has no battle on the grid.');
+    snapshot.table.settings.ruleset.individual_initiative = true;
+    view.side_acting = null;
+    view.phase = null;
+    view.acting = [BRENNA];
+    view.disrupted = [BRENNA];
+    view.delayed = [BRENNA];
+    useTacticalUi.setState({ selected: BRENNA });
+    renderWithTable(<BattleTab />, { snapshot });
+    const party = within(screen.getByRole('region', { name: 'Party' }));
+    expect(party.getByText('Acting')).toBeInTheDocument();
+    expect(party.queryByText('Spell disrupted')).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: "Brenna's turn" })).getByText('Spell disrupted'),
+    ).toBeInTheDocument();
+  });
 });
 
 describe('choices older than the game', () => {

@@ -50,8 +50,8 @@ export interface TacticalBoardProps {
    */
   describeCursor?: (cursor: BoardCursor) => string | undefined;
   /**
-   * Something that {@link TacticalBoardProps.describeCursor} reads and that arrives after the cursor moved, such as a
-   * preview. When it changes, the cursor's square is announced again if the screen now says something else of it.
+   * Something that {@link TacticalBoardProps.describeCursor} reads and that can change while the cursor stays, such as
+   * whose turn it describes or a preview. When it or the selected figure changes, the cursor's square is announced again if the screen now says something else of it.
    */
   described?: unknown;
   /** Gives the board to a ref, or null while it isn't mounted. Its methods animate and move the camera. */
@@ -126,7 +126,6 @@ export function TacticalBoard(props: TacticalBoardProps) {
   useEffect(() => {
     if (!board) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    let at: BoardCursor | null = null;
     let said = '';
     const announceSoon = (text: string): void => {
       if (timer) clearTimeout(timer);
@@ -144,13 +143,13 @@ export function TacticalBoard(props: TacticalBoardProps) {
       onChoose: (cursor) => latest.current.onChoose?.(cursor) ?? false,
       cursorStart: () => latest.current.cursorStart?.(),
       onCursor: (cursor) => {
-        at = cursor;
         announceSoon(sentence(cursor));
         latest.current.onCursor?.(cursor);
       },
     });
     sayAgain.current = () => {
-      if (at !== null && sentence(at) !== said) announceSoon(sentence(at));
+      const now = sentence(board.cursorPlace);
+      if (now !== '' && now !== said) announceSoon(now);
     };
     return () => {
       sayAgain.current = null;
@@ -159,9 +158,6 @@ export function TacticalBoard(props: TacticalBoardProps) {
   }, [board]);
 
   useEffect(() => {
-    if (props.described != null) sayAgain.current?.();
-  }, [props.described]);
-  useEffect(() => {
     board?.setSpeed(props.speed ?? 1);
   }, [board, props.speed]);
   useEffect(() => board?.setCovered(props.covered ?? 0), [board, props.covered]);
@@ -169,6 +165,11 @@ export function TacticalBoard(props: TacticalBoardProps) {
   useEffect(() => board?.setTokens(tokens), [board, tokens]);
   useEffect(() => board?.setBodies(bodies), [board, bodies]);
   useEffect(() => board?.setEffects(effects), [board, effects]);
+  // The board's own sentence says where the square is from the selected figure, so this follows the figures.
+  const selected = tokens.find((token) => token.selected)?.id;
+  useEffect(() => {
+    if (props.described != null) sayAgain.current?.();
+  }, [props.described, selected]);
   useEffect(() => board?.setHighlights(highlights), [board, highlights]);
 
   return (

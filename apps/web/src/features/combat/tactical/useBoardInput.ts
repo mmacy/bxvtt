@@ -79,7 +79,7 @@ export interface BoardInput {
   aiming: string | null;
   /** Whom else a spell or an item can reach from the creature under the pointer, for the tip. */
   reach: string | null;
-  /** What the preview said last, which {@link BoardInput.describeCursor} reads. */
+  /** What {@link BoardInput.describeCursor} reads: whose turn it is, the turn's and the pick's choices, and what the preview said last. */
   previewed: unknown;
   /** Whether a pick is waiting, so a click chooses a target or an aim and the tip says no more than what is there. */
   picking: boolean;
@@ -127,6 +127,13 @@ export function useBoardInput({
   const [cursor, setCursorPlace] = useState<Place | null>(null);
   // A touch needs two taps: the first shows what the second will do.
   const [armed, setArmed] = useState<string | null>(null);
+  // The first tap is for one character and one spell or item, so another choice of either needs a first tap of its own.
+  const option = pick?.option;
+  const [tapper, setTapper] = useState({ selected, option });
+  if (tapper.selected !== selected || tapper.option !== option) {
+    setTapper({ selected, option });
+    setArmed(null);
+  }
 
   const partyIds = useMemo(
     () => new Set([...scene.party, ...(scene.companions ?? [])].map((member) => member.id)),
@@ -331,8 +338,9 @@ export function useBoardInput({
       // A click takes the first choice that a click may take. Handing an item over and waking go through the menu.
       const first = choices(place).find((choice) => choice.kind !== 'give' && choice.kind !== 'wake');
       if (!first) return;
-      const key = placeKey(place);
-      if (click.touch && key !== null && armed !== key) {
+      // The second tap does what the first one showed, so the key names the choice too.
+      const key = `${placeKey(place) ?? ''}|${JSON.stringify(first)}`;
+      if (click.touch && armed !== key) {
         setArmed(key);
         return;
       }
@@ -484,10 +492,6 @@ export function useBoardInput({
     ],
   );
 
-  // The cursor's sentence can change while the cursor stays: the area preview answers, or a target dies.
-  const candidates = pick?.candidates;
-  const previewed = useMemo(() => ({ result: answer.result, candidates }), [answer.result, candidates]);
-
   const aiming = pick?.kind === 'aim' && pointer?.place.square ? (sentence ? sentence.text : '') : null;
 
   const under = pointer === null ? null : creatureAt(pointer.place);
@@ -495,6 +499,12 @@ export function useBoardInput({
     pick !== null && under !== null && pick.picks[0] === under
       ? reachSentence(pick, under, answer.result, partyIds, ctx)
       : null;
+
+  const candidates = pick?.candidates;
+  const previewed = useMemo(
+    () => ({ selected, turn, candidates, result: answer.result }),
+    [selected, turn, candidates, answer.result],
+  );
 
   return {
     highlights,

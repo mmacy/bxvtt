@@ -861,7 +861,7 @@ describe('group labels that are proper names (sample adventures)', () => {
         } as never,
         loft,
       ).text,
-    ).toBe('Mag Corrie breaks and runs.');
+    ).toBe("Mag Corrie's morale breaks.");
     const morale = describeEvent(
       {
         event_type: 'morale_checked',

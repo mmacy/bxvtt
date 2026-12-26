@@ -48,11 +48,14 @@ import {
   deserterHint,
   declaredBadges,
   groupAttacks,
+  listedStatus,
   memberStatus,
   moveHint,
   sheetItemOrder,
+  STATUS_LABELS,
   weaponLabel,
 } from './model';
+import { usePartyInPhases } from './frameHooks';
 import { ActionSections } from './ActionSections';
 import { keptGuard } from './autoRound';
 import { GuardSelect } from './GuardSelect';
@@ -292,6 +295,7 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
   const refusal = useTacticalUi((s) => s.refusal);
   const setRefusal = useTacticalUi((s) => s.setRefusal);
   const pick = usePickState((s) => s.pick);
+  const inPhases = usePartyInPhases();
   const encounter = useShownEncounter();
   const section = useRef<HTMLElement>(null);
   if (view === null || state === null) return null;
@@ -377,6 +381,10 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
               tone={conditionTone(condition)}
             />
           ))}
+          {/* The Party list says so in the member's row, unless the row says that they act. */}
+          {disrupted && listedStatus(view, member.id, inPhases) !== 'disrupted' && (
+            <Badge tone="danger">{STATUS_LABELS.disrupted}</Badge>
+          )}
           {!disrupted && badges.map((badge) => <Badge key={badge}>{badge}</Badge>)}
         </div>
         {readyHere && sheet !== null && !member.deserting && <CardReady member={sheet} section={section} />}
