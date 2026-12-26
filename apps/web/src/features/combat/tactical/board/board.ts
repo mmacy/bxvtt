@@ -774,14 +774,18 @@ export class Board {
 
   /**
    * Say how much of the canvas's right edge and of its bottom the screen covers, in CSS pixels. The whole battlefield fits
-   * beside what covers the right edge, and the close view shows a square clear of both.
+   * beside what covers the right edge, and the close view shows a square clear of both. When what covers the bottom
+   * changes, the close view shows the acting figure again, unless the user has moved it.
    */
   setCovered(right: number, bottom = 0): void {
+    const resized = this.coveredBottom !== bottom;
     this.coveredBottom = bottom;
-    if (this.covered === right) return;
-    this.covered = right;
-    this.#refit();
-    this.redraw();
+    if (this.covered !== right) {
+      this.covered = right;
+      this.#refit();
+      this.redraw();
+    }
+    if (resized && this.view.kind === 'close' && !this.strayed) this.#showSubject(true);
   }
 
   /** Lay out again a view that the canvas's size decides, unless the user has moved it. */
@@ -1397,7 +1401,8 @@ export class Board {
       this.frame = null;
       if (this.destroyed) return;
       for (const tween of [...this.tweens]) {
-        const t = Math.min(1, (now - tween.start) / tween.duration);
+        // A frame's time can be a little before the start of a tween that began while the frame was on its way.
+        const t = Math.max(0, Math.min(1, (now - tween.start) / tween.duration));
         tween.step(t);
         if (t >= 1) {
           this.tweens.delete(tween);

@@ -646,6 +646,43 @@ describe('following the fight', () => {
     expect(board.camera.scale).toBe(2);
   });
 
+  it('shows the acting figure above a sheet that opens after the turn starts', () => {
+    const { board } = battle();
+    board.startTurn('orc', 2);
+    const before = board.pointOf([35, 15]);
+    expect(before?.[1]).toBeGreaterThan(200);
+    board.setCovered(0, 400);
+    const [, y] = board.pointOf([35, 15]) ?? [0, NaN];
+    expect(y).toBeGreaterThan(24);
+    expect(y).toBeLessThan(200 - 24);
+  });
+
+  it('leaves the view where the user dragged it when a sheet opens', () => {
+    const { board } = battle();
+    board.startTurn('orc', 2);
+    board.pan(0, 40);
+    const before = board.camera;
+    board.setCovered(0, 400);
+    expect(board.camera).toBe(before);
+  });
+
+  it('starts a glide from where the view is when a frame began before it', () => {
+    let frame: FrameRequestCallback = () => undefined;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frame = callback;
+      return 1;
+    });
+    const { board } = battle();
+    board.startTurn('orc', 2);
+    const { x, y } = board.camera;
+    board.setSpeed(1);
+    board.startTurn('wren', 4);
+    frame(performance.now() - 60);
+    expect(board.camera.x).toBeCloseTo(x);
+    expect(board.camera.y).toBeCloseTo(y);
+    vi.unstubAllGlobals();
+  });
+
   it('moves nothing with Follow off, and shows the acting figure when it goes on', () => {
     const { board } = battle({ follow: false });
     board.startTurn('orc', 2);
