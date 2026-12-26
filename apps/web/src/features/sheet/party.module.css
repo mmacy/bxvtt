@@ -127,6 +127,8 @@
   justify-content: center;
   gap: var(--space-0-5);
   flex: none;
+  /* The dead have no controls, and their rows still line up with the others. */
+  min-width: var(--control-sm);
 }
 
 .handle {
@@ -218,6 +220,12 @@
   z-index: 1;
   flex: none;
   width: var(--place-width);
+}
+
+/* As wide as the handle and the list of places, on a dead person's row. */
+.noPlace {
+  flex: none;
+  width: calc(var(--control-sm) + var(--space-1) + var(--place-width));
 }
 
 /* Room for two digits: the list's own padding suits longer text. */
