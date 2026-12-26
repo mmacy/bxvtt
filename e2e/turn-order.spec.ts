@@ -151,6 +151,37 @@ for (const combatants of [8, 12, 20]) {
   });
 }
 
+test('the order strip scrolls beyond three lines, and keeps the acting combatant in view', async ({
+  crew,
+}) => {
+  const table = await corridorTable(crew, 5);
+  const { sam, tableId, memberId } = table;
+  const { page } = sam;
+  // The narrowest screen with the dock beside the board.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await startRound(table, 16);
+  await whoActs(sam);
+  const { height, lines, shown } = await stripOf(page);
+  expect(lines).toBeGreaterThan(3);
+  expect(shown).toBeLessThan(20);
+  await screenshot(page, 'turn-order-20-1100');
+
+  // Each member's turn ends, up to the last member in the order.
+  const names = await order(page).getByRole('listitem').allInnerTexts();
+  const last = names.filter((name) => (NAMES as readonly string[]).includes(name)).at(-1);
+  for (let turn = 0; turn < NAMES.length; turn += 1) {
+    const acting = await whoActs(sam);
+    const now = order(page).locator('[aria-current="step"]');
+    await expect(now).toHaveText(acting);
+    await expect(now).toBeInViewport({ ratio: 1 });
+    if (acting === last) break;
+    await send(sam.client, tableId, { command_type: 'end_tactical_turn', character_id: memberId(acting) });
+    await expect(page.getByRole('button', { name: `End ${acting}'s turn` })).toHaveCount(0);
+  }
+  await screenshot(page, 'turn-order-20-1100-last');
+  expect((await stripOf(page)).height).toBe(height);
+});
+
 test('a delayed turn comes back as acting, and a member who has moved can only end their turn', async ({
   crew,
 }) => {
