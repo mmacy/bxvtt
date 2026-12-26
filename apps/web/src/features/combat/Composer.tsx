@@ -494,9 +494,10 @@ export function Composer({
   }, [waits]);
 
   // The person acts next on the first choice, so focus goes there once bxapi has said which choices are open. Until then
-  // it rests on the composer, where Enter does nothing. Someone who writes in a field elsewhere, or who has touched
-  // anything since the composer opened, keeps their place.
+  // it rests on the composer, where Enter does nothing. Someone who writes in a field elsewhere, or who has moved to
+  // another control since the composer opened, keeps their place. A stray click or key doesn't hold focus back.
   const placed = useRef(false);
+  const rested = useRef(false);
   useEffect(() => {
     if (placed.current) return;
     const node = section.current;
@@ -505,13 +506,16 @@ export function Composer({
       active instanceof HTMLElement &&
       active.matches('input, textarea, select, [contenteditable="true"]') &&
       active.closest('[data-battle-board]') === null;
-    if (node === null || writing || touched || (active !== node && node.contains(active))) {
+    // The control that opened the composer still has focus on the first run, and nobody has moved to it since.
+    const moved = rested.current && active !== node && isControl(active);
+    if (node === null || writing || moved) {
       placed.current = true;
       return;
     }
+    rested.current = true;
     placed.current = !waits;
     (waits ? node : (firstChoice(node) ?? node)).focus({ preventScroll: true });
-  }, [waits, touched]);
+  }, [waits]);
 
   const submit = async (body: DeclarationBody) => {
     const full: DeclarationBody = gaze === 'none' ? body : { ...body, gaze_defense: gaze };
@@ -746,8 +750,29 @@ export function Composer({
   );
 }
 
-/** The keys that don't say the player is doing something else while the composer waits for bxapi's answer. */
-const IDLE_KEYS: ReadonlySet<string> = new Set(['Enter', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
+/**
+ * The keys that don't say the player is doing something else while the composer waits for bxapi's answer. A opens the next
+ * member's actions, and does nothing while a member's actions are open.
+ */
+const IDLE_KEYS: ReadonlySet<string> = new Set([
+  'Enter',
+  'a',
+  'A',
+  'Shift',
+  'Control',
+  'Alt',
+  'Meta',
+  'CapsLock',
+]);
+
+/** Whether an element is one that a person moves to: a stop of the Tab key, or part of an open dialog, menu, or list. */
+function isControl(element: Element | null): boolean {
+  return (
+    element instanceof HTMLElement &&
+    (element.tabIndex >= 0 ||
+      element.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]') !== null)
+  );
+}
 
 /** Whether bxapi refuses every attack of the member, at every target. An attack it hasn't judged isn't refused. */
 function attacksRefused(candidates: readonly PreviewCandidate[], judged: JudgementLookup): boolean {

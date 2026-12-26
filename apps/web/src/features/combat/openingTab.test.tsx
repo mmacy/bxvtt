@@ -1,6 +1,7 @@
 /** The tab a member's actions open on in a battle by range, and where focus goes. */
 import type { PreviewCandidatesResult } from '@bxvtt/shared/protocol';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetCatalogCache } from '@/app/rules';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
@@ -72,6 +73,16 @@ describe('the tab a member’s actions open on', () => {
     expect(api.declare.mock.lastCall?.[2]).toEqual({ action: 'hold' });
   });
 
+  it('is still Hold when the player presses A again before the answer', async () => {
+    const { user, composer, answer, tab } = await openWren();
+    await user.keyboard('a');
+    await answer();
+    await waitFor(() =>
+      expect(within(composer).getByRole('button', { name: 'Hold this round' })).toHaveFocus(),
+    );
+    expect(tab('Hold')).toBeChecked();
+  });
+
   it('is Attack when bxapi accepts one of the attacks', async () => {
     const { composer, answer, tab } = await openWren((body) => body.move !== 'close');
     await answer();
@@ -89,11 +100,31 @@ describe('the tab a member’s actions open on', () => {
     expect(tab('Move')).toHaveFocus();
   });
 
-  it('stays, with focus where it is, once the player has pressed anything else', async () => {
-    const { composer, answer, tab } = await openWren();
+  it('stays once the player has pressed anything else', async () => {
+    const { answer, tab } = await openWren();
     fireEvent.pointerDown(document.body);
     await answer();
     expect(tab('Attack')).toBeChecked();
-    expect(composer).toHaveFocus();
+  });
+
+  it.each([
+    ['click', (user: UserEvent) => user.click(screen.getByRole('heading', { name: 'Round 1' }))],
+    ['key', (user: UserEvent) => user.keyboard('x')],
+  ])('still gives focus to its first choice after a stray %s', async (_, stray) => {
+    const { user, composer, answer } = await openWren(() => false);
+    await stray(user);
+    await answer();
+    await waitFor(() =>
+      expect(within(composer).getByRole('button', { name: /^Attack: .+ away$/ })).toHaveFocus(),
+    );
+  });
+
+  it('leaves focus on another control that the player moved to', async () => {
+    const { user, answer } = await openWren(() => false);
+    const other = screen.getByRole('button', { name: "Change Brenna's action" });
+    await user.keyboard('x');
+    act(() => other.focus());
+    await answer();
+    expect(other).toHaveFocus();
   });
 });

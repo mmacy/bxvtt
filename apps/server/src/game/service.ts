@@ -1203,7 +1203,8 @@ export class GameService {
 
   /**
    * Sets the starting width once a party of one has grown, as when a person alone hires a retainer, because bxapi
-   * refuses it for one member. A width that someone chose stays. The caller holds the table's lock.
+   * refuses it for one member. A width in numbers stays. **As the space allows** is `null` whether or not someone chose
+   * it, so it changes. The caller holds the table's lock.
    *
    * @param live - The game, before the server applies the outcome.
    * @param outcome - bxapi's outcome of the command that may have added a member.
