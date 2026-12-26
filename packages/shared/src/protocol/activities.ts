@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LevelRef, MemberId, UserId } from './common';
+import { GameNumber, LevelRef, MemberId, UserId } from './common';
 
 /**
  * What the people in a game with no referee are in the middle of. The server sends each notice to the others, and one
@@ -80,15 +80,29 @@ export type WalkStep = z.infer<typeof WalkStep>;
 /** The commands that can be a step of a walk. */
 export const WALK_COMMANDS: readonly string[] = ['move_party', 'open_door'];
 
+/**
+ * The orders that a browser asks for or renews, with the `game_number` and `revision` of the game that it shows. The server
+ * ignores a request from before the battle began, such as one that a browser sent before it heard that the game went back
+ * to a save.
+ */
+export const OrdersRequest = z.strictObject({
+  ...OrdersActivity.shape,
+  game_number: GameNumber,
+  revision: z.number().int().min(0),
+});
+/** The orders that a browser asks for or renews. */
+export type OrdersRequest = z.infer<typeof OrdersRequest>;
+
 /** What a browser reports that its person is in the middle of. A walk begins with its first step instead. */
-export const ReportedActivity = z.discriminatedUnion('kind', [TownPlaceActivity, OrdersActivity]);
+export const ReportedActivity = z.discriminatedUnion('kind', [TownPlaceActivity, OrdersRequest]);
 /** What a browser reports that its person is in the middle of. */
 export type ReportedActivity = z.infer<typeof ReportedActivity>;
 
 /**
  * Say which place in town the person has open, or whose orders they give, and say it again every few seconds while that
  * stays true, because the server drops a notice that nobody renews. `null` ends the person's place or walk. The server
- * ignores a place while the party isn't in town, orders outside a battle on a grid, and both at a refereed table.
+ * ignores a place while the party isn't in town, orders outside the battle on a grid that they were made for, and both at a
+ * refereed table.
  *
  * Orders for one member of a friend who is away cover all of that friend's members. The server adds them to the orders
  * that the person has, and leaves out each member whom the person may not stand in for or whose orders someone else has.

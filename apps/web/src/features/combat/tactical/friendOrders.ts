@@ -5,8 +5,8 @@
  * The server decides who that is and tells every browser, this one too, so a press changes nothing on screen until the
  * server's answer. It doesn't refuse an order from anyone else who may stand in.
  */
-import type { PersonActivity } from '@bxvtt/shared/protocol';
-import { useCallback, useEffect, useMemo } from 'react';
+import type { GameState, OrdersRequest, PersonActivity } from '@bxvtt/shared/protocol';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   canStandIn,
   useActivities,
@@ -76,15 +76,23 @@ export function useFriendOrders(): FriendOrders {
   return useMemo(() => friendOrders(permissions, activities, online), [permissions, activities, online]);
 }
 
+/** A request for some members' orders in the battle of the game that the browser shows. */
+function requestFor(
+  { game_number = 0, revision }: Pick<GameState, 'game_number' | 'revision'>,
+  character_ids: string[],
+): OrdersRequest {
+  return { kind: 'orders', character_ids, game_number, revision };
+}
+
 /** Asks for a member's orders, from the person who has them when someone does. */
 export function useTakeOrders(): (memberId: string, from: string | null) => void {
   const store = useTableStoreApi();
+  const { game } = usePermissionContext();
   return useCallback(
-    (memberId, from) =>
-      store
-        .getState()
-        .sendActivity({ kind: 'orders', character_ids: [memberId] }, from === null ? undefined : from),
-    [store],
+    (memberId, from) => {
+      if (game !== null) store.getState().sendActivity(requestFor(game, [memberId]), from ?? undefined);
+    },
+    [store, game],
   );
 }
 
@@ -107,9 +115,16 @@ export function useKeepOrders(): void {
       .filter((id) => orders.has(id) && (orders.holderOf(id) !== null || acting.includes(id)));
     return kept.join(' ');
   }, [noReferee, alone, orders, game]);
+  // The game that `key` was read from, so a renewal never names a battle that the orders weren't for.
+  const shown = useRef(game);
+  useEffect(() => {
+    shown.current = game;
+  }, [game]);
   useEffect(() => {
     if (key === '') return;
-    const renew = () => store.getState().sendActivity({ kind: 'orders', character_ids: key.split(' ') });
+    const renew = () => {
+      if (shown.current !== null) store.getState().sendActivity(requestFor(shown.current, key.split(' ')));
+    };
     renew();
     const timer = setInterval(renew, RENEW_MS);
     return () => clearInterval(timer);

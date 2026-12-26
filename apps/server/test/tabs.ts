@@ -1,4 +1,10 @@
-import type { ClientMessage, PersonActivity, Presence, ServerMessage } from '@bxvtt/shared/protocol';
+import type {
+  ClientMessage,
+  GameState,
+  PersonActivity,
+  Presence,
+  ServerMessage,
+} from '@bxvtt/shared/protocol';
 import type { Clock } from '../src/util';
 import type { TestServer, TestUser } from './helpers';
 import { waitFor } from './helpers';
@@ -115,6 +121,12 @@ export class Tab {
       (message) => message.type === 'activities' || message.type === 'snapshot',
     );
     return last !== undefined && 'activities' in last ? (last.activities ?? []) : [];
+  }
+
+  /** The game that the tab shows. */
+  get game(): GameState | null {
+    const last = this.messages.findLast((message) => message.type === 'game' || message.type === 'snapshot');
+    return last !== undefined && 'game' in last ? last.game : null;
   }
 
   get presence(): Presence | undefined {

@@ -19,6 +19,7 @@ import {
   type PermissionContext,
 } from '@/app';
 import { useCombatUi } from '../state';
+import { useFriendOrders } from './friendOrders';
 import { useUndirectedTurn } from './frameHooks';
 import { useDeclareCommands, useTacticalSlice, useTacticalView } from './hooks';
 import { hasSomethingToDeclare } from './model';
@@ -113,7 +114,8 @@ export function useNothingToDeclare(): boolean {
  * has anything to declare. One browser starts it, as {@link placeToStart} says.
  *
  * A guard that a browser sends counts as its person being back, so the browser of someone who is away sends nothing. A
- * friend who is here keeps up the guards of the members of whoever is away.
+ * friend who is here keeps up the guards of the members of whoever is away: the one who has their orders, and while nobody
+ * has, each friend, who leaves alone what another has declared for the member.
  *
  * @returns Whether the round starts by itself now, so the action bar has no **Start round**. It is `false` after a guard
  *   or a start that failed, so someone can start it.
@@ -124,17 +126,25 @@ export function useAutoRound(): boolean {
   const latest = useTableStore((s) => s.tactical);
   const mine = useControllableMembers();
   const permissions = usePermissionContext();
+  const orders = useFriendOrders();
+  const guards = useTacticalUi((s) => s.guards);
+  const declarations = latest?.declarations;
   const own = useMemo(() => {
     // A round that has waited long gives a friend no say over a guard, because its player is here to choose it.
     const instead = { ...permissions, longWaits: [] };
     const others = (permissions.game?.view.party ?? []).map((member) => member.id);
-    return [...mine, ...others.filter((id) => !mine.includes(id) && canStandIn(instead, id))];
-  }, [mine, permissions]);
+    const able = [...mine, ...others.filter((id) => !mine.includes(id) && canStandIn(instead, id))];
+    return able.filter((id) => {
+      if (!orders.mayTake(id)) return true;
+      const holder = orders.holderOf(id);
+      if (holder !== null) return holder === permissions.userId;
+      return guards[id] !== undefined || declarations?.[id] === undefined;
+    });
+  }, [mine, permissions, orders, guards, declarations]);
   const away = useAway();
   const userId = useTableUser()?.id ?? null;
   const here = userId !== null && !away.has(userId);
   const mayStart = useCanActForParty().allowed && here;
-  const guards = useTacticalUi((s) => s.guards);
   const { state, fresh } = useTacticalSlice();
   const playing = useCombatUi((s) => s.playing);
   const undirected = useUndirectedTurn();

@@ -40,7 +40,7 @@ import { useFrame } from './frame';
 import { useFriendOrders, useTakeOrders } from './friendOrders';
 import { useUndirectedTurn } from './frameHooks';
 import { roundToShow } from './model';
-import { usePickState } from './pick';
+import { turnButton, usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useStatusSentence, useWaitingForOthers, waitingToStart } from './statusSentence';
 import { useAutoRound } from './autoRound';
@@ -105,10 +105,8 @@ function BarButton({
  * leaves the bar, and focus moves to the one that takes its place. Focus that is anywhere else on the page stays there.
  *
  * @param control - The bar's button for the turn: which one, and whose turn it is. `null` when there is none.
- * @returns The ref for that button.
  */
 function useTurnFocus(control: { kind: 'end' | 'take' | 'takeover'; memberId: string } | null) {
-  const ref = useRef<HTMLButtonElement>(null);
   const last = useRef(control);
   const kind = control?.kind ?? null;
   const memberId = control?.memberId ?? null;
@@ -118,9 +116,8 @@ function useTurnFocus(control: { kind: 'end' | 'take' | 'takeover'; memberId: st
     last.current = { kind, memberId };
     if (before?.memberId !== memberId || before.kind === kind) return;
     const { activeElement } = document;
-    if (activeElement === null || activeElement === document.body) ref.current?.focus();
+    if (activeElement === null || activeElement === document.body) turnButton.current?.focus();
   }, [kind, memberId]);
-  return ref;
 }
 
 /** The combatant on the field whose place in the order is directly before a member's, or `null` when there is none. */
@@ -182,9 +179,9 @@ export function TacticalActions() {
   const startReason = state && state.refusals.length > 0 ? DECLARATION_REFUSED : null;
   const unavailable = state?.unavailable === true;
   /** Asks a question that the battle now calls for, and otherwise acts. */
-  const askOrRun = (words: (at: BattleNow) => confirm.Draft | null, run: () => void) => {
+  const askOrRun = (words: (at: BattleNow) => confirm.Draft | null, run: () => void, memberId?: string) => {
     if (now === null || words(now) === null) run();
-    else ask({ words, run });
+    else ask({ words, run, ...(memberId === undefined ? {} : { memberId }) });
   };
   const startRound = () => {
     if (!between || !ready || unavailable || startReason !== null || busy) return;
@@ -207,6 +204,7 @@ export function TacticalActions() {
           : null;
       },
       () => void commands.endTurn(current),
+      current,
     );
   };
   const endParty = () => {
@@ -261,7 +259,7 @@ export function TacticalActions() {
   const showEnd = view?.round_open === true && current !== null && !undirected;
   const showParty = view?.round_open === true && ending.length > 1 && myActing.length > 0 && !undirected;
   const showTake = view?.round_open === true && toTake !== null && !showEnd && !undirected;
-  const turnButton = useTurnFocus(
+  useTurnFocus(
     showEnd && current !== null
       ? { kind: 'end', memberId: current }
       : showTake

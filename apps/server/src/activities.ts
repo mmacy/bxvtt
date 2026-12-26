@@ -3,6 +3,7 @@ import type {
   ActedFirst,
   Activity,
   OrdersActivity,
+  OrdersRequest,
   PersonActivity,
   PlayerView,
   ReportedActivity,
@@ -69,11 +70,24 @@ interface WalkEnd {
   actedFirst?: ActedFirst;
 }
 
+/** Where the battle on a grid began that a game is in: the number of the game, and its first revision with the battle. */
+interface BattleStart {
+  number: number;
+  revision: number;
+}
+
 /** The notices of one game. */
 interface GameNotices {
+  /** The battle whose orders people give, or `null` outside one. */
+  battle: BattleStart | null;
   now: Map<string, Notice>;
   /** The walks that are over, by person and then by ID. */
   over: Map<string, Map<string, WalkEnd>>;
+}
+
+/** Whether a battle on a grid is open. */
+function onGrid(view: PlayerView): boolean {
+  return view.mode === 'tactical' && view.encounter?.tactical != null;
 }
 
 /**
@@ -81,7 +95,7 @@ interface GameNotices {
  * whether a battle on a grid is open, and {@link ActivityService} checks the members.
  */
 function shows(view: PlayerView, activity: Activity): boolean {
-  if (activity.kind === 'orders') return view.mode === 'tactical' && view.encounter?.tactical != null;
+  if (activity.kind === 'orders') return onGrid(view);
   if (activity.kind === 'town_place') {
     return (
       view.mode === 'town' &&
@@ -110,16 +124,18 @@ function shows(view: PlayerView, activity: Activity): boolean {
 
 /**
  * Tells the people in each game with no referee what the others are in the middle of: a walk, a place in town, or the
- * orders of a friend who is away. The notices are in memory only. One ends when the person's browser says so, when the person disconnects or goes away, when
- * the game moves on so that it is no longer true, and after {@link ACTIVITY_MS} with no renewal.
+ * orders of a friend who is away. The notices are in memory only. One ends when the person's browser says so, when the
+ * person disconnects or goes away, when the game moves on so that it is no longer true, and after {@link ACTIVITY_MS} with
+ * no renewal.
  *
  * A walk is a series of ordinary commands that each contain the walk's ID and where it goes. The first one begins the
  * notice. When a walk is over, {@link step} refuses every later command with its ID, so a stopped walk ends even in a
  * browser that ignores the stop.
  *
  * In a battle on a grid, one person at a time has the orders of a member whom nobody here plays. The first to ask gets
- * them, and everyone hears who that is, that person too. This says who has the choices on their screen and decides nothing
- * about an order, which `checkMayOrder` allows to anyone who may stand in.
+ * them, and everyone hears who that is, that person too. The game then waits for that person, so `AwayService` counts their
+ * time. This says who has the choices on their screen and decides nothing about an order, which `checkMayOrder` allows to
+ * anyone who may stand in.
  *
  * A refereed table has no part in any of this.
  */
@@ -184,9 +200,12 @@ export class ActivityService {
     }
     this.ctx.away.update(tableId);
     const live = this.ctx.game.held(tableId);
-    if (live === null || !shows(live.view, activity) || this.ctx.away.isAway(tableId, userId)) return;
-    if (activity.kind === 'orders') this.takeOrders(live, connection, activity.character_ids, takeOverFrom);
-    else this.set(live, userId, { activity, walkId: null, socket, signInId });
+    if (live === null || this.ctx.away.isAway(tableId, userId)) return;
+    if (activity.kind === 'orders') {
+      if (this.isForBattle(live, activity))
+        this.takeOrders(live, connection, activity.character_ids, takeOverFrom);
+    } else if (shows(live.view, activity))
+      this.set(live, userId, { activity, walkId: null, socket, signInId });
   }
 
   /**
@@ -212,6 +231,35 @@ export class ActivityService {
       this.keepOrders(tableId, takeOverFrom, (id) => !mine.includes(id));
     const activity: OrdersActivity = { kind: 'orders', character_ids: mine };
     this.set(live, userId, { activity, walkId: null, socket: null, signInId });
+  }
+
+  /**
+   * The battle on a grid that a game is in, or `null`. The server notes where it began when it first sees it, so after a
+   * restart the battle counts from the revision that the server found.
+   */
+  private battleOf({ tableId, view, number, revision }: LiveGame): BattleStart | null {
+    const game = this.game(tableId);
+    if (!onGrid(view)) game.battle = null;
+    else if (game.battle?.number !== number) game.battle = { number, revision };
+    return game.battle;
+  }
+
+  /** Whether a browser made a request for the battle that is on, and not for one before it. */
+  private isForBattle(live: LiveGame, { game_number, revision }: OrdersRequest): boolean {
+    const battle = this.battleOf(live);
+    return battle !== null && game_number === battle.number && revision >= battle.revision;
+  }
+
+  /**
+   * Who gives a member's orders for someone else.
+   *
+   * @param tableId - The game.
+   * @param memberId - The party member.
+   * @returns Their user ID, or `null` while nobody has the orders.
+   */
+  holderOf(tableId: string, memberId: string): string | null {
+    const holders = [...(this.games.get(tableId)?.now.keys() ?? [])];
+    return holders.find((userId) => this.ordersOf(tableId, userId).includes(memberId)) ?? null;
   }
 
   /** The members whose orders a person gives for someone else. */
@@ -333,7 +381,9 @@ export class ActivityService {
       tableId,
       (_userId, notice) => notice.sessionId !== live?.sessionId || !shows(live.view, notice.activity),
     );
-    if (live !== null && this.reviewOrders(live)) this.send(tableId, null);
+    if (live === null || this.ctx.tables.isRefereed(tableId)) return;
+    this.battleOf(live);
+    if (this.reviewOrders(live)) this.send(tableId, null);
   }
 
   /**
@@ -416,7 +466,7 @@ export class ActivityService {
   private game(tableId: string): GameNotices {
     let game = this.games.get(tableId);
     if (game === undefined) {
-      game = { now: new Map(), over: new Map() };
+      game = { battle: null, now: new Map(), over: new Map() };
       this.games.set(tableId, game);
     }
     return game;

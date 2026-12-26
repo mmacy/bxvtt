@@ -20,12 +20,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - **Orders for a friend who is away (`@bxvtt/web`):** In a battle on a grid with no referee, **Give orders** lets you act for all of an absent friend's characters. Your friends see your name and can select **Take over**. If only you can stand in, you see the choices automatically.
-- **Orders in the `activity` message (`@bxvtt/server`, `@bxvtt/shared`):** Send `orders` with the acting member's ID. Include the current holder's user ID in `take_over_from` to take over.
+- **Orders in the `activity` message (`@bxvtt/server`, `@bxvtt/shared`):** Send `orders` with the acting member's ID. Include the `game_number` and `revision` of the game that you show. Include the current holder's user ID in `take_over_from` to take over.
 - **A page on designing adventures for play with no referee (docs):** [Design an adventure for play with no referee](adventures/designing-for-no-referee.md) covers choices, people, room texts, danger, and endings.
 - **`by_itself` in the request that opens a round on a grid (`@bxvtt/server`, `@bxvtt/shared`):** A client that opens a round without the user asking sends `by_itself: true` to `POST /api/tables/{t}/game/tactical/round`, or passes `byItself` to `openTacticalRound`. If the round is already open, the server doesn't send the user a `table_changed` notice.
 
 ### Fixed
 
+- **A guard that you choose for a friend stays (`@bxvtt/web`):** Between rounds on a grid, another player's browser could replace the guard against a gaze that you chose for a friend who is away with the last round's.
 - **Without a map, each side acts together (`@bxvtt/shared`, `@bxvtt/web`):** With individual initiative, the story, the round summary, and **Rolls** show which side wins initiative. Previously, the story listed combatants in an order they didn't follow. The story also identifies monsters that come first or last in the order without rolling.
 - **The story doesn't say that the winner of initiative acts first (`@bxvtt/shared`, `@bxvtt/web`):** Surprised monsters lose their turns even when they win initiative. The story, the round summary, and **Rolls** name only the winner and the monster groups that rolled, and name no winner when only one side rolls.
 - **Battles follow the current game's rules (`@bxvtt/web`):** After a restore, the rules for the next game could change the turn order on the screen, offer **Act last** with side initiative, or disable **Resolve rounds automatically** for battles without a map.

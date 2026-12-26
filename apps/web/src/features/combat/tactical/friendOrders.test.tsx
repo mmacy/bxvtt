@@ -1,16 +1,18 @@
 /** The orders of a friend who is away, in a battle on a grid with no referee. Sam reads the page, and Ruth is away. */
 import type { PersonActivity } from '@bxvtt/shared/protocol';
 import { memberName } from '@bxvtt/shared/text';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useTextContext } from '@/app';
+import { useTableStoreApi, useTextContext } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { ActionBar } from '@/ui';
 import { BattleTab } from './BattleTab';
+import { ConfirmHost } from './ConfirmHost';
 import { useKeepOrders } from './friendOrders';
 import { useMyCombatants, useTacticalSelection } from './hooks';
-import { resetPickState } from './pick';
+import { resetPickState, usePickState } from './pick';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalActions } from './TacticalActions';
 import { TacticalShortcuts } from './TacticalShortcuts';
@@ -32,6 +34,8 @@ const fixture = (acting: string[], name: 'tactical-round' | 'tactical-declare' =
   ruth.role = 'player';
   table.members.push({ ...ruth, user_id: THEO, name: 'Theo' });
   view.acting = acting;
+  Object.assign(game, { game_number: 7, revision: 42 });
+  tactical.revision = 42;
   for (const id of Object.keys(tactical.turns)) if (!acting.includes(id)) delete tactical.turns[id];
   const here = { online: [user.id, THEO], longWaits: [] };
   const away = [{ user_id: ruth.user_id, since: '2026-12-26T10:00:00Z', stepped_away: true }];
@@ -41,6 +45,21 @@ const fixture = (acting: string[], name: 'tactical-round' | 'tactical-declare' =
 const orders = (user_id: string, ...character_ids: string[]): PersonActivity => ({
   user_id,
   activity: { kind: 'orders', character_ids },
+});
+
+/** Hears what the browser sends from the first effect on, because a layout effect runs before those. */
+function Listen({ sendActivity }: { sendActivity: () => void }) {
+  const store = useTableStoreApi();
+  useLayoutEffect(() => store.setState({ sendActivity }), [store, sendActivity]);
+  return null;
+}
+
+/** A request for orders in the battle that the page shows. */
+const asked = (...character_ids: string[]) => ({
+  kind: 'orders',
+  character_ids,
+  game_number: 7,
+  revision: 42,
 });
 
 function Stage() {
@@ -56,19 +75,20 @@ function Mine() {
 }
 
 const show = (snapshot: Snapshot, data: Record<string, unknown>) => {
+  const sendActivity = vi.fn();
   const screenOf = renderWithTable(
     <>
+      <Listen sendActivity={sendActivity} />
       <Stage />
       <BattleTab />
       <TacticalShortcuts />
+      <ConfirmHost />
       <ActionBar aria-label="Party actions">
         <TacticalActions />
       </ActionBar>
     </>,
     { snapshot, data },
   );
-  const sendActivity = vi.fn();
-  act(() => screenOf.store.setState({ sendActivity }));
   const say = (state: Record<string, unknown>) => act(() => screenOf.store.setState(state));
   return { ...screenOf, sendActivity, say };
 };
@@ -99,7 +119,7 @@ describe('on the turn of a friend who is away', () => {
     expect(button('Take over')).toBeNull();
     expect(sendActivity).not.toHaveBeenCalled();
     await user.click(button('Give orders') as HTMLElement);
-    expect(sendActivity).toHaveBeenCalledWith({ kind: 'orders', character_ids: [OSRIC] }, undefined);
+    expect(sendActivity).toHaveBeenCalledWith(asked(OSRIC), undefined);
     // The server says who has them, so nothing changes before its answer.
     expect(button('Give orders')).toBeInTheDocument();
   });
@@ -128,7 +148,7 @@ describe('on the turn of a friend who is away', () => {
     expect(button('Take over')).toHaveFocus();
     sendActivity.mockClear();
     await user.click(button('Take over') as HTMLElement);
-    expect(sendActivity).toHaveBeenCalledWith({ kind: 'orders', character_ids: [OSRIC] }, THEO);
+    expect(sendActivity).toHaveBeenCalledWith(asked(OSRIC), THEO);
   });
 
   it('takes the choices away when someone takes over, and goes back to your own member', async () => {
@@ -139,6 +159,17 @@ describe('on the turn of a friend who is away', () => {
     expect(screen.getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
     expect(button(/^End /)).toBeNull();
     expect(bar().getByText('Waiting for Theo (Osric).')).toBeInTheDocument();
+    expect(button('Take over')).toHaveFocus();
+  });
+
+  it('closes a question about the friend’s turn when someone takes over', async () => {
+    const { snapshot, data, sam } = fixture([OSRIC]);
+    const { user, say } = show(snapshot, { ...data, activities: [orders(sam, OSRIC, TAMSIN)] });
+    await user.click(button(/^End Osric's turn/) as HTMLElement);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    say({ activities: [orders(THEO, OSRIC, TAMSIN)] });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(usePickState.getState().confirmation).toBeNull();
     expect(button('Take over')).toHaveFocus();
   });
 
@@ -167,13 +198,14 @@ describe('on the turn of a friend who is away', () => {
     const { say, sendActivity } = show(snapshot, { ...data, online: [sam] });
     expect(choices('Osric')).toBe(true);
     expect(button('Give orders')).toBeNull();
-    const told = [{ kind: 'orders', character_ids: [OSRIC] }];
-    vi.advanceTimersByTime(5000);
+    const told = [asked(OSRIC)];
     expect(sendActivity.mock.calls).toEqual([told]);
+    vi.advanceTimersByTime(5000);
+    expect(sendActivity.mock.calls).toEqual([told, told]);
     // Theo opens the game, and the orders stay where they are.
     say({ online: [sam, THEO], activities: [orders(sam, OSRIC, TAMSIN)] });
     expect(choices('Osric')).toBe(true);
-    expect(sendActivity).toHaveBeenLastCalledWith({ kind: 'orders', character_ids: [OSRIC, TAMSIN] });
+    expect(sendActivity).toHaveBeenLastCalledWith(asked(OSRIC, TAMSIN));
   });
 
   it('sends nothing for a person who plays alone', () => {
@@ -205,6 +237,16 @@ it('offers the orders of the member you select while your own member acts too', 
   act(() => useTacticalUi.getState().setSelected(OSRIC));
   expect(choices('Osric')).toBe(false);
   expect(button('Give orders')).toBeInTheDocument();
+});
+
+it('says who has the orders of the member you select while your own member acts too', () => {
+  const { snapshot, data } = fixture([BRENNA, OSRIC]);
+  show(snapshot, { ...data, activities: [orders(THEO, OSRIC, TAMSIN)] });
+  expect(bar().queryByText(/Theo/)).toBeNull();
+  act(() => useTacticalUi.getState().setSelected(OSRIC));
+  expect(button('Take over')).toBeInTheDocument();
+  expect(bar().getByText("Theo gives Osric's orders.")).toBeInTheDocument();
+  expect(useTacticalUi.getState().announcement?.text).toBe("Theo gives Osric's orders.");
 });
 
 it('lets anyone declare for the friend between rounds until someone has the orders', () => {
