@@ -188,6 +188,22 @@ test('the order strip scrolls beyond three lines, and keeps the acting combatant
     await expect(now).toHaveText(last ?? '');
     await expect(now).toBeInViewport({ ratio: 1 });
   }
+
+  // The strip measures its height again once the fonts have loaded, which can come after it has scrolled.
+  await page.evaluate(() => {
+    const late = new Promise((resolve) => setTimeout(resolve, 1500)).then(() => {
+      document.body.dataset.fontsLoaded = '';
+      return document.fonts;
+    });
+    Object.defineProperty(document.fonts, 'ready', { configurable: true, get: () => late });
+  });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.locator('body[data-fonts-loaded]')).toHaveCount(0);
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await expect(now).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('body[data-fonts-loaded]')).toHaveCount(1);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(now).toBeInViewport({ ratio: 1 });
 });
 
 test('a delayed turn comes back as acting, and a member who has moved can only end their turn', async ({

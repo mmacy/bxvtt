@@ -72,11 +72,14 @@ function useRoundHeight(host: React.RefObject<HTMLDivElement | null>, wraps: boo
     width = element.offsetWidth;
     measure();
     observer.observe(element);
-    // The names take their own font once it has loaded, which can come after the first measure.
+    // The names take their own font once it has loaded, which can come after the first measure. By then the strip can have
+    // scrolled to the acting place, and measuring scrolls it back to its top.
     let gone = false;
     if ('fonts' in document)
       void document.fonts.ready.then(() => {
-        if (!gone) measure();
+        if (gone) return;
+        measure();
+        showActing(element, true, 'auto');
       });
     return () => {
       gone = true;
