@@ -116,7 +116,11 @@ describe('between rounds', () => {
     });
     const { user, store } = screenOf(snapshot, api);
     await user.click(screen.getByRole('button', { name: /^Start round 1/ }));
-    expect(api.openTacticalRound).toHaveBeenCalledWith(store.getState().tableId, snapshot.game?.revision);
+    expect(api.openTacticalRound).toHaveBeenCalledWith(
+      store.getState().tableId,
+      snapshot.game?.revision,
+      false,
+    );
   });
 
   it('tells a player who may not start the round who the table waits for', () => {

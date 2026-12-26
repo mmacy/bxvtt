@@ -174,6 +174,7 @@ function BoardView({
             covered={covered}
             ariaLabel={undefined}
             describeCursor={input.describeCursor}
+            described={input.previewed}
             onHover={input.onHover}
             onClick={input.onClick}
             onCancel={input.onCancel}
@@ -318,6 +319,8 @@ export function TacticalStage() {
   useLayoutEffect(() => {
     const after = afterSeq.current;
     openEncounter();
+    // A refusal of the last battle's says nothing of this one.
+    useTacticalUi.getState().setRefusal(null);
     return () => {
       const reached = reachedEnd.current;
       setEnded(false);

@@ -1,19 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { endPartyTurn, endPhases, endTurn, leaveBattle, startRound, turnUndead, useUnknown } from './confirm';
 
+/** Undecided members with a spell to cast, unless the test says otherwise. */
+const undecided = (name: string, spells = true, scrolls = false) => ({ name, spells, scrolls });
+
 describe('the confirmations', () => {
-  it('names each person who has not decided and the members they decide for', () => {
+  it('names each person who has not decided and the members they decide for, and what the members lose', () => {
     const c = startRound(2, [
-      { owner: 'Sam', members: ['Brenna', 'Wren'] },
-      { owner: 'Ann', members: ['Osric'] },
+      { owner: 'Sam', members: [undecided('Brenna'), undecided('Wren', false)] },
+      { owner: 'Ann', members: [undecided('Osric'), undecided('Mirel', false, true)] },
     ]);
     expect(c.title).toBe('Start round 2?');
-    expect(c.body).toBe("Sam hasn't decided for Brenna and Wren. Ann hasn't decided for Osric.");
+    expect(c.body).toBe(
+      "Sam hasn't decided for Brenna and Wren. Ann hasn't decided for Osric and Mirel. Brenna and Osric won't get to cast a spell this round. Mirel won't get to read a scroll this round.",
+    );
     expect(c.confirm).toBe('Start round 2');
   });
 
   it('addresses a referee who has a companion to decide for', () => {
-    expect(startRound(2, [{ owner: 'You', members: ['Mirel'] }]).body).toBe("You haven't decided for Mirel.");
+    expect(startRound(2, [{ owner: 'You', members: [undecided('Mirel', true, true)] }]).body).toBe(
+      "You haven't decided for Mirel. Mirel won't get to cast a spell or read a scroll this round.",
+    );
   });
 
   it('lists the members who can still act when the party ends its turn', () => {

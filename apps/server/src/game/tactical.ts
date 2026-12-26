@@ -300,6 +300,18 @@ export class TacticalService {
     ) as Promise<Record<string, TacticalTurnPreview> | null>;
   }
 
+  /**
+   * What each acting member may do now, as the players read it, if the server holds bxapi's answer for this revision. It
+   * asks bxapi nothing.
+   *
+   * @param live - The game.
+   * @returns The previews by member ID, or `null` when the server doesn't hold them.
+   */
+  heldTurns(live: LiveGame): Record<string, TacticalTurnPreview> | null {
+    const held = this.turns.get(`${live.tableId}#${this.audience(live, 'player')}`);
+    return held?.key === `${live.sessionId}#${live.revision}` ? held.value : null;
+  }
+
   /** Why bxapi would refuse a round opened with these declarations, once for each revision and set of declarations. */
   private refuse(live: LiveGame, send: readonly TacticalDeclaration[]): Promise<DeclarationRefusal[] | null> {
     return this.memo(
@@ -666,6 +678,8 @@ export class TacticalService {
    * @param requestId - The request ID, for bxapi's log.
    * @param expectedRevision - The revision the sender acted on, if it said.
    * @param madeFor - The number of the game that the sender acted on, if they said.
+   * @param byItself - Whether the sender's browser opened the round with nobody asking. It says nothing of whether the
+   *   sender is here, and a conflict sends no notice.
    * @throws ApiError `revision_conflict` when the game has moved on.
    */
   async open(
@@ -675,11 +689,12 @@ export class TacticalService {
     requestId: string,
     expectedRevision?: number,
     madeFor?: number,
+    byItself = false,
   ): Promise<OpenTacticalRoundResult> {
-    this.ctx.away.ordered(tableId, user.id);
-    return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
+    if (!byItself) this.ctx.away.ordered(tableId, user.id);
+    const run = async (): Promise<OpenTacticalRoundResult> => {
       const live = await this.game.require(tableId);
-      this.game.checkRevision(live, expectedRevision, user.id);
+      this.game.checkRevision(live, expectedRevision, user.id, !byItself);
       this.requireTactical(live);
       checkMayActForParty(this.ctx, live, user, role);
       const stored = this.read(live, 'stored');
@@ -720,7 +735,8 @@ export class TacticalService {
         tactical: await this.stateOrInactive(after, role),
         game: await this.game.project(after, role),
       };
-    });
+    };
+    return this.game.lockedOrder(tableId, user.id, madeFor, run, !byItself);
   }
 
   /**
@@ -874,7 +890,15 @@ export function registerTacticalRoutes(app: FastifyInstance, ctx: Context): void
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
     const body = parseBody(OpenTacticalRoundRequest, request);
-    return tactical.open(tableId, user, role, request.id, body.expected_revision, body.game_number);
+    return tactical.open(
+      tableId,
+      user,
+      role,
+      request.id,
+      body.expected_revision,
+      body.game_number,
+      body.by_itself,
+    );
   });
 
   app.post('/api/tables/:tableId/game/tactical/area-preview', async (request) => {

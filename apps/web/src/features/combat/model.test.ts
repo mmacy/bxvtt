@@ -18,6 +18,7 @@ import {
   attackVerb,
   ammunitionCatalog,
   ammunitionKinds,
+  emptyLauncher,
   launcherOf,
   memberGear,
   repeatableDeclaration,
@@ -552,6 +553,18 @@ describe('ammunition in the Attack tab (spec B-1 to B-6)', () => {
     expect(ammunitionKinds(gear, launcher, CATALOG)).toEqual([
       { id: null, itemId: 'sling_stones', plural: 'sling stones', count: 0 },
     ]);
+    expect(emptyLauncher(gear, CATALOG)?.id).toBe('sling');
+    const stones = {
+      instance_type: 'item',
+      template: { item_type: 'ammunition', id: 'sling_stones', fired_by: ['sling'] },
+    };
+    expect(
+      emptyLauncher(archer({ items: [{ ...stones, quantity: 1 }], wielded: [sling] }).gear, CATALOG),
+    ).toBeNull();
+  });
+
+  it('counts a launcher with a silver arrow left as one with something to shoot', () => {
+    expect(emptyLauncher(archer(INVENTORY).gear, CATALOG)).toBeNull();
   });
 
   it('offers nothing for a weapon no ammunition names', () => {

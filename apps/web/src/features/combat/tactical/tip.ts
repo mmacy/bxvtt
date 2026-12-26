@@ -51,6 +51,8 @@ export interface TipInput {
   terrain: readonly string[];
   /** The area sentence while a pick aims an area, which replaces every other line. */
   aiming: string | null;
+  /** Whom else a spell or an item can reach from the figure, while a pick waits for a target. */
+  reach?: string | null;
 }
 
 const HAZARDS: Record<string, string> = {
@@ -69,6 +71,7 @@ export function tipLines(input: TipInput): string[] {
 
   if (token) {
     lines.push(token.name);
+    if (input.reach) lines.push(input.reach);
     if (token.side === 'monsters') {
       const attack = choices.find((choice) => choice.kind === 'attack');
       if (attack) lines.push(choiceTipLine(attack, ctx));

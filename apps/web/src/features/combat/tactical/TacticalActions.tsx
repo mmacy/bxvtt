@@ -24,17 +24,17 @@ import {
   useIndividualInitiative,
   useMyCombatants,
   useShownGame,
-  useShownPeople,
   useTacticalCommands,
   useTacticalSlice,
   useTacticalView,
   useWorkOf,
 } from './hooks';
+import { useBattleNow, type BattleNow } from './battleNow';
 import { useCompactBattle } from './BattleSheet';
 import * as confirm from './confirm';
 import { useFrame } from './frame';
 import { useUndirectedTurn } from './frameHooks';
-import { declarationState, hasSomethingToDeclare, roundToShow } from './model';
+import { roundToShow } from './model';
 import { usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useStatusSentence, useWaitingForOthers, waitingToStart } from './statusSentence';
@@ -110,12 +110,12 @@ export function TacticalActions() {
   const compact = useCompactBattle();
   const sheetExpanded = useFrame((s) => s.sheetExpanded);
   const sheetAtRest = compact && !sheetExpanded;
-  const people = useShownPeople();
   const game = useShownGame();
   const isReferee = useIsReferee();
   const noReferee = useNoReferee();
   const startsItself = useAutoRound();
   const ask = usePickState((s) => s.ask);
+  const now = useBattleNow();
 
   const round = view ? roundToShow(view) : 0;
   const between = view !== null && !view.round_open;
@@ -133,49 +133,44 @@ export function TacticalActions() {
   const busy = commands.pending || declare.pending;
 
   const startReason = state && state.refusals.length > 0 ? DECLARATION_REFUSED : null;
-  // C1 names the other people who haven't decided for a member with something to declare. A starter's own members
-  // never count: their own seats, and the empty seats too for a referee.
-  const undecided = (() => {
-    const byOwner = new Map<string, string[]>();
-    for (const member of state?.options?.members ?? []) {
-      if (people.isMine(member.character_id) || !hasSomethingToDeclare(member)) continue;
-      // What a confused member declares might not happen, so the round doesn't wait for it.
-      if (people.isConfused(member.character_id)) continue;
-      if (declarationState(state?.declarations[member.character_id]) !== 'undecided') continue;
-      const owner = people.ownerOf(member.character_id)?.name ?? (isReferee ? 'You' : 'The referee');
-      byOwner.set(owner, [...(byOwner.get(owner) ?? []), memberName(member.character_id, ctx)]);
-    }
-    return [...byOwner].map(([owner, members]) => ({ owner, members }));
-  })();
   const unavailable = state?.unavailable === true;
+  /** Asks a question that the battle now calls for, and otherwise acts. */
+  const askOrRun = (words: (at: BattleNow) => confirm.Draft | null, run: () => void) => {
+    if (now === null || words(now) === null) run();
+    else ask({ words, run });
+  };
   const startRound = () => {
     if (!between || !ready || unavailable || startReason !== null || busy) return;
-    if (undecided.length > 0) {
-      ask({ ...confirm.startRound(round, undecided), run: () => void declare.startRound() });
-      return;
-    }
-    void declare.startRound();
+    // C1 names the other people who haven't decided for a member with something to declare.
+    askOrRun(
+      (at) =>
+        at.view.round_open || roundToShow(at.view) !== round || at.undecided.length === 0
+          ? null
+          : confirm.startRound(round, at.undecided),
+      () => void declare.startRound(),
+    );
   };
   const endTurn = () => {
     if (current === null || !ready || busy || preview?.rejection) return;
-    const left = workOf(current);
-    if (hasWork(left)) {
-      ask({ ...confirm.endTurn(memberName(current, ctx), left), run: () => void commands.endTurn(current) });
-      return;
-    }
-    void commands.endTurn(current);
+    askOrRun(
+      (at) => {
+        const left = at.workOf(current);
+        return at.view.acting.includes(current) && hasWork(left)
+          ? confirm.endTurn(memberName(current, at.ctx), left)
+          : null;
+      },
+      () => void commands.endTurn(current),
+    );
   };
   const endParty = () => {
     if (myActing.length === 0 || ending.length < 2 || !ready || busy) return;
-    const busyOnes = ending.filter((id) => hasWork(workOf(id)));
-    if (busyOnes.length > 0) {
-      ask({
-        ...confirm.endPartyTurn(busyOnes.map((id) => memberName(id, ctx))),
-        run: () => void commands.endPartyTurn(byName ? ending : null),
-      });
-      return;
-    }
-    void commands.endPartyTurn(byName ? ending : null);
+    askOrRun(
+      (at) => {
+        const left = ending.filter((id) => at.view.acting.includes(id) && hasWork(at.workOf(id)));
+        return left.length === 0 ? null : confirm.endPartyTurn(left.map((id) => memberName(id, at.ctx)));
+      },
+      () => void commands.endPartyTurn(byName ? ending : null),
+    );
   };
   const delayed = current !== null && view?.delayed.includes(current) === true;
   const canDelay = individual && current !== null;

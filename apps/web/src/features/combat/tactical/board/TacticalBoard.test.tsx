@@ -116,6 +116,24 @@ describe('what the board announces', () => {
     );
   });
 
+  it("announces the cursor's square again when what the screen says of it changes", () => {
+    const board = (extra: string, described: number) => (
+      <TacticalBoard field={field} tokens={[wren]} describeCursor={() => extra} described={described} />
+    );
+    const { rerender } = render(board('Enter casts Sleep on Wren.', 1));
+    screen.getByRole('application').focus();
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    rerender(board('Enter casts Sleep.', 2));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(screen.getByTestId('board-announcement')).toHaveTextContent(
+      "Floor, Wren's square. Enter casts Sleep.",
+    );
+  });
+
   it('says nothing when the cursor goes away', () => {
     render(<TacticalBoard field={field} tokens={[wren]} />);
     const canvas = screen.getByRole('application');

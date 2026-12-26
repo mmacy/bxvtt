@@ -48,6 +48,11 @@ export interface TacticalBoardProps {
    * Return nothing to add nothing.
    */
   describeCursor?: (cursor: BoardCursor) => string | undefined;
+  /**
+   * Something that {@link TacticalBoardProps.describeCursor} reads and that arrives after the cursor moved, such as a
+   * preview. When it changes, the cursor's square is announced again if the screen now says something else of it.
+   */
+  described?: unknown;
   /** Gives the board to a ref, or null while it isn't mounted. Its methods animate and move the camera. */
   ref?: Ref<Board>;
   className?: string;
@@ -88,6 +93,8 @@ export function TacticalBoard(props: TacticalBoardProps) {
   const [board, setBoard] = useState<Board | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const latest = useRef(props);
+  /** Announces the cursor's square again when the screen says something else of it. */
+  const sayAgain = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     latest.current = props;
@@ -113,10 +120,15 @@ export function TacticalBoard(props: TacticalBoardProps) {
   useEffect(() => {
     if (!board) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let at: BoardCursor | null = null;
+    let said = '';
     const announceSoon = (text: string): void => {
       if (timer) clearTimeout(timer);
+      said = text;
       timer = setTimeout(() => setAnnouncement(text), text ? ANNOUNCE_DELAY_MS : 0);
     };
+    const sentence = (cursor: BoardCursor | null): string =>
+      cursor ? [cursor.text, latest.current.describeCursor?.(cursor)].filter(Boolean).join(' ') : '';
     board.setHandlers({
       onHover: (hit) => latest.current.onHover?.(hit),
       onClick: (click) => latest.current.onClick?.(click),
@@ -125,16 +137,23 @@ export function TacticalBoard(props: TacticalBoardProps) {
       onContext: (context) => latest.current.onContext?.(context),
       onChoose: (cursor) => latest.current.onChoose?.(cursor) ?? false,
       onCursor: (cursor) => {
-        const extra = cursor ? latest.current.describeCursor?.(cursor) : undefined;
-        announceSoon(cursor ? [cursor.text, extra].filter(Boolean).join(' ') : '');
+        at = cursor;
+        announceSoon(sentence(cursor));
         latest.current.onCursor?.(cursor);
       },
     });
+    sayAgain.current = () => {
+      if (at !== null && sentence(at) !== said) announceSoon(sentence(at));
+    };
     return () => {
+      sayAgain.current = null;
       if (timer) clearTimeout(timer);
     };
   }, [board]);
 
+  useEffect(() => {
+    if (props.described != null) sayAgain.current?.();
+  }, [props.described]);
   useEffect(() => {
     board?.setSpeed(props.speed ?? 1);
   }, [board, props.speed]);

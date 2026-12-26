@@ -7,44 +7,22 @@ import type {
   Rejection,
   TacticalAttackOption,
   TacticalExitOption,
-  TacticalMagicOption,
   TacticalTurnPreview,
   TacticalView,
 } from '@bxvtt/shared/bxapi';
+import { PHASES, hasWork, type Phase, type Work } from '@bxvtt/shared/protocol';
 import { keyOfSquare } from './board/util';
 
-/** The phases of a side's turn under side initiative in phases, in the order osrlib's `TacticalRound.phase` gives. */
-export const PHASES = ['movement', 'missiles', 'spells', 'melee'] as const;
-
-export type Phase = (typeof PHASES)[number];
-
-/** What a member can still do, by phase. */
-export type Work = Record<Phase, boolean>;
-
-const NO_WORK: Work = { movement: false, missiles: false, spells: false, melee: false };
-
-/** Reads a phase name off bxapi's `phase` field, or `null` for a turn with no phases. */
-export function asPhase(phase: string | null | undefined): Phase | null {
-  return (PHASES as readonly string[]).includes(phase ?? '') ? (phase as Phase) : null;
-}
-
-/**
- * How many targets a spell that takes several asks for, or `null` for any other option. Such an option lists no
- * targets of its own, and its rejection says how many the spell wants.
- */
-export function wantsTargets(option: Pick<TacticalMagicOption, 'rejection'>): number | null {
-  const rejection = option.rejection;
-  if (rejection?.code !== 'magic.cast.target_count') return null;
-  const expected = rejection.params?.['expected'];
-  return typeof expected === 'number' ? expected : null;
-}
-
-/** Whether the session would take a magic option now, with a target, an aim, or nothing. */
-export function usable(option: TacticalMagicOption): boolean {
-  if (wantsTargets(option) !== null) return true;
-  if (option.rejection) return false;
-  return Boolean(option.aim) || option.accepted_untargeted || option.targets.length > 0;
-}
+export {
+  asPhase,
+  hasWork,
+  PHASES,
+  usable,
+  wantsTargets,
+  work,
+  type Phase,
+  type Work,
+} from '@bxvtt/shared/protocol';
 
 /**
  * The verb of an attack, from the option's own fields: a shot from a stack of ammunition is shot, a missile with no
@@ -60,34 +38,6 @@ export function attackVerb(
 /** The phase an attack option belongs to. */
 export function attackPhase(attack: Pick<TacticalAttackOption, 'kind'>): Phase {
   return attack.kind === 'missile' ? 'missiles' : 'melee';
-}
-
-/**
- * Say which phases a member still has something worth a reminder in.
- *
- * @param preview - The member's turn preview.
- * @param facts.moved - Whether the member has moved this round.
- * @param facts.undead - Whether the party sees an undead group, which is when turning is worth a reminder.
- */
-export function work(
-  preview: TacticalTurnPreview | undefined,
-  { moved = false, undead = false }: { moved?: boolean; undead?: boolean } = {},
-): Work {
-  if (!preview || preview.rejection) return NO_WORK;
-  const magic = preview.magic.filter(usable);
-  return {
-    movement: !moved && preview.moves.length > 0,
-    missiles: preview.attacks.some((attack) => attack.kind === 'missile'),
-    spells:
-      magic.some((option) => option.action === 'cast' || (option.action === 'use_item' && option.spell_id)) ||
-      (undead && magic.some((option) => option.action === 'turn_undead')),
-    melee: preview.attacks.some((attack) => attack.kind === 'melee'),
-  };
-}
-
-/** Whether a member has anything left that's worth a reminder before their turn ends. */
-export function hasWork(found: Work): boolean {
-  return found.movement || found.missiles || found.spells || found.melee;
 }
 
 /**

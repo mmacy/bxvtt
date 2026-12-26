@@ -331,11 +331,19 @@ describe('applyKit', () => {
     const short = applyKit('elf', equipment, cost(armed) + 27);
     expect(short.cart.map((line) => line.itemId)).not.toContain('short_bow');
     expect(short.cart.map((line) => line.itemId)).not.toContain('arrows');
-    expect(short.skipped).toContainEqual(['short_bow', 'arrows']);
+    expect(short.skipped).toContainEqual([
+      { itemId: 'short_bow', quantity: 1 },
+      { itemId: 'arrows', quantity: 1 },
+    ]);
     expect(describeKit('Wayfarer', short, equipment)).toMatch(/skipping .*a short bow and .*arrows/);
     const full = applyKit('elf', equipment, null);
     const ids = full.cart.map((line) => line.itemId);
     expect(ids.indexOf('arrows')).toBe(ids.indexOf('short_bow') + 1);
+  });
+
+  it("gives a halfling's sling 20 stones, because the rules sell them one at a time", () => {
+    const { cart } = applyKit('halfling', equipment, null);
+    expect(cart).toContainEqual({ itemId: 'sling_stones', quantity: 20 });
   });
 });
 

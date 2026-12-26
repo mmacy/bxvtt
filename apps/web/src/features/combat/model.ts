@@ -432,6 +432,21 @@ export function ammunitionKinds(
 }
 
 /**
+ * The first launcher in a member's hands that they carry nothing to shoot from, or `null`.
+ *
+ * @param gear - The member's gear.
+ * @param catalog - The catalog's ammunition entries.
+ */
+export function emptyLauncher(gear: MemberGear, catalog: readonly CatalogAmmunition[]): WeaponInfo | null {
+  return (
+    gear.wielded.find((weapon) => {
+      const kinds = ammunitionKinds(gear, launcherOf(gear, weapon.id, catalog), catalog);
+      return kinds.length > 0 && kinds.every((kind) => kind.count === 0);
+    }) ?? null
+  );
+}
+
+/**
  * The attacks with the chosen ammunition set on each shot from the launcher (spec B-3). The plain kind leaves
  * `ammunition_id` out.
  *

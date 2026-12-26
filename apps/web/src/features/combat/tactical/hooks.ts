@@ -17,7 +17,12 @@ import type {
   TacticalView,
 } from '@bxvtt/shared/bxapi';
 import { isProblem } from '@bxvtt/shared/client';
-import type { GameState, TacticalDeclarationBody, TacticalState } from '@bxvtt/shared/protocol';
+import {
+  partySeesUndead,
+  type GameState,
+  type TacticalDeclarationBody,
+  type TacticalState,
+} from '@bxvtt/shared/protocol';
 import { describeRejections, memberName } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
@@ -171,15 +176,6 @@ export function useMyCombatants(): readonly string[] {
       .map((combatant) => combatant.id);
     return [...onField, ...[...(view?.waiting ?? []), ...(view?.left ?? [])].filter((id) => mine.has(id))];
   }, [view, controllable, companions, referee, lens, permissions]);
-}
-
-/** Whether the party sees undead, which is when turning them is worth a reminder. */
-export function partySeesUndead(
-  view: TacticalView,
-  groups: readonly EncounterGroupView[] | undefined,
-): boolean {
-  const seen = new Set(view.combatants.map((combatant) => combatant.group_id));
-  return (groups ?? []).some((group) => seen.has(group.id) && (group.categories ?? []).includes('undead'));
 }
 
 /** What each acting member can still do, from the turn previews. */
@@ -370,9 +366,10 @@ export interface DeclareCommands {
   /**
    * Opens the next round with the stored declarations.
    *
-   * @param options.quiet - Says nothing when a friend's screen started the round first.
+   * @param options.byItself - Whether the browser starts the round with nobody asking. It then says nothing when a
+   *   friend's screen started the round first.
    */
-  startRound: (options?: { quiet?: boolean }) => Promise<DeclareResult>;
+  startRound: (options?: { byItself?: boolean }) => Promise<DeclareResult>;
 }
 
 /** The toast for a round started from declarations that changed meanwhile. */
@@ -439,14 +436,14 @@ export function useDeclareCommands(): DeclareCommands {
           take(await getApi().clearTacticalDeclaration(tableId, memberId), before);
           return { status: 'done' };
         }),
-      startRound: ({ quiet = false } = {}) =>
+      startRound: ({ byItself = false } = {}) =>
         failed(async () => {
           const state = storeApi.getState();
-          const result = await getApi().openTacticalRound(state.tableId, state.game?.revision);
+          const result = await getApi().openTacticalRound(state.tableId, state.game?.revision, byItself);
           storeApi.getState().receiveGame(result.game);
           take(result.tactical, state.tactical);
           return { status: 'done' };
-        }, quiet),
+        }, byItself),
     }),
     [pending, failed, storeApi, take],
   );

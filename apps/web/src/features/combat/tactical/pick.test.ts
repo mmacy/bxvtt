@@ -9,6 +9,7 @@ import {
   areaAnswer,
   areaSentence,
   pickCommit,
+  reachSentence,
   spaceEffect,
   stillOffered,
   targetEnterSentence,
@@ -163,6 +164,47 @@ describe('what a pick may send', () => {
     expect(sent.ready).toBe(true);
     expect(sent.action).toMatchObject({ targets: ['monster-0001', 'monster-0002'] });
     expect(pickCommit(two, null, { result: null, failed: false, asked: true }, party, ctx).ready).toBe(false);
+  });
+});
+
+describe('a pick for one target', () => {
+  const ctx = emptyContext();
+  ctx.monsters['monster-0001'] = { label: 'goblin', labelPlural: 'goblins', tableName: 'Goblin' };
+  ctx.monsters['monster-0002'] = { label: 'wolf', labelPlural: 'wolves', tableName: 'Wolf' };
+  const sleep = pickOf({
+    kind: 'target',
+    name: 'Sleep',
+    option: { spell_id: 'sleep' } as unknown as TacticalMagicOption,
+    candidates: ['monster-0001', 'monster-0002'],
+  });
+  const result = (...affected: string[]): TacticalAreaResult => ({
+    revision: 1,
+    rejections: [],
+    squares: [],
+    affected,
+    unavailable: false,
+  });
+  const says = (answer: TacticalAreaResult | null) =>
+    targetEnterSentence(
+      sleep,
+      'monster-0001',
+      ctx,
+      reachSentence(sleep, 'monster-0001', answer, new Set(), ctx),
+    );
+
+  it('asks the preview about the creature under the pointer', () => {
+    expect(areaAction(sleep, null)).toBeNull();
+    expect(areaAction({ ...sleep, picks: ['monster-0001'] }, null)).toMatchObject({
+      targets: ['monster-0001'],
+    });
+  });
+
+  it('names one creature only when the preview lists no other', () => {
+    expect(says(null)).toBe('Enter casts Sleep on a goblin.');
+    expect(says(result('monster-0001'))).toBe('Enter casts Sleep on a goblin.');
+    expect(says(result('monster-0001', 'monster-0002'))).toBe(
+      'Enter casts Sleep. Can reach a goblin and a wolf.',
+    );
   });
 });
 

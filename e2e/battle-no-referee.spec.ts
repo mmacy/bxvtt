@@ -296,6 +296,47 @@ test('a round on a grid with nothing to declare starts by itself', async ({ crew
   });
 });
 
+test('one of two browsers starts a round on a grid that starts by itself, and neither reports the other', async ({
+  crew,
+}) => {
+  const wren = await crew.person('Wren');
+  const ana = await crew.person('Ana');
+  const { client } = wren;
+  const started = await gameInThePriory({ starter: wren, friends: [ana], seed: WIN_SEED, grid: true });
+  const { tableId } = started;
+  const { party } = started.game.view;
+  // Ana plays someone who still stands after the casters fall.
+  const standing = party.filter((member) => member.spell_book.length === 0);
+  await client.setSeat(tableId, standing[0]?.id ?? '', ana.id);
+  await force(
+    wren,
+    started,
+    party
+      .filter((member) => member.spell_book.length > 0)
+      .map(({ id }) => ({ command_type: 'damage_member', character_id: id, amount: 100 })),
+  );
+  await meetTheGoblins(client, tableId);
+  const starts: string[] = [];
+  const pages = { Wren: wren.page, Ana: ana.page };
+  for (const [name, page] of Object.entries(pages)) {
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/tactical/round')) starts.push(name);
+    });
+    await openGame(page, tableId);
+  }
+  await wren.page.getByRole('region', { name: 'Encounter' }).getByRole('button', { name: 'Fight' }).click();
+
+  for (const page of Object.values(pages)) {
+    const tab = page.getByRole('tabpanel', { name: 'Battle' });
+    await expect(tab.getByRole('heading', { name: 'Round 1', exact: true })).toBeVisible({ timeout: 30_000 });
+  }
+  // A browser shows a crossed act once it has waited a moment for the game that passed it.
+  await wren.page.waitForTimeout(3000);
+  for (const page of Object.values(pages))
+    await expect(page.getByText('The game changed before you acted.')).toHaveCount(0);
+  expect(starts).toHaveLength(1);
+});
+
 test('the last player character falls, and the game goes on with a loyal retainer', async ({ crew }) => {
   const wren = await crew.person('Wren');
   const { client, page } = wren;

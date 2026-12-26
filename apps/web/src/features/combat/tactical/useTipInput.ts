@@ -30,7 +30,7 @@ export function useTipInput({
   const ctx = useTextContext();
   const board = useTacticalUi((s) => s.board);
   const company = useCompany();
-  const { pointer, choices, aiming, picking } = input;
+  const { pointer, choices, aiming, reach, picking } = input;
   return useMemo(() => {
     if (!pointer) return null;
     const { place } = pointer;
@@ -62,6 +62,7 @@ export function useTipInput({
       body: body ? { ...body, name: entityName(body.id, ctx) } : undefined,
       terrain: place.cell && board ? board.terrainOf(place.cell) : [],
       aiming,
+      reach,
     };
-  }, [pointer, tokens, scene, selected, turn, choices, aiming, picking, ctx, board, company]);
+  }, [pointer, tokens, scene, selected, turn, choices, aiming, reach, picking, ctx, board, company]);
 }

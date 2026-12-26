@@ -27,5 +27,6 @@ export * from './saves';
 export * from './settings-file';
 export * from './tactical';
 export * from './tables';
+export * from './turns';
 export * from './users';
 export * from './ws';

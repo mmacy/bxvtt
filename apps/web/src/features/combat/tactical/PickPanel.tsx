@@ -48,7 +48,8 @@ export function useCommit(pick: Pick) {
   const ctx = useTextContext();
   const party = usePartyIds();
   const { ready, sentence } = pickCommit(pick, aim, answer, party, ctx);
-  return { ready, sentence, failed: answer.failed };
+  // A pick for one target sends without the preview's answer, which only names whom else it can reach.
+  return { ready, sentence, failed: answer.failed && pick.kind !== 'target' };
 }
 
 /** The pick's panel. */

@@ -68,6 +68,12 @@ export const OpenTacticalRoundRequest = z.strictObject({
   expected_revision: z.number().int().min(0).optional(),
   /** The game that the order is for (see {@link GameNumber}). */
   game_number: GameNumber.optional(),
+  /**
+   * Whether the browser opens the round with nobody asking, as it does in a game with no referee when nobody has anything
+   * to declare. Such a request doesn't show that its sender is here. When the game has moved on, the server answers 409
+   * and sends no `table_changed` notice.
+   */
+  by_itself: z.boolean().optional(),
 });
 /** Body of `POST /api/tables/{table_id}/game/tactical/round`. */
 export type OpenTacticalRoundRequest = z.infer<typeof OpenTacticalRoundRequest>;
@@ -222,7 +228,8 @@ export type OpenTacticalRoundResult = z.infer<typeof OpenTacticalRoundResult>;
  * action, with the revision it was judged at. `rejections` is what `take_tactical_action` would refuse the action
  * with now, and is empty when the session would accept it. `squares` are the squares of the area the party has seen,
  * ordered by `y`, then `x`, and `affected` are the creatures the party sees that the action would take, in the
- * order it takes them. When bxapi's preview failed, `unavailable` is `true` and the three lists are empty.
+ * order it takes them. For a spell that takes only as many creatures as its dice allow, such as *sleep*, `affected` is
+ * every creature that the spell can reach, and nothing here says how many it takes. When bxapi's preview failed, `unavailable` is `true` and the three lists are empty.
  */
 export const TacticalAreaResult = z.object({
   revision: z.number().int(),

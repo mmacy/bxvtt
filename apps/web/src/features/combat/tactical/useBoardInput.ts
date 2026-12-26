@@ -14,6 +14,7 @@ import {
   aimEnter,
   areaAnswer,
   areaSentence,
+  reachSentence,
   spaceEffect,
   targetEnterSentence,
   togglePick,
@@ -75,6 +76,10 @@ export interface BoardInput {
   choices: (place: Place) => Choice[];
   /** The area sentence while an area is aimed, for the tip. */
   aiming: string | null;
+  /** Whom else a spell or an item can reach from the creature under the pointer, for the tip. */
+  reach: string | null;
+  /** What the preview said last, which {@link BoardInput.describeCursor} reads. */
+  previewed: unknown;
   /** Whether a pick is waiting, so a click chooses a target or an aim and the tip says no more than what is there. */
   picking: boolean;
   menu: SquareMenuState | null;
@@ -218,6 +223,17 @@ export function useBoardInput({
     [pick],
   );
 
+  /** Notes the creature under the pointer or the cursor of a pick for one target, so the preview says whom it reaches. */
+  const pointAt = useCallback(
+    (place: Place) => {
+      if (pick?.kind !== 'target') return;
+      const creature = creatureAt(place);
+      const next = creature !== null && pick.candidates.includes(creature) ? creature : null;
+      if ((pick.picks[0] ?? null) !== next) setPicks(next === null ? [] : [next]);
+    },
+    [pick, creatureAt, setPicks],
+  );
+
   const clickInPick = useCallback(
     (click: BoardClick) => {
       if (!pick) return;
@@ -227,6 +243,7 @@ export function useBoardInput({
         if (creature === null || !pick.candidates.includes(creature)) return;
         const key = placeKey(place);
         if (click.touch && armed !== key) {
+          pointAt(place);
           setArmed(key);
           return;
         }
@@ -266,7 +283,7 @@ export function useBoardInput({
       }
       setArmed(key);
     },
-    [pick, creatureAt, aimSquare, armed, aim, send, commit, setPicks, setAim, setStart],
+    [pick, creatureAt, pointAt, aimSquare, armed, aim, send, commit, setPicks, setAim, setStart],
   );
 
   // Pointer and keyboard --------------------------------------------------------------------------------------
@@ -276,12 +293,13 @@ export function useBoardInput({
       const place = placeOf(hit);
       const gone = hit.point === null && place.cell === null && place.tokenId === null;
       setPointer(gone ? null : { place, point: hit.point, touch: false });
+      pointAt(place);
       if (pick?.kind === 'aim') {
         const square = aimSquare(place);
         if (square) setAim(square);
       }
     },
-    [pick, aimSquare, setAim],
+    [pick, aimSquare, pointAt, setAim],
   );
 
   const onClick = useCallback(
@@ -337,12 +355,13 @@ export function useBoardInput({
       // The cursor's square shows the tip the pointer would show there.
       if (next) setPointer({ place: placeOf(next), point: next.point, touch: false, fromCursor: true });
       else setPointer((was) => (was?.fromCursor ? null : was));
+      if (next) pointAt(placeOf(next));
       if (next && pick?.kind === 'aim') {
         const square = aimSquare(placeOf(next));
         if (square) setAim(square);
       }
     },
-    [pick, aimSquare, setAim],
+    [pick, aimSquare, pointAt, setAim],
   );
 
   const onCancel = useCallback(() => {
@@ -421,7 +440,10 @@ export function useBoardInput({
         }
         // One target: Enter casts or uses on the creature under the cursor.
         const target = creatureAt(place);
-        return target === null ? undefined : (targetEnterSentence(pick, target, ctx) ?? undefined);
+        if (target === null) return undefined;
+        const known = areaAnswer({ ...pick, picks: [target] }, null, usePickState.getState().area, revision);
+        const reached = reachSentence(pick, target, known.result, partyIds, ctx);
+        return targetEnterSentence(pick, target, ctx, reached) ?? undefined;
       }
       if (!turn || selected === null) return undefined;
       const found = choices(place);
@@ -455,12 +477,20 @@ export function useBoardInput({
 
   const aiming = pick?.kind === 'aim' && pointer?.place.square ? (sentence ? sentence.text : '') : null;
 
+  const under = pointer === null ? null : creatureAt(pointer.place);
+  const reach =
+    pick !== null && under !== null && pick.picks[0] === under
+      ? reachSentence(pick, under, answer.result, partyIds, ctx)
+      : null;
+
   return {
     highlights,
     targets,
     pointer,
     choices,
     aiming,
+    reach,
+    previewed: answer.result,
     picking: pick !== null,
     menu,
     onHover,

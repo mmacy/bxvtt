@@ -6,6 +6,7 @@ import type { TacticalDeclaration } from '@bxvtt/shared/bxapi';
 import type { TacticalDeclarationBody, TacticalState } from '@bxvtt/shared/protocol';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  canActForParty,
   canStandIn,
   useAlone,
   useAway,
@@ -15,6 +16,7 @@ import {
   usePermissionContext,
   useTableStore,
   useTableUser,
+  type PermissionContext,
 } from '@/app';
 import { useCombatUi } from '../state';
 import { useUndirectedTurn } from './frameHooks';
@@ -24,6 +26,33 @@ import { useTacticalUi, type GazeGuard } from './state';
 
 /** How long a round that starts by itself waits for friends' guards to be stored, in milliseconds. */
 export const FRIENDS_GUARD_MS = 1000;
+
+/**
+ * How much longer each next person's browser waits to start such a round, in milliseconds. One browser starts it, and
+ * another follows when the first is gone before the server has noticed.
+ */
+export const NEXT_STARTER_MS = 3000;
+
+/**
+ * Whose turn it is to start a round that starts by itself: how many people come before the reader, of those who are
+ * online, aren't away, and may act for the party. Every browser counts them in the same order.
+ *
+ * @param permissions - The game and the reader.
+ * @param online - The people with a connection.
+ */
+export function placeToStart(permissions: PermissionContext, online: readonly string[]): number {
+  const { userId, members = [], away = [] } = permissions;
+  const able = members
+    .map((member) => member.user_id)
+    .filter(
+      (id) =>
+        online.includes(id) &&
+        !away.some((person) => person.user_id === id) &&
+        canActForParty({ ...permissions, userId: id }).allowed,
+    );
+  const place = able.indexOf(userId ?? '');
+  return place < 0 ? able.length : place;
+}
 
 /** The body that stores a declaration as it stands, without the member's ID. */
 export function bodyOf(declaration: TacticalDeclaration | undefined): TacticalDeclarationBody {
@@ -81,13 +110,13 @@ export function useNothingToDeclare(): boolean {
 
 /**
  * Stores each kept guard as soon as a declare step begins, and starts the round once it has played out here and nobody
- * has anything to declare.
+ * has anything to declare. One browser starts it, as {@link placeToStart} says.
  *
- * Whatever a browser sends counts as its person being back, so the browser of someone who is away sends nothing. A friend
- * who is here keeps up the guards of the members of whoever is away.
+ * A guard that a browser sends counts as its person being back, so the browser of someone who is away sends nothing. A
+ * friend who is here keeps up the guards of the members of whoever is away.
  *
- * @returns Whether the round starts by itself now, so the action bar has no **Start round**. It is `false` after a start
- *   that failed, so someone can try again.
+ * @returns Whether the round starts by itself now, so the action bar has no **Start round**. It is `false` after a guard
+ *   or a start that failed, so someone can start it.
  */
 export function useAutoRound(): boolean {
   const noReferee = useNoReferee();
@@ -118,12 +147,17 @@ export function useAutoRound(): boolean {
     next === null || latest === null
       ? null
       : `${latest.revision}:${next.memberId}:${next.body.gaze_defense ?? ''}`;
+  const latestRevision = latest?.revision ?? null;
+  // The revision at which a guard wasn't stored or a start failed.
+  const [failedAt, setFailedAt] = useState<number | null>(null);
   const tried = useRef<string | null>(null);
   useEffect(() => {
     if (next === null || nextKey === null || pending || tried.current === nextKey) return;
     tried.current = nextKey;
-    void store(next.memberId, next.body);
-  }, [next, nextKey, pending, store]);
+    void store(next.memberId, next.body).then((result) => {
+      if (result.status === 'failed') setFailedAt(latestRevision);
+    });
+  }, [next, nextKey, latestRevision, pending, store]);
 
   const options = latest?.options ?? null;
   const setGuardChoices = useTacticalUi((s) => s.setGuardChoices);
@@ -134,7 +168,6 @@ export function useAutoRound(): boolean {
     );
   }, [noReferee, options, setGuardChoices]);
 
-  const [failedAt, setFailedAt] = useState<number | null>(null);
   const revision = state?.revision ?? null;
   const starts = nothing && revision !== null && failedAt !== revision;
   const due =
@@ -146,17 +179,22 @@ export function useAutoRound(): boolean {
     !pending &&
     next === null &&
     state?.refusals.length === 0;
+  const online = useTableStore((s) => s.online);
+  const place = useMemo(() => placeToStart(permissions, online), [permissions, online]);
+  const wait = alone ? 0 : FRIENDS_GUARD_MS + place * NEXT_STARTER_MS;
+  // The wait goes on while other things on the table change.
+  const start = useRef(startRound);
+  useEffect(() => {
+    start.current = startRound;
+  }, [startRound]);
   useEffect(() => {
     if (!due) return;
-    const timer = setTimeout(
-      () => {
-        void startRound({ quiet: true }).then((result) => {
-          if (result.status === 'failed') setFailedAt(revision);
-        });
-      },
-      alone ? 0 : FRIENDS_GUARD_MS,
-    );
+    const timer = setTimeout(() => {
+      void start.current({ byItself: true }).then((result) => {
+        if (result.status === 'failed') setFailedAt(revision);
+      });
+    }, wait);
     return () => clearTimeout(timer);
-  }, [due, revision, alone, startRound]);
+  }, [due, revision, wait]);
   return starts && state?.refusals.length === 0;
 }
