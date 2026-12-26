@@ -179,9 +179,13 @@ export function TacticalActions() {
   const startReason = state && state.refusals.length > 0 ? DECLARATION_REFUSED : null;
   const unavailable = state?.unavailable === true;
   /** Asks a question that the battle now calls for, and otherwise acts. */
-  const askOrRun = (words: (at: BattleNow) => confirm.Draft | null, run: () => void, memberId?: string) => {
+  const askOrRun = (
+    words: (at: BattleNow) => confirm.Draft | null,
+    run: () => void,
+    memberIds?: readonly string[],
+  ) => {
     if (now === null || words(now) === null) run();
-    else ask({ words, run, ...(memberId === undefined ? {} : { memberId }) });
+    else ask({ words, run, ...(memberIds === undefined ? {} : { memberIds }) });
   };
   const startRound = () => {
     if (!between || !ready || unavailable || startReason !== null || busy) return;
@@ -204,7 +208,7 @@ export function TacticalActions() {
           : null;
       },
       () => void commands.endTurn(current),
-      current,
+      [current],
     );
   };
   const endParty = () => {
@@ -215,6 +219,7 @@ export function TacticalActions() {
         return left.length === 0 ? null : confirm.endPartyTurn(left.map((id) => memberName(id, at.ctx)));
       },
       () => void commands.endPartyTurn(byName ? ending : null),
+      ending,
     );
   };
   // Why bxapi would refuse to delay the turn, as the refusal's own code.

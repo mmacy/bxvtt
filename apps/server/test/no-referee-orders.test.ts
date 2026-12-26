@@ -1,7 +1,15 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Command } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
-import { BXAPI_URL, createCharacter, createTable, createUser, startServer, viewHere } from './helpers';
+import {
+  BXAPI_URL,
+  createCharacter,
+  createFromRoll,
+  createTable,
+  createUser,
+  startServer,
+  viewHere,
+} from './helpers';
 import { ACTIVITY_MS } from '../src/activities';
 import { markedAdventure } from './no-referee-adventure';
 import { clock, pass, Tab, tabs } from './tabs';
@@ -319,6 +327,23 @@ describe('the orders of one member', () => {
     clock.run();
     expect(await orders()).toEqual({});
   });
+});
+
+it('keep the guard of a friend who is away when their slow weapon carries into the next round', async () => {
+  const { id: tableId } = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+  const sword = { purchases: [{ item_id: 'two_handed_sword' }], equip_item_ids: ['two_handed_sword'] };
+  const brenna = { name: 'Brenna', class_id: 'fighter', alignment: 'lawful', ...sword } as const;
+  await alice.client.addToRoster(tableId, (await createFromRoll(alice, brenna, 51, tableId)).id);
+  await alice.client.updateTable(tableId, { settings: RULES });
+  await alice.client.startGame(tableId, { adventure_id: ADVENTURE_ID, seed: SEED });
+  await toBattle(alice, tableId);
+  const declared = { weapon_id: 'two_handed_sword', gaze_defense: 'avert_eyes' } as const;
+  await alice.client.declareTactical(tableId, WREN, declared);
+  await alice.client.openTacticalRound(tableId);
+  await alice.client.sendCommand(tableId, { command_type: 'end_tactical_turn' });
+  const next = await alice.client.getTactical(tableId);
+  expect(next).toMatchObject({ round: 1, round_open: false });
+  expect(next?.declarations[WREN]).toMatchObject(declared);
 });
 
 it('ignores orders at a table with a referee', async () => {

@@ -39,8 +39,12 @@ export function ConfirmHost() {
   }, [shown]);
   const unanswered = useRef(false);
   // While the board plays turns that the game took, the battle that the question was about is over.
-  const about = confirmation?.memberId;
-  const over = now === null || latest === null || held || (about !== undefined && !mine.includes(about));
+  const about = confirmation?.memberIds;
+  const over =
+    now === null ||
+    latest === null ||
+    held ||
+    (about !== undefined && !about.some((id) => mine.includes(id) && now.view.acting.includes(id)));
   const kept = shown?.confirmation === confirmation ? shown?.words : undefined;
   const words =
     confirmation === null || over ? null : fresh || kept === undefined ? confirmation.words(now) : kept;

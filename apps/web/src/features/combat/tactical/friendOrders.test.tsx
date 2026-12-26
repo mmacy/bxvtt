@@ -173,6 +173,19 @@ describe('on the turn of a friend who is away', () => {
     expect(button('Take over')).toHaveFocus();
   });
 
+  it('closes the question about the party’s turn when nobody who acts is yours any more', async () => {
+    const { snapshot, data, sam } = fixture([OSRIC, TAMSIN]);
+    const { user, say } = show(snapshot, { ...data, activities: [orders(sam, OSRIC, TAMSIN)] });
+    await user.click(button("End the party's turn") as HTMLElement);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    say({ activities: [orders(sam, OSRIC), orders(THEO, TAMSIN)] });
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    say({ activities: [orders(THEO, OSRIC, TAMSIN)] });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(usePickState.getState().confirmation).toBeNull();
+    expect(button('Take over')).toHaveFocus();
+  });
+
   it('leaves focus alone when it is elsewhere on the page', () => {
     const { snapshot, data, sam } = fixture([OSRIC]);
     const { say } = show(snapshot, { ...data, activities: [orders(sam, OSRIC)] });
@@ -249,10 +262,10 @@ it('says who has the orders of the member you select while your own member acts 
   expect(useTacticalUi.getState().announcement?.text).toBe("Theo gives Osric's orders.");
 });
 
-it('lets anyone declare for the friend between rounds until someone has the orders', () => {
+it('lets anyone change what is declared for the friend between rounds, whoever has the orders', () => {
   const { snapshot, data } = fixture([], 'tactical-declare');
   const { store } = renderWithTable(<Mine />, { snapshot, data });
   expect(screen.getByRole('status')).toHaveTextContent('Osric');
   act(() => store.setState({ activities: [orders(THEO, OSRIC)] }));
-  expect(screen.getByRole('status')).not.toHaveTextContent('Osric');
+  expect(screen.getByRole('status')).toHaveTextContent('Osric');
 });

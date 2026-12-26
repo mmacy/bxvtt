@@ -118,7 +118,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
         );
       };
       if (at === null || words(at) === null) go();
-      else ask({ memberId, words, run: go });
+      else ask({ memberIds: [memberId], words, run: go });
     },
     [memberId, ask],
   );
@@ -173,7 +173,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
       const unseen = (at: BattleNow) => !partySeesUndead(at.view, at.groups);
       if (kind === 'turn_undead' && now !== null && unseen(now)) {
         ask({
-          memberId,
+          memberIds: [memberId],
           words: (at) => (offered(at.turns[memberId]) && unseen(at) ? confirm.turnUndead(name) : null),
           run: go,
         });
@@ -185,7 +185,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
       ) {
         // Readying an unidentified item doesn't use its magic, so only a use asks first.
         const draft = confirm.useUnknown(itemNoun(option.item_id, ctx), name);
-        ask({ memberId, words: (at) => (offered(at.turns[memberId]) ? draft : null), run: go });
+        ask({ memberIds: [memberId], words: (at) => (offered(at.turns[memberId]) ? draft : null), run: go });
       } else go(now);
     };
 
@@ -198,7 +198,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
         });
       if (option.item_id && isUnidentified(member, option.item_id)) {
         const draft = confirm.useUnknown(itemNoun(option.item_id, ctx), name);
-        ask({ memberId, words: (at) => (offered(at.turns[memberId]) ? draft : null), run: go });
+        ask({ memberIds: [memberId], words: (at) => (offered(at.turns[memberId]) ? draft : null), run: go });
       } else go(now);
     };
     /** Hands an item over, or wakes someone, which bxapi counts in the phase of magic. */
@@ -247,7 +247,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
           return confirm.leaveBattle(name, others.length === 0);
         };
         const path = pathTo(preview, option.square);
-        ask({ memberId, words, run: () => void commands.move(memberId, path, option.exit) });
+        ask({ memberIds: [memberId], words, run: () => void commands.move(memberId, path, option.exit) });
       },
       give: (option, target) => help(option, target, 'give'),
       wake: (option, target) => help(option, target, 'wake'),

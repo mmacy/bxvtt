@@ -562,7 +562,10 @@ export class TacticalService {
             : null;
       const owner = orderedBy(live.view, seats, memberId) ?? userId;
       if (carried === null || owner === null) continue;
-      this.write(live, 'stored', memberId, { character_id: memberId, weapon_id: carried }, owner);
+      // With no referee a guard against a gaze lasts from round to round, so it carries over with the weapon.
+      const guard = this.ctx.tables.isRefereed(live.tableId) ? null : played[memberId]?.gaze_defense;
+      const kept = guard != null && member.gaze_defenses.includes(guard) ? { gaze_defense: guard } : {};
+      this.write(live, 'stored', memberId, { character_id: memberId, weapon_id: carried, ...kept }, owner);
     }
   }
 

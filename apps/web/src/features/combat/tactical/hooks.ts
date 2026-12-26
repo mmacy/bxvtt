@@ -158,8 +158,8 @@ export function useTacticalSlice(): TacticalSlice {
 /**
  * The party members in the battle that the person may command: the ones they give the orders of, and for a referee every
  * member. The companions whom the referee controls count while the lens is on. In a game with no referee, a member whom
- * nobody here plays counts for the one person who has their orders. Between rounds nobody has to take them to declare, so
- * the member counts for everyone until someone has them. The members on the field come first, in the combatants' order in
+ * nobody here plays counts for the one person who has their orders. Between rounds such a member counts for everyone who may
+ * stand in, whoever has the orders, so anyone can correct a declaration that won't work. The members on the field come first, in the combatants' order in
  * the view, then those waiting to enter and those who left.
  */
 export function useMyCombatants(): readonly string[] {
@@ -172,8 +172,7 @@ export function useMyCombatants(): readonly string[] {
   const orders = useFriendOrders();
   return useMemo(() => {
     const hidden = referee && lens ? (companions ?? []).map((companion) => companion.id) : [];
-    const free = (id: string) =>
-      view?.round_open === false && orders.mayTake(id) && orders.holderOf(id) === null;
+    const free = (id: string) => view?.round_open === false && orders.mayTake(id);
     const lent = (game?.view.party ?? [])
       .map((member) => member.id)
       .filter((id) => orders.has(id) || free(id));
