@@ -13,7 +13,6 @@ import { resetFrame, useFrame } from './frame';
 import { OrderStrip } from './OrderStrip';
 import { useTacticalSelection, useTacticalView } from './hooks';
 import { useResetFrame } from './frameHooks';
-import type { Strip } from './order';
 import { resetPickState, usePickState, type Pick } from './pick';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalActions } from './TacticalActions';
@@ -105,29 +104,6 @@ describe('the order strip', () => {
     expect(screen.queryByRole('button', { name: /Delay/ })).not.toBeInTheDocument();
   });
 
-  it('says which round comes next between rounds, where the Battle tab does not already', () => {
-    const snapshot = fixtureSnapshot('tactical-declare', 'player');
-    renderWithTable(<OrderStrip view={viewOf(snapshot)} referee={null} />, {
-      snapshot,
-      preferences: { dockCollapsed: true },
-    });
-    expect(screen.getByText('Before round 1')).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: /^Turn order/ })).not.toBeInTheDocument();
-  });
-
-  it('leaves the next round to the heading of the Battle tab while that tab is open beside the stage', () => {
-    const snapshot = fixtureSnapshot('tactical-declare', 'player');
-    renderWithTable(
-      <>
-        <OrderStrip view={viewOf(snapshot)} referee={null} />
-        <BattleTab />
-      </>,
-      { snapshot },
-    );
-    expect(screen.queryByText('Before round 1')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Declare round 1' })).toBeInTheDocument();
-  });
-
   it('keeps the round in progress on the strip', () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     renderWithTable(<OrderStrip view={viewOf(snapshot)} referee={null} />, { snapshot });
@@ -180,15 +156,6 @@ function LensedStrip() {
   return view ? <OrderStrip view={view} referee={referee} /> : null;
 }
 
-const lastOrder: Strip = {
-  kind: 'order',
-  label: 'Round 1',
-  entries: [
-    { id: 'character-0001', side: 'party', state: 'done', unseen: false },
-    { id: 'monster-0099', side: 'monsters', state: 'done', unseen: true },
-  ],
-};
-
 describe('the strip between rounds', () => {
   function betweenRounds(round: number) {
     const snapshot = fixtureSnapshot('tactical-round', 'referee');
@@ -201,24 +168,22 @@ describe('the strip between rounds', () => {
     return snapshot;
   }
 
-  it('greys the last order, and drops a monster the party cannot see when the lens turns off', () => {
-    useFrame.getState().setLastStrip(lastOrder);
-    renderWithTable(<LensedStrip />, { snapshot: betweenRounds(1) });
-    const order = screen.getByRole('list', { name: 'Turn order, round 1' });
-    expect(within(order).getAllByRole('listitem')).toHaveLength(2);
-    expect(
-      within(order).getByRole('listitem', { name: "Monster, done, the party can't see it" }),
-    ).toBeInTheDocument();
-    act(() => usePreferences.setState({ refereeLens: false }));
-    const plain = screen.getByRole('list', { name: 'Turn order, round 1' });
-    expect(within(plain).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(plain).queryByRole('listitem', { name: /^Monster, done/ })).not.toBeInTheDocument();
-  });
-
-  it("shows no order before a battle's first round, whatever the last battle left", () => {
-    useFrame.getState().setLastStrip(lastOrder);
-    renderWithTable(<LensedStrip />, { snapshot: betweenRounds(0), preferences: { dockCollapsed: true } });
-    expect(screen.getByText('Before round 1')).toBeInTheDocument();
+  it.each([
+    ["shows the next round alone once a round has ended, beside the Battle tab's heading too", 18],
+    ["shows the same before a battle's first round", 0],
+  ])('%s', (_, round) => {
+    const snapshot = betweenRounds(round);
+    const view = viewOf(snapshot);
+    // The view keeps the order of the round that ended.
+    view.order = view.combatants.map(({ id }) => id);
+    renderWithTable(
+      <>
+        <LensedStrip />
+        <BattleTab />
+      </>,
+      { snapshot },
+    );
+    expect(screen.getByText(`Before round ${round + 1}`)).toBeVisible();
     expect(screen.queryByRole('list', { name: /^Turn order/ })).not.toBeInTheDocument();
   });
 
@@ -227,16 +192,14 @@ describe('the strip between rounds', () => {
       useResetFrame();
       return null;
     }
-    useFrame.getState().setLastStrip(lastOrder);
     useFrame.getState().showAccount(['The goblins attacked twice and hit once.']);
     const { store } = renderWithTable(<Reset />, { snapshot: fixtureSnapshot('tactical-round', 'player') });
-    expect(useFrame.getState().lastStrip).toBeNull();
     expect(useFrame.getState().account).toBeNull();
-    useFrame.getState().setLastStrip(lastOrder);
     const game = store.getState().game;
     if (!game) throw new Error('The fixture has no game.');
+    act(() => useFrame.getState().showAccount(['The goblins attacked twice and hit once.']));
     act(() => store.setState({ game: { ...game, session_id: 'another-session' } }));
-    expect(useFrame.getState().lastStrip).toBeNull();
+    expect(useFrame.getState().account).toBeNull();
   });
 });
 

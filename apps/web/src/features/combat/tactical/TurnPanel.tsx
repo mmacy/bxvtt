@@ -67,6 +67,7 @@ import { PickPanel } from './PickPanel';
 import { usePickState } from './pick';
 import { useRefusalAlert } from './refusalAlert';
 import { useTacticalUi } from './state';
+import { TurnControls, useTurnKeys } from './turnControls';
 import { useTurnActions, type TurnActions } from './useTurnActions';
 import styles from './tactical.module.css';
 
@@ -357,6 +358,7 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
   const inPhases = usePartyInPhases();
   const encounter = useShownEncounter();
   const section = useRef<HTMLElement>(null);
+  const turn = useTurnKeys();
   if (view === null || state === null) return null;
 
   const status = memberStatus(view, member.id);
@@ -451,9 +453,13 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
           )}
           {!disrupted && badges.map((badge) => <Badge key={badge}>{badge}</Badge>)}
         </div>
-        {readyHere && sheet !== null && !member.deserting && <CardReady member={sheet} section={section} />}
+        {readyHere && sheet !== null && !member.deserting && (
+          <TurnControls key={turn.member}>
+            <CardReady member={sheet} section={section} />
+          </TurnControls>
+        )}
       </div>
-      {body}
+      <TurnControls key={turn.member}>{body}</TurnControls>
       {noReferee && yours && !dead && !member.deserting && status !== 'left' && (
         <KeptGuard memberId={member.id} name={member.name} />
       )}

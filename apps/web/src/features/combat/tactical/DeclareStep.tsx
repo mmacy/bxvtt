@@ -255,6 +255,8 @@ function DeclareRow({
   const confused = isConfused(member);
 
   const store = async (body: TacticalDeclarationBody) => {
+    // A menu can stay open while the board plays the start of the round.
+    if (!fresh) return;
     // Clearing every field returns a declared member to undecided, and a member who hasn't decided stays so.
     if (!isDeclared(body)) {
       if (status !== 'declared') return;

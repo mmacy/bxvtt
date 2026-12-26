@@ -39,7 +39,9 @@ import { ENDS_THE_TURN } from './actions';
 import { useTacticalCommands } from './hooks';
 import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
+import { useCombatUi } from '../state';
 import { useTacticalUi } from './state';
+import { useTurnKeys } from './turnControls';
 import { actingSheet, type Scene } from './usePlayback';
 import { useAreaAnswer, useAreaRevision, usePickCommit } from './useActions';
 import { useTurnActions } from './useTurnActions';
@@ -68,6 +70,7 @@ function placeKey(place: Place): string | null {
 export interface SquareMenuState {
   entries: MenuEntry[];
   at: readonly [number, number];
+  byPress: boolean;
   close: () => void;
 }
 
@@ -96,6 +99,7 @@ export interface BoardInput {
   onCursor: (cursor: BoardCursor | null) => void;
   cursorStart: () => Square | null | undefined;
   onCancel: () => void;
+  leavesEscape: () => boolean;
   describeCursor: (cursor: BoardCursor) => string | undefined;
 }
 
@@ -120,6 +124,7 @@ export function useBoardInput({
   const previewSquare = useTacticalUi((s) => s.previewSquare);
   const pick = usePickState((s) => s.pick);
   const aim = usePickState((s) => s.aim);
+  const at = usePickState((s) => s.at);
   const setAim = usePickState((s) => s.setAim);
   const setAt = usePickState((s) => s.setAt);
   const setPicks = usePickState((s) => s.setPicks);
@@ -129,14 +134,14 @@ export function useBoardInput({
   const openMenu = usePickState((s) => s.openMenu);
   const answer = useAreaAnswer();
   const [pointer, setPointer] = useState<Pointer | null>(null);
-  const [cursor, setCursorPlace] = useState<Place | null>(null);
   // A touch needs two taps: the first shows what the second will do.
   const [armed, setArmed] = useState<string | null>(null);
-  // The first tap is for one character and one spell or item, so another choice of either needs a first tap of its own.
+  // The first tap is for one character's turn and one spell or item, so another of either needs a first tap of its own.
   const option = pick?.option;
-  const [tapper, setTapper] = useState({ selected, option });
-  if (tapper.selected !== selected || tapper.option !== option) {
-    setTapper({ selected, option });
+  const { member: turnKey } = useTurnKeys();
+  const [tapper, setTapper] = useState({ turnKey, option });
+  if (tapper.turnKey !== turnKey || tapper.option !== option) {
+    setTapper({ turnKey, option });
     setArmed(null);
   }
 
@@ -167,7 +172,8 @@ export function useBoardInput({
 
   const highlights = useMemo<BoardHighlights>(() => {
     if (pick) {
-      if (pick.kind !== 'aim') return {};
+      // The target stays marked while the focus is off the board, such as on the battle sheet.
+      if (pick.kind !== 'aim') return at ? { hover: at } : {};
       const marked = pick.start ?? aim;
       return { area: answer.result?.squares ?? [], aim: marked };
     }
@@ -175,10 +181,10 @@ export function useBoardInput({
     const moves = moveHighlights(turn);
     // A control that names a square, such as an exit's button, shows it, and the path to it.
     if (previewSquare) return { moves, path: pathTo(turn, previewSquare), hover: previewSquare };
-    const focus = pointer?.place.square ?? cursor?.square ?? null;
+    const focus = pointer?.place.square ?? null;
     const shown = focus && moves.has(keyOfSquare(focus)) ? focus : null;
     return { moves, ...(shown ? { path: pathTo(turn, shown), hover: shown } : {}) };
-  }, [pick, aim, answer.result, turn, pointer, cursor, previewSquare]);
+  }, [pick, aim, at, answer.result, turn, pointer, previewSquare]);
 
   const targets = useMemo<ReadonlySet<string>>(() => {
     if (!pick) return attackTargets;
@@ -311,9 +317,12 @@ export function useBoardInput({
       if (pick?.kind === 'aim') {
         const square = aimSquare(place);
         if (square) setAim(square);
+      } else if (pick && place.cell && useTacticalUi.getState().board?.takesCursor(place.cell) === true) {
+        // The cursor comes to this square when the board takes focus.
+        setAt(place.cell);
       }
     },
-    [pick, aimSquare, pointAt, setAim],
+    [pick, aimSquare, pointAt, setAim, setAt],
   );
 
   const onClick = useCallback(
@@ -322,6 +331,9 @@ export function useBoardInput({
       openMenu(null);
       if (click.touch) setPointer({ place, point: click.point, touch: true });
       if (pick) {
+        // A tap chooses the target square too, as the mouse does when it moves, so the view keeps that square in sight.
+        if (click.touch && place.cell && useTacticalUi.getState().board?.takesCursor(place.cell) === true)
+          setAt(place.cell);
         // A turn older than the game offers nothing to choose.
         if (turn) clickInPick(click);
         return;
@@ -350,22 +362,22 @@ export function useBoardInput({
       setArmed(null);
       run(first);
     },
-    [pick, clickInPick, partyIds, selected, setSelected, turn, choices, armed, run, openMenu],
+    [pick, clickInPick, partyIds, selected, setSelected, setAt, turn, choices, armed, run, openMenu],
   );
 
   const onChoose = useCallback(
     (at: BoardCursor): boolean => {
       if (pick?.kind !== 'multi') return false;
+      if (!turn) return true;
       const creature = creatureAt(placeOf(at));
       if (creature !== null) setPicks(togglePick(pick, creature));
       return true;
     },
-    [pick, creatureAt, setPicks],
+    [pick, turn, creatureAt, setPicks],
   );
 
   const onCursor = useCallback(
     (next: BoardCursor | null) => {
-      setCursorPlace(next === null ? null : placeOf(next));
       // The cursor's square shows the tip the pointer would show there.
       if (next) setPointer({ place: placeOf(next), point: next.point, touch: false, fromCursor: true });
       else setPointer((was) => (was?.fromCursor ? null : was));
@@ -392,6 +404,12 @@ export function useBoardInput({
     cancelPick();
   }, [cancelPick, openMenu]);
 
+  // Escape gives up a pick, and otherwise skips what plays.
+  const leavesEscape = useCallback(() => {
+    const { playing, skip } = useCombatUi.getState();
+    return playing && skip !== null && usePickState.getState().pick === null;
+  }, []);
+
   const onContext = useCallback(
     (context: BoardContext) => {
       if (pick || !turn || selected === null) return;
@@ -401,6 +419,7 @@ export function useBoardInput({
       openMenu({
         place: placeOf(context),
         at: [(box?.left ?? 0) + point[0], (box?.top ?? 0) + point[1]],
+        byPress: !context.keyboard,
       });
     },
     [pick, turn, selected, openMenu],
@@ -430,10 +449,16 @@ export function useBoardInput({
     return {
       entries,
       at: menuState.at,
+      byPress: menuState.byPress,
       close: () => {
         openMenu(null);
-        // The menu opened from the board, so the keyboard goes back to it.
-        setTimeout(() => useTacticalUi.getState().board?.canvas.focus(), 30);
+        // The menu opened from the board, so the keyboard goes back to it, on the square that the menu was for.
+        setTimeout(() => {
+          const board = useTacticalUi.getState().board;
+          board?.canvas.focus();
+          const { square, cell } = menuState.place;
+          if (board?.cursor && usePickState.getState().pick === null) board.setCursor(square ?? cell);
+        }, 30);
       },
     };
   }, [menuState, turn, choices, ctx, run, name, openMenu, itemOrder]);
@@ -534,6 +559,7 @@ export function useBoardInput({
     onCursor,
     cursorStart,
     onCancel,
+    leavesEscape,
     describeCursor,
   };
 }

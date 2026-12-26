@@ -175,6 +175,8 @@ export interface BoardHandlers {
   onCursor?: (cursor: BoardCursor | null) => void;
   /** Escape, with the keyboard cursor showing. */
   onCancel?: () => void;
+  /** Whether Escape belongs to the screen now, such as to skip what plays, so the board leaves it and keeps the cursor. */
+  leavesEscape?: () => boolean;
   /** A right-click, a long press, or Shift+F10 on the keyboard cursor's square. */
   onContext?: (context: BoardContext) => void;
   /** Space on the keyboard cursor's square. Return true when the screen used it, so the board keeps it from the page. */

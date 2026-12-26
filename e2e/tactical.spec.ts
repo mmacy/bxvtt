@@ -141,8 +141,8 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
   await expect(boardOf(sam.page)).toBeVisible();
   await expect(sam.page.getByRole('tab', { name: 'Battle', selected: true })).toBeVisible();
   await expect(battleTab(sam.page).getByRole('heading', { name: 'Declare round 1' })).toBeVisible();
-  // The Battle tab's heading names the round, so the order strip leaves "Before round 1" out.
-  await expect(sam.page.getByText('Before round 1')).toHaveCount(0);
+  // No order has been rolled, so the strip names the round to come.
+  await expect(sam.page.getByText('Before round 1')).toBeVisible();
   // The referee and the other player see the same battle.
   await expect(battleTab(ann.page).getByRole('heading', { name: 'Declare round 1' })).toBeVisible();
   await expect(battleTab(ruth.page).getByRole('heading', { name: /^Declare round 1/ })).toBeVisible();

@@ -56,6 +56,8 @@ export interface Pick {
 export interface SquareMenu {
   place: { square: Square | null; cell: Square | null; exitEdge: string | null; tokenId: string | null };
   at: readonly [number, number];
+  /** Whether a press on the board opened it, and not a key. */
+  byPress: boolean;
 }
 
 interface PickState {

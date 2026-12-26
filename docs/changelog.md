@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A shorter wait on your turn (`@bxvtt/server`):** When you play with friends and no referee, the game marks you as away after 1 minute without input on your turn in a battle on a grid with individual initiative. A friend who is present can then give orders for your characters. The limit for other waits for input stays at 2 minutes.
 - **The board follows the fight (`@bxvtt/web`):** Battles on a grid open with the whole battlefield in view. By default, the board zooms in to 48 pixels per square on the first turn unless the whole battlefield already fits at that size. It pans to show whose turn it is, where a move ends, and who comes under attack. Press `F` to turn **Follow the fight** on or off. Your browser remembers your choice even if you drag, zoom, or centre the board. Press `0` to switch between the whole battlefield and the close view.
 - **Party initials on the grid (`@bxvtt/web`):** Each party member's initials appear in the corner of their square, such as **JR** for Jo Reed. Initials and monster numbers use larger text and appear on squares as small as 24 pixels wide.
+- **Turn changes on the grid (`@bxvtt/web`):** With individual initiative, the order strip, yellow figure, **Acting** badge, and controls change together when the board reaches your next character or you select **Skip**. The game ignores early orders.
+- **Between rounds on the grid (`@bxvtt/web`):** The order strip clears the names and shows the next round, such as **Before round 2**.
 
 ### Added
 
@@ -28,6 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Target square on the grid (`@bxvtt/web`):** Move the pointer or press an arrow key to choose a square. The frame, tip, and screen reader follow your choice. If the board pans under a still pointer, the target stays on the same square.
+- **Battlefield on a phone (`@bxvtt/web`):** The board fits the battlefield above the **Battle** sheet each time you expand or collapse it. In the close view, **Follow the fight** uses the same space. The **Board view** buttons appear there when they fit.
+- **Keyboard focus on the grid (`@bxvtt/web`):** During keyboard play, focus moves to the board when you start a round. Focus also moves to the board if a turn change removes the button in focus or **Skip** disappears while it has focus. The cursor moves to your next character. The tip shows `Shift+F10` for more choices. Press `Esc` to close the menu and return to the same square.
 - **Guard against a gaze (`@bxvtt/web`):** When you give orders for an absent friend on a grid, other players' browsers no longer replace your choice with last round's guard.
 - **Without a map, each side acts together (`@bxvtt/shared`, `@bxvtt/web`):** With individual initiative, the story, the round summary, and **Rolls** show which side wins initiative. Previously, the story listed combatants in an order they didn't follow. The story also identifies monsters that come first or last in the order without rolling.
 - **The story doesn't say that the winner of initiative acts first (`@bxvtt/shared`, `@bxvtt/web`):** Surprised monsters lose their turns even when they win initiative. The story, the round summary, and **Rolls** name only the winner and the monster groups that rolled, and name no winner when only one side rolls.
