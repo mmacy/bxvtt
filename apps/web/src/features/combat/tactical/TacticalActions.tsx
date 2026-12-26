@@ -8,6 +8,7 @@
  */
 import { orderSeat, turnsEndedTogether } from '@bxvtt/shared/protocol';
 import { describeRejection, memberName } from '@bxvtt/shared/text';
+import { useEffect, useRef, type Ref } from 'react';
 import {
   formatShortcut,
   toParamMap,
@@ -34,6 +35,7 @@ import { lossOf, useBattleNow, type BattleNow } from './battleNow';
 import { useCompactBattle } from './BattleSheet';
 import * as confirm from './confirm';
 import { useFrame } from './frame';
+import { useFriendOrders, useTakeOrders } from './friendOrders';
 import { useUndirectedTurn } from './frameHooks';
 import { roundToShow } from './model';
 import { usePickState } from './pick';
@@ -54,33 +56,39 @@ function BarButton({
   keys,
   icon,
   primary = false,
+  secondary = false,
   disabled = false,
   reason = null,
   loading = false,
   keepLabel = false,
+  ref,
   onClick,
 }: {
   label: string;
   /** Whether the bar hides this label only after every other one, for an action whose icon doesn't say it. */
   keepLabel?: boolean;
-  keys: string;
+  /** The action's key, if it has one. */
+  keys?: string;
   icon: IconName;
   primary?: boolean;
+  secondary?: boolean;
   disabled?: boolean;
   reason?: string | null;
   loading?: boolean;
+  ref?: Ref<HTMLButtonElement>;
   onClick: () => void;
 }) {
   return (
     <ActionBarItem keepLabel={keepLabel}>
       <Button
+        ref={ref}
         size="sm"
-        variant={primary ? 'primary' : 'ghost'}
+        variant={primary ? 'primary' : secondary ? 'secondary' : 'ghost'}
         icon={icon}
         disabled={disabled}
         disabledReason={reason}
         loading={loading}
-        shortcut={formatShortcut(keys)}
+        shortcut={keys === undefined ? undefined : formatShortcut(keys)}
         aria-keyshortcuts={keys}
         onClick={onClick}
       >
@@ -88,6 +96,29 @@ function BarButton({
       </Button>
     </ActionBarItem>
   );
+}
+
+/**
+ * Keeps focus with a member's turn when the user takes their orders or loses them. The button they pressed, or were on,
+ * leaves the bar, and focus moves to the one that takes its place. Focus that is anywhere else on the page stays there.
+ *
+ * @param control - The bar's button for the turn: which one, and whose turn it is. `null` when there is none.
+ * @returns The ref for that button.
+ */
+function useTurnFocus(control: { kind: 'end' | 'take' | 'takeover'; memberId: string } | null) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const last = useRef(control);
+  const kind = control?.kind ?? null;
+  const memberId = control?.memberId ?? null;
+  useEffect(() => {
+    if (kind === null || memberId === null) return;
+    const before = last.current;
+    last.current = { kind, memberId };
+    if (before?.memberId !== memberId || before.kind === kind) return;
+    const { activeElement } = document;
+    if (activeElement === null || activeElement === document.body) ref.current?.focus();
+  }, [kind, memberId]);
+  return ref;
 }
 
 /** The commands of a battle on the grid. */
@@ -118,6 +149,8 @@ export function TacticalActions() {
   const ask = usePickState((s) => s.ask);
   const now = useBattleNow();
   const moved = useMoved();
+  const orders = useFriendOrders();
+  const takeOrders = useTakeOrders();
 
   const round = view ? roundToShow(view) : 0;
   const between = view !== null && !view.round_open;
@@ -190,9 +223,28 @@ export function TacticalActions() {
   };
   const doSkip = () => skip?.();
 
+  // The member whose orders the user could take: the selected one, and otherwise the first to act while none of the user's
+  // own members acts. One whom nobody gives orders comes before one whose orders someone else has.
+  const free = acting.filter((id) => orders.mayTake(id) && !mine.includes(id));
+  const toTake =
+    selected !== null && free.includes(selected)
+      ? selected
+      : myActing.length > 0
+        ? null
+        : (free.find((id) => orders.holderOf(id) === null) ?? free[0] ?? null);
+  const holder = toTake === null ? null : orders.holderOf(toTake);
+
   const showStart = between && actForParty.allowed && !undirected && !startsItself;
   const showEnd = view?.round_open === true && current !== null && !undirected;
   const showParty = view?.round_open === true && ending.length > 1 && myActing.length > 0 && !undirected;
+  const showTake = view?.round_open === true && toTake !== null && !showEnd && !undirected;
+  const turnButton = useTurnFocus(
+    showEnd && current !== null
+      ? { kind: 'end', memberId: current }
+      : showTake
+        ? { kind: holder === null ? 'take' : 'takeover', memberId: toTake }
+        : null,
+  );
   const nobodyWorks = acting.every((id) => !hasWork(workOf(id)));
 
   useBattleShortcut({
@@ -272,6 +324,7 @@ export function TacticalActions() {
       {showEnd && current !== null && (
         <>
           <BarButton
+            ref={turnButton}
             label={`End ${memberName(current, ctx)}'s turn`}
             keys="e"
             icon="step-forward"
@@ -291,6 +344,17 @@ export function TacticalActions() {
             />
           )}
         </>
+      )}
+      {showTake && (
+        <BarButton
+          key={holder === null ? 'take' : 'takeover'}
+          ref={turnButton}
+          label={holder === null ? 'Give orders' : 'Take over'}
+          keepLabel
+          icon="hand"
+          secondary={holder === null}
+          onClick={() => takeOrders(toTake, holder)}
+        />
       )}
       {showParty && (
         <>

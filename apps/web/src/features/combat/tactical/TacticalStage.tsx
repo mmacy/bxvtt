@@ -19,6 +19,7 @@ import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
 import { centreOnSelected, toggleFollow } from './camera';
 import { boardField } from './field';
+import { useKeepOrders } from './friendOrders';
 import { useLatestTacticalView, useMyCombatants, useTacticalSelection, useTacticalSlice } from './hooks';
 import { attackTargetIds } from './model';
 import { BattleKeys } from './BattleKeys';
@@ -273,6 +274,7 @@ export function TacticalStage() {
   );
   const playback = useTacticalPlayback({ latest, boardRef, hitDiceOf });
   useTacticalSelection();
+  useKeepOrders();
   useResetFrame();
   useMonstersAccount(playback.playing, playback.opening);
 
