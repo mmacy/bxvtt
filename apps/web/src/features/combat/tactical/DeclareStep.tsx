@@ -339,7 +339,7 @@ function DeclareRow({
       ) : status === 'undecided' ? (
         <Badge appearance="outline">Not decided</Badge>
       ) : status === 'nothing' ? (
-        <Badge>Nothing this round</Badge>
+        <Badge>Declared nothing</Badge>
       ) : (
         <Badge>{declarationSummary(declaration, ctx)}</Badge>
       );
@@ -402,7 +402,7 @@ function DeclareRow({
       )}
       {yours && !confused && something && status === 'nothing' && !editing && (
         <div className={styles.declareHead}>
-          <Badge>Nothing this round</Badge>
+          <Badge>Declared nothing</Badge>
           <Button size="sm" variant="ghost" onClick={() => setEditing(member.id, true)}>
             Change
           </Button>
@@ -436,7 +436,7 @@ function DeclareRow({
           disabled={waiting}
           onClick={() => void nothing()}
         >
-          Nothing this round
+          Declare nothing
         </Button>
       )}
     </li>

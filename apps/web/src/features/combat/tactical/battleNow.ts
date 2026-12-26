@@ -2,11 +2,16 @@
  * The battle as the screen shows it now, in one object. A question that waits for an answer reads it each time the battle
  * changes, so its words are never older than the battle.
  */
-import type { EncounterGroupView, TacticalTurnPreview, TacticalView } from '@bxvtt/shared/bxapi';
+import type {
+  EncounterGroupView,
+  TacticalDeclarationOption,
+  TacticalTurnPreview,
+  TacticalView,
+} from '@bxvtt/shared/bxapi';
 import type { Phase, Work } from '@bxvtt/shared/protocol';
 import { memberName, type TextContext } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
-import { useIsReferee, useTextContext } from '@/app';
+import { useIsReferee, useNoReferee, useTextContext } from '@/app';
 import {
   useEncounterGroups,
   useMoved,
@@ -18,16 +23,30 @@ import {
 } from './hooks';
 import { declarationState, hasSomethingToDeclare } from './model';
 
-/** A person who hasn't decided what some members declare for the next round. */
+/**
+ * What a member can't do in a round that starts before anyone declares for them: cast a spell, read a scroll, attack with
+ * a slow weapon, leave melee by a fighting withdrawal or a retreat, or leave it by a retreat alone.
+ */
+export type Loss = 'spell' | 'scroll' | 'slow' | 'moves' | 'retreat';
+
+/** The members of other people for whom nobody has decided what they declare for the next round. */
 export interface Undecided {
-  owner: string;
-  members: readonly {
-    name: string;
-    /** Whether the member can declare a spell from memory. */
-    spells: boolean;
-    /** Whether the member can declare that they read a scroll. */
-    scrolls: boolean;
-  }[];
+  /** The people who decide for them, "You" or "The referee" first. A member whom nobody plays adds none. */
+  people: readonly string[];
+  members: readonly { name: string; losses: readonly Loss[] }[];
+}
+
+/** What a member loses in a round that starts without their declaration: each choice that the game offers them. */
+function lossesOf(option: TacticalDeclarationOption): Loss[] {
+  const withdraws = option.moves.includes('fighting_withdrawal');
+  const losses: [Loss, boolean][] = [
+    ['spell', option.spells.length > 0],
+    ['scroll', option.scrolls.length > 0],
+    ['slow', option.slow_weapons.length > 0],
+    ['moves', withdraws],
+    ['retreat', !withdraws && option.moves.includes('retreat')],
+  ];
+  return losses.flatMap(([loss, offered]) => (offered ? [loss] : []));
 }
 
 export interface BattleNow {
@@ -40,8 +59,8 @@ export interface BattleNow {
   /** The members who have moved this round, as far as this browser knows (see {@link movedThisRound}). */
   moved: ReadonlySet<string>;
   groups: readonly EncounterGroupView[] | undefined;
-  /** The other people who haven't decided, between rounds. The person's own members never count. */
-  undecided: readonly Undecided[];
+  /** The members of others who are undecided, between rounds. The person's own members never count. */
+  undecided: Undecided;
   ctx: TextContext;
 }
 
@@ -63,25 +82,27 @@ export function useBattleNow(): BattleNow | null {
   const groups = useEncounterGroups();
   const people = useShownPeople();
   const isReferee = useIsReferee();
+  const noReferee = useNoReferee();
   const ctx = useTextContext();
   return useMemo(() => {
     if (view === null || state === null) return null;
-    const byOwner = new Map<string, Undecided['members']>();
+    const owners = new Set<string>();
+    const members: Undecided['members'][number][] = [];
+    let nobodyPlaysOne = false;
     for (const option of state.options?.members ?? []) {
       const id = option.character_id;
       if (people.isMine(id) || !hasSomethingToDeclare(option)) continue;
       // What a confused member declares might not happen, so the round doesn't wait for it.
       if (people.isConfused(id)) continue;
       if (declarationState(state.declarations[id]) !== 'undecided') continue;
-      const owner = people.ownerOf(id)?.name ?? (isReferee ? 'You' : 'The referee');
-      const member = {
-        name: memberName(id, ctx),
-        spells: option.spells.length > 0,
-        scrolls: option.scrolls.length > 0,
-      };
-      byOwner.set(owner, [...(byOwner.get(owner) ?? []), member]);
+      const owner = people.ownerOf(id)?.name;
+      if (owner === undefined) nobodyPlaysOne = true;
+      else owners.add(owner);
+      members.push({ name: memberName(id, ctx), losses: lossesOf(option) });
     }
-    const undecided = [...byOwner].map(([owner, members]) => ({ owner, members }));
+    // The referee gives the orders of a member whom nobody plays. A game with no referee has nobody to name for one.
+    const referee = nobodyPlaysOne && !noReferee ? [isReferee ? 'You' : 'The referee'] : [];
+    const undecided = { people: [...referee, ...owners], members };
     return { view, turns: state.turns, phase, workOf, moved, groups, undecided, ctx };
-  }, [view, state, phase, workOf, moved, groups, people, isReferee, ctx]);
+  }, [view, state, phase, workOf, moved, groups, people, isReferee, noReferee, ctx]);
 }

@@ -16,14 +16,22 @@ interface TacticalUiState {
   setSelected: (id: string | null) => void;
   /** The refusal of the last command, shown at the top of the turn panel until the next command or selection. */
   refusal: { text: string; id: number } | null;
+  /** Shows a refusal, or clears it as a command goes out. Either way the last command's result is over. */
   setRefusal: (text: string | null) => void;
+  /**
+   * What **Act last** did, for the folded battle sheet, or `null`. The sheet says it only once `said` is set,
+   * because the order strip doesn't show the member's new place (see {@link useDelayResult}).
+   */
+  result: { memberId: string; text: string; said: boolean } | null;
+  setResult: (result: { memberId: string; text: string } | null) => void;
+  sayResult: () => void;
   /** Set after a command is accepted, so the selection moves on once the new turn previews arrive. */
   reselect: boolean;
   setReselect: (reselect: boolean) => void;
   /** Whether playback shows a monster's turn now. */
   monstersActing: boolean;
   setMonstersActing: (acting: boolean) => void;
-  /** The members whose "nothing this round" row is open to change again. */
+  /** The members whose "declared nothing" row is open to change again. */
   editing: readonly string[];
   setEditing: (id: string, editing: boolean) => void;
   /**
@@ -111,7 +119,10 @@ export const useTacticalUi = create<TacticalUiState>()((set) => ({
   selected: null,
   setSelected: (selected) => set({ selected, refusal: null }),
   refusal: null,
-  setRefusal: (text) => set({ refusal: text === null ? null : { text, id: ++counter } }),
+  setRefusal: (text) => set({ refusal: text === null ? null : { text, id: ++counter }, result: null }),
+  result: null,
+  setResult: (result) => set({ result: result === null ? null : { ...result, said: false } }),
+  sayResult: () => set(({ result }) => ({ result: result && { ...result, said: true } })),
   reselect: false,
   setReselect: (reselect) => set({ reselect }),
   monstersActing: false,
@@ -161,6 +172,7 @@ export function resetTacticalUi(): void {
   useTacticalUi.setState({
     selected: null,
     refusal: null,
+    result: null,
     reselect: false,
     monstersActing: false,
     editing: [],

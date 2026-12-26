@@ -4,11 +4,13 @@ import { describe, expect, it } from 'vitest';
 import {
   attackText,
   choiceLabel,
+  choiceTipLine,
   choicesAt,
   enterChoice,
   enterSentence,
   menuChoices,
   noChoiceReason,
+  type Choice,
   type Place,
 } from './choices';
 
@@ -71,9 +73,53 @@ describe('the choices at a place', () => {
     const found = choicesAt(turn, place, [{ id: 'monster-0001', square: [3, 3] }], party);
     expect(menuChoices(found, ctx).map((entry) => entry.label)).toEqual([
       'Move here',
-      'Strike the body with the sword',
+      "Strike the goblin's body with the sword",
     ]);
     expect(enterChoice(found)?.kind).toBe('move');
+  });
+
+  it('words a blow at a body by the weapon, and names the body in the menu and not in the tip', () => {
+    const labels = (body: Record<string, unknown>) => {
+      const choice: Choice = {
+        kind: 'body',
+        option: { target_id: 'monster-0001', kind: 'missile', weapon_id: null, ...body },
+      };
+      return [choiceLabel(choice, ctx), choiceTipLine(choice, ctx)];
+    };
+    expect(labels({ kind: 'melee', weapon_id: 'sword' })).toEqual([
+      "Strike the goblin's body with the sword",
+      'Strike the body with the sword',
+    ]);
+    expect(labels({ kind: 'melee' })).toEqual(["Strike the goblin's body", 'Strike the body']);
+    expect(labels({ weapon_id: 'dagger' })).toEqual([
+      "Throw the dagger at the goblin's body",
+      'Throw the dagger at the body',
+    ]);
+    expect(labels({ weapon_id: 'sling', ammunition_id: 'stones' })).toEqual([
+      "Shoot the goblin's body with the sling",
+      'Shoot the body with the sling',
+    ]);
+  });
+
+  it('offers a blow at every body on a square, each by name', () => {
+    const named = emptyContext();
+    for (const nth of [1, 2])
+      named.monsters[`monster-000${nth}`] = {
+        label: `Goblin ${nth}`,
+        labelPlural: 'goblins',
+        tableName: `Goblin ${nth}`,
+      };
+    const strike = (target_id: string) => ({ target_id, kind: 'melee', weapon_id: 'sword' });
+    const turn = preview({ body_attacks: [strike('monster-0001'), strike('monster-0002')] });
+    const bodies = ['monster-0001', 'monster-0002'].map((id) => ({ id, square: [3, 3] as [number, number] }));
+    const found = choicesAt(turn, at({ square: [3, 3], cell: [3, 3] }), bodies, party);
+    expect(menuChoices(found, named).map((entry) => entry.label)).toEqual([
+      "Strike Goblin 1's body with the sword",
+      "Strike Goblin 2's body with the sword",
+    ]);
+    // The first body can be out of reach of every blow.
+    const second = preview({ body_attacks: [strike('monster-0002')] });
+    expect(choicesAt(second, at({ square: [3, 3], cell: [3, 3] }), bodies, party)).toHaveLength(1);
   });
 
   it('offers a blow at a body on a square out of reach, and a move to a body the member can’t strike', () => {

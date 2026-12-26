@@ -152,6 +152,44 @@ describe('the board in a round', () => {
     expect(path.at(-1)).toEqual([...move.square]);
   });
 
+  it('heads the choices that end the turn in the menu of a square with bodies, after the move', async () => {
+    const { api, snapshot } = round();
+    const preview = snapshot.tactical?.turns['character-0001'];
+    const view = snapshot.game?.view.encounter?.tactical;
+    const move = preview?.moves[0];
+    if (!preview || !view || !move) throw new Error('The fixture offers no move.');
+    const square: [number, number] = [move.square[0], move.square[1]];
+    // Nobody else has something to do in an earlier phase, so the blow asks nothing.
+    view.acting = ['character-0001'];
+    view.bodies = ['monster-0001', 'monster-0002'].map((id) => ({ id, group_id: 'group-0001', square }));
+    preview.body_attacks = view.bodies.map(({ id }) => ({
+      target_id: id,
+      weapon_id: 'dagger',
+      kind: 'missile' as const,
+    }));
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    const board = useTacticalUi.getState().board;
+    act(() => board?.setCursor(square));
+    act(() => {
+      screen
+        .getByRole('application')
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }));
+    });
+    const menu = await screen.findByRole('menu');
+    const [first, label, ...rest] = Array.from(menu.children, (entry) => entry.textContent);
+    expect([first, label]).toEqual(['Move here', 'Ends the turn']);
+    expect(rest).toHaveLength(2);
+    for (const text of rest) expect(text).toMatch(/^Throw the dagger at .+ body$/);
+    expect(new Set(rest).size).toBe(2);
+    expect(within(menu).getAllByRole('menuitem')).toHaveLength(3);
+    act(() => within(menu).getAllByRole('menuitem')[2]?.click());
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
+      command_type: 'take_tactical_action',
+      action: { targets: ['monster-0002'] },
+    });
+  });
+
   it('attacks a creature that the preview lists with the weapon it lists', async () => {
     const { api, snapshot } = round();
     const preview = snapshot.tactical?.turns['character-0001'];

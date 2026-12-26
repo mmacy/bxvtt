@@ -42,7 +42,7 @@ import { useUndirectedTurn } from './frameHooks';
 import { roundToShow } from './model';
 import { turnButton, usePickState } from './pick';
 import { useTacticalUi } from './state';
-import { useStatusSentence, useWaitingForOthers, waitingToStart } from './statusSentence';
+import { useSheetLine, useWaitingForOthers, waitingToStart } from './statusSentence';
 import { useAutoRound } from './autoRound';
 import { hasWork } from './tactics';
 import styles from '../combat.module.css';
@@ -153,7 +153,7 @@ export function TacticalActions() {
   const undirected = useUndirectedTurn();
   const skip = useCombatUi((s) => s.skip);
   const waiting = useWaitingForOthers();
-  const sheetLine = useStatusSentence();
+  const sheetLine = useSheetLine();
   const compact = useCompactBattle();
   const sheetExpanded = useFrame((s) => s.sheetExpanded);
   const sheetAtRest = compact && !sheetExpanded;
@@ -166,6 +166,7 @@ export function TacticalActions() {
   const moved = useMoved();
   const store = useTableStoreApi();
   const announceResult = useTacticalUi((s) => s.announceResult);
+  const setResult = useTacticalUi((s) => s.setResult);
   const orders = useFriendOrders();
   const takeOrders = useTakeOrders();
 
@@ -197,10 +198,10 @@ export function TacticalActions() {
   };
   const startRound = () => {
     if (!between || !ready || unavailable || startReason !== null || busy) return;
-    // C1 names the other people who haven't decided for a member with something to declare.
+    // C1 names the other people who are undecided about a member with something to declare.
     askOrRun(
       (at) =>
-        at.view.round_open || roundToShow(at.view) !== round || at.undecided.length === 0
+        at.view.round_open || roundToShow(at.view) !== round || at.undecided.members.length === 0
           ? null
           : confirm.startRound(round, at.undecided),
       () => void declare.startRound(),
@@ -251,11 +252,10 @@ export function TacticalActions() {
     const { game: answered } = result.result;
     if (store.getState().game?.session_id !== answered.session_id) return;
     const { before } = neighboursOf(answered.view.encounter?.tactical, current);
-    if (before !== null)
-      announceResult(
-        `${memberName(current, ctx)} follows ${entityName(before, ctx)} in the order.`,
-        answered.revision,
-      );
+    if (before === null) return;
+    const text = `${memberName(current, ctx)} follows ${entityName(before, ctx)} in the order.`;
+    announceResult(text, answered.revision);
+    setResult({ memberId: current, text });
   };
   const doSkip = () => skip?.();
 
@@ -342,7 +342,7 @@ export function TacticalActions() {
     sentence = waiting;
   }
   // The battle sheet at rest sits directly above the bar and shows the same line.
-  if (sheetAtRest && sheetLine === sentence) sentence = null;
+  if (sheetAtRest && sheetLine?.text === sentence) sentence = null;
 
   return (
     <>

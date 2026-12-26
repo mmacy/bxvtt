@@ -13,7 +13,7 @@ import type {
   TacticalTurnPreview,
 } from '@bxvtt/shared/bxapi';
 import { itemName, itemNoun, memberName, type TextContext } from '@bxvtt/shared/text';
-import { bodyAttackLabel, exitLabel, why } from './actions';
+import { exitLabel, possessiveBody, why } from './actions';
 import type { Square } from './board';
 import { keyOfSquare } from './board/util';
 import { ammunitionName, attackEntries, backStabReason, rangeBandLabel } from './model';
@@ -45,10 +45,9 @@ function same(a: Square | null, b: Square | null): boolean {
   return a !== null && b !== null && keyOfSquare(a) === keyOfSquare(b);
 }
 
-/** The body on a place's square, if the place is one. */
-export function bodyAt(place: Place, bodies: readonly BodyAt[]): BodyAt | undefined {
-  if (place.tokenId) return undefined;
-  return bodies.find((body) => same(body.square, place.square));
+/** The bodies on a place's square, if the place is one. Several creatures can fall on the same square. */
+export function bodiesAt(place: Place, bodies: readonly BodyAt[]): BodyAt[] {
+  return place.tokenId ? [] : bodies.filter((body) => same(body.square, place.square));
 }
 
 /** The exit option that a place lies just past, the cheapest if several squares reach it. */
@@ -66,7 +65,7 @@ export function exitAtPlace(preview: TacticalTurnPreview, place: Place): Tactica
 
 /**
  * Every choice at a place, in the order a click takes the first. A figure of the party takes a gift or a wake, and a
- * monster takes an attack. A square takes a move, then a blow at a body on it, or an exit when no move ends there. The
+ * monster takes an attack. A square takes a move, then a blow at each body on it, or an exit when no move ends there. The
  * move comes before the blow, because a person who points at a highlighted square wants to walk there.
  */
 export function choicesAt(
@@ -92,10 +91,11 @@ export function choicesAt(
   }
   const move = place.square ? preview.moves.find((entry) => same(entry.square, place.square)) : undefined;
   if (move) choices.push({ kind: 'move', option: move });
-  const body = bodyAt(place, bodies);
-  if (body) {
-    for (const option of preview.body_attacks)
-      if (option.target_id === body.id) choices.push({ kind: 'body', option });
+  const fallen = bodiesAt(place, bodies);
+  if (fallen.length > 0) {
+    for (const body of fallen)
+      for (const option of preview.body_attacks)
+        if (option.target_id === body.id) choices.push({ kind: 'body', option });
     return choices;
   }
   const exit = move ? undefined : exitAtPlace(preview, place);
@@ -144,6 +144,20 @@ export function attackText(
   return weapon ? `Attack with ${weapon}` : 'Attack unarmed';
 }
 
+/**
+ * What a blow at a body does: "Strike Goblin 1's body with the sword", "Throw the dagger at Goblin 1's body", or "Shoot
+ * Goblin 1's body with the sling". The verb comes from the option, as {@link attackText} says.
+ *
+ * @param body - The body as a phrase, such as "Goblin 1's body", or "the body" where the text around it names it.
+ */
+function bodyText(option: TacticalBodyAttackOption, body: string, ctx: TextContext): string {
+  const weapon = theWeapon(option.weapon_id, ctx);
+  const verb = attackVerb(option);
+  if (verb === 'Throw' && weapon) return `Throw ${weapon} at ${body}`;
+  const base = `${verb === 'Shoot' ? 'Shoot' : 'Strike'} ${body}`;
+  return weapon ? `${base} with ${weapon}` : base;
+}
+
 /** The label of a choice in the menu of every choice at a place. */
 export function choiceLabel(choice: Choice, ctx: TextContext, ammunition = false): string {
   switch (choice.kind) {
@@ -151,11 +165,8 @@ export function choiceLabel(choice: Choice, ctx: TextContext, ammunition = false
       return 'Move here';
     case 'attack':
       return attackText(choice.option, ctx, false, ammunition);
-    case 'body': {
-      if (choice.option.kind === 'missile') return bodyAttackLabel(choice.option, ctx);
-      const weapon = theWeapon(choice.option.weapon_id, ctx);
-      return weapon ? `Strike the body with ${weapon}` : 'Strike the body';
-    }
+    case 'body':
+      return bodyText(choice.option, possessiveBody(choice.option.target_id, ctx), ctx);
     case 'give':
       return `Give ${choice.option.item_id ? itemName(choice.option.item_id, ctx) : 'an item'} to ${memberName(choice.target, ctx)}`;
     case 'wake':
@@ -198,7 +209,9 @@ export function menuChoices(
 
 /** The line a tip gives for a choice: what a click does. */
 export function choiceTipLine(choice: Choice, ctx: TextContext): string {
-  return choice.kind === 'attack' ? attackText(choice.option, ctx) : choiceLabel(choice, ctx);
+  if (choice.kind === 'attack') return attackText(choice.option, ctx);
+  // The tip's first line names the body.
+  return choice.kind === 'body' ? bodyText(choice.option, 'the body', ctx) : choiceLabel(choice, ctx);
 }
 
 /**

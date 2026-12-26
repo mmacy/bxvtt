@@ -114,7 +114,7 @@ export function isDeclared(declaration: Partial<TacticalDeclaration> | undefined
 }
 
 /**
- * Undecided is nothing stored, nothing this round is a stored declaration with no field, and declared is at least
+ * Undecided is nothing stored, declared nothing is a stored declaration with no field, and declared is at least
  * one field.
  */
 export function declarationState(declaration: TacticalDeclaration | undefined): DeclarationState {

@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePreferences, useRefereeLens, useTextContext } from '@/app';
 import { Badge, Icon, useReducedMotion } from '@/ui';
 import { useCompactBattle } from './BattleSheet';
+import { useDelayResult } from './delayResult';
 import { useFrame } from './frame';
 import { useSideTurns } from './frameHooks';
 import { useIndividualInitiative, useShownEncounter } from './hooks';
@@ -85,26 +86,34 @@ function useRoundHeight(host: React.RefObject<HTMLDivElement | null>, wraps: boo
   }, [host, wraps, round]);
 }
 
-/** Scrolls the strip itself, and nothing around it, so that the acting place is in the middle of what shows. */
-function showActing(element: HTMLElement, wraps: boolean, behavior: ScrollBehavior): void {
+/** The scroll that puts the acting place of a strip of one line in the middle of what shows, or `null` for none. */
+function centredLeft(element: HTMLElement): number | null {
   const steps = element.querySelectorAll<HTMLElement>('[aria-current="step"]');
   // The innermost step is the phase when a phase is current, otherwise the combatant or the side.
+  const now = steps.item(steps.length - 1);
+  if (!now || element.scrollWidth <= element.clientWidth) return null;
+  // The round's label stays at the left edge, so the step is centred in the room beside it.
+  const labelWidth = element.querySelector<HTMLElement>('[data-strip-label]')?.offsetWidth ?? 0;
+  const room = element.clientWidth - labelWidth;
+  const at = now.getBoundingClientRect().left - element.getBoundingClientRect().left;
+  return Math.max(0, element.scrollLeft + at - (labelWidth + (room - now.offsetWidth) / 2));
+}
+
+/** Scrolls the strip itself, and nothing around it, so that the acting place is in the middle of what shows. */
+function showActing(element: HTMLElement, wraps: boolean, behavior: ScrollBehavior): void {
+  if (!wraps) {
+    const left = centredLeft(element);
+    if (left !== null) element.scrollTo({ left, behavior });
+    return;
+  }
+  const steps = element.querySelectorAll<HTMLElement>('[aria-current="step"]');
   const now = steps.item(steps.length - 1);
   if (!now) return;
   const at = now.getBoundingClientRect();
   const box = element.getBoundingClientRect();
-  if (wraps) {
-    if (element.scrollHeight <= element.clientHeight) return;
-    const top = element.scrollTop + at.top - box.top - (element.clientHeight - now.offsetHeight) / 2;
-    element.scrollTo({ top: Math.max(0, top), behavior });
-    return;
-  }
-  if (element.scrollWidth <= element.clientWidth) return;
-  // The round's label stays at the left edge, so the step is centred in the room beside it.
-  const labelWidth = element.querySelector<HTMLElement>('[data-strip-label]')?.offsetWidth ?? 0;
-  const room = element.clientWidth - labelWidth;
-  const left = element.scrollLeft + at.left - box.left - (labelWidth + (room - now.offsetWidth) / 2);
-  element.scrollTo({ left: Math.max(0, left), behavior });
+  if (element.scrollHeight <= element.clientHeight) return;
+  const top = element.scrollTop + at.top - box.top - (element.clientHeight - now.offsetHeight) / 2;
+  element.scrollTo({ top: Math.max(0, top), behavior });
 }
 
 /**
@@ -171,6 +180,7 @@ function Entry({ entry, name }: { entry: OrderEntry; name: string }) {
           : placeName(name, entry.state)
       }
       aria-current={entry.state === 'acting' ? 'step' : undefined}
+      data-place={entry.id}
     >
       <span aria-hidden="true" className={styles.name} data-name={name}>
         {name}
@@ -287,6 +297,7 @@ export function OrderStrip({ view, referee }: { view: TacticalView; referee: Ref
   const wraps = !useCompactBattle();
   useRoundHeight(host, wraps, `${view.round}:${strip.kind}`);
   const clip = useKeepInView(host, wraps, `${strip.label}:${acting ?? ''}:${view.phase ?? ''}:${label}`);
+  useDelayResult(host, view, wraps, centredLeft);
   const empty = label === '' && !freeBadge && strip.kind === 'none';
 
   return (

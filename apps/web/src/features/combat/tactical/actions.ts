@@ -137,6 +137,9 @@ export function wakeTargets(preview: TacticalTurnPreview): { option: TacticalMag
     .flatMap((option) => option.targets.map((target) => ({ option, target })));
 }
 
+/** What heads the choices that end a member's turn, in the turn panel and in a square's menu. */
+export const ENDS_THE_TURN = 'Ends the turn';
+
 /**
  * Whether the member can use a button of the turn panel that ends their turn: an attack, an action, or an exit. bxapi ends
  * the turn after every accepted `take_tactical_action` and after a move across an exit. An action that the session

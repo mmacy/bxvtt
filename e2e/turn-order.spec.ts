@@ -251,3 +251,21 @@ test('a delayed turn comes back as acting, and a member who has moved can only e
   await expect(delay).toHaveAttribute('aria-disabled', 'true');
   await expect(delay).toHaveAccessibleDescription(`${mover} has spent movement this turn.`);
 });
+
+test('on a phone, the battle sheet says whom a member follows when the strip has no room for the place', async ({
+  crew,
+}) => {
+  const table = await corridorTable(crew, 5);
+  const { sam } = table;
+  await startRound(table, 4);
+  const { page } = sam;
+  const first = await whoActs(sam);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sheet = page.getByRole('region', { name: 'Battle' });
+  await page.getByRole('button', { name: /^Act last/ }).click();
+  const follows = sheet.getByText(new RegExp(`^${first} follows .+ in the order\\.$`));
+  // The turns of the monsters who act next play before the sheet has a line again.
+  await expect(follows).toBeVisible({ timeout: 30_000 });
+  await expect(place(page, first)).not.toBeInViewport({ ratio: 1 });
+  await expect(follows).toHaveCount(0, { timeout: 7_000 });
+});

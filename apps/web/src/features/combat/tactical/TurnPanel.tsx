@@ -58,7 +58,7 @@ import {
   weaponLabel,
 } from './model';
 import { usePartyInPhases } from './frameHooks';
-import { endsTurn } from './actions';
+import { ENDS_THE_TURN, endsTurn } from './actions';
 import { ActionSections } from './ActionSections';
 import { keptGuard } from './autoRound';
 import { GuardSelect } from './GuardSelect';
@@ -219,7 +219,7 @@ function Choices({
       >
         {usable && (
           <SectionLabel level={4} id={label}>
-            Ends the turn
+            {ENDS_THE_TURN}
           </SectionLabel>
         )}
         {groups.length > 0 && (

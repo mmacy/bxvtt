@@ -91,7 +91,7 @@ describe('declaring for a confused member', () => {
     const card = within(declareRow('Wren'));
     expect(card.getByText('What you declare for Wren might not happen.')).toBeInTheDocument();
     expect(card.getByRole('combobox', { name: 'Movement in melee, Wren' })).toBeInTheDocument();
-    expect(card.queryByRole('button', { name: /Nothing this round/ })).not.toBeInTheDocument();
+    expect(card.queryByRole('button', { name: /Declare nothing/ })).not.toBeInTheDocument();
     expect(declareRow('Wren')).toContainElement(document.activeElement as HTMLElement);
   });
 

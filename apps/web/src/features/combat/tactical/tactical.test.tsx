@@ -8,6 +8,7 @@ import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { useRegisteredShortcuts } from '@/app';
 import { useCombatUi } from '../state';
 import { ActionBar, toast } from '@/ui';
+import { MIREL, withCompany } from '../company.fixtures';
 import { BattleTab } from './BattleTab';
 import { ConfirmHost } from './ConfirmHost';
 import { useTacticalSelection } from './hooks';
@@ -92,7 +93,7 @@ describe('between rounds', () => {
         'false',
       );
       expect(inside.queryByText('Nothing to declare')).not.toBeInTheDocument();
-      expect(inside.queryByRole('button', { name: 'Nothing this round' })).not.toBeInTheDocument();
+      expect(inside.queryByRole('button', { name: 'Declare nothing' })).not.toBeInTheDocument();
     }
   });
 
@@ -493,14 +494,14 @@ describe('a failed or refused declare step', () => {
     await waitFor(() => expect(warning).toHaveBeenCalledWith("The round isn't over.", expect.anything()));
   });
 
-  it("hints the N key only on the selected member's Nothing this round button", () => {
+  it("hints the N key only on the selected member's Declare nothing button", () => {
     const snapshot = fixtureSnapshot('tactical-declare', 'player');
     for (const option of snapshot.tactical?.options?.members ?? []) option.moves = ['withdrawal'] as never;
     useTacticalUi.setState({ selected: 'character-0002' });
     screenOf(snapshot);
     const hinted = (name: string) =>
       within(screen.getByRole('listitem', { name }))
-        .getByRole('button', { name: /^Nothing this round/ })
+        .getByRole('button', { name: /^Declare nothing/ })
         .hasAttribute('aria-keyshortcuts');
     expect(hinted('Wren')).toBe(true);
     expect(hinted('Brenna')).toBe(false);
@@ -591,18 +592,88 @@ describe('the battle keys', () => {
 });
 
 describe('starting a round with someone undecided', () => {
-  function declareOf(role: 'player' | 'referee') {
+  function declareOf(role: 'player' | 'referee', change: (snapshot: Snapshot) => void = () => undefined) {
     const api = createFakeApi();
     const snapshot = fixtureSnapshot('tactical-declare', role);
-    for (const option of snapshot.tactical?.options?.members ?? []) option.moves = ['withdrawal'] as never;
+    for (const option of snapshot.tactical?.options?.members ?? [])
+      option.moves = ['fighting_withdrawal', 'retreat'];
+    change(snapshot);
     return screenOf(snapshot, api);
   }
+
+  /** What the question says after it's asked. */
+  async function questionOf({ user }: ReturnType<typeof screenOf>) {
+    await user.click(screen.getByRole('button', { name: /^Start round 1/ }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Start round 1?' });
+    return within(dialog);
+  }
+
+  it('says what each member loses, from the choices that the game offers them', async () => {
+    const dialog = await questionOf(
+      declareOf('referee', (snapshot) => {
+        const { table, game, tactical } = snapshot;
+        const sam = table?.members.find((member) => member.name === 'Sam');
+        if (!table || !game || !sam || !tactical?.options)
+          throw new Error('The fixture has no declare step.');
+        table.members.push({ ...sam, user_id: 'usr_theo', name: 'Theo' });
+        for (const seat of game.seats) seat.user_id = seat.name === 'Tamsin' ? 'usr_theo' : sam.user_id;
+        const [brenna, wren, osric, tamsin] = tactical.options.members;
+        if (!brenna || !wren || !osric || !tamsin) throw new Error('The fixture has no four members.');
+        Object.assign(brenna, { moves: [], spells: [{ spell_id: 'sleep', reversed: false }] });
+        Object.assign(wren, { moves: ['retreat'] });
+        Object.assign(osric, { slow_weapons: ['two_handed_sword'] });
+      }),
+    );
+    expect(
+      dialog.getByText(
+        "Sam and Theo haven't finished giving orders. Brenna won't get to cast a spell this round. Osric won't get to attack with a slow weapon this round. Osric and Tamsin won't get to make a fighting withdrawal or retreat this round. Wren won't get to retreat this round.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it.each([true, false])(
+    'says what a companion nobody plays loses, and names the referee only in a game with one: %s',
+    async (hasReferee) => {
+      const snapshot = withCompany('tactical-declare', 'player');
+      const { table, tactical } = snapshot;
+      if (!table || !tactical?.options) throw new Error('The fixture has no declare step.');
+      if (!hasReferee) table.kind = 'no_referee';
+      table.settings.party_control = 'anyone';
+      const [first] = tactical.options.members;
+      if (!first) throw new Error('The fixture has no options.');
+      tactical.options.members = [
+        { ...first, character_id: MIREL, moves: ['fighting_withdrawal', 'retreat'] },
+      ];
+      const dialog = await questionOf(screenOf(snapshot));
+      const loss = "Mirel won't get to make a fighting withdrawal or retreat this round.";
+      expect(
+        dialog.getByText(hasReferee ? `The referee hasn't finished giving orders. ${loss}` : loss),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it('says that a member declared nothing, to the person who decided and to everyone else', () => {
+    declareOf('player', (snapshot) => {
+      if (snapshot.tactical)
+        snapshot.tactical.declarations = {
+          'character-0001': { character_id: 'character-0001', reversed: false },
+          'character-0003': { character_id: 'character-0003', reversed: false },
+        };
+    });
+    for (const name of ['Brenna', 'Osric'])
+      expect(
+        within(screen.getByRole('listitem', { name })).getByText('Declared nothing'),
+      ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/nothing this round/i);
+  });
 
   it("asks a referee, since every member is another person's, and names who hasn't decided", async () => {
     const { user, api } = declareOf('referee');
     await user.click(screen.getByRole('button', { name: /^Start round 1/ }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Start round 1?' });
-    expect(within(dialog).getByText(/hasn't decided for .*\./)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/^You haven't finished|^Sam hasn't finished|^You and/),
+    ).toBeInTheDocument();
     expect(api.openTacticalRound).not.toHaveBeenCalled();
   });
 

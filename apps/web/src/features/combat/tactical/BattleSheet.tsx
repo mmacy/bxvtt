@@ -5,7 +5,7 @@
  * rounds when one of them has something to declare.
  */
 import { useEffect, type Ref } from 'react';
-import { Badge, ConditionChip, IconButton, useMediaQuery, breakpoints } from '@/ui';
+import { Badge, ConditionChip, cx, IconButton, useMediaQuery, breakpoints } from '@/ui';
 import { conditionLabel } from '@bxvtt/shared/text';
 import { BattleBody, BattleHeading } from './BattleTab';
 import { CONFUSED } from '../confusion';
@@ -20,7 +20,7 @@ import {
   useTacticalView,
 } from './hooks';
 import { hasSomethingToDeclare, listedStatus, STATUS_LABELS } from './model';
-import { useStatusSentence } from './statusSentence';
+import { useSheetLine } from './statusSentence';
 import { useTacticalUi } from './state';
 import styles from './frame.module.css';
 
@@ -35,7 +35,7 @@ function Peek() {
   const fighters = useShownFighters();
   const selected = useTacticalUi((s) => s.selected);
   const undirected = useUndirectedTurn();
-  const line = useStatusSentence();
+  const line = useSheetLine();
   const inPhases = usePartyInPhases();
   if (view === null || undirected) return null;
   const person = fighters.find((entry) => entry.person.id === selected)?.person;
@@ -67,7 +67,13 @@ function Peek() {
           )}
         </p>
       )}
-      {line && <p className={styles.peekLine}>{line}</p>}
+      {line?.refusal !== undefined ? (
+        <p key={line.refusal} className={cx(styles.peekLine, styles.peekRefusal)} role="alert">
+          {line.text}
+        </p>
+      ) : (
+        line && <p className={styles.peekLine}>{line.text}</p>
+      )}
     </div>
   );
 }

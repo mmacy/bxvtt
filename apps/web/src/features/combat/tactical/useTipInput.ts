@@ -7,7 +7,7 @@ import { entityName, memberName } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
 import { kindPhrase, useCompany, useTextContext } from '@/app';
 import type { BoardToken } from './board';
-import { bodyAt } from './choices';
+import { bodiesAt } from './choices';
 import { useTacticalUi } from './state';
 import type { TipInput } from './tip';
 import type { BoardInput } from './useBoardInput';
@@ -36,7 +36,11 @@ export function useTipInput({
     const { place } = pointer;
     const found = tokens.find((token) => token.id === place.tokenId);
     const bodies = scene.view.bodies.map((body) => ({ id: body.id, square: body.square }));
-    const body = bodyAt(place, bodies);
+    const there = picking ? [] : choices(place);
+    const strike = there.find((choice) => choice.kind === 'body');
+    const fallen = bodiesAt(place, bodies);
+    // Of several bodies on a square, the tip names the one that a click strikes.
+    const body = fallen.find((entry) => entry.id === strike?.option.target_id) ?? fallen[0];
     const sheet = found
       ? (actingSheet(scene, found.id) ?? scene.companions?.find((companion) => companion.id === found.id))
       : undefined;
@@ -44,7 +48,7 @@ export function useTipInput({
     return {
       selectedName: selected === null || turn === undefined ? null : memberName(selected, ctx),
       preview: picking ? undefined : turn,
-      choices: picking ? [] : choices(place),
+      choices: there,
       token: found
         ? {
             name: found.name ?? entityName(found.id, ctx),

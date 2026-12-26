@@ -414,7 +414,7 @@ export type DeclareResult = { status: 'done' } | { status: 'failed' };
 export interface DeclareCommands {
   /** Whether a request is on its way. */
   pending: boolean;
-  /** Stores what a member declares. `{}` stores "nothing this round". */
+  /** Stores what a member declares. `{}` declares nothing. */
   store: (memberId: string, declaration: TacticalDeclarationBody) => Promise<DeclareResult>;
   /** Clears a member's declaration, so the member has decided nothing. */
   clear: (memberId: string) => Promise<DeclareResult>;

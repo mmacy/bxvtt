@@ -135,7 +135,7 @@ export function TacticalShortcuts() {
   useBattleShortcut({
     id: 'tactical.nothing',
     keys: 'n',
-    label: 'Nothing this round for the selected character',
+    label: 'Declare nothing',
     group: GROUP,
     enabled: view !== null && !view.round_open,
     run: () => {

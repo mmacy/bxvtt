@@ -14,6 +14,7 @@ import { OrderStrip } from './OrderStrip';
 import { useTacticalSelection, useTacticalView } from './hooks';
 import { useResetFrame } from './frameHooks';
 import type { Strip } from './order';
+import { resetPickState, usePickState, type Pick } from './pick';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalActions } from './TacticalActions';
 import { TacticalShortcuts } from './TacticalShortcuts';
@@ -26,6 +27,7 @@ function viewOf(snapshot: Snapshot): TacticalView {
 
 beforeEach(() => {
   resetTacticalUi();
+  resetPickState();
   resetFrame();
 });
 
@@ -33,6 +35,13 @@ beforeEach(() => {
 function individually(snapshot: Snapshot): Snapshot {
   if (snapshot.table) snapshot.table.settings.ruleset.individual_initiative = true;
   return snapshot;
+}
+
+/** Gives the turn to these combatants, and nobody else has a preview of one. */
+function actingAlone(snapshot: Snapshot, ids: string[]): void {
+  viewOf(snapshot).acting = ids;
+  const turns = snapshot.tactical?.turns ?? {};
+  for (const id of Object.keys(turns)) if (!ids.includes(id)) delete turns[id];
 }
 
 describe('the order strip', () => {
@@ -491,15 +500,58 @@ describe('the battle sheet', () => {
     expect(within(sheet).getByRole('button', { name: 'Collapse' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it("peeks with the account's first line after the monsters acted", () => {
-    useFrame.getState().showAccount({
-      title: 'What the goblins did',
-      lines: ['The goblins attacked twice and hit once.', 'Wren lost 3 hit points.'],
+  /** The fixture's round with one member acting, and the sheet's text beside their name. */
+  const peekOn = (acting: string, change: (snapshot: Snapshot) => void = () => undefined) => {
+    const snapshot = individually(fixtureSnapshot('tactical-round', 'player'));
+    actingAlone(snapshot, [acting]);
+    change(snapshot);
+    useTacticalUi.setState({ selected: 'character-0001' });
+    renderWithTable(<BattleSheet />, { snapshot });
+    return within(screen.getByRole('region', { name: 'Battle' }));
+  };
+  const turnOf = (snapshot: Snapshot) => {
+    const turn = snapshot.tactical?.turns['character-0001'];
+    if (!turn) throw new Error('The fixture has no turn for Brenna.');
+    return turn;
+  };
+
+  it("never peeks with the monsters' account", () => {
+    useFrame.getState().showAccount({ title: 'What the goblins did', lines: ['The goblins attacked.'] });
+    const sheet = peekOn('character-0003');
+    expect(sheet.queryByText('The goblins attacked.')).not.toBeInTheDocument();
+    expect(sheet.getByText('Waiting for Ruth (Osric).')).toBeInTheDocument();
+  });
+
+  it.each(['attacks', 'body_attacks'] as const)(
+    'says that attacking ends the turn when it lists %s',
+    (list) => {
+      const sheet = peekOn('character-0001', (snapshot) => {
+        turnOf(snapshot)[list] = [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword' }] as never;
+      });
+      expect(sheet.getByText('Attacking ends the turn.')).toBeInTheDocument();
+      expect(sheet.queryByText(/highlighted square/)).not.toBeInTheDocument();
+    },
+  );
+
+  it("peeks with a pick's heading over the turn's line, and with a refusal over both", () => {
+    const sheet = peekOn('character-0001', (snapshot) => {
+      turnOf(snapshot).attacks = [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword' }] as never;
     });
-    renderWithTable(<BattleSheet />, { snapshot: fixtureSnapshot('tactical-round', 'player') });
-    const sheet = screen.getByRole('region', { name: 'Battle' });
-    expect(within(sheet).getByText('The goblins attacked twice and hit once.')).toBeInTheDocument();
-    expect(within(sheet).queryByText('Wren lost 3 hit points.')).not.toBeInTheDocument();
+    act(() =>
+      usePickState.setState({
+        pick: { kind: 'target', memberId: 'character-0001', name: 'Charm Person' } as Pick,
+      }),
+    );
+    expect(sheet.getByText('Choose a target for Charm Person')).toBeInTheDocument();
+    expect(sheet.queryByRole('alert')).not.toBeInTheDocument();
+    act(() => useTacticalUi.getState().setRefusal("Brenna isn't in the front rank."));
+    expect(sheet.getByRole('alert')).toHaveTextContent("Brenna isn't in the front rank.");
+    expect(sheet.queryByText('Choose a target for Charm Person')).not.toBeInTheDocument();
+    // The next command clears the refusal.
+    act(() => useTacticalUi.getState().setRefusal(null));
+    expect(sheet.queryByRole('alert')).not.toBeInTheDocument();
+    act(() => usePickState.getState().cancelPick());
+    expect(sheet.getByText('Attacking ends the turn.')).toBeInTheDocument();
   });
 
   it('opens expanded between rounds for a person who has something to declare', () => {
@@ -514,6 +566,98 @@ describe('the battle sheet', () => {
     window.matchMedia = realMatchMedia;
     renderWithTable(<BattleSheet />, { snapshot: fixtureSnapshot('tactical-round', 'player') });
     expect(screen.queryByRole('region', { name: 'Battle' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the result of acting last, on a phone', () => {
+  const FOLLOWS = 'Brenna follows Goblin 4 in the order.';
+  const realMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.matchMedia = (query: string): MediaQueryList =>
+      ({
+        matches: query.includes('max-width'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList;
+  });
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * Lays the strip out in one line, 300 pixels wide, with a label of 80 pixels and 60 pixels for each place. The strip
+   * scrolls to the acting place only when it's asked to, so the test reads what it will show and not where it is.
+   */
+  function layOut(places: number): void {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(80 + 60 * places);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-strip-label') ? 80 : 60;
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const list = this.closest('li') === this ? this.parentElement : null;
+      const left = list === null ? 0 : 80 + 60 * Array.from(list.children).indexOf(this);
+      return new DOMRect(left, 0, list === null ? 300 : 60, 24);
+    });
+    HTMLElement.prototype.scrollTo = () => undefined;
+  }
+
+  /** Brenna acts last in an order of so many, and the one at `acting` in it has the turn. */
+  function delayed(places: number, acting = 0) {
+    layOut(places);
+    const snapshot = individually(fixtureSnapshot('tactical-round', 'player'));
+    const view = viewOf(snapshot);
+    const others = [
+      'character-0003',
+      'character-0002',
+      'character-0004',
+      ...view.combatants.map(({ id }) => id),
+    ];
+    view.order = [...new Set(others)].filter((id) => id !== 'character-0001').slice(0, places - 1);
+    while (view.order.length < places - 1) view.order.push(`monster-00${50 + view.order.length}`);
+    view.order.push('character-0001');
+    actingAlone(snapshot, view.order.slice(acting, acting + 1));
+    view.delayed = ['character-0001'];
+    renderWithTable(
+      <>
+        <OrderStrip view={view} referee={null} />
+        <BattleSheet />
+      </>,
+      { snapshot },
+    );
+    act(() => useTacticalUi.getState().setResult({ memberId: 'character-0001', text: FOLLOWS }));
+    return within(screen.getByRole('region', { name: 'Battle' }));
+  }
+
+  it("peeks with whom the member follows for 5 seconds when the strip doesn't show the new place", () => {
+    const sheet = delayed(8);
+    expect(sheet.getByText(FOLLOWS)).toBeInTheDocument();
+    // The selection moves on to the next member by itself, which is no command.
+    act(() => useTacticalUi.getState().setSelected('character-0002'));
+    act(() => void vi.advanceTimersByTime(4900));
+    expect(sheet.getByText(FOLLOWS)).toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(200));
+    expect(sheet.queryByText(FOLLOWS)).not.toBeInTheDocument();
+    expect(sheet.getByText('Waiting for Ruth (Osric).')).toBeInTheDocument();
+  });
+
+  it('gives the line back at the next command', () => {
+    const sheet = delayed(8);
+    act(() => useTacticalUi.getState().setRefusal(null));
+    expect(sheet.queryByText(FOLLOWS)).not.toBeInTheDocument();
+  });
+
+  it('says nothing when the strip shows the whole new place', () => {
+    expect(delayed(3).queryByText(FOLLOWS)).not.toBeInTheDocument();
+  });
+
+  it('says nothing when the strip scrolls and ends at the new place', () => {
+    // The strip can't scroll far enough to put the fourth of 5 places in the middle, so its end is in view.
+    expect(delayed(5, 3).queryByText(FOLLOWS)).not.toBeInTheDocument();
   });
 });
 
@@ -545,7 +689,7 @@ describe('the key list', () => {
       "End the selected character's turn",
       "End the party's turn",
       'Act last with the selected character',
-      'Nothing this round for the selected character',
+      'Declare nothing',
       'Start the round',
       'Cancel, or skip ahead',
       'Pan the board',

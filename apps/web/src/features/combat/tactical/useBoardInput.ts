@@ -24,6 +24,7 @@ import {
 import type { BoardClick, BoardContext, BoardCursor, BoardHighlights, BoardHit, Square } from './board';
 import { keyOfSquare } from './board/util';
 import {
+  bodiesAt,
   choicesAt,
   enterChoice,
   enterSentence,
@@ -33,6 +34,7 @@ import {
   type Choice,
   type Place,
 } from './choices';
+import { ENDS_THE_TURN } from './actions';
 import { useTacticalCommands } from './hooks';
 import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
@@ -216,12 +218,10 @@ export function useBoardInput({
   const creatureAt = useCallback(
     (place: Place): string | null => {
       if (place.tokenId) return place.tokenId;
-      const body = bodies.find(
-        (entry) => place.square && keyOfSquare(entry.square) === keyOfSquare(place.square),
-      );
-      return body?.id ?? null;
+      const fallen = bodiesAt(place, bodies);
+      return (fallen.find((entry) => pick?.candidates.includes(entry.id)) ?? fallen[0])?.id ?? null;
     },
-    [bodies],
+    [pick, bodies],
   );
 
   /** The square an aim lands on: a square of the field, or for a cone any square, even past the field's edge. */
@@ -406,12 +406,18 @@ export function useBoardInput({
   const menu = useMemo<SquareMenuState | null>(() => {
     if (!menuState || !turn) return null;
     const found = choices(menuState.place);
+    const listed = menuChoices(found, ctx, itemOrder);
+    const entriesOf = (picked: typeof listed): MenuEntry[] =>
+      picked.map(({ choice, label }) => ({ label, onSelect: () => run(choice) }));
+    const moves = listed.filter(({ choice }) => choice.kind === 'move');
+    const others = listed.filter(({ choice }) => choice.kind !== 'move');
     const entries: MenuEntry[] =
       found.length > 0
-        ? menuChoices(found, ctx, itemOrder).map(({ choice, label }) => ({
-            label,
-            onSelect: () => run(choice),
-          }))
+        ? [
+            ...entriesOf(moves),
+            ...(others.length > 0 ? [{ type: 'label', label: ENDS_THE_TURN } as const] : []),
+            ...entriesOf(others),
+          ]
         : [
             {
               label: noChoiceReason(turn, menuState.place, name, ctx),
