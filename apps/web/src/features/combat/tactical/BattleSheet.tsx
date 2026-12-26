@@ -20,6 +20,7 @@ import {
   useTacticalView,
 } from './hooks';
 import { hasSomethingToDeclare, listedStatus, STATUS_LABELS } from './model';
+import { useRefusalAlert } from './refusalAlert';
 import { useSheetLine } from './statusSentence';
 import { useTacticalUi } from './state';
 import styles from './frame.module.css';
@@ -27,6 +28,16 @@ import styles from './frame.module.css';
 /** Whether the screen is narrower than the dock, where the dock is a drawer and the battle uses the sheet. */
 export function useCompactBattle(): boolean {
   return useMediaQuery(`(max-width: ${breakpoints.tablet - 1}px)`);
+}
+
+/** The refusal of the last command, in place of the line. */
+function PeekRefusal({ id, text }: { id: number; text: string }) {
+  const alerts = useRefusalAlert(id);
+  return (
+    <p className={cx(styles.peekLine, styles.peekRefusal)} role={alerts ? 'alert' : undefined}>
+      {text}
+    </p>
+  );
 }
 
 /** The selected member's name and status, and the one line. */
@@ -68,9 +79,7 @@ function Peek() {
         </p>
       )}
       {line?.refusal !== undefined ? (
-        <p key={line.refusal} className={cx(styles.peekLine, styles.peekRefusal)} role="alert">
-          {line.text}
-        </p>
+        <PeekRefusal key={line.refusal} id={line.refusal} text={line.text} />
       ) : (
         line && <p className={styles.peekLine}>{line.text}</p>
       )}

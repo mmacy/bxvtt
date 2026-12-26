@@ -33,7 +33,7 @@ async function shot(page: Page, name: string) {
 const SURPRISED = "The party was surprised and couldn't act in the first round.";
 
 const battleTab = (page: Page) => page.getByRole('tabpanel', { name: 'Battle' });
-const account = (page: Page) => page.getByRole('region', { name: /^What the .*wolves did$/ });
+const account = (page: Page) => page.getByRole('region', { name: 'Enemy actions' });
 const acting = (page: Page) => battleTab(page).getByRole('heading', { name: /^The .*wolves are acting/ });
 
 /** Flarg belongs to Sam, who is the caller, and Tinks to Ann. Flarg carries the torch the party needs to see. */

@@ -228,9 +228,7 @@ describe('the strip between rounds', () => {
       return null;
     }
     useFrame.getState().setLastStrip(lastOrder);
-    useFrame
-      .getState()
-      .showAccount({ title: 'What the goblins did', lines: ['The goblins attacked twice and hit once.'] });
+    useFrame.getState().showAccount(['The goblins attacked twice and hit once.']);
     const { store } = renderWithTable(<Reset />, { snapshot: fixtureSnapshot('tactical-round', 'player') });
     expect(useFrame.getState().lastStrip).toBeNull();
     expect(useFrame.getState().account).toBeNull();
@@ -243,31 +241,17 @@ describe('the strip between rounds', () => {
 });
 
 describe('the monsters account', () => {
-  it('keeps its heading when the party kills all but one of the monsters', () => {
-    useFrame.getState().showAccount({
-      title: 'What the goblins did',
-      lines: ['The goblins attacked twice and missed every time.'],
-    });
-    const snapshot = fixtureSnapshot('tactical-round', 'player');
-    for (const group of snapshot.game?.view.encounter?.groups ?? []) group.count = 1;
-    renderWithTable(<BattleTab />, { snapshot });
-    expect(screen.getByRole('heading', { name: 'What the goblins did' })).toBeInTheDocument();
-  });
-
   it('shows at the top of the Battle tab, and closes with its button', async () => {
-    useFrame.getState().showAccount({
-      title: 'What the goblins did',
-      lines: ['The goblins attacked twice and missed every time.'],
-    });
+    useFrame.getState().showAccount(['The goblins attacked twice and missed every time.']);
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     const { user } = renderWithTable(<BattleTab />, { snapshot });
-    const account = screen.getByRole('region', { name: 'What the goblins did' });
-    expect(within(account).getByRole('heading', { name: 'What the goblins did' })).toBeInTheDocument();
+    const account = screen.getByRole('region', { name: 'Enemy actions' });
+    expect(within(account).getByRole('heading', { name: 'Enemy actions' })).toBeInTheDocument();
     expect(
       within(account).getByText('The goblins attacked twice and missed every time.'),
     ).toBeInTheDocument();
     await user.click(within(account).getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('region', { name: 'What the goblins did' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Enemy actions' })).not.toBeInTheDocument();
   });
 });
 
@@ -516,7 +500,7 @@ describe('the battle sheet', () => {
   };
 
   it("never peeks with the monsters' account", () => {
-    useFrame.getState().showAccount({ title: 'What the goblins did', lines: ['The goblins attacked.'] });
+    useFrame.getState().showAccount(['The goblins attacked.']);
     const sheet = peekOn('character-0003');
     expect(sheet.queryByText('The goblins attacked.')).not.toBeInTheDocument();
     expect(sheet.getByText('Waiting for Ruth (Osric).')).toBeInTheDocument();
@@ -552,6 +536,46 @@ describe('the battle sheet', () => {
     expect(sheet.queryByRole('alert')).not.toBeInTheDocument();
     act(() => usePickState.getState().cancelPick());
     expect(sheet.getByText('Attacking ends the turn.')).toBeInTheDocument();
+  });
+
+  it('keeps "Ends the turn" above the target prompt in the open sheet, and not in the folded one', () => {
+    const sheet = peekOn('character-0001');
+    act(() =>
+      usePickState.setState({
+        pick: {
+          kind: 'target',
+          memberId: 'character-0001',
+          name: 'Charm Person',
+          option: {},
+          candidates: [],
+          standing: [],
+          picks: [],
+        } as unknown as Pick,
+      }),
+    );
+    expect(sheet.queryByText('Ends the turn')).not.toBeInTheDocument();
+    act(() => sheet.getByRole('button', { name: 'Expand' }).click());
+    const group = within(sheet.getByRole('group', { name: 'Ends the turn' }));
+    expect(group.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Ends the turn',
+      'Choose a target for Charm Person',
+    ]);
+  });
+
+  it('alerts to a refusal once, whether the sheet opens or folds after it', () => {
+    const sheet = peekOn('character-0001');
+    const words = "Brenna isn't in the front rank.";
+    act(() => useTacticalUi.getState().setRefusal(words));
+    expect(sheet.getByRole('alert')).toHaveTextContent(words);
+    act(() => sheet.getByRole('button', { name: 'Expand' }).click());
+    expect(sheet.getByText(words)).toBeInTheDocument();
+    expect(sheet.queryByRole('alert')).not.toBeInTheDocument();
+    // The same words refused again are a new refusal, first in the open sheet.
+    act(() => useTacticalUi.getState().setRefusal(words));
+    expect(sheet.getByRole('alert')).toHaveTextContent(words);
+    act(() => sheet.getByRole('button', { name: 'Collapse' }).click());
+    expect(sheet.getByText(words)).toBeInTheDocument();
+    expect(sheet.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('opens expanded between rounds for a person who has something to declare', () => {

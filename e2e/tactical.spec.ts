@@ -122,7 +122,7 @@ async function openAll(table: GridTable) {
 }
 
 /** The monsters' account, which opens when the monsters have acted. */
-const account = (page: Page) => page.getByRole('region', { name: /^What (the goblins|Goblin \d) did$/ });
+const account = (page: Page) => page.getByRole('region', { name: 'Enemy actions' });
 
 test('a battle on a grid goes from the lobby to the aftermath', async ({ crew }) => {
   const table = await gridTable(crew, { lobby: true });
@@ -224,9 +224,7 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
 
   // The party's turn is over and the monsters act. Their account names what they did.
   await expect(account(sam.page)).toBeVisible({ timeout: 30_000 });
-  await expect(
-    account(sam.page).getByRole('heading', { name: /^What (the goblins|Goblin \d) did$/ }),
-  ).toBeVisible();
+  await expect(account(sam.page).getByRole('heading', { name: 'Enemy actions' })).toBeVisible();
   await expect(account(ann.page)).toBeVisible();
   await account(sam.page).getByRole('button', { name: 'Close' }).click();
   await expect(account(sam.page)).toHaveCount(0);

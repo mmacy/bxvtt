@@ -2130,7 +2130,10 @@ export class GameService {
     );
     const confusedTurnsField = confusedTurns.length === 0 ? {} : { confused_turns: confusedTurns };
     const restField = meta.commandType === 'rest' && previousMode === 'town' ? { rest_in_town: true } : {};
-    const dead = live.view.party.filter((member) => member.conditions.includes('dead'));
+    const dead = [
+      ...live.view.party.filter((member) => member.conditions.includes('dead')),
+      ...live.view.companions.filter((companion) => companion.dead),
+    ];
     const deadField =
       dead.length > 0 && forPlayers.events.some((event) => event.event_type === 'party_reordered')
         ? { dead_members: dead.map((member) => member.id) }

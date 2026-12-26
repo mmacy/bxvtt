@@ -6,15 +6,16 @@ import { IconButton } from '@/ui';
 import { useFrame } from './frame';
 import styles from './frame.module.css';
 
+const TITLE = 'Enemy actions';
+
 export function MonstersAccount() {
   const account = useFrame((s) => s.account);
   const close = useFrame((s) => s.closeAccount);
   if (account === null) return null;
-  const { title } = account;
   return (
-    <section className={styles.account} aria-label={title}>
+    <section className={styles.account} aria-label={TITLE}>
       <div className={styles.accountHead}>
-        <h3 className={styles.accountTitle}>{title}</h3>
+        <h3 className={styles.accountTitle}>{TITLE}</h3>
         <IconButton icon="close" label="Close" size="sm" variant="ghost" onClick={close} />
       </div>
       {account.lines.map((line) => (

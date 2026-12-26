@@ -1,3 +1,4 @@
+import type { TacticalMagicOption } from '@bxvtt/shared/bxapi';
 import type { FeedEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -188,6 +189,76 @@ describe('the board in a round', () => {
       command_type: 'take_tactical_action',
       action: { targets: ['monster-0002'] },
     });
+  });
+
+  it('attacks the figure that stands over a body with a click, and lists the body in the menu', async () => {
+    const { api, snapshot } = round();
+    const preview = snapshot.tactical?.turns['character-0001'];
+    const view = snapshot.game?.view.encounter?.tactical;
+    const goblin = view?.combatants.find(({ id }) => id === 'monster-0002');
+    if (!preview || !view || !goblin) throw new Error('The fixture has no second goblin.');
+    const square: [number, number] = [goblin.square[0], goblin.square[1]];
+    view.acting = ['character-0001'];
+    view.combatants = view.combatants.filter(({ id }) => id !== 'monster-0001');
+    view.bodies = [{ id: 'monster-0001', group_id: 'group-0001', square }];
+    preview.attacks = [{ target_id: 'monster-0002', weapon_id: 'sword', kind: 'melee' }] as never;
+    preview.body_attacks = [{ target_id: 'monster-0001', weapon_id: 'sword', kind: 'melee' }];
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    act(() => useTacticalUi.getState().board?.setCursor(square));
+    act(() => {
+      screen
+        .getByRole('application')
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }));
+    });
+    const menu = await screen.findByRole('menu');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Attack with the sword', "Strike Goblin 1's body with the sword"]);
+    act(() => within(menu).getAllByRole('menuitem')[0]?.click());
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+  });
+
+  it('gives a spell the body under a standing figure when the spell can target only the body', async () => {
+    const { api, snapshot } = round();
+    const view = snapshot.game?.view.encounter?.tactical;
+    const preview = snapshot.tactical?.turns['character-0001'];
+    const goblin = view?.combatants.find(({ id }) => id === 'monster-0002');
+    if (!view || !goblin || !preview) throw new Error('The fixture has no second goblin.');
+    const square: [number, number] = [goblin.square[0], goblin.square[1]];
+    view.acting = ['character-0001'];
+    view.combatants = view.combatants.filter(({ id }) => id !== 'monster-0001');
+    view.bodies = [{ id: 'monster-0001', group_id: 'group-0001', square }];
+    const option = {
+      ...preview.magic[0],
+      action: 'cast',
+      spell_id: 'magic_missile',
+      item_id: null,
+      targets: ['monster-0001'],
+      rejection: null,
+    } as unknown as TacticalMagicOption;
+    preview.magic = [option];
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    act(() =>
+      usePickState.getState().startPick({
+        kind: 'target',
+        memberId: 'character-0001',
+        option,
+        name: 'Magic Missile',
+        base: { character_id: 'character-0001', action: 'cast', spell_id: 'magic_missile' },
+        candidates: ['monster-0001'],
+        standing: [],
+        want: null,
+        repeat: false,
+        picks: [],
+        start: null,
+        aimKind: null,
+      }),
+    );
+    chooseSquare(square);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ action: { targets: ['monster-0001'] } });
   });
 
   it('attacks a creature that the preview lists with the weapon it lists', async () => {

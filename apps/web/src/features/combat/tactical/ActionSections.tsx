@@ -26,6 +26,7 @@ import {
 } from './actions';
 import { readyingIsFree } from '../FreeReady';
 import { memberGear, putAwayNote, readyTitle, type ActingMember } from '../model';
+import { attackEntries, sheetItemOrder } from './model';
 import { deadOf } from './pick';
 import { useTacticalUi } from './state';
 import { useShownEncounter, useShownGame, useTacticalView } from './hooks';
@@ -274,10 +275,11 @@ export function OtherActions({
       onSelect: () => turn.give(option, target),
     })),
   );
-  const blows: MenuEntry[] = preview.body_attacks.map((attack) => ({
-    label: bodyAttackLabel(attack, ctx),
-    onSelect: () => turn.strikeBody(attack),
-  }));
+  const blows: MenuEntry[] = attackEntries(
+    preview.body_attacks,
+    (attack, ammunition, nth) => bodyAttackLabel(attack, ctx, ammunition, nth),
+    sheetItemOrder(member.inventory),
+  ).map(({ option, label }) => ({ label, onSelect: () => turn.strikeBody(option) }));
   const wakes = wakeTargets(preview);
   // One entry for each item the preview lists, named as the Item and Give tabs name it, with what goes back in the
   // pack. A refused one says why first. Where readying is free, the member's card offers it instead, although the

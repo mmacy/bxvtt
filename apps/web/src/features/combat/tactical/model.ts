@@ -5,6 +5,7 @@
  */
 import type {
   TacticalAttackOption,
+  TacticalBodyAttackOption,
   TacticalDeclaration,
   TacticalDeclarationOption,
   TacticalMoveOption,
@@ -350,8 +351,8 @@ export function weaponLabel(
  * ammunition.
  */
 export function firesSeveralKinds(
-  option: TacticalAttackOption,
-  options: readonly TacticalAttackOption[],
+  option: TacticalAttackOption | TacticalBodyAttackOption,
+  options: readonly (TacticalAttackOption | TacticalBodyAttackOption)[],
 ): boolean {
   return options.some(
     (other) =>
@@ -383,13 +384,13 @@ export function ordinalWord(n: number): string {
  * Two options with the same key send the same command, so they are one choice. Two weapons of one kind that have
  * different instances, such as a magic dagger and a plain one, have different keys.
  */
-export function attackKey(option: TacticalAttackOption): string {
+export function attackKey(option: TacticalAttackOption | TacticalBodyAttackOption): string {
   return [
     option.target_id,
     option.weapon_id ?? '',
     option.ammunition_id ?? '',
     option.kind,
-    option.back_stab != null ? 'back-stab' : '',
+    'back_stab' in option && option.back_stab != null ? 'back-stab' : '',
   ].join('|');
 }
 
@@ -408,7 +409,7 @@ export function sheetItemOrder(inventory: unknown): string[] {
  * @param text - The label of an option, given whether it names the ammunition and its ordinal, if it needs one.
  * @param order - The IDs of the character's items in the order the sheet lists them.
  */
-export function attackEntries<T extends TacticalAttackOption>(
+export function attackEntries<T extends TacticalAttackOption | TacticalBodyAttackOption>(
   options: readonly T[],
   text: (option: T, ammunition: boolean, nth: string | null) => string,
   order: readonly string[] = [],

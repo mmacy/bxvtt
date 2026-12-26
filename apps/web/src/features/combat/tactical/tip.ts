@@ -80,7 +80,9 @@ export function tipLines(input: TipInput): string[] {
   const lines: string[] = [];
   const more = touch ? 'Press and hold for more choices' : 'Right-click for more choices';
   const name = input.selectedName ?? '';
-  const several = menuChoices(choices, ctx).length > 1;
+  // A click on a figure leaves the body under it to the menu.
+  const several =
+    menuChoices(choices, ctx).length > 1 || choices.some((choice) => choice.kind === 'body' && choice.under);
 
   if (token) {
     lines.push(token.name);

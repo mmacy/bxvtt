@@ -6,8 +6,7 @@
  * Hook points: the confirmations C1 (Start round), C2 (End the party's turn), and C5 (End turn) go in front of the
  * `run` of the matching command below.
  */
-import type { TacticalView } from '@bxvtt/shared/bxapi';
-import { orderSeat, turnsEndedTogether } from '@bxvtt/shared/protocol';
+import { orderSeat, turnsEndedTogether, type GameState } from '@bxvtt/shared/protocol';
 import { describeRejection, entityName, memberName } from '@bxvtt/shared/text';
 import { useEffect, useRef, type Ref } from 'react';
 import {
@@ -17,6 +16,7 @@ import {
   useCanActForParty,
   useIsReferee,
   useNoReferee,
+  useRefereeLens,
   useTableStoreApi,
   useTextContext,
 } from '@/app';
@@ -40,12 +40,14 @@ import { useFrame } from './frame';
 import { useFriendOrders, useTakeOrders } from './friendOrders';
 import { useUndirectedTurn } from './frameHooks';
 import { roundToShow } from './model';
+import { fieldOrder } from './order';
 import { turnButton, usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useSheetLine, useWaitingForOthers, waitingToStart } from './statusSentence';
 import { useAutoRound } from './autoRound';
 import { hasWork } from './tactics';
 import styles from '../combat.module.css';
+import { unseenMonsters } from './tokens';
 import { useBattleShortcut } from '../useBattleShortcut';
 
 const GROUP = 'Battle';
@@ -121,15 +123,23 @@ function useTurnFocus(control: { kind: 'end' | 'take' | 'takeover'; memberId: st
 }
 
 /**
- * The combatants on the field who come directly before and after a member in the game's order, each `null` when there is
- * none. One who fell keeps a place in the order.
+ * The combatants who come directly before and after a member in the order that the strip shows, each `null` when there is
+ * none.
+ *
+ * @param lens - Whether the referee's lens is on, which adds the monsters that the party can't see.
  */
 function neighboursOf(
-  view: TacticalView | null | undefined,
+  game: GameState | null,
+  lens: boolean,
   id: string,
 ): { before: string | null; after: string | null } {
-  const there = new Set(view?.combatants.map((one) => one.id));
-  const order = view?.order.filter((one) => there.has(one) && !view.left.includes(one)) ?? [];
+  const view = game?.view.encounter?.tactical;
+  if (!view) return { before: null, after: null };
+  const referee = lens ? game?.referee : null;
+  const grid = referee?.battle?.grid ?? null;
+  const seen = new Set(view.combatants.map((one) => one.id));
+  const unseen = new Set(unseenMonsters(grid, referee?.monsters, seen).map(({ instance }) => instance.id));
+  const order = fieldOrder(view, grid, unseen);
   const at = order.indexOf(id);
   return at === -1
     ? { before: null, after: null }
@@ -159,6 +169,7 @@ export function TacticalActions() {
   const sheetAtRest = compact && !sheetExpanded;
   const game = useShownGame();
   const isReferee = useIsReferee();
+  const lens = useRefereeLens();
   const noReferee = useNoReferee();
   const startsItself = useAutoRound();
   const ask = usePickState((s) => s.ask);
@@ -242,7 +253,9 @@ export function TacticalActions() {
           : null;
   const canDelay = individual && current !== null;
   const isLast =
-    current !== null && view?.order.includes(current) === true && neighboursOf(view, current).after === null;
+    current !== null &&
+    view?.order.includes(current) === true &&
+    neighboursOf(game, lens, current).after === null;
   const delay = async () => {
     if (!canDelay || isLast || delayRefusal !== null || !ready || busy) return;
     const result = await commands.delay(current);
@@ -251,7 +264,7 @@ export function TacticalActions() {
     // another game, so the answer no longer says anything about the one on screen.
     const { game: answered } = result.result;
     if (store.getState().game?.session_id !== answered.session_id) return;
-    const { before } = neighboursOf(answered.view.encounter?.tactical, current);
+    const { before } = neighboursOf(answered, lens, current);
     if (before === null) return;
     const text = `${memberName(current, ctx)} follows ${entityName(before, ctx)} in the order.`;
     announceResult(text, answered.revision);

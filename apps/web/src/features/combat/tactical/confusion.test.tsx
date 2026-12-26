@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ShortcutLayer } from '@/app';
 import type { FixtureRole, Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { ActionBar } from '@/ui';
@@ -56,6 +57,7 @@ function screenOf(snapshot: Snapshot, selected: string | null, preferences: { re
       <>
         <BattleTab />
         <ConfirmHost />
+        <ShortcutLayer />
         <TacticalShortcuts />
         <ActionBar aria-label="Party actions">
           <TacticalActions />

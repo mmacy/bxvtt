@@ -125,11 +125,7 @@ describe('the monsters account', () => {
   it('stays when the round closes and closes when the next round opens', () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     const { store } = renderWithTable(<Probe />, { snapshot });
-    act(() =>
-      useFrame
-        .getState()
-        .showAccount({ title: 'What the goblins did', lines: ['The goblins attacked twice and hit once.'] }),
-    );
+    act(() => useFrame.getState().showAccount(['The goblins attacked twice and hit once.']));
     const move = (fields: { round: number; round_open: boolean }) => {
       const game = store.getState().game;
       const tactical = game?.view.encounter?.tactical;

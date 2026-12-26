@@ -130,6 +130,16 @@ describe('the pointer tip', () => {
     ]);
   });
 
+  it('offers the menu on a figure that stands over a body the member can strike', () => {
+    const under: Choice = {
+      kind: 'body',
+      option: { target_id: 'monster-0002', kind: 'melee', weapon_id: 'sword' },
+      under: true,
+    };
+    const token = { name: 'Goblin 1', side: 'monsters' as const };
+    expect(tipLines(input({ token, choices: [under] }))).toContain('Right-click for more choices');
+  });
+
   it('offers the menu on a figure with more than one choice, by pointer or by press', () => {
     const dagger = {
       kind: 'attack',

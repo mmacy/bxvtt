@@ -565,6 +565,23 @@ describe('the other actions', () => {
     });
   });
 
+  it('lists a blow at a body once for each kind of ammunition', async () => {
+    const shot = { target_id: 'monster-0001', kind: 'missile' as const, weapon_id: 'short_bow' };
+    const { user } = turnOf({
+      body_attacks: [
+        { ...shot, ammunition_id: 'arrows' },
+        { ...shot, ammunition_id: 'silver_tipped_arrow' },
+        { ...shot, ammunition_id: 'arrows' },
+      ],
+    });
+    await user.click(screen.getByRole('button', { name: /^Strike a body/ }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Short bow on Goblin 1's body, arrows",
+      "Short bow on Goblin 1's body, silver tipped arrows",
+    ]);
+  });
+
   it('back-stabs when the attack the preview lists is a back-stab', async () => {
     const { user, api } = turnOf({
       attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger', back_stab: 'hiding' }],

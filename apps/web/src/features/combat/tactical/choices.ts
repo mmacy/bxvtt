@@ -30,7 +30,8 @@ export interface Place {
 export type Choice =
   | { kind: 'move'; option: TacticalMoveOption }
   | { kind: 'attack'; option: TacticalAttackOption }
-  | { kind: 'body'; option: TacticalBodyAttackOption }
+  /** `under` is set when a figure stands over the body. A click and Enter then go to the figure, and the menu lists the blow. */
+  | { kind: 'body'; option: TacticalBodyAttackOption; under?: boolean }
   | { kind: 'give'; option: TacticalMagicOption; target: string }
   | { kind: 'wake'; option: TacticalMagicOption; target: string }
   | { kind: 'exit'; option: TacticalExitOption; end: DoorwayEnd | null };
@@ -45,9 +46,9 @@ function same(a: Square | null, b: Square | null): boolean {
   return a !== null && b !== null && keyOfSquare(a) === keyOfSquare(b);
 }
 
-/** The bodies on a place's square, if the place is one. Several creatures can fall on the same square. */
+/** The bodies on a place's square, under a figure too. Several creatures can fall on the same square. */
 export function bodiesAt(place: Place, bodies: readonly BodyAt[]): BodyAt[] {
-  return place.tokenId ? [] : bodies.filter((body) => same(body.square, place.square));
+  return bodies.filter((body) => same(body.square, place.square));
 }
 
 /** The exit option that a place lies just past, the cheapest if several squares reach it. */
@@ -64,8 +65,8 @@ export function exitAtPlace(preview: TacticalTurnPreview, place: Place): Tactica
 }
 
 /**
- * Every choice at a place, in the order a click takes the first. A figure of the party takes a gift or a wake, and a
- * monster takes an attack. A square takes a move, then a blow at each body on it, or an exit when no move ends there. The
+ * Every choice at a place, in the order a click takes the first. A figure of the party takes a gift or a wake, a monster
+ * takes an attack, and the menu of either adds a blow at each body under it. A square takes a move, then a blow at each body on it, or an exit when no move ends there. The
  * move comes before the blow, because a person who points at a highlighted square wants to walk there.
  */
 export function choicesAt(
@@ -77,6 +78,10 @@ export function choicesAt(
 ): Choice[] {
   const choices: Choice[] = [];
   const token = place.tokenId;
+  const fallen = bodiesAt(place, bodies);
+  const blows = fallen.flatMap((body) =>
+    preview.body_attacks.filter((option) => option.target_id === body.id),
+  );
   if (token !== null) {
     for (const option of preview.attacks)
       if (option.target_id === token) choices.push({ kind: 'attack', option });
@@ -87,17 +92,11 @@ export function choicesAt(
         else if (option.action === 'wake') choices.push({ kind: 'wake', option, target: token });
       }
     }
-    return choices;
+    return [...choices, ...blows.map((option): Choice => ({ kind: 'body', option, under: true }))];
   }
   const move = place.square ? preview.moves.find((entry) => same(entry.square, place.square)) : undefined;
   if (move) choices.push({ kind: 'move', option: move });
-  const fallen = bodiesAt(place, bodies);
-  if (fallen.length > 0) {
-    for (const body of fallen)
-      for (const option of preview.body_attacks)
-        if (option.target_id === body.id) choices.push({ kind: 'body', option });
-    return choices;
-  }
+  if (fallen.length > 0) return [...choices, ...blows.map((option): Choice => ({ kind: 'body', option }))];
   const exit = move ? undefined : exitAtPlace(preview, place);
   if (exit) choices.push({ kind: 'exit', option: exit, end: ends?.get(exit.exit) ?? null });
   return choices;
@@ -149,13 +148,22 @@ export function attackText(
  * Goblin 1's body with the sling". The verb comes from the option, as {@link attackText} says.
  *
  * @param body - The body as a phrase, such as "Goblin 1's body", or "the body" where the text around it names it.
+ * @param ammunition - Whether to name the ammunition, for a weapon that fires several kinds.
+ * @param nth - The ordinal that tells a weapon from another named alike, such as "first".
  */
-function bodyText(option: TacticalBodyAttackOption, body: string, ctx: TextContext): string {
-  const weapon = theWeapon(option.weapon_id, ctx);
+function bodyText(
+  option: TacticalBodyAttackOption,
+  body: string,
+  ctx: TextContext,
+  ammunition = false,
+  nth: string | null = null,
+): string {
+  const weapon = theWeapon(option.weapon_id, ctx, nth);
   const verb = attackVerb(option);
   if (verb === 'Throw' && weapon) return `Throw ${weapon} at ${body}`;
-  const base = `${verb === 'Shoot' ? 'Shoot' : 'Strike'} ${body}`;
-  return weapon ? `${base} with ${weapon}` : base;
+  const base = `${verb === 'Shoot' ? 'Shoot' : 'Strike'} ${body}${weapon ? ` with ${weapon}` : ''}`;
+  const stack = ammunition ? ammunitionName(option, ctx) : null;
+  return stack ? `${base}, ${stack}` : base;
 }
 
 /** The label of a choice in the menu of every choice at a place. */
@@ -177,7 +185,8 @@ export function choiceLabel(choice: Choice, ctx: TextContext, ammunition = false
 }
 
 /**
- * The entries of the menu of every choice at a place. Attacks that send the same command are one choice. A shot from
+ * The entries of the menu of every choice at a place. Attacks that send the same command are one choice, on a creature or
+ * on a body. A shot from
  * a weapon that fires several kinds of ammunition names the ammunition, and two different weapons that read the same
  * take an ordinal in the order the character sheet lists them, such as "Throw the first dagger".
  *
@@ -189,17 +198,29 @@ export function menuChoices(
   order: readonly string[] = [],
 ): { choice: Choice; label: string }[] {
   const attacks = choices.flatMap((choice) => (choice.kind === 'attack' ? [choice.option] : []));
-  const named = new Map(
-    attackEntries(
-      attacks,
-      (option, ammunition, nth) => attackText(option, ctx, false, ammunition, nth),
-      order,
-    ).map((entry) => [entry.option, entry.label]),
+  const blows = choices.flatMap((choice) => (choice.kind === 'body' ? [choice.option] : []));
+  const named = new Map<TacticalAttackOption | TacticalBodyAttackOption, string>(
+    [
+      ...attackEntries(
+        attacks,
+        (option, ammunition, nth) => attackText(option, ctx, false, ammunition, nth),
+        order,
+      ),
+      ...attackEntries(
+        blows,
+        (option, ammunition, nth) =>
+          bodyText(option, possessiveBody(option.target_id, ctx), ctx, ammunition, nth),
+        order,
+      ),
+    ].map((entry) => [entry.option, entry.label]),
   );
   const seen = new Set<string>();
   const entries: { choice: Choice; label: string }[] = [];
   for (const choice of choices) {
-    const label = choice.kind === 'attack' ? named.get(choice.option) : choiceLabel(choice, ctx);
+    const label =
+      choice.kind === 'attack' || choice.kind === 'body'
+        ? named.get(choice.option)
+        : choiceLabel(choice, ctx);
     if (label === undefined || seen.has(label)) continue;
     seen.add(label);
     entries.push({ choice, label });
@@ -215,12 +236,22 @@ export function choiceTipLine(choice: Choice, ctx: TextContext): string {
 }
 
 /**
+ * The choice that a click takes at a place: the first, but for handing an item over, waking, and a blow at a body under
+ * a figure, which go through the menu.
+ */
+export function clickChoice(choices: readonly Choice[]): Choice | undefined {
+  return choices.find(
+    (choice) => choice.kind !== 'give' && choice.kind !== 'wake' && !(choice.kind === 'body' && choice.under),
+  );
+}
+
+/**
  * The choice that Enter takes at a place, for the board's cursor. It is the first of a move, an attack, a blow at a
  * body, or an exit. At a member of the party it is waking, or handing over the one item that can be given. With
  * several items to give, Enter selects the member and the menu lists what can be given.
  */
 export function enterChoice(choices: readonly Choice[]): Choice | undefined {
-  const first = choices.find((choice) => choice.kind !== 'give' && choice.kind !== 'wake');
+  const first = clickChoice(choices);
   if (first) return first;
   const wake = choices.find((choice) => choice.kind === 'wake');
   if (wake) return wake;
@@ -260,7 +291,10 @@ export function enterSentence(
       return `Enter takes ${name} out of the battle.`;
     case 'body': {
       const weapon = theWeapon(choice.option.weapon_id, ctx);
-      return weapon ? `Enter strikes the body with ${weapon}.` : 'Enter strikes the body.';
+      const verb = attackVerb(choice.option);
+      if (verb === 'Throw' && weapon) return `Enter throws ${weapon} at the body.`;
+      const strikes = verb === 'Shoot' ? 'shoots' : 'strikes';
+      return weapon ? `Enter ${strikes} the body with ${weapon}.` : `Enter ${strikes} the body.`;
     }
     case 'wake':
       return `Enter wakes ${memberName(choice.target, ctx)}.`;

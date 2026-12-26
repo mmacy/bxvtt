@@ -301,7 +301,7 @@ export const GameEntry = FeedEntryBase.extend({
    */
   rest_in_town: z.boolean().optional(),
   /**
-   * The IDs of the members who were dead when the command changed the marching order. The `party_reordered` event states
+   * The IDs of the members and companions who were dead when the command changed the marching order. The `party_reordered` event states
    * every member, the dead included, and `describeGameEntry` leaves these out. Missing on every other entry, when nobody
    * was dead, and on every entry written before the server recorded it. Both copies of an entry carry the same value.
    */

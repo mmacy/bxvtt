@@ -8,7 +8,6 @@ import type { GameEvent, GameState, TacticalState } from '@bxvtt/shared/protocol
 import type { ConfusedTurn } from '@bxvtt/shared/text';
 import { create } from 'zustand';
 import type { HeldParty } from '../people';
-import type { Account } from './account';
 import type { Strip } from './order';
 
 /** The game at one revision, with the tactical state that belongs to it. */
@@ -21,8 +20,8 @@ export interface GameMoment {
 
 interface FrameState {
   /** What the monsters did in the last command that ran their turns, until it is closed or the round moves on. */
-  account: (Account & { id: number }) | null;
-  showAccount: (account: Account | null) => void;
+  account: { lines: string[]; id: number } | null;
+  showAccount: (lines: string[]) => void;
   closeAccount: () => void;
   /** The monster, or the confused member, whose turn the game plays on the board now, or `null`. */
   playingTurn: string | null;
@@ -48,7 +47,7 @@ let counter = 0;
 
 export const useFrame = create<FrameState>()((set) => ({
   account: null,
-  showAccount: (account) => set({ account: account === null ? null : { ...account, id: ++counter } }),
+  showAccount: (lines) => set({ account: lines.length === 0 ? null : { lines, id: ++counter } }),
   closeAccount: () => set({ account: null }),
   playingTurn: null,
   setPlayingTurn: (playingTurn) =>

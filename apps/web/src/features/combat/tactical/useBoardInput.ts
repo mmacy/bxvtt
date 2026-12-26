@@ -26,6 +26,7 @@ import { keyOfSquare } from './board/util';
 import {
   bodiesAt,
   choicesAt,
+  clickChoice,
   enterChoice,
   enterSentence,
   menuChoices,
@@ -214,12 +215,13 @@ export function useBoardInput({
 
   // A pick ----------------------------------------------------------------------------------------------------
 
-  /** The creature a place names for a pick: its figure, or a body on its square. */
+  /** The creature a place names for a pick: its figure, or a body on its square when the pick can't take the figure. */
   const creatureAt = useCallback(
     (place: Place): string | null => {
-      if (place.tokenId) return place.tokenId;
-      const fallen = bodiesAt(place, bodies);
-      return (fallen.find((entry) => pick?.candidates.includes(entry.id)) ?? fallen[0])?.id ?? null;
+      const there = [place.tokenId, ...bodiesAt(place, bodies).map((body) => body.id)].filter(
+        (id): id is string => id !== null,
+      );
+      return there.find((id) => pick?.candidates.includes(id)) ?? there[0] ?? null;
     },
     [pick, bodies],
   );
@@ -335,8 +337,7 @@ export function useBoardInput({
         return;
       }
       if (!turn || selected === null) return;
-      // A click takes the first choice that a click may take. Handing an item over and waking go through the menu.
-      const first = choices(place).find((choice) => choice.kind !== 'give' && choice.kind !== 'wake');
+      const first = clickChoice(choices(place));
       if (!first) return;
       // The second tap does what the first one showed, so the key names the choice too.
       const key = `${placeKey(place) ?? ''}|${JSON.stringify(first)}`;

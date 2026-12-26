@@ -5,7 +5,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { useRegisteredShortcuts } from '@/app';
+import { ShortcutLayer, useRegisteredShortcuts } from '@/app';
 import { useCombatUi } from '../state';
 import { ActionBar, toast } from '@/ui';
 import { MIREL, withCompany } from '../company.fixtures';
@@ -28,6 +28,16 @@ function accepted(game: GameState): CommandResult {
     revision: game.revision,
     game,
   };
+}
+
+/** The battle's keys, and the layer that listens for them. */
+function Keys() {
+  return (
+    <>
+      <ShortcutLayer />
+      <TacticalShortcuts />
+    </>
+  );
 }
 
 function screenOf(snapshot: Snapshot, api = createFakeApi(), beside: ReactNode = null) {
@@ -380,7 +390,7 @@ describe('confirmations', () => {
       after.combatants = after.combatants.filter(({ id }) => id !== 'monster-0002');
       api.sendCommand.mockResolvedValue(accepted(next));
       useTacticalUi.setState({ selected: 'character-0001' });
-      const { user } = screenOf(snapshot, api, <TacticalShortcuts />);
+      const { user } = screenOf(snapshot, api, <Keys />);
       await user.click(screen.getByRole('button', { name: /^Act last/ }));
       await waitFor(() =>
         expect(useTacticalUi.getState().announcement?.text).toBe(
@@ -404,12 +414,61 @@ describe('confirmations', () => {
       view.combatants = view.combatants.filter(({ id }) => id !== 'monster-0002');
       view.acting = ['character-0001'];
       useTacticalUi.setState({ selected: 'character-0001' });
-      const { user } = screenOf(snapshot, api, <TacticalShortcuts />);
+      const { user } = screenOf(snapshot, api, <Keys />);
       const button = screen.getByRole('button', { name: /^Act last/ });
       expect(button).toHaveAttribute('aria-disabled', 'true');
       expect(button).toHaveAccessibleDescription('Brenna is already last.');
       await user.keyboard('d');
       expect(api.sendCommand).not.toHaveBeenCalled();
+    });
+
+    /** A referee's battle in which a goblin that the party can't see acts last, after Brenna. */
+    function hiddenLast() {
+      const snapshot = fixtureSnapshot('tactical-round', 'referee');
+      const { game, table } = snapshot;
+      const view = game?.view.encounter?.tactical;
+      const grid = game?.referee?.battle?.grid;
+      if (!view || !table || !grid?.round) throw new Error('The fixture has no battle on the grid.');
+      table.settings.ruleset.individual_initiative = true;
+      view.acting = ['character-0001'];
+      view.combatants = view.combatants.filter(({ id }) => id !== 'monster-0002');
+      view.order = ['monster-0001', 'character-0002', 'character-0001'];
+      grid.round.order = [...view.order, 'monster-0002'];
+      useTacticalUi.setState({ selected: 'character-0001' });
+      return snapshot;
+    }
+
+    it("follows the strip's order with the referee lens on, so a hidden monster can come after a member", async () => {
+      const api = createFakeApi();
+      const snapshot = hiddenLast();
+      const next = structuredClone(snapshot.game);
+      const after = next?.view.encounter?.tactical;
+      const grid = next?.referee?.battle?.grid;
+      if (!next || !after || !grid?.round) throw new Error('The fixture has no battle on the grid.');
+      next.revision += 1;
+      after.delayed = ['character-0001'];
+      grid.round.order = ['monster-0001', 'character-0002', 'monster-0002', 'character-0001'];
+      api.sendCommand.mockResolvedValue(accepted(next));
+      const { user } = screenOf(snapshot, api, <Keys />);
+      expect(screen.getByRole('button', { name: /^Act last/ })).not.toHaveAttribute('aria-disabled', 'true');
+      await user.keyboard('d');
+      await waitFor(() =>
+        expect(useTacticalUi.getState().announcement?.text).toContain(
+          'Brenna follows Goblin 2 in the order.',
+        ),
+      );
+    });
+
+    it("goes by the party's own order with the lens off, which tells nobody of the hidden monster", () => {
+      renderWithTable(
+        <ActionBar aria-label="Party actions">
+          <TacticalActions />
+        </ActionBar>,
+        { snapshot: hiddenLast(), preferences: { refereeLens: false } },
+      );
+      expect(screen.getByRole('button', { name: /^Act last/ })).toHaveAccessibleDescription(
+        'Brenna is already last.',
+      );
     });
 
     it('says nothing of an answer that comes after another save was restored', async () => {
@@ -631,26 +690,47 @@ describe('starting a round with someone undecided', () => {
     ).toBeInTheDocument();
   });
 
-  it.each([true, false])(
-    'says what a companion nobody plays loses, and names the referee only in a game with one: %s',
-    async (hasReferee) => {
-      const snapshot = withCompany('tactical-declare', 'player');
-      const { table, tactical } = snapshot;
-      if (!table || !tactical?.options) throw new Error('The fixture has no declare step.');
-      if (!hasReferee) table.kind = 'no_referee';
+  /** A declare step in which only Osric has something to declare, and nobody plays him. */
+  function unplayed(people: 'alone' | 'friends') {
+    return declareOf('player', ({ table, game, tactical }) => {
+      if (!table || !game || !tactical?.options) throw new Error('The fixture has no declare step.');
+      table.kind = 'no_referee';
       table.settings.party_control = 'anyone';
-      const [first] = tactical.options.members;
-      if (!first) throw new Error('The fixture has no options.');
-      tactical.options.members = [
-        { ...first, character_id: MIREL, moves: ['fighting_withdrawal', 'retreat'] },
-      ];
-      const dialog = await questionOf(screenOf(snapshot));
-      const loss = "Mirel won't get to make a fighting withdrawal or retreat this round.";
-      expect(
-        dialog.getByText(hasReferee ? `The referee hasn't finished giving orders. ${loss}` : loss),
-      ).toBeInTheDocument();
-    },
-  );
+      if (people === 'alone') table.members = table.members.filter((member) => member.name === 'Sam');
+      for (const seat of game.seats) if (seat.name === 'Osric') seat.user_id = null;
+      const osric = game.view.party.find((member) => member.name === 'Osric')?.id;
+      tactical.options.members = tactical.options.members.filter((entry) => entry.character_id === osric);
+    });
+  }
+
+  it('says what a member nobody plays loses in a game that friends share, and names no owner', async () => {
+    const dialog = await questionOf(unplayed('friends'));
+    expect(
+      dialog.getByText("Osric won't get to make a fighting withdrawal or retreat this round."),
+    ).toBeInTheDocument();
+  });
+
+  it('asks nothing of a person who plays alone, who gives every order', async () => {
+    const { user, api } = unplayed('alone');
+    await user.click(screen.getByRole('button', { name: /^Start round 1/ }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(api.openTacticalRound).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the referee for the referee's companion", async () => {
+    const snapshot = withCompany('tactical-declare', 'player');
+    const { table, tactical } = snapshot;
+    const [first] = tactical?.options?.members ?? [];
+    if (!table || !tactical?.options || !first) throw new Error('The fixture has no declare step.');
+    table.settings.party_control = 'anyone';
+    tactical.options.members = [{ ...first, character_id: MIREL, moves: ['fighting_withdrawal', 'retreat'] }];
+    const dialog = await questionOf(screenOf(snapshot));
+    expect(
+      dialog.getByText(
+        "The referee hasn't finished giving orders. Mirel won't get to make a fighting withdrawal or retreat this round.",
+      ),
+    ).toBeInTheDocument();
+  });
 
   it('says that a member declared nothing, to the person who decided and to everyone else', () => {
     declareOf('player', (snapshot) => {

@@ -64,6 +64,7 @@ import { keptGuard } from './autoRound';
 import { GuardSelect } from './GuardSelect';
 import { PickPanel } from './PickPanel';
 import { usePickState } from './pick';
+import { useRefusalAlert } from './refusalAlert';
 import { useTacticalUi } from './state';
 import { useTurnActions, type TurnActions } from './useTurnActions';
 import styles from './tactical.module.css';
@@ -171,6 +172,25 @@ function AttackButtons({
   );
 }
 
+/** The choices that end the turn, or the target prompt that one of them opened, under their label. */
+function EndsTheTurn({ labelled = true, children }: { labelled?: boolean; children: React.ReactNode }) {
+  const label = useId();
+  return (
+    <div
+      role={labelled ? 'group' : undefined}
+      aria-labelledby={labelled ? label : undefined}
+      className={styles.turnActions}
+    >
+      {labelled && (
+        <SectionLabel level={4} id={label}>
+          {ENDS_THE_TURN}
+        </SectionLabel>
+      )}
+      {children}
+    </div>
+  );
+}
+
 /** What the member can do now, from the preview. */
 function Choices({
   member,
@@ -194,7 +214,6 @@ function Choices({
   const ammunition = useAmmunitionCatalog();
   const empty = deserting ? null : emptyLauncher(memberGear(member, ctx), ammunition);
   const usable = endsTurn(preview, readyingIsFree(useShownEncounter()));
-  const label = useId();
   const hintId = useId();
   return (
     <>
@@ -212,16 +231,7 @@ function Choices({
         </p>
       )}
       {/* A refused action keeps its button and its reason, and with nothing else to do it needs no label. */}
-      <div
-        role={usable ? 'group' : undefined}
-        aria-labelledby={usable ? label : undefined}
-        className={styles.turnActions}
-      >
-        {usable && (
-          <SectionLabel level={4} id={label}>
-            {ENDS_THE_TURN}
-          </SectionLabel>
-        )}
+      <EndsTheTurn labelled={usable}>
         {groups.length > 0 && (
           <div className={styles.actions}>
             {groups.map((group) => (
@@ -240,7 +250,7 @@ function Choices({
           preview={preview}
           hint={hint && !stale ? { id: hintId, text: hint } : null}
         />
-      </div>
+      </EndsTheTurn>
     </>
   );
 }
@@ -320,6 +330,16 @@ function KeptGuard({ memberId, name }: { memberId: string; name: string }) {
   );
 }
 
+/** The refusal of the last command, at the top of the panel. */
+function RefusalBanner({ id, text, onDismiss }: { id: number; text: string; onDismiss: () => void }) {
+  const alerts = useRefusalAlert(id);
+  return (
+    <Banner tone="danger" announce={alerts ? 'alert' : 'none'} onDismiss={onDismiss} dismissLabel="Close">
+      {text}
+    </Banner>
+  );
+}
+
 /** The selected member's card and what they can do. */
 export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
   const { person: member, sheet } = fighter;
@@ -375,7 +395,9 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
     } else {
       body =
         pick?.memberId === member.id ? (
-          <PickPanel pick={pick} />
+          <EndsTheTurn>
+            <PickPanel pick={pick} />
+          </EndsTheTurn>
         ) : (
           <Choices member={sheet} preview={preview} stale={!fresh && !held} deserting={member.deserting} />
         );
@@ -385,9 +407,12 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
   return (
     <section ref={section} className={styles.section} aria-label={`${member.name}'s turn`}>
       {refusal && (
-        <Banner key={refusal.id} tone="danger" onDismiss={() => setRefusal(null)} dismissLabel="Close">
-          {refusal.text}
-        </Banner>
+        <RefusalBanner
+          key={refusal.id}
+          id={refusal.id}
+          text={refusal.text}
+          onDismiss={() => setRefusal(null)}
+        />
       )}
       <div className={styles.card} data-turn-card="">
         <div className={styles.cardHead}>

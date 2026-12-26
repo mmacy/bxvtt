@@ -6,6 +6,7 @@ import {
   choiceLabel,
   choiceTipLine,
   choicesAt,
+  clickChoice,
   enterChoice,
   enterSentence,
   menuChoices,
@@ -120,6 +121,56 @@ describe('the choices at a place', () => {
     // The first body can be out of reach of every blow.
     const second = preview({ body_attacks: [strike('monster-0002')] });
     expect(choicesAt(second, at({ square: [3, 3], cell: [3, 3] }), bodies, party)).toHaveLength(1);
+  });
+
+  it('offers a blow at a body under a standing figure in the menu alone', () => {
+    const turn = preview({
+      attacks: [{ target_id: 'monster-0002', kind: 'melee', weapon_id: 'sword', back_stab: null }],
+      body_attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword' }],
+    });
+    const over = at({ square: [3, 3], cell: [3, 3], tokenId: 'monster-0002' });
+    const bodies = [{ id: 'monster-0001', square: [3, 3] as [number, number] }];
+    const both = choicesAt(turn, over, bodies, party);
+    expect(menuChoices(both, ctx).map((entry) => entry.label)).toEqual([
+      'Attack with the sword',
+      "Strike the goblin's body with the sword",
+    ]);
+    expect(enterChoice(both)?.kind).toBe('attack');
+    // With no attack on the figure, a click or Enter still does nothing to the body.
+    const only = choicesAt({ ...turn, attacks: [] }, over, bodies, party);
+    expect(only).toHaveLength(1);
+    expect(clickChoice(only)).toBeUndefined();
+    expect(enterChoice(only)).toBeUndefined();
+  });
+
+  it('lists each command at a body once, by its ammunition or by an ordinal when two read alike', () => {
+    const shot = (patch: Record<string, unknown>) => ({
+      target_id: 'monster-0001',
+      kind: 'missile',
+      ...patch,
+    });
+    const turn = preview({
+      body_attacks: [
+        shot({ weapon_id: 'short_bow', ammunition_id: 'arrows' }),
+        shot({ weapon_id: 'short_bow', ammunition_id: 'silver_tipped_arrow' }),
+        shot({ weapon_id: 'short_bow', ammunition_id: 'arrows' }),
+        shot({ weapon_id: 'instance-0007', ammunition_id: null }),
+        shot({ weapon_id: 'instance-0003', ammunition_id: null }),
+      ],
+    });
+    const named = emptyContext();
+    named.monsters['monster-0001'] = { label: 'goblin', labelPlural: 'goblins', tableName: 'Goblin' };
+    named.items['instance-0007'] = 'dagger';
+    named.items['instance-0003'] = 'dagger';
+    const place = at({ square: [3, 3], cell: [3, 3] });
+    const found = choicesAt(turn, place, [{ id: 'monster-0001', square: [3, 3] }], party);
+    const entries = menuChoices(found, named, ['instance-0003', 'instance-0007']);
+    expect(entries.map((entry) => entry.label)).toEqual([
+      "Shoot the goblin's body with the short bow, arrows",
+      "Shoot the goblin's body with the short bow, silver tipped arrows",
+      "Throw the second dagger at the goblin's body",
+      "Throw the first dagger at the goblin's body",
+    ]);
   });
 
   it('offers a blow at a body on a square out of reach, and a move to a body the member can’t strike', () => {
@@ -281,6 +332,17 @@ describe('the sentences that say what Enter does', () => {
       party,
     );
     expect(enterSentence(enterChoice(body), 'Brenna', ctx)).toBe('Enter strikes the body with the sword.');
+    const sentence = (option: Record<string, unknown>) =>
+      enterSentence(
+        { kind: 'body', option: { target_id: 'monster-0001', kind: 'missile', weapon_id: null, ...option } },
+        'Brenna',
+        ctx,
+      );
+    expect(sentence({ weapon_id: 'dagger' })).toBe('Enter throws the dagger at the body.');
+    expect(sentence({ weapon_id: 'sling', ammunition_id: 'stones' })).toBe(
+      'Enter shoots the body with the sling.',
+    );
+    expect(sentence({ kind: 'melee' })).toBe('Enter strikes the body.');
   });
 
   it('gives one item, or points to the menu for several, and wakes a member', () => {

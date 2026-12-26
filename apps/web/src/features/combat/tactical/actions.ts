@@ -303,13 +303,23 @@ export function isUnidentified(
 
 // Bodies, doors, exits --------------------------------------------------------------------------------------
 
-/** The label of a blow at a body in the turn panel's menu: `Torch on the troll's body`. */
+/**
+ * The label of a blow at a body in the turn panel's menu: `Torch on the troll's body`, or `Short bow on the troll's body,
+ * arrows` for a weapon that fires several kinds of ammunition.
+ *
+ * @param ammunition - Whether to name the ammunition.
+ * @param nth - The ordinal that tells the weapon from one named alike, such as "first".
+ */
 export function bodyAttackLabel(
-  attack: Pick<TacticalBodyAttackOption, 'target_id' | 'weapon_id'>,
+  attack: Pick<TacticalBodyAttackOption, 'target_id' | 'weapon_id' | 'ammunition_id'>,
   ctx: TextContext,
+  ammunition = false,
+  nth: string | null = null,
 ): string {
-  const weapon = attack.weapon_id ? capitalizeFirst(itemNoun(attack.weapon_id, ctx)) : 'Unarmed';
-  return `${weapon} on ${possessiveBody(attack.target_id, ctx)}`;
+  const noun = attack.weapon_id ? itemNoun(attack.weapon_id, ctx) : 'unarmed';
+  const blow = `${capitalizeFirst(nth ? `${nth} ${noun}` : noun)} on ${possessiveBody(attack.target_id, ctx)}`;
+  const stack = ammunition && attack.ammunition_id ? itemNoun(attack.ammunition_id, ctx, 2) : null;
+  return stack ? `${blow}, ${stack}` : blow;
 }
 
 /** `the troll's body`, or `Goblin 2's body` for a numbered monster. */

@@ -83,8 +83,7 @@ export function monsterActed(event: GameEvent): boolean {
 }
 
 /**
- * The monsters who did something, as the heading and the report both name them: a single one by its own name, and
- * several by their groups. Two or more of a group are plural, although some may have fallen since.
+ * The monsters who did something, as the account names them: a single one by its own name, and several by their groups. Two or more of a group are plural, although some may have fallen since.
  */
 function actorsName(ids: readonly string[], ctx: TextContext): string {
   const actors = new Set(ids);
@@ -101,12 +100,6 @@ function actorsName(ids: readonly string[], ctx: TextContext): string {
     if (group?.count !== undefined) groups[groupId] = { ...group, count: Math.max(group.count, count) };
   }
   return groupsAudience(acted.keys(), { ...ctx, groups }).text;
-}
-
-/** The monsters' account: its heading, and its lines. */
-export interface Account {
-  title: string;
-  lines: string[];
 }
 
 /**
@@ -172,8 +165,8 @@ export function hitPointsLost(parts: readonly AccountPart[]): Map<string, number
 }
 
 /**
- * The account for the events of one or more commands, with its lines in the order the spec gives, leaving out a line
- * with nothing to say. It is `null` when no monster acted in the events. It says "No one in the party was hurt." when
+ * The lines of the account for the events of one or more commands, in the order the spec gives, leaving out a line
+ * with nothing to say. It is empty when no monster acted in the events. It says "No one in the party was hurt." when
  * they acted and nothing happened to the party, or that they did nothing when they only stood there. The events that
  * open a battle with the monsters' free round, after they surprised the party, start with a line that says so.
  *
@@ -183,20 +176,10 @@ export function hitPointsLost(parts: readonly AccountPart[]): Map<string, number
  * @param parts - The events of each feed entry, in the copy the person may see, with the hit points it recorded.
  * @param ctx - Names for the party's members, the creatures, and their groups.
  */
-export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext): Account | null {
+export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext): string[] {
   const events = parts.flatMap((part) => part.events);
   const actors = events.flatMap((event) => actingMonster(event) ?? []);
-  if (actors.length === 0) return null;
-  return { title: `What ${actorsName(actors, ctx)} did`, lines: accountLines(parts, events, actors, ctx) };
-}
-
-/** The lines of the account. */
-function accountLines(
-  parts: readonly AccountPart[],
-  events: readonly GameEvent[],
-  actors: readonly string[],
-  ctx: TextContext,
-): string[] {
+  if (actors.length === 0) return [];
   let attacks = 0;
   let hits = 0;
   let absorbed = 0;

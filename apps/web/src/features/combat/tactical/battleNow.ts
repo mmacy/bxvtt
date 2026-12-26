@@ -11,7 +11,7 @@ import type {
 import type { Phase, Work } from '@bxvtt/shared/protocol';
 import { memberName, type TextContext } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
-import { useIsReferee, useNoReferee, useTextContext } from '@/app';
+import { useAlone, useIsReferee, useNoReferee, useTextContext } from '@/app';
 import {
   useEncounterGroups,
   useMoved,
@@ -29,7 +29,7 @@ import { declarationState, hasSomethingToDeclare } from './model';
  */
 export type Loss = 'spell' | 'scroll' | 'slow' | 'moves' | 'retreat';
 
-/** The members of other people for whom nobody has decided what they declare for the next round. */
+/** The members for whom somebody has yet to decide what they declare for the next round, without the person's own. */
 export interface Undecided {
   /** The people who decide for them, "You" or "The referee" first. A member whom nobody plays adds none. */
   people: readonly string[];
@@ -59,7 +59,7 @@ export interface BattleNow {
   /** The members who have moved this round, as far as this browser knows (see {@link movedThisRound}). */
   moved: ReadonlySet<string>;
   groups: readonly EncounterGroupView[] | undefined;
-  /** The members of others who are undecided, between rounds. The person's own members never count. */
+  /** The members who are undecided between rounds, without the person's own. */
   undecided: Undecided;
   ctx: TextContext;
 }
@@ -83,6 +83,7 @@ export function useBattleNow(): BattleNow | null {
   const people = useShownPeople();
   const isReferee = useIsReferee();
   const noReferee = useNoReferee();
+  const alone = useAlone();
   const ctx = useTextContext();
   return useMemo(() => {
     if (view === null || state === null) return null;
@@ -91,11 +92,14 @@ export function useBattleNow(): BattleNow | null {
     let nobodyPlaysOne = false;
     for (const option of state.options?.members ?? []) {
       const id = option.character_id;
-      if (people.isMine(id) || !hasSomethingToDeclare(option)) continue;
+      if (!hasSomethingToDeclare(option)) continue;
+      const owner = people.ownerOf(id)?.name;
+      // Anyone may give the orders of a member whom nobody plays, so with friends in the game they are nobody's own.
+      const anyones = owner === undefined && noReferee && !alone;
+      if (people.isMine(id) && !anyones) continue;
       // What a confused member declares might not happen, so the round doesn't wait for it.
       if (people.isConfused(id)) continue;
       if (declarationState(state.declarations[id]) !== 'undecided') continue;
-      const owner = people.ownerOf(id)?.name;
       if (owner === undefined) nobodyPlaysOne = true;
       else owners.add(owner);
       members.push({ name: memberName(id, ctx), losses: lossesOf(option) });
@@ -104,5 +108,5 @@ export function useBattleNow(): BattleNow | null {
     const referee = nobodyPlaysOne && !noReferee ? [isReferee ? 'You' : 'The referee'] : [];
     const undecided = { people: [...referee, ...owners], members };
     return { view, turns: state.turns, phase, workOf, moved, groups, undecided, ctx };
-  }, [view, state, phase, workOf, moved, groups, people, isReferee, noReferee, ctx]);
+  }, [view, state, phase, workOf, moved, groups, people, isReferee, noReferee, alone, ctx]);
 }
