@@ -7,10 +7,18 @@ import { StoredCharacterCard } from '@/features/sheet';
 import { DropdownMenu, IconButton, PlayerChip, Skeleton, toast, type MenuEntry } from '@/ui';
 import { mayChange, playerOf, refusalOf } from './party';
 import { RenameDialog } from './RenameDialog';
+import { focusWhenSettled } from '../sheet/focusAfter';
 import styles from './party.module.css';
 
 /** What the page is rolling: a whole party, one more character, every character again, or one again by entry ID. */
 export type Rolling = 'party' | 'one' | 'again' | { entry: string };
+
+/** Moves focus to the character's name, because the menu that gave them away goes. */
+function focusName(entryId: string): void {
+  focusWhenSettled(() =>
+    document.querySelector<HTMLElement>(`[data-roster-entry="${CSS.escape(entryId)}"] button`),
+  );
+}
 
 /** One character of the party: who plays them, their sheet, and what the person may do with them. */
 function PartyRow({
@@ -47,9 +55,10 @@ function PartyRow({
       errorTitle: `Couldn't remove ${entry.name} from the party`,
     });
   const give = async (friend: Member) => {
-    await request(() => getApi().setRosterPlayer(table.id, entry.id, friend.user_id), {
+    const { ok } = await request(() => getApi().setRosterPlayer(table.id, entry.id, friend.user_id), {
       errorTitle: `Couldn't give ${entry.name} to ${friend.name}`,
     });
+    if (ok) focusName(entry.id);
   };
   // strings-ui.md has no title for taking a character that fails, so the problem's own title stands.
   const take = async (userId: string) => {
@@ -148,7 +157,7 @@ export function PartyRows({
   return (
     <ol className={styles.rows} aria-label="Party in marching order">
       {roster.map((entry, index) => (
-        <li key={entry.id} {...dragProps(entry.id, index)}>
+        <li key={entry.id} data-roster-entry={entry.id} {...dragProps(entry.id, index)}>
           <span className={styles.rank} aria-hidden="true">
             {index + 1}
           </span>

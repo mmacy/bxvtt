@@ -1174,26 +1174,48 @@ export class GameService {
   }
 
   /**
-   * Sets the marching width that a game with no referee starts with, before the table records the session, so nobody
-   * sees the game without it and the feed has no line for it. A width that isn't set never stops the start.
+   * Sets the marching width that a game with no referee starts with, before anyone receives the game it applies to, so
+   * nobody sees the game without it and the feed has no line for it. A width that isn't set never stops the start, or
+   * the command that made a party of one grow.
    *
    * @param tableId - The table ID, for the log.
-   * @param sessionId - The new session.
+   * @param sessionId - The session.
+   * @returns bxapi's outcome with the player view, or `null` when the width isn't set.
    */
-  private async setStartingWidth(tableId: string, sessionId: string): Promise<void> {
+  private async setStartingWidth(tableId: string, sessionId: string): Promise<CommandOutcome | null> {
     const command: Command = { command_type: 'set_party_columns', columns: STARTING_COLUMNS };
     const about = { table: tableId, session: sessionId };
     try {
-      const { accepted, rejections } = await this.ctx.bxapi.request<CommandOutcome>(
+      const outcome = await this.ctx.bxapi.request<CommandOutcome>(
         'POST',
         `/v1/sessions/${encodeURIComponent(sessionId)}/commands`,
-        { rawBody: JSON.stringify(command), idempotencyKey: randomUUID() },
+        { rawBody: JSON.stringify(command), query: { include: 'view' }, idempotencyKey: randomUUID() },
       );
+      if (outcome.accepted) return outcome;
       // bxapi accepts no width above the number of members, so it refuses this one for a party of one.
-      if (!accepted) this.ctx.log.info({ ...about, rejections }, 'bxapi refused the starting marching width');
+      const { rejections } = outcome;
+      this.ctx.log.info({ ...about, rejections }, 'bxapi refused the starting marching width');
     } catch (error) {
       this.ctx.log.warn({ ...about, err: error }, 'could not set the starting marching width');
     }
+    return null;
+  }
+
+  /**
+   * Sets the starting width once a party of one has grown, as when a person alone hires a retainer, because bxapi
+   * refuses it for one member. A width that someone chose stays. The caller holds the table's lock.
+   *
+   * @param live - The game, before the server applies the outcome.
+   * @param outcome - bxapi's outcome of the command that may have added a member.
+   * @returns The outcome, with the revision and the player view after the width when the server set it.
+   */
+  private async widenGrownParty(live: LiveGame, outcome: CommandOutcome): Promise<CommandOutcome> {
+    const { view } = outcome;
+    const grew = outcome.accepted && live.view.party.length === 1 && (view?.party.length ?? 0) > 1;
+    if (!grew || view?.party_columns != null || this.ctx.tables.isRefereed(live.tableId)) return outcome;
+    const widened = await this.setStartingWidth(live.tableId, live.sessionId);
+    if (widened?.view === undefined) return outcome;
+    return { ...outcome, revision: widened.revision, view: widened.view };
   }
 
   /**
@@ -1376,7 +1398,10 @@ export class GameService {
       }
       const taken = await this.saves.captureLocked(live, command.command_type);
       try {
-        const outcome = await this.executeLocked(live, command, requestId, user.id);
+        const outcome = await this.widenGrownParty(
+          live,
+          await this.executeLocked(live, command, requestId, user.id),
+        );
         if (outcome.accepted) {
           this.orderQuestions.given(tableId, command);
           if (!this.ctx.tables.isRefereed(tableId)) this.crossed.note(live, entry, command, outcome.revision);

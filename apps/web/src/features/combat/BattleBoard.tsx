@@ -1331,6 +1331,7 @@ function MemberRow({
               ? (quick.body ?? (quick.kind === 'cast' ? { action: 'cast' } : null))
               : null
           }
+          suggestionPending={quickPending}
           refusals={refusals}
           onDeclared={onDeclared}
           onClose={() => onCompose(false)}

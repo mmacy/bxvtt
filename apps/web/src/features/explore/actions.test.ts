@@ -141,6 +141,13 @@ describe('doorLoreText', () => {
     const party = context('player').ctx.view.party;
     const heardNothing = ['character-0002', 'character-0003'];
     expect(doorLoreText({ heardNothing }, party)).toBe('Wren and Osric heard nothing at the door.');
+    // Members who have left the party have no name to give.
+    const gone = ['character-0098', 'character-0099'];
+    expect(doorLoreText({ heardNothing: [...gone, 'character-0002'] }, party)).toBe(
+      'Wren heard nothing at the door.',
+    );
+    expect(doorLoreText({ heardNothing: gone }, party)).toBe('Someone heard nothing at the door.');
+    expect(doorLoreText({ pickFailed: gone }, party)).toBe("Someone couldn't pick the lock.");
     expect(doorLoreText({ heardNothing, heard: 'noise' }, party)).toBe(
       'Someone heard noise beyond the door.',
     );

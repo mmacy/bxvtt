@@ -241,16 +241,20 @@ function featureView(view: PlayerView, id: string): MapFeatureView | undefined {
 /** One short sentence of what the table learned about a door, or `null`. */
 export function doorLoreText(lore: DoorLore | undefined, party: readonly MemberView[]): string | null {
   if (!lore) return null;
-  const name = (id: string) => party.find((member) => member.id === id)?.name ?? 'Someone';
+  // A member who has left the party has no name here. "Someone" stands for them all when nobody else is left to name.
+  const names = (ids: readonly string[]) => {
+    const known = ids.flatMap((id) => party.find((member) => member.id === id)?.name ?? []);
+    return known.length > 0 ? joinList(known) : 'Someone';
+  };
   const parts: string[] = [];
   if (lore.locked === true) parts.push('The door is locked.');
   else if (lore.unlocked === true) parts.push('The door is unlocked.');
   if (lore.stuck === true) parts.push('The door is stuck.');
   if (lore.heard === 'noise') parts.push('Someone heard noise beyond the door.');
   else if (lore.heardNothing && lore.heardNothing.length > 0)
-    parts.push(`${joinList(lore.heardNothing.map(name))} heard nothing at the door.`);
+    parts.push(`${names(lore.heardNothing)} heard nothing at the door.`);
   if (lore.pickFailed && lore.pickFailed.length > 0)
-    parts.push(`${joinList(lore.pickFailed.map(name))} couldn't pick the lock.`);
+    parts.push(`${names(lore.pickFailed)} couldn't pick the lock.`);
   return parts.length > 0 ? parts.join(' ') : null;
 }
 

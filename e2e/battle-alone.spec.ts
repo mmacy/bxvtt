@@ -65,6 +65,30 @@ test('the keyboard plays a battle: A and Enter for each member, then Enter for e
   await expect(summary.locator('button:focus')).toBeVisible();
 });
 
+test('A and then Enter for each of six declares a round, and whoever has no attack behind the front rank holds', async ({
+  crew,
+}) => {
+  const wren = await crew.person('Wren', { suggestActions: false });
+  const { client, page } = wren;
+  const tableId = await partyInThePriory(wren, 6, 7);
+  await meetTheGoblins(client, tableId);
+  const { revision } = await send(client, tableId, { command_type: 'engage_battle' });
+  await openGame(page, tableId);
+  const board = battleBoard(page);
+  await expect(board.getByText('0 of 6 declared')).toBeVisible();
+  await page.keyboard.press('a');
+  let held = 0;
+  for (let declared = 1; declared <= 6; declared += 1) {
+    await expect(board.locator('[data-choices] button:focus')).toBeVisible();
+    held += await board.getByRole('button', { name: 'Hold this round' }).count();
+    await page.keyboard.press('Enter');
+    if (declared < 6) await expect(board.getByText(`${declared} of 6 declared`)).toBeVisible();
+  }
+  await waitForGame(client, tableId, (game) => game.revision > revision, 'round 1 to resolve');
+  expect(held).toBeGreaterThan(0);
+  expect(held).toBeLessThanOrEqual(4);
+});
+
 test('a held Enter declares for one member', async ({ crew }) => {
   const wren = await crew.person('Wren', { suggestActions: false });
   const { client, page } = wren;

@@ -213,6 +213,57 @@ describe('a game with no referee', () => {
     expect(refereed.view.party_columns).toBeNull();
   });
 
+  it('goes two abreast without a word when a person alone hires a retainer', async () => {
+    /** Starts with Wren alone, sends what `first` says, and hires a retainer. */
+    const grow = async (first: (Record<string, unknown> & { command_type: string }) | null) => {
+      const game = await createGame(alice);
+      await alice.client.addToRoster(game.id, (await createCharacter(alice, 'Wren', 'fighter', 21)).id);
+      const ws = await connect(server, alice, game.id);
+      let { view } = await alice.client.startGame(game.id, { adventure_id: BARROW, seed: 7 });
+      expect(view.party_columns).toBeNull();
+      const send = async (command: Record<string, unknown> & { command_type: string }) => {
+        const result = await alice.client.sendCommand(game.id, command);
+        expect(result.rejections).toEqual([]);
+        ({ view } = result.game);
+        return result;
+      };
+      if (first !== null) await send(first);
+      await send({ command_type: 'seek_retainers' });
+      for (const { id } of view.town_applicants) {
+        const { game: after, revision } = await send({
+          command_type: 'offer_retainer',
+          character_id: view.party[0]?.id ?? '',
+          applicant_id: id,
+          wage_cp_per_day: 100,
+          treasure_share_pct: 50,
+        });
+        if (after.view.party.length === 1) continue;
+        // Nobody receives the grown party without the width, and the next command follows on from it.
+        await waitFor(() =>
+          ws.messages.some((each) => each.type === 'game' && each.game?.revision === revision),
+        );
+        const widths = ws.messages.flatMap((each) =>
+          each.type === 'game' && each.game !== null && each.game.view.party.length > 1
+            ? [each.game.view.party_columns]
+            : [],
+        );
+        expect(new Set(widths)).toEqual(new Set([after.view.party_columns]));
+        await alice.client.sendCommand(game.id, { command_type: 'rest', kind: 'night' }, revision);
+        ws.close();
+        const { entries } = await alice.client.getFeed(game.id);
+        const commands = entries.flatMap((entry) => (entry.kind === 'game' ? [entry.command_type] : []));
+        return { width: after.view.party_columns, commands };
+      }
+      throw new Error('Nobody took the offer.');
+    };
+    const grown = await grow(null);
+    expect(grown.width).toBe(2);
+    expect(grown.commands).toContain('offer_retainer');
+    expect(grown.commands).not.toContain('set_party_columns');
+    // A width that the person chose stays.
+    expect((await grow({ command_type: 'set_party_columns', columns: 1 })).width).toBe(1);
+  });
+
   it('starts all the same when the game service refuses the width or fails', async () => {
     const { ctx } = server.server;
     const begin = async (names: readonly string[]) => {

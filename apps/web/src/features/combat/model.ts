@@ -558,6 +558,26 @@ export function weaponAttacks(
 }
 
 /**
+ * The attacks a tile tries while the player hasn't picked a weapon: those with the weapon the list names, then those with
+ * the other weapons in hand, from where the member stands before after closing in, and an unarmed attack last.
+ *
+ * @param listed - The attacks with the listed weapon, from {@link weaponAttacks}.
+ * @param others - The attacks with each other weapon in hand.
+ */
+export function withOtherWeapons(
+  listed: readonly AttackOption[],
+  others: readonly AttackOption[],
+): AttackOption[] {
+  const armed = others.filter((option) => option.weapon !== null);
+  return [
+    ...listed.filter((option) => option.weapon !== null),
+    ...armed.filter((option) => !option.close),
+    ...armed.filter((option) => option.close),
+    ...listed.filter((option) => option.weapon === null),
+  ];
+}
+
+/**
  * The weapon the Attack tab's list starts on: the first one with an attack that bxapi accepts at any group. The weapon of
  * the saved attack comes first. After it come an attack from where the member stands, with the melee weapon and then with
  * each missile weapon, and an attack after closing in. When bxapi accepts none, or hasn't answered, it's the saved weapon
