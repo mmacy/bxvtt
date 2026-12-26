@@ -134,7 +134,9 @@ describe('osrlib 2.18.0 feed lines', () => {
         event(initiative({ order: [...MEMBERS, 'group-0003', 'group-0001'] })),
         context(),
       );
-      expect(described.text).toBe('The party wins initiative. The zombies act last without rolling.');
+      expect(described.text).toBe(
+        'The party wins initiative. The zombies come last in the order without rolling.',
+      );
       expect(described.detail).toBe('Party rolled 4.');
       // The zombie leads the order without a roll, and the party still won.
       expect(
@@ -144,7 +146,7 @@ describe('osrlib 2.18.0 feed lines', () => {
             fixed: [{ key: 'group-0002', place: 'first' }],
           }),
         ),
-      ).toBe('The party wins initiative. The zombie acts first without rolling.');
+      ).toBe('The party wins initiative. The zombie comes first in the order without rolling.');
       expect(
         line(
           initiative({
@@ -156,7 +158,7 @@ describe('osrlib 2.18.0 feed lines', () => {
           }),
         ),
       ).toBe(
-        'The party wins initiative. The zombie acts first without rolling. The zombies act last without rolling.',
+        'The party wins initiative. The zombie comes first in the order without rolling. The zombies come last in the order without rolling.',
       );
     });
 
@@ -171,10 +173,10 @@ describe('osrlib 2.18.0 feed lines', () => {
         );
         expect(
           won(['group-0003', 'character-0001', 'group-0001'], [{ key: 'group-0001', place: 'last' }]),
-        ).toBe('The goblins win initiative. The zombies act last without rolling.');
+        ).toBe('The goblins win initiative. The zombies come last in the order without rolling.');
         expect(
           won(['group-0002', 'group-0003', 'character-0001'], [{ key: 'group-0002', place: 'first' }]),
-        ).toBe('The goblins win initiative. The zombie acts first without rolling.');
+        ).toBe('The goblins win initiative. The zombie comes first in the order without rolling.');
       }
       // The referee's copy has the monsters' roll, which is the goblins'.
       expect(
@@ -197,7 +199,9 @@ describe('osrlib 2.18.0 feed lines', () => {
       for (const mode of ['side', 'individual']) {
         // Zombies alone: the party's roll beats nobody.
         const zombies = event(initiative({ mode }));
-        expect(describeEvent(zombies, context()).text).toBe('The zombies act last without rolling.');
+        expect(describeEvent(zombies, context()).text).toBe(
+          'The zombies come last in the order without rolling.',
+        );
         expect(describeRoll(zombies, context())?.badge).toBeUndefined();
         // Nobody in the party could act, so the goblins rolled alone, and there is nothing to say.
         const goblins = event(initiative({ mode, order: ['group-0003'], entries: [], fixed: [] }));
@@ -205,7 +209,9 @@ describe('osrlib 2.18.0 feed lines', () => {
         expect(describeRoll(goblins, context())?.badge).toBeUndefined();
         // Nobody rolled at all.
         const nobody = event(initiative({ mode, order: ['group-0001'], entries: [] }));
-        expect(describeEvent(nobody, context()).text).toBe('The zombies act last without rolling.');
+        expect(describeEvent(nobody, context()).text).toBe(
+          'The zombies come last in the order without rolling.',
+        );
         expect(describeRoll(nobody, context())).toBeNull();
       }
     });
@@ -226,15 +232,15 @@ describe('osrlib 2.18.0 feed lines', () => {
           order: ['monster-0013', 'character-0001', 'monster-0011', 'monster-0012'],
           fixed: [zombie('monster-0011'), zombie('monster-0012')],
         }),
-      ).toBe('The goblins win initiative. Zombie 1 and Zombie 2 act last without rolling.');
+      ).toBe('The goblins win initiative. Zombie 1 and Zombie 2 come last in the order without rolling.');
       expect(
         grid({
           order: ['character-0001', 'monster-0013', 'monster-0011'],
           fixed: [zombie('monster-0011')],
         }),
-      ).toBe('The party wins initiative. Zombie 1 acts last without rolling.');
+      ).toBe('The party wins initiative. Zombie 1 comes last in the order without rolling.');
       expect(grid({ order: ['character-0001', 'monster-0011'], fixed: [zombie('monster-0011')] })).toBe(
-        'Zombie 1 acts last without rolling.',
+        'Zombie 1 comes last in the order without rolling.',
       );
     });
 

@@ -900,7 +900,10 @@ function rollersAudience(rollers: readonly string[], ctx: TextContext): Audience
   );
 }
 
-/** A sentence for each fixed place in the order, with the groups or, on a grid, the creatures that have it. */
+/**
+ * A sentence for each fixed place in the order, with the groups or, on a grid, the creatures that have it. It doesn't
+ * say that they act, because surprised monsters lose their turns.
+ */
 function fixedPlaces(event: InitiativeEvent, ctx: TextContext): string[] {
   return (['first', 'last'] as const).flatMap((place) => {
     const keys = (event.fixed ?? []).flatMap((entry) => (entry.place === place ? [entry.key] : []));
@@ -908,7 +911,7 @@ function fixedPlaces(event: InitiativeEvent, ctx: TextContext): string[] {
     if (first === undefined) return [];
     const plural = keys.length > 1 || (idKind(first) === 'group' && groupIsPlural(first, ctx));
     const names = joinList(keys.map((key) => entityName(key, ctx)));
-    return `${capitalizeFirst(names)} ${plural ? 'act' : 'acts'} ${place} without rolling.`;
+    return `${capitalizeFirst(names)} ${plural ? 'come' : 'comes'} ${place} in the order without rolling.`;
   });
 }
 

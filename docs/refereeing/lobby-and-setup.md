@@ -156,7 +156,7 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | --- | --- | --- | --- |
 | **Encumbrance** | Optional | **Basic** | **Basic**: worn armour and heavy treasure slow a character down. **None**: carried weight never slows a character down. **Detailed**: the total weight of a character's armour, gear, and treasure sets their movement rate. |
 | **Variable weapon damage** | Optional | On | Weapons roll their listed damage dice. Turn it off and every weapon rolls 1d6. |
-| **Individual initiative** | Optional | On | On a grid, combatants take turns in initiative order. Without a map, the best roll wins initiative for the whole side. Turn this off for one roll per side. |
+| **Individual initiative** | Optional | On | On a grid, combatants take turns in initiative order. Without a map, initiative still decides which side goes first. Turn this off for one roll per side. |
 | **THAC0 arithmetic** | Optional | Off | The roll to hit is THAC0 minus the target's armour class, instead of the number in the attack matrix. |
 | **Weapon reload** | Optional | Off | Crossbows and other slow-loading weapons must spend a round reloading between shots. |
 | **Monsters bypassing immunity** | Optional | Off | Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters. |
@@ -186,7 +186,7 @@ For battles without a map and one initiative roll per side, change both settings
 1. Set **Battles in dungeons** to **Without a map**.
 2. Turn off **Individual initiative**.
 
-You can also change either rule on its own. With individual initiative and no map, the best roll wins initiative for the whole side. Each party member who declares gets a roll. Monsters roll by group unless they have a fixed place in the round. The side with more rolls tends to go first, even if it has fewer combatants. See [Declare actions in a battle without a map](../playing/encounters-and-battle.md#declare-actions-in-a-battle-without-a-map).
+You can also change either rule on its own. With individual initiative and no map, the best roll wins initiative for the whole side. Each party member who declares gets a roll. Monsters roll by group unless they have a fixed place in the order. A character who declares an attack with a slow weapon still rolls, but that roll can't win initiative against a monster group that rolls. The side with more rolls tends to go first, even if it has fewer combatants. See [Declare actions in a battle without a map](../playing/encounters-and-battle.md#declare-actions-in-a-battle-without-a-map).
 
 To use these settings for new tables, select **Save as my default**. If you already have [saved settings](#save-load-and-reuse-settings), new tables use them until you replace or clear them.
 

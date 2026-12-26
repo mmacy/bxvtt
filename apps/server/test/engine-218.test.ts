@@ -518,16 +518,22 @@ describe('osrlib 2.18.0 events and what a player receives', () => {
     const won = await meet(3);
     expect(won.order).toEqual(['group-0001', 'character-0001', 'group-0002']);
     // The party won the roll, but the viper acts before it (defect 11).
-    expect(won.line).toBe('The party wins initiative. The pit viper acts first without rolling.');
+    expect(won.line).toBe(
+      'The party wins initiative. The pit viper comes first in the order without rolling.',
+    );
     expect(won.badge).toBe('Party won');
     // The designer's seed 7 gives the same outcome from its own roll: the party wins, and the viper acts first.
     const again = await meet(7);
     expect(again.order).toEqual(['group-0001', 'character-0001', 'group-0002']);
-    expect(again.line).toBe('The party wins initiative. The pit viper acts first without rolling.');
+    expect(again.line).toBe(
+      'The party wins initiative. The pit viper comes first in the order without rolling.',
+    );
     expect(again.badge).toBe('Party won');
     const lost = await meet(1);
     expect(lost.order).toEqual(['group-0001', 'group-0002', 'character-0001']);
-    expect(lost.line).toBe('The goblins win initiative. The pit viper acts first without rolling.');
+    expect(lost.line).toBe(
+      'The goblins win initiative. The pit viper comes first in the order without rolling.',
+    );
     expect(lost.badge).toBe('Enemy won');
   }, 120_000);
 
