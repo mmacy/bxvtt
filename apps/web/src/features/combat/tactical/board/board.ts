@@ -430,13 +430,17 @@ export class Board {
   }
 
   setBodies(bodies: readonly BoardBody[]): void {
+    const heard = this.#cursorFigure();
     this.bodies = bodies;
+    this.#cursorFigureChanged(heard);
     this.redraw();
   }
 
   /** Leave a body on a square, until the next `setBodies`. */
   addBody(square: Square, name?: string): void {
+    const heard = this.#cursorFigure();
     this.bodies = [...this.bodies, { square, name }];
+    this.#cursorFigureChanged(heard);
     this.redraw();
   }
 
@@ -897,13 +901,16 @@ export class Board {
     this.redraw();
   }
 
-  /** The figure on the cursor's square, which is what the screen reader hears first. */
+  /** Who stands and who lies on the cursor's square, which is what the screen reader hears first. */
   #cursorFigure(): string | null {
     const square = this.cursorSquare;
-    return square ? (tokenOn(this.placed.values(), square)?.id ?? null) : null;
+    if (!square) return null;
+    const key = keyOfSquare(square);
+    const bodies = this.bodies.filter((body) => keyOfSquare(body.square) === key);
+    return [tokenOn(this.placed.values(), square)?.id, ...bodies.map(({ name }) => name)].join('|');
   }
 
-  /** Announce the cursor's square again when a figure came onto it or left it. */
+  /** Announce the cursor's square again when a figure or a body came onto it or left it. */
   #cursorFigureChanged(before: string | null): void {
     const square = this.cursorSquare;
     if (square && this.#cursorFigure() !== before) this.#announceCursor(square);
