@@ -164,10 +164,23 @@ describe('the rules pages', () => {
     expect(names('backstab', 'classes')).toEqual(['Thief']);
     const [page] = items.filter((entry) => entry.kind === 'rules');
     if (page === undefined) throw new Error('No rules page.');
-    expect(bodySnippet(page, 'backstab')).toContain('back-stab');
-    // Two words match only as a whole, so the start of a word finds no pair of others.
-    expect(page.bodyPairs.has('backst')).toBe(false);
-    expect(names('backst', 'classes')).toEqual([]);
+    const snippet = bodySnippet(page, 'backstab') ?? '';
+    expect(highlight(snippet, 'backstab').filter((segment) => segment.match)).toEqual([
+      { text: 'back-stab', match: true },
+    ]);
+  });
+
+  it('joins no words that the text writes apart', () => {
+    const [page] = items.filter((entry) => entry.kind === 'rules');
+    // The page says "in sight", and a vampire's text has "form. At will".
+    expect(page?.bodyText).toMatch(/\bin sight\b/i);
+    expect(names('insight', 'rules')).toEqual([]);
+    const thief = rules.classDetails.thief;
+    const apart = { ...thief, abilities: [{ ...thief.abilities[0], prose: 'Gaseous form. At will.' }] };
+    const found = buildSearchItems({ classes: rules.classes, fullClasses: [apart] } as never);
+    expect(search(found, 'gaseous')).toHaveLength(1);
+    expect(search(found, 'format')).toEqual([]);
+    expect(highlight('Gaseous form. At will.', 'format').some((segment) => segment.match)).toBe(false);
   });
 
   it('shows the matching sentence for a word that only the text holds', () => {

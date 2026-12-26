@@ -720,6 +720,28 @@ describe('what ends the turn', () => {
     expect(group()).not.toBeInTheDocument();
   });
 
+  it('is absent over a menu of refused items, which still gives the reason', async () => {
+    const spear = option({
+      action: 'ready_item',
+      item_id: 'spear',
+      rejection: {
+        code: 'items.equip.weapon_not_allowed',
+        params: { class: 'magic_user', item: 'spear' },
+      } as never,
+    });
+    const { user, unmount } = turnOf({ attacks: [], exits: [], doors: [], can_hide: false, magic: [spear] });
+    expect(screen.queryByText('Ends the turn')).not.toBeInTheDocument();
+    expect(group()).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Ready an item/ }));
+    const entry = await screen.findByRole('menuitem', { name: /spear/i });
+    expect(entry).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getAllByText(/Magic-users can't wield a spear\./).length).toBeGreaterThan(0);
+    unmount();
+    const torch = option({ action: 'ready_item', item_id: 'torch', accepted_untargeted: true });
+    turnOf({ attacks: [], exits: [], doors: [], can_hide: false, magic: [spear, torch] });
+    expect(group()).toBeInTheDocument();
+  });
+
   it('is absent when the one action the preview lists is a readying that is free', () => {
     const turn = { magic: [option({ action: 'ready_item', item_id: 'short_bow' })] } as never;
     const preview = { attacks: [], body_attacks: [], doors: [], exits: [], can_hide: false, ...turn };

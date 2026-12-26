@@ -174,6 +174,32 @@ function useMemberItems(member: MemberView | undefined, ctx: TextContext): Carri
   return useMemo(() => (member ? memberGear(member, ctx).items : []), [member, ctx]);
 }
 
+/**
+ * The member an open popover acts for. It opens on the first of the list, or on the one chosen before. Someone who can no
+ * longer act, such as one who falls, is no longer chosen, and the person chooses again, so nothing happens with the
+ * goods of a member they didn't pick.
+ *
+ * @param open - Whether the popover is open.
+ * @param onReset - Clears what the person chose for a member who is no longer the one.
+ */
+function useChosenMember(members: readonly MemberView[], open: boolean, onReset: () => void) {
+  const [chosenId, setChosenId] = useState('');
+  const member = members.find((m) => m.id === chosenId);
+  if (open && chosenId !== '' && member === undefined) {
+    setChosenId('');
+    onReset();
+  }
+  const choose = (id: string) => {
+    setChosenId(id);
+    onReset();
+  };
+  /** Call it when the popover opens. */
+  const start = () => {
+    if (member === undefined) choose(members[0]?.id ?? '');
+  };
+  return { member, memberId: member?.id ?? '', choose, start };
+}
+
 function MemberSelect({
   members,
   value,
@@ -198,6 +224,9 @@ function MemberSelect({
   );
 }
 
+/** The choice of no target. An empty value shows that nothing is chosen. */
+const NO_TARGET = 'none';
+
 function UseItemPopover({
   members,
   encounter,
@@ -211,14 +240,18 @@ function UseItemPopover({
   const creatures = useEncounterCreatures();
   const { send, pending } = useSendCommand();
   const [open, setOpen] = useState(false);
-  // Read against the list on every render, so a seat handed to someone else never leaves a stale member chosen.
-  const [chosenMember, setMemberId] = useState('');
-  const member = members.find((m) => m.id === chosenMember) ?? members[0];
-  const memberId = member?.id ?? '';
+  // `null` until the person chooses, which stands for the first item and the target that the item starts on.
+  const [itemId, setItemId] = useState<string | null>(null);
+  const [target, setTarget] = useState<string | null>(null);
+  const { member, memberId, choose, start } = useChosenMember(members, open, () => {
+    setItemId(null);
+    setTarget(null);
+  });
   const items = useMemberItems(member, ctx).filter((i) => i.magic && i.kind !== 'magic');
-  const [itemId, setItemId] = useState('');
-  const item = items.find((i) => i.id === itemId) ?? items[0];
-  const [target, setTarget] = useState('');
+  // The item on screen is the chosen one from the start, so another never takes its place when it goes.
+  const [firstItem] = items;
+  if (open && itemId === null && firstItem !== undefined) setItemId(firstItem.id);
+  const item = items.find((i) => i.id === itemId);
   const [error, setError] = useState<string | null>(null);
   const party = useParty();
   const drinkers = encounter.declarers.filter((id) =>
@@ -231,7 +264,7 @@ function UseItemPopover({
           label: id === memberId ? `${memberName(id, ctx)} drinks it` : `Give it to ${memberName(id, ctx)}`,
         }))
       : [
-          { value: '', label: 'No target' },
+          { value: NO_TARGET, label: 'No target' },
           ...encounter.groups
             .filter((g) => !g.fled && g.count > 0)
             .map((g) => ({ value: g.id, label: `At ${theGroup(viewLabels(g))}` })),
@@ -240,10 +273,24 @@ function UseItemPopover({
             .map((creature) => ({ value: creature.id, label: `At ${creature.name}` })),
           ...encounter.declarers.map((id) => ({ value: id, label: `On ${memberName(id, ctx)}` })),
         ];
-  // The target is read against the item's own targets on every render, so a target chosen for another item, such
-  // as a monster group before switching to a potion, is never sent.
-  const fallback = item?.kind === 'potion' ? memberId : '';
-  const chosenTarget = targets.some((t) => t.value === target) ? target : fallback;
+  // A target who is gone, such as a drinker who dies, stays gone until the person chooses another.
+  const targetGone = target !== null && !targets.some((t) => t.value === target);
+  const chosenTarget = targetGone ? '' : (target ?? (item?.kind === 'potion' ? memberId : NO_TARGET));
+  const chooseItem = (id: string) => {
+    setItemId(id);
+    // A target for a potion is a drinker, so it doesn't carry over to another kind of item, nor the other way.
+    const potion = items.find((i) => i.id === id)?.kind === 'potion';
+    if (targetGone || potion !== (item?.kind === 'potion')) setTarget(null);
+  };
+  const useReason = item === undefined ? 'Choose an item.' : targetGone ? 'Choose a target.' : null;
+  const onOpenChange = (next: boolean) => {
+    if (next) {
+      start();
+      if (item === undefined) setItemId(null);
+      if (item === undefined || targetGone) setTarget(null);
+    }
+    setOpen(next);
+  };
   const use = async () => {
     if (!item) return;
     setError(null);
@@ -252,7 +299,7 @@ function UseItemPopover({
         command_type: 'use_item',
         character_id: memberId,
         item_id: item.id,
-        target_id: chosenTarget === '' ? null : chosenTarget,
+        target_id: chosenTarget === NO_TARGET ? null : chosenTarget,
       },
       { display: 'inline' },
     );
@@ -260,37 +307,40 @@ function UseItemPopover({
     else setError(result.message);
   };
   return (
-    <BarPopover {...bar} label="Use an item" icon="potion" open={open} onOpenChange={setOpen}>
+    <BarPopover {...bar} label="Use an item" icon="potion" open={open} onOpenChange={onOpenChange}>
       <div className={styles.popoverForm}>
-        <MemberSelect
-          members={members}
-          value={memberId}
-          onChange={(id) => {
-            setMemberId(id);
-            setItemId('');
-            setTarget('');
-          }}
-          label="Who"
-        />
-        {items.length === 0 ? (
-          <p className={styles.choiceHint}>
-            {member?.name ?? 'This member'} carries no potion, scroll, wand, staff, or rod.
-          </p>
+        <MemberSelect members={members} value={memberId} onChange={choose} label="Who" />
+        {member === undefined ? null : items.length === 0 ? (
+          <p className={styles.choiceHint}>{member.name} carries no potion, scroll, wand, staff, or rod.</p>
         ) : (
           <>
             <Field label="Item">
               <Select
                 size="sm"
                 value={item?.id ?? ''}
-                onValueChange={setItemId}
+                onValueChange={chooseItem}
                 options={items.map((i) => ({ value: i.id, label: capitalize(i.name) }))}
+                placeholder="Choose an item"
               />
             </Field>
             <Field label={item?.kind === 'potion' ? 'Who drinks it' : 'Target'}>
-              <Select size="sm" value={chosenTarget} onValueChange={setTarget} options={targets} />
+              <Select
+                size="sm"
+                value={chosenTarget}
+                onValueChange={setTarget}
+                options={targets}
+                placeholder="Choose a target"
+              />
             </Field>
             {error && <Banner tone="danger">{error}</Banner>}
-            <Button size="sm" variant="primary" loading={pending} onClick={() => void use()}>
+            <Button
+              size="sm"
+              variant="primary"
+              loading={pending}
+              disabled={useReason !== null}
+              disabledReason={useReason}
+              onClick={() => void use()}
+            >
               Use {item?.name ?? 'the item'}
             </Button>
           </>
@@ -317,12 +367,9 @@ function ReadyItemPopover({
 } & BarProps) {
   const { send, pending } = useSendCommand();
   const [open, setOpen] = useState(false);
-  // Read against the list on every render, so a seat handed to someone else never leaves a stale member chosen.
-  const [chosenMember, setMemberId] = useState('');
-  const member = members.find((m) => m.id === chosenMember) ?? members[0];
-  const memberId = member?.id ?? '';
-  const gear = useMemo(() => (member ? memberGear(member, ctx) : { wielded: [], items: [] }), [member, ctx]);
   const [error, setError] = useState<string | null>(null);
+  const { member, memberId, choose, start } = useChosenMember(members, open, () => setError(null));
+  const gear = useMemo(() => (member ? memberGear(member, ctx) : { wielded: [], items: [] }), [member, ctx]);
   // At a table where readying is free, the readying passes no round, so the popover announces what happened.
   const free = readyingIsFree(encounter);
   const [readied, setReadied] = useState('');
@@ -346,38 +393,33 @@ function ReadyItemPopover({
         icon="weapon-dagger"
         open={open}
         onOpenChange={(next) => {
+          if (next) start();
+          else setError(null);
           setOpen(next);
-          if (!next) setError(null);
         }}
       >
         <div className={styles.popoverForm}>
-          <MemberSelect
-            members={members}
-            value={memberId}
-            onChange={(id) => {
-              setMemberId(id);
-              setError(null);
-            }}
-            label="Who"
-          />
-          <List aria-label="Items to ready" onValueChange={(itemId) => void ready(itemId)}>
-            {readyOptions(encounter, memberId).map((option) => {
-              const [first] = option.rejections;
-              const reason = first
-                ? describeRejection({ code: first.code, params: toParamMap(first.params) }, ctx)
-                : null;
-              return (
-                <ListItem
-                  key={option.item_id}
-                  value={option.item_id}
-                  title={readyTitle(option.item_id, gear, ctx)}
-                  description={putAwayNote(option.puts_away, ctx, first?.code ?? null)}
-                  disabled={reason !== null}
-                  disabledReason={reason}
-                />
-              );
-            })}
-          </List>
+          <MemberSelect members={members} value={memberId} onChange={choose} label="Who" />
+          {member !== undefined && (
+            <List aria-label="Items to ready" onValueChange={(itemId) => void ready(itemId)}>
+              {readyOptions(encounter, memberId).map((option) => {
+                const [first] = option.rejections;
+                const reason = first
+                  ? describeRejection({ code: first.code, params: toParamMap(first.params) }, ctx)
+                  : null;
+                return (
+                  <ListItem
+                    key={option.item_id}
+                    value={option.item_id}
+                    title={readyTitle(option.item_id, gear, ctx)}
+                    description={putAwayNote(option.puts_away, ctx, first?.code ?? null)}
+                    disabled={reason !== null}
+                    disabledReason={reason}
+                  />
+                );
+              })}
+            </List>
+          )}
           <p className={styles.choiceHint}>{free ? 'Readying takes no time.' : 'Readying takes a round.'}</p>
           {error && <Banner tone="danger">{error}</Banner>}
         </div>
@@ -402,30 +444,32 @@ function GivePopover({
 }: { members: MemberView[]; all: MemberView[]; ctx: TextContext } & BarProps) {
   const { send, pending } = useSendCommand();
   const [open, setOpen] = useState(false);
-  const [giverId, setGiverId] = useState('');
   const [recipientId, setRecipientId] = useState('');
   const [chosenItem, setItemId] = useState('');
   const [gold, setGold] = useState<number | null>(0);
   const [error, setError] = useState<string | null>(null);
-  const giver = members.find((m) => m.id === giverId);
-  const recipients = all.filter((m) => m.id !== giverId);
-  // Someone who can no longer give or receive, such as one who dies, is no longer chosen. The person chooses again, so
-  // nothing goes from or to a member they didn't pick.
-  if (open && giverId !== '' && giver === undefined) {
-    setGiverId('');
+  const {
+    member: giver,
+    memberId: giverId,
+    choose,
+    start,
+  } = useChosenMember(members, open, () => {
     setItemId('');
     setGold(0);
-  }
+  });
+  const recipients = all.filter((m) => m.id !== giverId);
   if (open && recipientId !== '' && !recipients.some((m) => m.id === recipientId)) setRecipientId('');
   const chooseGiver = (id: string) => {
-    setGiverId(id);
-    setItemId('');
+    choose(id);
     setRecipientId(all.find((m) => m.id !== id)?.id ?? '');
   };
   const onOpenChange = (next: boolean) => {
-    // The popover opens with a choice that the lists still have.
-    if (next && giver === undefined) chooseGiver(members[0]?.id ?? '');
-    else if (next && !recipients.some((m) => m.id === recipientId)) setRecipientId(recipients[0]?.id ?? '');
+    if (next) {
+      start();
+      const from = giver?.id ?? members[0]?.id;
+      const others = all.filter((m) => m.id !== from);
+      if (!others.some((m) => m.id === recipientId)) setRecipientId(others[0]?.id ?? '');
+    }
     setOpen(next);
   };
   const items = useMemberItems(giver, ctx);
@@ -505,16 +549,16 @@ function DropPopover({
 } & BarProps) {
   const { send, pending } = useSendCommand();
   const [open, setOpen] = useState(false);
-  // Read against the list on every render, so a seat handed to someone else never leaves a stale member chosen.
-  const [chosenMember, setMemberId] = useState('');
-  const member = members.find((m) => m.id === chosenMember) ?? members[0];
-  const memberId = member?.id ?? '';
-  const items = useMemberItems(member, ctx);
   const [ticked, setChosen] = useState<string[]>([]);
+  const [gold, setGold] = useState<number | null>(0);
+  const { member, memberId, choose, start } = useChosenMember(members, open, () => {
+    setChosen([]);
+    setGold(0);
+  });
+  const items = useMemberItems(member, ctx);
   // Read against the member's items on every render, so an item given away or a member who changed never sends an
   // item the player can't see checked.
   const chosen = ticked.filter((id) => items.some((item) => item.id === id));
-  const [gold, setGold] = useState<number | null>(0);
   const [error, setError] = useState<string | null>(null);
   const drop = async () => {
     setError(null);
@@ -539,18 +583,13 @@ function DropPopover({
       icon="coins"
       variant={pursuit ? 'secondary' : 'ghost'}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        if (next) start();
+        setOpen(next);
+      }}
     >
       <div className={styles.popoverForm}>
-        <MemberSelect
-          members={members}
-          value={memberId}
-          onChange={(id) => {
-            setMemberId(id);
-            setChosen([]);
-          }}
-          label="Who"
-        />
+        <MemberSelect members={members} value={memberId} onChange={choose} label="Who" />
         <div className={styles.checkList}>
           {items.map((item) => (
             <Checkbox
@@ -579,8 +618,8 @@ function DropPopover({
           size="sm"
           variant="primary"
           loading={pending}
-          disabled={chosen.length === 0 && !gold}
-          disabledReason="Nothing is chosen."
+          disabled={member === undefined || (chosen.length === 0 && !gold)}
+          disabledReason={member === undefined ? 'Choose a party member.' : 'Nothing is chosen.'}
           onClick={() => void drop()}
         >
           Drop

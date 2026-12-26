@@ -62,7 +62,12 @@ While monsters chase the party, the heading names them, such as "The goblins giv
 
 Before the party commits, each player can **Use an item**, **Ready an item**, **Give items**, or **Drop items** from the action bar under the map. During a chase, **Drop items** is **Drop bait**.
 
-**Ready an item** lists the items in a character's pack that the character can take in hand, such as a short bow or a torch. Each row says what goes back in the pack, such as "Puts away the shield." A row the game refuses is unavailable with the reason, such as "Magic-users can't wield a sword." Readying takes the round, and then the monsters act. The line under the list says "Readying takes a round." At a table where **Readying takes an action** is off, readying takes no time, the line says so, and the monsters don't act.
+**Ready an item** lists items from your character's pack, such as a short bow or a torch. Each row shows what your character puts away, such as "Puts away the shield." If you can't choose an item, the row shows why, such as "Magic-users can't wield a sword."
+
+The line under the list shows how long readying takes.
+
+- **Readying takes a round.** The monsters act that round. During a chase, the party keeps running.
+- **Readying takes no time.** The monsters don't act. You see this when **Readying takes an action** is off.
 
 **Wake** appears on the action bar while a character who a *sleep* spell put to sleep can be woken. Waking takes the round. With several sleepers or wakers, **Wake** opens a menu of each pair, such as "Tinks wakes Flarg". A sleep that only the referee can end shows no button.
 
@@ -133,7 +138,7 @@ The turn panel shows, from top to bottom:
 4. **Magic and items:** One button for each spell, scroll, wand, potion, flask, or other item use the game accepts, and **Turn undead** and **Wake** where they apply.
 5. **Other actions:** **Hide in shadows**, a door, an exit, **Strike a body**, **Give an item**, and **Ready an item**, where they apply. **Ready an item** opens a menu of the items in the character's pack that the character can take in hand. Each entry says what goes back in the pack, such as "Puts away the shield.", and an entry the game refuses gives the reason first. Choosing an entry ends the turn.
 
-The label **Ends the turn** heads the attacks, the magic and items, and the other actions, because each of them ends the character's turn. Moving doesn't, so the move hint is above the label. A character with only a move left has no label.
+The turn panel groups your actions and exits under **Ends the turn**, below the move hint. If you can only move, the label doesn't appear, even when **Ready an item** still lists the items the game refuses. Crossing an exit ends your turn. If an invisible monster blocks the way, you stop short and your turn continues.
 
 At a table where **Readying takes an action** is off, **Ready an item** sits on the character's card instead of under **Other actions**. Readying from the card takes no time, so the character keeps their move and their action, and the character stays selected. It's there until the character acts or ends the turn.
 
@@ -169,9 +174,13 @@ A melee attack reaches the eight squares around the attacker, but not through a 
 
 In the turn panel, each target has an **Attack** button, such as **Attack Goblin 2**. When a character holds a bow or a sling with no ammunition for it, the panel says so, such as "Poppy has nothing to shoot from the sling." A target that more than one weapon can reach has a menu of weapons, and a missile weapon shows its range band, such as "Sling, short range". When two different weapons would read the same, such as two daggers that aren't the same item, the buttons and menus number them in the order the character sheet lists the items: **First dagger**, **Second dagger**. **Back-stab** appears for a thief when the game allows it. **Strike a body** opens a menu of weapons and bodies. If you can strike a body but can't move to its square, click the body or press `Enter` to strike it. On the board, click a monster to attack with the first weapon the game lists. Right-click a square, press and hold on a touch screen, or press `Shift+F10` to see every choice there, such as **Attack with the sword**, **Shoot with the sling**, or **Throw the dagger**. The tip over a missile choice adds the range band, such as "Shoot with the sling, short range".
 
-Under **Back-stab**, the line that names the weapon also says why the game allows it: "by surprise" in the free round after the party surprises the monsters, "from hiding" when the thief is hidden, and "from behind" when someone else has attacked the monster in melee and the thief stands behind it.
+When your thief can try a back-stab, the reason follows the weapon's name on the **Back-stab** button or in the menu.
 
-The tip over a monster that is asleep, paralysed, or turned to stone says **Helpless** under its name, and a screen reader hears it when the cursor is on the monster's square.
+- **By surprise** means the party has a free round because it surprised the monsters.
+- **From hiding** means your thief has tried to hide. The button doesn't reveal whether the attempt succeeded.
+- **From behind** means your thief stands behind a monster that someone else has attacked in melee since the start of its last turn. This option requires **Back-stab in melee**.
+
+Point at a monster that's asleep, paralysed, or turned to stone to see **Helpless** under its name. When you move the keyboard cursor to its square, your screen reader announces the monster's name followed by "helpless".
 
 ### Cast spells and use items
 

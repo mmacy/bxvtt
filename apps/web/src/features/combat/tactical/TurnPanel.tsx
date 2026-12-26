@@ -180,7 +180,7 @@ function Choices({
   // The preview leaves out the shots of a launcher with nothing to shoot, and doesn't say why.
   const ammunition = useAmmunitionCatalog();
   const empty = deserting ? null : emptyLauncher(memberGear(member, ctx), ammunition);
-  const free = readyingIsFree(useShownEncounter());
+  const usable = endsTurn(preview, readyingIsFree(useShownEncounter()));
   const label = useId();
   return (
     <>
@@ -193,27 +193,32 @@ function Choices({
           )}
         </p>
       )}
-      {endsTurn(preview, free) && (
-        <div role="group" aria-labelledby={label} className={styles.turnActions}>
+      {/* A refused action keeps its button and its reason, and with nothing else to do it needs no label. */}
+      <div
+        role={usable ? 'group' : undefined}
+        aria-labelledby={usable ? label : undefined}
+        className={styles.turnActions}
+      >
+        {usable && (
           <SectionLabel level={4} id={label}>
             Ends the turn
           </SectionLabel>
-          {groups.length > 0 && (
-            <div className={styles.actions}>
-              {groups.map((group) => (
-                <AttackButtons
-                  key={group.targetId}
-                  targetId={group.targetId}
-                  options={group.options}
-                  turn={turn}
-                  order={order}
-                />
-              ))}
-            </div>
-          )}
-          <ActionSections member={member} preview={preview} />
-        </div>
-      )}
+        )}
+        {groups.length > 0 && (
+          <div className={styles.actions}>
+            {groups.map((group) => (
+              <AttackButtons
+                key={group.targetId}
+                targetId={group.targetId}
+                options={group.options}
+                turn={turn}
+                order={order}
+              />
+            ))}
+          </div>
+        )}
+        <ActionSections member={member} preview={preview} />
+      </div>
     </>
   );
 }

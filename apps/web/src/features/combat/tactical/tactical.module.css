@@ -70,6 +70,11 @@
   gap: var(--space-2);
 }
 
+/* Nothing to do takes no space between the panel's parts. */
+.turnActions:empty {
+  display: none;
+}
+
 .hint {
   margin: 0;
   font-size: var(--text-sm);

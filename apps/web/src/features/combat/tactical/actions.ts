@@ -138,8 +138,9 @@ export function wakeTargets(preview: TacticalTurnPreview): { option: TacticalMag
 }
 
 /**
- * Whether the turn panel has a button that ends the member's turn: an attack, an action, or an exit. bxapi ends the turn
- * after every accepted `take_tactical_action` and after a move across an exit.
+ * Whether the member can use a button of the turn panel that ends their turn: an attack, an action, or an exit. bxapi ends
+ * the turn after every accepted `take_tactical_action` and after a move across an exit. An action that the session
+ * refuses has a button with the reason, and it doesn't count.
  *
  * @param free - Whether readying is free, so the member's card offers it and it isn't an action.
  */
@@ -150,8 +151,9 @@ export function endsTurn(preview: TacticalTurnPreview, free: boolean): boolean {
       (options) => options.length > 0,
     ) ||
     preview.magic.some((option) => {
-      if (option.action === 'ready_item') return !free;
-      return (option.action !== 'give_item' && option.action !== 'wake') || option.targets.length > 0;
+      if (option.action === 'give_item' || option.action === 'wake') return option.targets.length > 0;
+      if (option.rejection !== null && !startable(option)) return false;
+      return option.action !== 'ready_item' || !free;
     })
   );
 }

@@ -45,10 +45,11 @@ export interface SearchItem {
   nameNorm: string;
   words: string[];
   tags: string[];
-  /** The words of the entry's text, which match a search only when no name or facet does. */
+  /**
+   * The words of the entry's text, which match a search only when no name or facet does. A word with a hyphen is there in
+   * its parts and joined, so `backstab` finds `back-stab`.
+   */
   bodyWords: string[];
-  /** Each two neighboring words of the entry's text, joined, so `backstab` finds `back-stab`. */
-  bodyPairs: ReadonlySet<string>;
   /** The entry's text as written, for a snippet under a result. */
   bodyText: string;
   /** The spell level, for the facet `level 3`. */
@@ -82,21 +83,28 @@ function words(text: string): string[] {
   return norm === '' ? [] : norm.split(' ');
 }
 
+/** A hyphen inside a word, as the texts write it. */
+const HYPHEN = /[-\u2010\u2011]/;
+
+/** The words that a text writes with a hyphen, each joined: `backstab` for `back-stab`. */
+function hyphenated(text: string): string[] {
+  const found = text.match(/[\p{L}\p{M}\p{N}’']+(?:[-\u2010\u2011][\p{L}\p{M}\p{N}’']+)+/gu) ?? [];
+  return found.map((word) => normalize(word).replace(/ /g, ''));
+}
+
 function item(
-  partial: Omit<SearchItem, 'nameNorm' | 'words' | 'tags' | 'bodyWords' | 'bodyPairs' | 'bodyText'> & {
+  partial: Omit<SearchItem, 'nameNorm' | 'words' | 'tags' | 'bodyWords' | 'bodyText'> & {
     tags?: string;
     body?: string;
   },
 ): SearchItem {
   const { tags = '', body = '', ...rest } = partial;
-  const inBody = words(body);
   return {
     ...rest,
     nameNorm: normalize(rest.name),
     words: words(rest.name),
     tags: words(tags),
-    bodyWords: [...new Set(inBody)],
-    bodyPairs: new Set(inBody.slice(1).map((word, index) => `${inBody[index]}${word}`)),
+    bodyWords: [...new Set([...words(body), ...hyphenated(body)])],
     bodyText: body,
   };
 }
@@ -336,24 +344,44 @@ function wordScore(entry: SearchItem, word: string): number {
   if (best > 0) return best;
   for (const t of entry.tags) if (t.startsWith(word)) return 2;
   if (word.length >= 3 && entry.nameNorm.replace(/ /g, '').includes(word)) return 1;
-  if (word.length >= 3) {
-    for (const b of entry.bodyWords) if (b.startsWith(word)) return 0.5;
-    if (entry.bodyPairs.has(word)) return 0.5;
-  }
+  if (word.length >= 3) for (const b of entry.bodyWords) if (b.startsWith(word)) return 0.5;
   return 0;
 }
 
-/** Where a text has a word, or two neighboring words that make it when joined. */
-function findInText(text: string, word: string): { at: number; length: number } | null {
-  const lower = text.toLowerCase();
-  const whole = lower.indexOf(word);
-  if (whole !== -1) return { at: whole, length: word.length };
-  // A parsed word has only letters and digits, so none of it means anything to a pattern.
-  const splits = Array.from({ length: word.length - 1 }, (_, index) => {
-    return `${word.slice(0, index + 1)}[^a-z0-9]+${word.slice(index + 1)}`;
-  });
-  const pair = splits.length === 0 ? null : new RegExp(`\\b(?:${splits.join('|')})\\b`).exec(lower);
-  return pair === null ? null : { at: pair.index, length: pair[0].length };
+/** A text in the letters a search compares, with the place of each one in the original. */
+function fold(text: string, joinHyphens: boolean): { norm: string; map: number[] } {
+  let norm = '';
+  const map: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const folded = (text[i] ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    for (const ch of folded) {
+      if (/[’'`]/.test(ch) || (joinHyphens && HYPHEN.test(ch))) continue;
+      norm += /[a-z0-9]/.test(ch) ? ch : ' ';
+      map.push(i);
+    }
+  }
+  return { norm, map };
+}
+
+/**
+ * Finds where a text has a word of a search, as the places of its first and last letters. The start of a word comes
+ * before the middle of one, and a word that the text writes with a hyphen counts when nothing else matches.
+ */
+function finder(text: string): (word: string) => { first: number; last: number } | null {
+  const plain = fold(text, false);
+  const joined = fold(text, true);
+  const place = (map: readonly number[], at: number, length: number) => {
+    const first = map[at];
+    const last = map[at + length - 1];
+    return first === undefined || last === undefined ? null : { first, last };
+  };
+  return (word) => {
+    const start = ` ${plain.norm}`.indexOf(` ${word}`);
+    const at = start === -1 ? plain.norm.indexOf(word) : start;
+    if (at !== -1) return place(plain.map, at, word.length);
+    const whole = ` ${joined.norm}`.indexOf(` ${word}`);
+    return whole === -1 ? null : place(joined.map, whole, word.length);
+  };
 }
 
 /**
@@ -363,13 +391,13 @@ function findInText(text: string, word: string): { at: number; length: number } 
 export function bodySnippet(entry: SearchItem, query: string): string | null {
   const needles = parseQuery(query).flatMap((t) => (t.type === 'word' ? [t.value] : []));
   const text = entry.bodyText;
+  const find = finder(text);
   for (const needle of needles) {
-    if (wordScore({ ...entry, bodyWords: [], bodyPairs: new Set() }, needle) > 0) continue;
-    const found = findInText(text, needle);
+    if (wordScore({ ...entry, bodyWords: [] }, needle) > 0) continue;
+    const found = find(needle);
     if (found === null) continue;
-    const { at, length } = found;
-    const start = Math.max(0, text.lastIndexOf(' ', Math.max(0, at - 28)));
-    const end = Math.min(text.length, at + length + 56);
+    const start = Math.max(0, text.lastIndexOf(' ', Math.max(0, found.first - 28)));
+    const end = Math.min(text.length, found.last + 57);
     const cut = text.indexOf(' ', end);
     const stop = cut === -1 || cut > end + 12 ? end : cut;
     return `${start > 0 ? '…' : ''}${text.slice(start, stop).trim()}${stop < text.length ? '…' : ''}`;
@@ -455,32 +483,11 @@ export function highlight(text: string, query: string): Segment[] {
     t.type === 'word' ? [t.value] : t.type === 'number' ? [String(t.value)] : [],
   );
   if (needles.length === 0) return [{ text, match: false }];
-  // Map each normalized character back to its place in the original text.
-  let norm = '';
-  const map: number[] = [];
-  for (let i = 0; i < text.length; i++) {
-    const folded = (text[i] ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-    for (const ch of folded) {
-      if (/[’'`]/.test(ch)) continue;
-      norm += /[a-z0-9]/.test(ch) ? ch : ' ';
-      map.push(i);
-    }
-  }
   const marked = new Array<boolean>(text.length).fill(false);
+  const find = finder(text);
   for (const needle of needles) {
-    let at = -1;
-    for (let i = norm.indexOf(needle); i !== -1; i = norm.indexOf(needle, i + 1)) {
-      if (i === 0 || norm[i - 1] === ' ') {
-        at = i;
-        break;
-      }
-      if (at === -1) at = i;
-    }
-    if (at === -1) continue;
-    for (let k = at; k < at + needle.length; k++) {
-      const origin = map[k];
-      if (origin !== undefined) marked[origin] = true;
-    }
+    const found = find(needle);
+    if (found !== null) marked.fill(true, found.first, found.last + 1);
   }
   const segments: Segment[] = [];
   for (let i = 0; i < text.length; i++) {
