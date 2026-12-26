@@ -28,6 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Start round says what an undecided caster loses (`@bxvtt/web`):** In a battle on a grid, **Start round 2?** adds "Elowen won't get to cast a spell this round." for a character who has a spell to declare.
 - **A spell's cursor starts on the side the spell is meant for (`@bxvtt/web`):** In a battle on a grid, the keyboard cursor starts on a monster for a harmful spell, such as *sleep*, and on a party member for a helpful one, such as *cure light wounds*, *bless*, or *haste*. Before, one press of `Enter` could put your own party to sleep, and an area aimed with the keyboard, such as *fire ball*, started on the caster. If a harmful spell can't reach any monster, the cursor starts on the nearest one, and `Enter` does nothing there.
 - **Spells that kill are cast at monsters (`@bxvtt/web`):** In a battle without a grid, the **Cast** tab offers monsters as targets for *disintegrate*, *finger of death*, and the use of *raise dead* that destroys undead, and party members for *invisibility*. Before, it offered each of them only to the other side.
+- **The cursor of a spell stays where you left it (`@bxvtt/web`):** In a battle on a grid, when the board lost focus while you chose a target or aimed, the cursor and the aim came back on the caster, where `Enter` could cast. They now stay where they were.
+- **A spell that raises the dead starts on the body (`@bxvtt/web`):** In a battle on a grid, the board now shows the body of a party member who falls, and *raise dead* can choose it. Before, the cursor started on a living friend, and no square cast the spell. After a save from the middle of a battle is restored, the board can lack the body.
 
 ## [0.27.0] - 2026-12-25
 

@@ -727,7 +727,7 @@ describe("ending the party's turn beside a companion of the referee's", () => {
       if (!edited.game || !tactical || !brenna) throw new Error('The fixture has no battle.');
       tactical.acting = [...tactical.acting, COMPANION];
       tactical.combatants = [...tactical.combatants, { ...brenna, id: COMPANION }];
-      edited.game.view.companions = [{ id: COMPANION, name: 'Mirel' } as never];
+      edited.game.view.companions = [{ id: COMPANION, name: 'Mirel', conditions: [] } as never];
     });
     const acting = snapshot.game?.view.encounter?.tactical?.acting ?? [];
     expect(acting.length).toBeGreaterThan(2);

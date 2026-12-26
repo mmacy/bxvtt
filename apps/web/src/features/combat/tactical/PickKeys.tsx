@@ -6,7 +6,7 @@ import { catalogUsage } from '@bxvtt/shared/protocol';
 import { useEffect, useRef } from 'react';
 import { useSpellDetail } from '@/app';
 import { usageOf } from './actions';
-import { useShownGame, useTacticalSlice, useTacticalView } from './hooks';
+import { useFallen, useShownGame, useTacticalSlice, useTacticalView } from './hooks';
 import { pickSide, pickStartSquare, stillOffered, usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useAreaDriver } from './useActions';
@@ -43,6 +43,11 @@ export function PickKeys() {
   useEffect(() => {
     combatants.current = latest ?? [];
   }, [latest]);
+  const bodies = useFallen();
+  const fallen = useRef(bodies);
+  useEffect(() => {
+    fallen.current = bodies;
+  }, [bodies]);
   // A member casts one spell in a round, so its entry loads as their turn is shown, before they choose a target.
   const magic = selected === null ? undefined : state?.turns[selected]?.magic;
   const spellId = pick?.option.spell_id ?? magic?.find((option) => option.spell_id)?.spell_id ?? null;
@@ -65,7 +70,6 @@ export function PickKeys() {
         timer = window.setTimeout(take, 30);
         return;
       }
-      // The board can show its cursor on the member's own square as it takes focus, which moves the aim there.
       const chosen = usePickState.getState().aim;
       board.canvas.focus();
       // An aim the person already chose stays where it is.
@@ -79,11 +83,7 @@ export function PickKeys() {
         usageOf(option, facts.current.playerView),
         catalogUsage(facts.current.spell, option.spell_mode, option.reversed),
       );
-      const start = pickStartSquare(current, combatants.current, side);
-      board.setCursor(start);
-      // As the board took focus, its cursor could put the aim on the member's own square. With no start, that aim goes
-      // too, or the Cast button would cast there.
-      if (start === null) usePickState.getState().setAim(null);
+      board.setCursor(pickStartSquare(current, combatants.current, side, fallen.current));
     };
     timer = window.setTimeout(take, 60);
     return () => window.clearTimeout(timer);

@@ -337,6 +337,14 @@ describe('where the cursor of a pick starts', () => {
     expect(pickStartSquare(touch, [front, caster], 'monsters')).toBeNull();
   });
 
+  it('is the body of a dead friend whom the pick offers, and never one it does not', () => {
+    const body = { id: 'character-0002', square: [2, 7] as [number, number] };
+    const raise = { ...target, candidates: ['character-0002'] };
+    expect(pickStartSquare(raise, field, 'party', [body])).toEqual(body.square);
+    expect(pickStartSquare(target, field, 'party', [body])).toEqual(front.square);
+    expect(pickStartSquare(raise, field, 'monsters', [body])).toEqual(near.square);
+  });
+
   it('is the nearest creature of the side for an aim, and the caster alone in the party', () => {
     expect(pickStartSquare(aim, field, 'monsters')).toEqual(near.square);
     expect(pickStartSquare(aim, field, 'party')).toEqual(front.square);

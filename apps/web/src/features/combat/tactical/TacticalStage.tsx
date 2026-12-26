@@ -19,7 +19,13 @@ import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
 import { centreOnSelected, toggleFollow } from './camera';
 import { boardField } from './field';
-import { useLatestTacticalView, useMyCombatants, useTacticalSelection, useTacticalSlice } from './hooks';
+import {
+  useFallen,
+  useLatestTacticalView,
+  useMyCombatants,
+  useTacticalSelection,
+  useTacticalSlice,
+} from './hooks';
 import { attackTargetIds } from './model';
 import { BattleKeys } from './BattleKeys';
 import { BattleSheet, useCompactBattle } from './BattleSheet';
@@ -37,7 +43,7 @@ import { useTacticalUi } from './state';
 import { tacticalTokens } from './tokens';
 import { useBoardInput } from './useBoardInput';
 import { useTipInput } from './useTipInput';
-import { useTacticalPlayback, type Scene } from './usePlayback';
+import { bodiesOf, useTacticalPlayback, type Scene } from './usePlayback';
 import frame from './frame.module.css';
 import styles from './tactical.module.css';
 
@@ -52,9 +58,11 @@ function useLatestScene(): Scene | null {
   const party = game?.view.party;
   const companions = game?.view.companions;
   const groups = game?.view.encounter?.groups;
+  const fallen = useFallen();
   return useMemo(
-    () => (view === null || party === undefined ? null : { view, party, companions, groups, referee }),
-    [view, party, companions, groups, referee],
+    () =>
+      view === null || party === undefined ? null : { view, party, companions, groups, referee, fallen },
+    [view, party, companions, groups, referee, fallen],
   );
 }
 
@@ -140,8 +148,8 @@ function BoardView({
   );
   useLensFraming(scene.referee?.battle?.grid != null, tokens);
   const bodies = useMemo(
-    () => scene.view.bodies.map((body) => ({ square: body.square, name: entityName(body.id, ctx) })),
-    [scene.view.bodies, ctx],
+    () => bodiesOf(scene).map((body) => ({ square: body.square, name: entityName(body.id, ctx) })),
+    [scene, ctx],
   );
   const effects = useMemo(
     () =>
@@ -181,6 +189,7 @@ function BoardView({
             onContext={input.onContext}
             onChoose={input.onChoose}
             onCursor={input.onCursor}
+            cursorStart={input.cursorStart}
           />
           {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
           <SquareMenu menu={input.menu} />

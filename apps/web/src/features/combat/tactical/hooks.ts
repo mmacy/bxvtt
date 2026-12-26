@@ -32,6 +32,7 @@ import {
   isDeserting,
   toParamMap,
   useControllableMembers,
+  useFeed,
   useIsReferee,
   usePermissionContext,
   useRefereeLens,
@@ -50,6 +51,8 @@ import {
   type HeldParty,
 } from '../people';
 import type { Square } from './board';
+import type { BodyAt } from './choices';
+import { fallenMembers } from './fallen';
 import { heldGame, useFrame, type GameMoment } from './frame';
 import { useTacticalUi } from './state';
 import { asPhase, nextMember, work, type Phase, type Work } from './tactics';
@@ -186,6 +189,19 @@ export function useWorkOf(): (id: string) => Work {
   return useCallback(
     (id: string) => work(state?.turns[id], { undead: view !== null && partySeesUndead(view, groups) }),
     [state, view, groups],
+  );
+}
+
+/** The bodies of the party's dead whose square this browser knows (see {@link fallenMembers}). */
+export function useFallen(): BodyAt[] {
+  const feed = useFeed();
+  const game = useTableStore((s) => s.game);
+  return useMemo(
+    () =>
+      game === null
+        ? []
+        : fallenMembers(feed, game.session_id, [...game.view.party, ...(game.view.companions ?? [])]),
+    [feed, game],
   );
 }
 

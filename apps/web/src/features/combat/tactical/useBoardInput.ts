@@ -14,6 +14,7 @@ import {
   aimEnter,
   areaAnswer,
   areaSentence,
+  pickCursor,
   reachSentence,
   spaceEffect,
   targetEnterSentence,
@@ -36,7 +37,7 @@ import { useTacticalCommands } from './hooks';
 import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
 import { useTacticalUi } from './state';
-import { actingSheet, type Scene } from './usePlayback';
+import { actingSheet, bodiesOf, type Scene } from './usePlayback';
 import { useAreaAnswer, useAreaRevision, usePickCommit } from './useActions';
 import { useTurnActions } from './useTurnActions';
 
@@ -88,6 +89,7 @@ export interface BoardInput {
   onContext: (context: BoardContext) => void;
   onChoose: (cursor: BoardCursor) => boolean;
   onCursor: (cursor: BoardCursor | null) => void;
+  cursorStart: () => Square | null | undefined;
   onCancel: () => void;
   describeCursor: (cursor: BoardCursor) => string | undefined;
 }
@@ -114,6 +116,7 @@ export function useBoardInput({
   const pick = usePickState((s) => s.pick);
   const aim = usePickState((s) => s.aim);
   const setAim = usePickState((s) => s.setAim);
+  const setAt = usePickState((s) => s.setAt);
   const setPicks = usePickState((s) => s.setPicks);
   const setStart = usePickState((s) => s.setStart);
   const cancelPick = usePickState((s) => s.cancelPick);
@@ -129,10 +132,7 @@ export function useBoardInput({
     () => new Set([...scene.party, ...(scene.companions ?? [])].map((member) => member.id)),
     [scene.party, scene.companions],
   );
-  const bodies = useMemo<BodyAt[]>(
-    () => scene.view.bodies.map((body) => ({ id: body.id, square: body.square })),
-    [scene.view.bodies],
-  );
+  const bodies = useMemo<BodyAt[]>(() => bodiesOf(scene), [scene]);
   const name = selected === null ? '' : memberName(selected, ctx);
   const itemOrder = useMemo(() => sheetItemOrder(actingSheet(scene, selected)?.inventory), [scene, selected]);
 
@@ -202,16 +202,20 @@ export function useBoardInput({
 
   // A pick ----------------------------------------------------------------------------------------------------
 
-  /** The creature a place names for a pick: its figure, or a body on its square. */
+  /**
+   * The creature a place names for a pick: its figure, or a body on its square. A body that the pick offers comes before a
+   * figure that it doesn't, so a member can be raised while someone stands on the square.
+   */
   const creatureAt = useCallback(
     (place: Place): string | null => {
-      if (place.tokenId) return place.tokenId;
-      const body = bodies.find(
-        (entry) => place.square && keyOfSquare(entry.square) === keyOfSquare(place.square),
-      );
-      return body?.id ?? null;
+      const offers = (id: string) => pick?.candidates.includes(id) === true;
+      if (place.tokenId && offers(place.tokenId)) return place.tokenId;
+      const where = place.square ?? place.cell;
+      const here = bodies.filter((body) => where && keyOfSquare(body.square) === keyOfSquare(where));
+      const offered = here.find((body) => offers(body.id));
+      return offered?.id ?? place.tokenId ?? here[0]?.id ?? null;
     },
-    [bodies],
+    [bodies, pick],
   );
 
   /** The square an aim lands on: a square of the field, or for a cone any square, even past the field's edge. */
@@ -355,14 +359,20 @@ export function useBoardInput({
       // The cursor's square shows the tip the pointer would show there.
       if (next) setPointer({ place: placeOf(next), point: next.point, touch: false, fromCursor: true });
       else setPointer((was) => (was?.fromCursor ? null : was));
+      if (next && pick) setAt(next.cell);
       if (next) pointAt(placeOf(next));
       if (next && pick?.kind === 'aim') {
         const square = aimSquare(placeOf(next));
         if (square) setAim(square);
       }
     },
-    [pick, aimSquare, pointAt, setAim],
+    [pick, aimSquare, pointAt, setAim, setAt],
   );
+
+  const cursorStart = useCallback(() => {
+    const now = usePickState.getState();
+    return pickCursor(now.pick, now.aim, now.at);
+  }, []);
 
   const onCancel = useCallback(() => {
     setArmed(null);
@@ -498,6 +508,7 @@ export function useBoardInput({
     onContext,
     onChoose,
     onCursor,
+    cursorStart,
     onCancel,
     describeCursor,
   };

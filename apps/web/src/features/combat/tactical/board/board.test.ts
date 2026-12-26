@@ -136,6 +136,20 @@ describe('the keyboard cursor', () => {
     expect(canvas.dataset['boardCursor']).toBeUndefined();
   });
 
+  it('appears where the screen says, and only for an arrow key when the screen says nowhere', () => {
+    const { board, canvas, handlers } = setup();
+    let start: [number, number] | null = [3, 4];
+    board.setHandlers({ ...handlers, cursorStart: () => start });
+    canvas.focus();
+    expect(board.cursor).toEqual([3, 4]);
+    canvas.blur();
+    start = null;
+    canvas.focus();
+    expect(board.cursor).toBeNull();
+    press(canvas, 'ArrowRight');
+    expect(board.cursor).toEqual([2, 2]);
+  });
+
   it('moves with the arrow keys and stops at the edge', () => {
     const { board, canvas, cursors } = setup();
     canvas.focus();

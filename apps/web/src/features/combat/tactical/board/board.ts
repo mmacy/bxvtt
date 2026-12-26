@@ -855,8 +855,13 @@ export class Board {
     this.#cursorMoved();
   }
 
-  #showCursor(): void {
+  /** Shows the cursor where the screen wants it, or on the selected member when the screen doesn't say. */
+  #showCursor(start: Square | null | undefined): void {
     if (!this.field) return;
+    if (start) {
+      this.setCursor(start);
+      return;
+    }
     const middle = this.#viewport();
     const centre = hitTest([middle.width / 2, middle.height / 2], this.cam, this.field, []).cell;
     this.cursorSquare = startCursor(this.field, this.placed.values(), centre ?? this.field.origin);
@@ -1041,7 +1046,9 @@ export class Board {
     );
     on('focus', () => {
       // A keyboard user who tabs to the board gets the cursor at once.
-      if (focusVisible(canvas)) this.#showCursor();
+      if (!focusVisible(canvas)) return;
+      const start = this.handlers.cursorStart?.();
+      if (start !== null) this.#showCursor(start);
     });
     on('blur', () => {
       this.#hideCursor();
@@ -1100,7 +1107,7 @@ export class Board {
         return true;
       }
       const from = this.cursorSquare;
-      if (!from) this.#showCursor();
+      if (!from) this.#showCursor(this.handlers.cursorStart?.());
       else {
         this.cursorSquare = stepCursor(this.field, from, key);
         this.#cursorMoved();

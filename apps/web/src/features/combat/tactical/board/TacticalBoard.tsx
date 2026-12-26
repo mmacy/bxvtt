@@ -11,6 +11,7 @@ import type {
   BoardHit,
   BoardHighlights,
   BoardToken,
+  Square,
 } from './types';
 
 const NO_BODIES: readonly BoardBody[] = [];
@@ -69,6 +70,11 @@ export interface TacticalBoardProps {
   onContext?: (context: BoardContext) => void;
   /** Space on the keyboard cursor's square. Return true when the screen used it. */
   onChoose?: (cursor: BoardCursor) => boolean;
+  /**
+   * Where the keyboard cursor appears when the board takes focus or an arrow key brings it back. Return `undefined` to
+   * start on the selected member, and `null` to show no cursor until an arrow key asks for one.
+   */
+  cursorStart?: () => Square | null | undefined;
 }
 
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
@@ -80,7 +86,7 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
  * The tactical battlefield: a canvas that draws what it's given and tells the screen what the pointer and the
  * keyboard choose. It sends no commands and decides no rules.
  *
- * Keyboard: Tab to the board shows a cursor on the selected member's square. The arrow keys move the cursor one
+ * Keyboard: Tab to the board shows a cursor on the selected member's square, or where `cursorStart` says. The arrow keys move the cursor one
  * square, and it can step onto the square just past an exit. Enter chooses the cursor's square through `onClick`
  * with `keyboard` set, and Escape takes the cursor away through `onCancel`. Shift and the arrow keys move the view.
  * Plus and minus zoom, and zero shows the whole battlefield. Each cursor move is announced in a polite live region.
@@ -136,6 +142,7 @@ export function TacticalBoard(props: TacticalBoardProps) {
       onCancel: () => latest.current.onCancel?.(),
       onContext: (context) => latest.current.onContext?.(context),
       onChoose: (cursor) => latest.current.onChoose?.(cursor) ?? false,
+      cursorStart: () => latest.current.cursorStart?.(),
       onCursor: (cursor) => {
         at = cursor;
         announceSoon(sentence(cursor));

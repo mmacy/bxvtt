@@ -15,6 +15,7 @@ import { joinList, entityName, type TextContext } from '@bxvtt/shared/text';
 import { create } from 'zustand';
 import { why } from './actions';
 import type { Square } from './board';
+import type { BodyAt } from './choices';
 import { keyOfSquare } from './board/util';
 import type { Confirmation } from './confirm';
 import { usable } from './tactics';
@@ -60,6 +61,9 @@ interface PickState {
   /** The square the aim is on: the pointer's last square on the board, or the keyboard cursor's. */
   aim: Square | null;
   setAim: (aim: Square | null) => void;
+  /** The square the keyboard cursor was on last in this pick, where it appears when the board takes focus again. */
+  at: Square | null;
+  setAt: (at: Square | null) => void;
   menu: SquareMenu | null;
   openMenu: (menu: SquareMenu | null) => void;
   confirmation: Confirmation | null;
@@ -71,8 +75,8 @@ interface PickState {
 
 export const usePickState = create<PickState>()((set) => ({
   pick: null,
-  startPick: (pick) => set({ pick, aim: null, area: null }),
-  cancelPick: () => set({ pick: null, aim: null, area: null }),
+  startPick: (pick) => set({ pick, aim: null, at: null, area: null }),
+  cancelPick: () => set({ pick: null, aim: null, at: null, area: null }),
   setPicks: (picks) => set((state) => (state.pick ? { pick: { ...state.pick, picks } } : state)),
   setStart: (start) => set((state) => (state.pick ? { pick: { ...state.pick, start } } : state)),
   aim: null,
@@ -83,6 +87,8 @@ export const usePickState = create<PickState>()((set) => ({
         return state;
       return { aim };
     }),
+  at: null,
+  setAt: (at) => set({ at }),
   menu: null,
   openMenu: (menu) => set({ menu }),
   confirmation: null,
@@ -93,7 +99,7 @@ export const usePickState = create<PickState>()((set) => ({
 
 /** Clears the pick, the menu, and the confirmation, when the battle ends and in tests. */
 export function resetPickState(): void {
-  usePickState.setState({ pick: null, aim: null, menu: null, confirmation: null, area: null });
+  usePickState.setState({ pick: null, aim: null, at: null, menu: null, confirmation: null, area: null });
 }
 
 // The area preview's action ---------------------------------------------------------------------------------
@@ -283,15 +289,22 @@ export function pickSide(
  * monster may not be one the pick offers, and Enter then does nothing there, which is better than a harmful spell that
  * starts on a friend. A pick for the party with nobody else in it starts on the member's own square, and one for
  * monsters with none in sight has no start.
+ *
+ * @param pick - The pick.
+ * @param combatants - The creatures standing on the field.
+ * @param side - The side the pick starts on, from {@link pickSide}.
+ * @param fallen - The bodies of the party's dead, whom a spell such as *raise dead* offers.
  */
 export function pickStartSquare(
   pick: Pick,
   combatants: readonly { id: string; side: string; square: Square }[],
   side: SpellSide,
+  fallen: readonly BodyAt[] = [],
 ): Square | null {
   const there = combatants.filter((entry) => entry.side === side);
   const offered = pick.kind === 'aim' ? [] : pick.candidates;
-  const first = offered.map((id) => there.find((entry) => entry.id === id)).find(Boolean);
+  const choosable = side === 'party' ? [...there, ...fallen] : there;
+  const first = offered.map((id) => choosable.find((entry) => entry.id === id)).find(Boolean);
   if (first) return first.square;
   const own = combatants.find((entry) => entry.id === pick.memberId)?.square ?? null;
   if (!own) return null;
@@ -300,6 +313,20 @@ export function pickStartSquare(
     .filter((entry) => entry.id !== pick.memberId)
     .sort((a, b) => distance(a.square) - distance(b.square));
   return nearest?.square ?? (side === 'party' ? own : null);
+}
+
+/**
+ * Where the keyboard cursor appears when the board takes focus while a pick waits: on the aim, or for a target on the
+ * square the cursor was on last. With neither it is `null`, so no cursor shows and Enter casts nothing by surprise. It is
+ * `undefined` with no pick, when the board starts the cursor on the selected member.
+ */
+export function pickCursor(
+  pick: Pick | null,
+  aim: Square | null,
+  at: Square | null,
+): Square | null | undefined {
+  if (!pick) return undefined;
+  return pick.kind === 'aim' ? aim : at;
 }
 
 /** What Enter does at the aimed square: "Enter casts here." for a spell, and "Enter uses the wand here." for an item. */

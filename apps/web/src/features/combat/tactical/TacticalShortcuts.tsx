@@ -9,6 +9,7 @@ import { useTextContext } from '@/app';
 import { centreOnSelected, toggleFollow } from './camera';
 import {
   useDeclareCommands,
+  useFallen,
   useMyCombatants,
   usePhase,
   useShownPeople,
@@ -95,6 +96,7 @@ export function TacticalShortcuts() {
   useTurnAnnouncements();
 
   const onField = view ? partyOnField(view) : [];
+  const fallen = useFallen();
 
   useBattleShortcut({
     id: 'tactical.next',
@@ -143,8 +145,10 @@ export function TacticalShortcuts() {
     const preview = state.turns[selected];
     const pick = usePickState.getState().pick;
     const ids = pick ? (pick.kind === 'aim' ? [] : [...pick.candidates]) : attackTargetIds(preview);
+    // A pick can offer the party's dead, whose bodies lie on the field.
+    const there = pick ? [...view.combatants, ...fallen] : view.combatants;
     const squares = ids.flatMap((id) => {
-      const found = view.combatants.find((combatant) => combatant.id === id);
+      const found = there.find((one) => one.id === id);
       return found ? [found.square] : [];
     });
     if (squares.length === 0) return;
