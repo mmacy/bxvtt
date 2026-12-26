@@ -199,10 +199,18 @@ test('a delayed turn comes back as acting, and a member who has moved can only e
   const { page } = sam;
   const row = (name: string) =>
     page.getByRole('region', { name: 'Party' }).getByRole('button', { name: new RegExp(`^${name}(,|$)`) });
-  const delay = page.getByRole('button', { name: /^Delay/ });
+  const delay = page.getByRole('button', { name: /^Act last/ });
 
   const first = await whoActs(sam);
+  // The label is the one place that says where the turn goes, so it stays on a phone too.
+  const label = delay.locator('[data-button-label]');
+  await expect(label).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(label).toBeVisible();
+  await screenshot(page, 'act-last-phone');
+  await page.setViewportSize({ width: 1440, height: 900 });
   await delay.click();
+  await expect(page.getByText(new RegExp(`${first} follows .+ in the order\\.`))).toBeAttached();
   await expect(row(first)).toHaveAccessibleName(`${first}, delayed`);
   for (let turn = 0; turn < 6; turn += 1) {
     const acting = await whoActs(sam);

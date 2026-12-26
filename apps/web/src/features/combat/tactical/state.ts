@@ -60,20 +60,27 @@ interface TacticalUiState {
    * then begins with this text.
    */
   announceTurn: (text: string) => void;
+  /**
+   * Announces what an act of the player's did when the game's answer also starts another turn in the same moment. The
+   * text comes before what was announced in that moment, and before the next announcement.
+   */
+  announceResult: (text: string) => void;
 }
 
 interface Announcement {
   text: string;
   assertive: boolean;
   id: number;
-  /** When a confused member's turn was announced, in `performance.now()` milliseconds, or `null` for anything else. */
+  /** When it was announced, in `performance.now()` milliseconds. */
+  at: number;
+  /** When a text that the next announcement mustn't replace was announced, or `null` for anything else. */
   turnAt: number | null;
 }
 
-/** An announcement this many milliseconds after a confused member's turn is announced with it. */
+/** Announcements this many milliseconds apart are in the same moment, when one mustn't replace the other. */
 const SAME_MOMENT_MS = 250;
 
-/** Whether an announcement follows a confused member's turn in the same moment, so it has to include that turn. */
+/** Whether an announcement follows such a text in the same moment, so it has to include that text. */
 function followsTurn(before: Announcement | null): before is Announcement {
   return before !== null && before.turnAt !== null && performance.now() - before.turnAt < SAME_MOMENT_MS;
 }
@@ -111,8 +118,14 @@ export const useTacticalUi = create<TacticalUiState>()((set) => ({
   announce: (text, assertive = false) =>
     set(({ announcement: before }) => ({
       announcement: followsTurn(before)
-        ? { text: `${before.text} ${text}`, assertive, id: ++counter, turnAt: before.turnAt }
-        : { text, assertive, id: ++counter, turnAt: null },
+        ? {
+            text: `${before.text} ${text}`,
+            assertive,
+            id: ++counter,
+            at: performance.now(),
+            turnAt: before.turnAt,
+          }
+        : { text, assertive, id: ++counter, at: performance.now(), turnAt: null },
     })),
   announceTurn: (text) =>
     set(({ announcement: before }) => ({
@@ -120,6 +133,18 @@ export const useTacticalUi = create<TacticalUiState>()((set) => ({
         text: followsTurn(before) ? `${before.text} ${text}` : text,
         assertive: false,
         id: ++counter,
+        at: performance.now(),
+        turnAt: performance.now(),
+      },
+    })),
+  announceResult: (text) =>
+    set(({ announcement: before }) => ({
+      announcement: {
+        text:
+          before !== null && performance.now() - before.at < SAME_MOMENT_MS ? `${text} ${before.text}` : text,
+        assertive: false,
+        id: ++counter,
+        at: performance.now(),
         turnAt: performance.now(),
       },
     })),

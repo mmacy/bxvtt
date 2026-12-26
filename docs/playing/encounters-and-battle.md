@@ -89,7 +89,7 @@ The compendium has the rules in full. Open it with `B` and choose **Battles on a
 - **Board:** The map fills the stage. It shows the ground the party has seen, the party, and every monster that isn't invisible. Ground the party hasn't seen is dark. A creature with no picture stands as a counter with its initials, such as **G** for a goblin. Walls, closed doors, and solid rock block movement and sight. An exit is an edge of the map that a combatant crosses to leave the battle. The tip over a figure of the party gives the person's name, class, and hit points, and says whose retainer someone is or that they're a companion. Drag to pan, scroll the wheel or pinch to zoom, and use the **Board view** buttons at the bottom right to zoom, show the whole battlefield, centre on the selected character, or follow the fight.
 - **Order strip:** The strip above the board shows the round number. After **Round 1**, it shows **Before round 2** unless the **Battle** tab beside the board already names the next round. With individual initiative, the strip lists the combatants you can see in turn order. The strip shows up to three lines of names. Scroll up or down to see more. On narrow screens, scroll sideways through a single line. A faded edge marks more names beyond it. The board stays in place as combatants fall. With side initiative, the strip shows **Party** and **Enemy**. A **Free round** badge appears when the party surprises the enemy. If the party acts in phases, the strip lists **Movement**, **Missile fire**, **Spells**, and **Melee** under **Party**. Past phases appear in grey. The strip highlights the current combatant, side, or phase and scrolls to keep it in view.
 - **Battle tab:** It takes the place of **Party** in the dock, with the same key, `Alt+1`. The heading reads **Declare round 1** between rounds, **Round 1** during a round, and a heading that names the groups the party faces, such as **The goblins are acting**, while their turns play. Below the heading is the declare step, or during a round the turn panel with the **Party** list under it: every character with their hit points and one status: **Acting**, **Done**, **Waiting**, **Delayed**, **Dead**, **Takes no orders**, **Waiting to enter**, **Left the battle**, or **Spell disrupted**. While the party takes its turn in phases, every character who can act reads the same, so the list shows **Acting** and **Waiting** only when each character takes a turn of their own. A row shows no other conditions, because the turn panel's card, the tip over a figure, and the character sheet list them. Select a row to select that character. The icon button at the end of a row, named "Open Wren's character sheet" for a character called Wren, opens the sheet.
-- **Action bar:** It holds the round's buttons: **Start round**, **End turn**, **End the party's turn**, **Delay**, and **Skip**. When you can't act, it says who the table is waiting for.
+- **Action bar:** It holds the round's buttons: **Start round**, **End turn**, **End the party's turn**, **Act last**, and **Skip**. When you can't act, it says who the table is waiting for.
 - **Tool rail:** The map tools are hidden, because the board replaces the dungeon map.
 
 A character who waits off the battlefield to enter later shows **Waiting to enter** and has no figure on the board. A character who left the battle by an exit shows **Left the battle**, greyed.
@@ -201,11 +201,11 @@ The board plays the character's turn with the monsters' turns. **Confused** appe
 
 The card shows **Confused** while the condition lasts, also in a round when the saving throw succeeded.
 
-### Delay
+### Act last
 
-With individual initiative, select **Delay** (`D`) to move your character's turn to the end of the order. You can delay once per round, before the character spends any movement or takes an action. Even a blocked step counts if it costs movement. When your character's turn comes up again, the **Party** list changes from **Delayed** to **Acting**.
+With individual initiative, select **Act last** (`D`) to move your character's turn to the end of the order. You can act last once per round, before the character spends any movement or takes an action. Even a blocked step counts if it costs movement. When your character's turn comes up again, the **Party** list changes from **Delayed** to **Acting**.
 
-If you restore a save from the middle of a round, **Delay** can still appear available after a move. The game refuses the delay and tells you why.
+If you restore a save from the middle of a round, **Act last** can still appear available after a move. The game then refuses it and tells you why.
 
 ### Watch the round
 

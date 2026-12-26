@@ -131,10 +131,10 @@ export const BATTLES_ON_A_GRID: RulePage = {
       ],
     },
     {
-      title: 'Delaying',
+      title: 'Acting last',
       parts: [
         paragraph(
-          'With individual initiative, a member can delay once a round, before doing anything in their turn, to act after everyone who comes later.',
+          'With individual initiative, Act last moves a member to the end of the order. A member can act last once a round, before doing anything in their turn.',
         ),
       ],
     },

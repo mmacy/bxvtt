@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { CommandResult, FeedEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -28,7 +29,7 @@ function accepted(game: GameState): CommandResult {
   };
 }
 
-function screenOf(snapshot: Snapshot, api = createFakeApi()) {
+function screenOf(snapshot: Snapshot, api = createFakeApi(), beside: ReactNode = null) {
   return renderWithTable(
     <>
       <BattleTab />
@@ -36,6 +37,7 @@ function screenOf(snapshot: Snapshot, api = createFakeApi()) {
       <ActionBar aria-label="Party actions">
         <TacticalActions />
       </ActionBar>
+      {beside}
     </>,
     { snapshot, api },
   );
@@ -342,19 +344,52 @@ describe('confirmations', () => {
       expect(dialog).toHaveTextContent('Wren');
     });
 
-    it('turns Delay off with the reason, and leaves it on for a member who has not moved', () => {
+    it('turns Act last off with the reason, and leaves it on for a member who has not moved', () => {
       const moved = afterMoves(['character-0001']);
       if (moved.table) moved.table.settings.ruleset.individual_initiative = true;
       useTacticalUi.setState({ selected: 'character-0001' });
       const first = screenOf(moved);
-      const delay = screen.getByRole('button', { name: /^Delay/ });
+      const delay = screen.getByRole('button', { name: /^Act last/ });
       expect(delay).toHaveAttribute('aria-disabled', 'true');
       expect(delay).toHaveAccessibleDescription('Brenna has spent movement this turn.');
       first.unmount();
       const still = afterMoves([]);
       if (still.table) still.table.settings.ruleset.individual_initiative = true;
       screenOf(still);
-      expect(screen.getByRole('button', { name: /^Delay/ })).not.toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('button', { name: /^Act last/ })).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('says whom the member follows after an accepted delay, with the turn that starts next', async () => {
+      const api = createFakeApi();
+      const snapshot = afterMoves([]);
+      const view = snapshot.game?.view.encounter?.tactical;
+      if (!snapshot.game || !snapshot.table || !view)
+        throw new Error('The fixture has no battle on the grid.');
+      snapshot.table.settings.ruleset.individual_initiative = true;
+      view.order = ['character-0001', 'character-0002', 'monster-0001', 'monster-0002'];
+      view.acting = ['character-0001'];
+      const next = structuredClone(snapshot.game);
+      const after = next.view.encounter?.tactical;
+      if (!after) throw new Error('The fixture has no battle on the grid.');
+      next.revision += 1;
+      after.order = ['character-0002', 'monster-0001', 'monster-0002', 'character-0001'];
+      after.acting = ['character-0002'];
+      after.delayed = ['character-0001'];
+      // The monster that fell keeps its place in the order, and the strip doesn't show it.
+      after.combatants = after.combatants.filter(({ id }) => id !== 'monster-0002');
+      api.sendCommand.mockResolvedValue(accepted(next));
+      useTacticalUi.setState({ selected: 'character-0001' });
+      const { user } = screenOf(snapshot, api, <TacticalShortcuts />);
+      await user.click(screen.getByRole('button', { name: /^Act last/ }));
+      await waitFor(() =>
+        expect(useTacticalUi.getState().announcement?.text).toBe(
+          'Brenna follows Goblin 1 in the order. Your turn: Wren.',
+        ),
+      );
+      expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
+        character_id: 'character-0001',
+        delay: true,
+      });
     });
   });
 
