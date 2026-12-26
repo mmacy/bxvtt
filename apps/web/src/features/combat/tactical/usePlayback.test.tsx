@@ -161,13 +161,19 @@ function entryAt(game: GameState, events: unknown[]) {
   };
 }
 
-function mount(board: Board) {
+function mount(
+  board: Board,
+  { acting, motion = 'full' }: { acting?: string[]; motion?: 'full' | 'reduce' } = {},
+) {
+  const snapshot = fixtureSnapshot('tactical-round', 'player');
+  const tactical = snapshot.game?.view.encounter?.tactical;
+  if (tactical && acting) tactical.acting = acting;
   const screen = renderWithTable(
     <>
       <Panel />
       <Harness board={board} />
     </>,
-    { snapshot: fixtureSnapshot('tactical-round', 'player') },
+    { snapshot, preferences: { motion } },
   );
   const game = screen.store.getState().game as GameState;
   const send = (entry: ReturnType<typeof entryAt>) =>
@@ -598,6 +604,105 @@ describe('tactical playback', () => {
       expect(panel.at(-1)?.held).toBe(true);
       act(() => seen.current?.playback.skip());
       await waitFor(() => expect(panel.at(-1)).toMatchObject({ fresh: true, held: false }));
+    });
+
+    /** The next game, in which it's the turn of the members named, and nobody else's. */
+    const turnOf = (game: GameState, ...acting: string[]): GameState => {
+      const next = advance(game);
+      const { encounter } = next.view;
+      if (!encounter?.tactical) throw new Error('The fixture has no battle on the grid.');
+      const tactical = { ...encounter.tactical, acting };
+      return { ...next, view: { ...next.view, encounter: { ...encounter, tactical } } };
+    };
+    const passed = [...party, turn('character-0001', 'ended'), turn('character-0002', 'started')];
+
+    it.each(['before', 'after'])(
+      'holds until the board reaches the next member, with the entry %s its game',
+      async (order) => {
+        const { board, finish, current } = gatedBoard();
+        const { game, send, receive, receiveTactical } = mount(board, { acting: ['character-0001'] });
+        const mine = seen.current?.latest;
+        const first = panel.at(-1);
+        const next = turnOf(game, 'character-0002');
+        panel.length = 0;
+        if (order === 'before') send(entryAt(next, passed));
+        receive(next);
+        receiveTactical(next.revision);
+        if (order === 'after') send(entryAt(next, passed));
+        await waitFor(() => expect(current()).toBe('walk'));
+        expect(panel.length).toBeGreaterThan(0);
+        // No render runs ahead of the board, and the board's scene is still the one before.
+        for (const shown of panel) expect(shown).toMatchObject({ square: first?.square, fresh: false });
+        expect(panel.at(-1)?.held).toBe(true);
+        expect(seen.current?.playback.scene).toBe(mine);
+        finish();
+        await waitFor(() => expect(panel.at(-1)).toMatchObject({ fresh: true, held: false }));
+        expect(held()).toBe(false);
+      },
+    );
+
+    it("leaves a person's own turn alone while a friend's turn in the same phase ends on the board", async () => {
+      const { board, current } = gatedBoard();
+      const { game, send, receive, receiveTactical } = mount(board, {
+        acting: ['character-0001', 'character-0002'],
+      });
+      useTacticalUi.setState({ selected: 'character-0001' });
+      const next = turnOf(game, 'character-0001');
+      panel.length = 0;
+      send(entryAt(next, [step('character-0002'), turn('character-0002', 'ended')]));
+      receive(next);
+      receiveTactical(next.revision);
+      await waitFor(() => expect(current()).toBe('walk'));
+      expect(panel.at(-1)).toMatchObject({ revision: next.revision, fresh: true, held: false });
+      expect(panel.some((shown) => shown.held)).toBe(false);
+    });
+
+    it('never waits with reduced motion', () => {
+      const { board } = gatedBoard();
+      const { game, receive, receiveTactical } = mount(board, {
+        acting: ['character-0001'],
+        motion: 'reduce',
+      });
+      const next = turnOf(game, 'character-0002');
+      panel.length = 0;
+      receive(next);
+      receiveTactical(next.revision);
+      expect(panel.at(-1)).toMatchObject({ revision: next.revision, fresh: true, held: false });
+      expect(panel.some((shown) => shown.held)).toBe(false);
+    });
+
+    it('lets go after a short wait when the entry of a turn never comes', async () => {
+      const { board } = gatedBoard();
+      const { game, receive, receiveTactical } = mount(board, { acting: ['character-0001'] });
+      const next = turnOf(game, 'character-0002');
+      receive(next);
+      receiveTactical(next.revision);
+      expect(panel.at(-1)?.held).toBe(true);
+      await waitFor(() => expect(panel.at(-1)).toMatchObject({ fresh: true, held: false }), {
+        timeout: HOLD_GRACE_MS + 1000,
+      });
+      expect(held()).toBe(false);
+    });
+
+    it('plays the rest and lets go when the board fails', async () => {
+      const { board } = gatedBoard();
+      const report = vi.fn();
+      vi.stubGlobal('reportError', report);
+      const failing = { ...board, walk: vi.fn(() => Promise.reject(new Error('No figure.'))) };
+      const { game, send, receive, receiveTactical } = mount(failing as unknown as Board);
+      const first = turnOf(game, 'character-0001');
+      const next = turnOf(first, 'character-0002');
+      send(entryAt(first, passed));
+      send(entryAt(next, passed));
+      receive(first);
+      receive(next);
+      receiveTactical(next.revision);
+      await waitFor(() => expect(panel.at(-1)).toMatchObject({ fresh: true, held: false }));
+      expect(failing.walk).toHaveBeenCalledTimes(2);
+      expect(report).toHaveBeenCalledTimes(2);
+      vi.unstubAllGlobals();
+      expect(seen.current?.playback.playing).toBe(false);
+      expect(held()).toBe(false);
     });
 
     it('stays while a monster turn that ends the battle plays, and leaves with it', async () => {

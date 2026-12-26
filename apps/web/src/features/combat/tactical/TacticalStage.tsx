@@ -29,8 +29,15 @@ import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
 import { centreOnParty, centreOnSelected, toggleFollow, useTurnCamera } from './camera';
 import { boardField } from './field';
+import { useDropEarlyInput } from './earlyInput';
 import { useKeepOrders } from './friendOrders';
-import { useLatestTacticalView, useMyCombatants, useTacticalSelection, useTacticalSlice } from './hooks';
+import {
+  useLatestTacticalView,
+  useMyCombatants,
+  useTacticalSelection,
+  useTacticalSlice,
+  useTacticalView,
+} from './hooks';
 import { attackTargetIds } from './model';
 import { BattleKeys } from './BattleKeys';
 import { BattleSheet, useCompactBattle } from './BattleSheet';
@@ -135,6 +142,7 @@ function BoardView({
   const compact = useCompactBattle();
   // The order of play ends with the battle: the board stays under the summary, and the strip doesn't.
   const shownMode = useShownMode();
+  const shownView = useTacticalView();
   // On a phone the view controls would cover the end of a rank, so the battlefield fits beside them.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const controls = useRef<HTMLDivElement>(null);
@@ -211,7 +219,8 @@ function BoardView({
 
   return (
     <div className={frame.stage} data-tactical-stage="">
-      {shownMode === 'tactical' && <OrderStrip view={scene.view} referee={scene.referee} />}
+      {/* The strip shows the same game as the panel, so the two name the same turn. */}
+      {shownMode === 'tactical' && <OrderStrip view={shownView ?? scene.view} referee={scene.referee} />}
       <div ref={boardArea} className={frame.boardArea} data-sheet={compact || undefined}>
         <div className={styles.stage}>
           <TacticalBoard
@@ -333,6 +342,7 @@ export function TacticalStage() {
   useTacticalSelection();
   useKeepOrders();
   useResetFrame();
+  useDropEarlyInput();
   useMonstersAccount(playback.playing, playback.opening);
 
   // When the battle ends and its last round has played, the board stays, and the summary takes the map's place over

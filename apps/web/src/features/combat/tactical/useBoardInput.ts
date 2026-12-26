@@ -33,6 +33,7 @@ import {
   type Choice,
   type Place,
 } from './choices';
+import { pressedEarly } from './earlyInput';
 import { useTacticalCommands } from './hooks';
 import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
@@ -314,6 +315,7 @@ export function useBoardInput({
 
   const onClick = useCallback(
     (click: BoardClick) => {
+      if (!click.keyboard && pressedEarly()) return;
       const place = placeOf(click);
       openMenu(null);
       if (click.touch) setPointer({ place, point: click.point, touch: true });
@@ -353,11 +355,12 @@ export function useBoardInput({
   const onChoose = useCallback(
     (at: BoardCursor): boolean => {
       if (pick?.kind !== 'multi') return false;
+      if (!turn) return true;
       const creature = creatureAt(placeOf(at));
       if (creature !== null) setPicks(togglePick(pick, creature));
       return true;
     },
-    [pick, creatureAt, setPicks],
+    [pick, turn, creatureAt, setPicks],
   );
 
   const onCursor = useCallback(

@@ -1,16 +1,19 @@
-import type { FeedEntry, GameState } from '@bxvtt/shared/protocol';
+import type { FeedEntry, GameState, TacticalState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShownModeProvider, useCombatStage, useHeldMode, usePreferences } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { ActionBar } from '@/ui';
 import { StoryProvider } from '../../feed';
 import { Stage } from '../../table/Stage';
 import { BattleTab } from './BattleTab';
+import type { Board } from './board';
 import { installCanvas } from './board/testSupport';
 import { resetPickState, usePickState } from './pick';
 import { PickKeys } from './PickKeys';
 import { resetTacticalUi, useTacticalUi } from './state';
+import { TacticalActions } from './TacticalActions';
 import { TacticalStage } from './TacticalStage';
 
 /** A drawing path that accepts every call, for the map that returns once the board leaves. */
@@ -438,6 +441,153 @@ describe('a game update while the board plays', () => {
     expect(board.tokens.get('character-0001')?.square).toEqual(to);
     act(() => store.getState().receiveGame(update(game.revision + 2)));
     expect(board.tokens.get('character-0001')?.square).toEqual(to);
+  });
+});
+
+describe('a turn that passes while the board plays', () => {
+  /** Brenna's attack passes the turn to Wren, under individual initiative, and the board stops at the blow. */
+  async function passing(entry: 'before' | 'after' = 'before') {
+    sizeCanvas();
+    const { api, snapshot } = round();
+    snapshot.table.settings.ruleset.individual_initiative = true;
+    if (snapshot.game) snapshot.game.ruleset = undefined;
+    const field = snapshot.game?.view.encounter?.tactical;
+    const turns = snapshot.tactical?.turns;
+    const move = turns?.['character-0002']?.moves[0];
+    if (!field || !turns || !move) throw new Error('The fixture has no turn for Wren.');
+    field.order = field.combatants.map(({ id }) => id);
+    field.acting = ['character-0001'];
+    const wren = turns['character-0002'];
+    delete turns['character-0002'];
+    const { store, user } = renderWithTable(
+      <>
+        <TacticalStage />
+        <BattleTab />
+        <ActionBar aria-label="Party actions">
+          <TacticalActions />
+        </ActionBar>
+      </>,
+      { snapshot, api },
+    );
+    const board = useTacticalUi.getState().board;
+    if (!board) throw new Error('The stage has no board.');
+    let land: () => void = () => undefined;
+    vi.spyOn(board, 'strike').mockReturnValue(new Promise((done) => (land = done)));
+    const game = structuredClone(store.getState().game as GameState);
+    const tactical = structuredClone(store.getState().tactical as TacticalState);
+    const next = game.view.encounter?.tactical;
+    if (!next) throw new Error('The battle is gone.');
+    game.revision += 1;
+    next.acting = ['character-0002'];
+    const turn = (id: string, code: string) => ({
+      event_type: 'tactical_turn',
+      code: `tactical.turn.${code}`,
+      visibility: 'player',
+      combatant_id: id,
+    });
+    const entryOf = {
+      ...letGo(game, (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1),
+      command_type: 'take_tactical_action',
+      events: [
+        {
+          event_type: 'attack_rolled',
+          code: 'combat.attack.missed',
+          visibility: 'player',
+          attacker_id: 'character-0001',
+          defender_id: 'monster-0001',
+        },
+        turn('character-0001', 'ended'),
+        turn('character-0002', 'started'),
+      ],
+    } as unknown as FeedEntry;
+    const send = () => store.getState().receive({ type: 'feed', entry: entryOf });
+    act(() => {
+      if (entry === 'before') send();
+      // The answer to the player's own command asks for the next member.
+      useTacticalUi.getState().setReselect(true);
+      store.getState().receiveGame(game);
+      store.getState().receiveTactical({
+        ...tactical,
+        revision: game.revision,
+        turns: wren ? { 'character-0002': wren } : {},
+      });
+      if (entry === 'after') send();
+    });
+    await waitFor(() => expect(board.strike).toHaveBeenCalled());
+    return {
+      api,
+      board,
+      user,
+      square: [move.square[0], move.square[1]] as [number, number],
+      land: () => land(),
+    };
+  }
+
+  /** Whose turn each part of the screen shows: the strip, the yellow figure, the badge, the action bar, and the announcement. */
+  function shownTurn() {
+    const strip = document.querySelector('[data-strip-places] [aria-current="step"]');
+    const figures = [...(useTacticalUi.getState().board?.tokens.values() ?? [])];
+    const row = screen.getByText('Acting', { selector: 'li *' }).closest('li');
+    return {
+      strip: strip?.getAttribute('aria-label'),
+      figure: figures.filter((figure) => figure.selected).map((figure) => figure.id),
+      badge: /Brenna|Wren/.exec(row?.textContent ?? '')?.[0],
+      end: screen.getByRole('button', { name: /^End \w+'s turn/ }).textContent?.match(/End (\w+)/)?.[1],
+      said: useTacticalUi.getState().announcement?.text,
+    };
+  }
+
+  const brennas = { strip: 'Brenna, acting', figure: ['character-0001'], badge: 'Brenna', end: 'Brenna' };
+  const wrens = { strip: 'Wren, acting', figure: ['character-0002'], badge: 'Wren', end: 'Wren' };
+
+  it.each(['before', 'after'] as const)(
+    'changes everything at the same time once the board gets there, with the entry %s its game',
+    async (entry) => {
+      const { land } = await passing(entry);
+      expect(shownTurn()).toMatchObject(brennas);
+      expect(shownTurn().said ?? '').not.toContain('Wren');
+      expect(screen.getByRole('button', { name: /^End Brenna's turn/ })).toBeDisabled();
+      await act(async () => land());
+      await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+      expect(shownTurn().said).toContain('Your turn: Wren.');
+      expect(screen.getByRole('button', { name: /^End Wren's turn/ })).toBeEnabled();
+    },
+  );
+
+  it('changes everything on Skip, which stays while the board plays', async () => {
+    const { user, land } = await passing();
+    const board = useTacticalUi.getState().board;
+    vi.spyOn(board as Board, 'rush').mockImplementation(() => land());
+    await user.click(screen.getByRole('button', { name: /^Skip/ }));
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    expect(screen.queryByRole('button', { name: /^Skip/ })).not.toBeInTheDocument();
+  });
+
+  it('drops the clicks and the keys that come before the turn does', async () => {
+    const { api, board, square, user, land } = await passing();
+    chooseSquare(square);
+    const [clientX, clientY] = board.pointOf(square) ?? [0, 0];
+    const canvas = screen.getByRole('application');
+    const pointer = (type: string) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX, clientY });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+      act(() => void canvas.dispatchEvent(event));
+    };
+    pointer('pointerdown');
+    pointer('pointerup');
+    await user.keyboard('e');
+    // This press ends once Wren's turn is on screen, and it was for the turn before.
+    pointer('pointerdown');
+    await act(async () => land());
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    pointer('pointerup');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    pointer('pointerdown');
+    pointer('pointerup');
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ character_id: 'character-0002' });
   });
 });
 

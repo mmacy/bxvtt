@@ -131,12 +131,12 @@ export function usePartyIds(): ReadonlySet<string> {
   return useMemo(() => new Set(partyIdsOf(view ?? undefined).all), [view]);
 }
 
-/** The game and its turns when they can be sent from, or `null`. */
-function currentTurns(store: TableStore): { game: GameState; turns: TacticalState['turns'] } | null {
+/** The game and its turns when they can be sent from, or `null`, such as while the board still plays the turn before. */
+export function currentTurns(store: TableStore): { game: GameState; turns: TacticalState['turns'] } | null {
   const { game, tactical } = store.getState();
   // A state older than the game's is not one to send from.
   if (tactical === null || game === null || tactical.revision < game.revision) return null;
-  // Nor is one from which the board has yet to play a turn that the game took.
+  // Nor is one whose turn the board has yet to reach.
   if (heldGame(useFrame.getState().before, game) !== null) return null;
   return { game, turns: tactical.turns };
 }

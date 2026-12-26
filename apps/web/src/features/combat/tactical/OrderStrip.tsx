@@ -8,7 +8,7 @@ import type { TacticalView } from '@bxvtt/shared/bxapi';
 import type { RefereeState } from '@bxvtt/shared/protocol';
 import { creatureNames, memberName } from '@bxvtt/shared/text';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { usePreferences, useRefereeLens, useTextContext } from '@/app';
+import { useTextContext } from '@/app';
 import { Badge, Icon, useReducedMotion } from '@/ui';
 import { useCompactBattle } from './BattleSheet';
 import { useFrame } from './frame';
@@ -19,7 +19,6 @@ import {
   clipOf,
   NOT_CLIPPED,
   type Clip,
-  greyed,
   PHASE_NAMES,
   placeName,
   placesHeight,
@@ -28,6 +27,7 @@ import {
   type PlaceState,
   type Segment,
   type Strip,
+  viewSoFar,
 } from './order';
 import { refereeMonsterName, unseenMonsters } from './tokens';
 import styles from './frame.module.css';
@@ -217,31 +217,21 @@ function SegmentPlace({ segment, free }: { segment: Segment; free: boolean }) {
   );
 }
 
-/** Whether the dock's Battle tab is open beside the stage, where it names the round in its own heading. */
-function usePanelHeading(): boolean {
-  const compact = useCompactBattle();
-  const collapsed = usePreferences((s) => s.dockCollapsed);
-  const tab = usePreferences((s) => s.dockTab);
-  const lens = useRefereeLens();
-  // A stored Referee tab shows the Battle tab for someone without the lens.
-  return !compact && !collapsed && (tab === 'party' || (tab === 'referee' && !lens));
-}
-
 /**
  * The strip for the scene on the board.
  *
  * @param props.view - The tactical view the board shows.
  * @param props.referee - The referee's state, for a referee with the lens on, and `null` for everyone else.
  */
-export function OrderStrip({ view, referee }: { view: TacticalView; referee: RefereeState | null }) {
+export function OrderStrip({ view: shown, referee }: { view: TacticalView; referee: RefereeState | null }) {
+  const played = useFrame((s) => (s.before === null ? null : s.played));
+  const view = useMemo(() => viewSoFar(shown, played), [shown, played]);
   const ctx = useTextContext();
   const encounter = useShownEncounter();
   const groups = encounter?.groups;
   const individual = useIndividualInitiative();
   const phases = useSideTurns() === 'phases';
   const playing = useFrame((s) => s.playingTurn);
-  const lastStrip = useFrame((s) => s.lastStrip);
-  const setLastStrip = useFrame((s) => s.setLastStrip);
   const host = useRef<HTMLDivElement>(null);
   const grid = referee?.battle?.grid ?? null;
 
@@ -261,17 +251,19 @@ export function OrderStrip({ view, referee }: { view: TacticalView; referee: Ref
     return refereeMonsterName(referee, id) ?? 'Monster';
   };
 
-  const strip: Strip = useMemo(() => {
-    const live = buildStrip({ view, grid, unseen, individual, phases, playing });
-    if (live.kind !== 'none') return live;
-    // Round 0 has no last round, and a monster the party can't see shows only while the lens is on.
-    return lastStrip && view.round > 0 ? greyed(lastStrip, live.label, playing, referee !== null) : live;
-  }, [view, grid, unseen, individual, phases, playing, lastStrip, referee]);
-
-  // The round that is open becomes the last round's order when it ends.
-  useEffect(() => {
-    if (view.round_open) setLastStrip(buildStrip({ view, grid, unseen, individual, phases, playing: null }));
-  }, [view, grid, unseen, individual, phases, setLastStrip]);
+  const strip: Strip = useMemo(
+    () =>
+      buildStrip({
+        view,
+        // The referee's own order is the one from before a round that has just opened on the board.
+        grid: view.round === shown.round ? grid : null,
+        unseen,
+        individual,
+        phases,
+        playing,
+      }),
+    [view, shown.round, grid, unseen, individual, phases, playing],
+  );
 
   const acting =
     strip.kind === 'order'
@@ -280,31 +272,26 @@ export function OrderStrip({ view, referee }: { view: TacticalView; referee: Ref
         ? strip.segments.find((segment) => segment.state === 'acting')?.side
         : undefined;
   const free = encounter?.party_free_round === true;
-  // Between rounds, the dock's Battle tab heads the round when it is open beside the stage, so the strip doesn't.
-  const panelHeads = usePanelHeading();
-  const label = view.round_open || !panelHeads ? strip.label : '';
+  const { label } = strip;
   const freeBadge = free && strip.kind === 'order';
   const wraps = !useCompactBattle();
-  useRoundHeight(host, wraps, `${view.round}:${strip.kind}`);
-  const clip = useKeepInView(host, wraps, `${strip.label}:${acting ?? ''}:${view.phase ?? ''}:${label}`);
-  const empty = label === '' && !freeBadge && strip.kind === 'none';
+  // Between rounds the strip keeps the height of the last round, so the board stays in place.
+  useRoundHeight(host, wraps, `${view.round}`);
+  const clip = useKeepInView(host, wraps, `${label}:${acting ?? ''}:${view.phase ?? ''}`);
 
   return (
     <div
       className={styles.strip}
-      hidden={empty}
       data-wraps={wraps || undefined}
       data-fade-start={clip.start || undefined}
       data-fade-end={clip.end || undefined}
       style={{ '--strip-label': `${clip.labelWidth}px` } as React.CSSProperties}
     >
       <div ref={host} className={styles.scroller} tabIndex={clip.scrolls ? 0 : undefined}>
-        {(label !== '' || freeBadge) && (
-          <span className={styles.label} data-strip-label>
-            {label}
-            {freeBadge && <Badge tone="info">Free round</Badge>}
-          </span>
-        )}
+        <span className={styles.label} data-strip-label>
+          {label}
+          {freeBadge && <Badge tone="info">Free round</Badge>}
+        </span>
         {strip.kind === 'order' && (
           <ol className={styles.places} data-strip-places aria-label={`Turn order, round ${view.round}`}>
             {strip.entries.map((entry) => (

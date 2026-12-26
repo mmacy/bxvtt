@@ -11,9 +11,10 @@
  * entries that arrive, and releases the hold when it has played every entry up to the game's revision. When no entry
  * comes, which is the case for a command that has no events, the hold ends after a short wait.
  *
- * The panel and the action bar follow the game at once, so nobody waits for an animation, but for one case: an entry with
- * turns that the game takes, a monster's or a confused member's. From its arrival until the board has played it, the
- * playback keeps the game from before it in `useFrame`, and the panel and the action bar show that game.
+ * The panel, the order strip, and the action bar follow the game at once, so nobody waits for an animation, but for one
+ * case: a command that passes the turn, as `turnHold.ts` says. From the arrival of its game or its entry until the board
+ * has played it, the playback keeps the game from before it in `useFrame`, and the screen shows that game. With reduced
+ * motion the board takes no time, so nothing is held.
  */
 import type {
   CompanionView,
@@ -40,7 +41,7 @@ import {
   usePreferences,
   useReduceMotion,
   useRefereeLens,
-  useTableStore,
+  useTableStoreApi,
   useTextContext,
   type PlaybackSpeed,
 } from '@/app';
@@ -55,6 +56,7 @@ import { trackTurn, useFrame, type GameMoment } from './frame';
 import { useMyCombatants } from './hooks';
 import { useTacticalUi } from './state';
 import { monsterBadges, monsterLook, type TokenInput } from './tokens';
+import { eventsPassTurn, turnPasses } from './turnHold';
 import {
   markOpeningPlayed,
   opensWithMonstersActing,
@@ -224,39 +226,23 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   if (shownNow !== null && shownNow !== lastScene) setLastScene(shownNow);
   const speed = reduce ? 0 : SPEED_FACTORS[speedSetting];
 
-  // The games of the two newest revisions. An entry that arrives after its game holds the one before that.
-  const tactical = useTableStore((s) => s.tactical);
-  const moments = useRef<{ newest: GameMoment | null; earlier: GameMoment | null }>({
-    newest: null,
-    earlier: null,
-  });
-  useLayoutEffect(() => {
-    const newest = game === null ? null : momentOf(game, tactical);
-    const known = moments.current;
-    moments.current = {
-      newest,
-      earlier: known.newest?.game.revision === newest?.game.revision ? known.earlier : known.newest,
-    };
-  }, [game, tactical]);
-
   // The newest things the playback reads, which change while it runs.
   const mine = useMyCombatants();
-  const live = useRef({ latest, ctx, lens, hitDiceOf, revision, partyIds, mine });
-  useEffect(() => {
-    live.current = { latest, ctx, lens, hitDiceOf, revision, partyIds, mine };
+  const live = useRef({ latest, ctx, lens, hitDiceOf, revision, partyIds, mine, speed });
+  useLayoutEffect(() => {
+    live.current = { latest, ctx, lens, hitDiceOf, revision, partyIds, mine, speed };
   });
 
   const queue = useRef<QueuedEntry[]>([]);
-  // The panel holds the game from before the first entry that is left with turns the game takes.
-  const setBefore = useFrame((s) => s.setBefore);
-  const holdPanel = useCallback(
-    (playingNow: QueuedEntry | null) => {
-      const next = [playingNow, ...queue.current].find((item) => item != null && item.before !== null);
-      setBefore(next?.before ?? null);
-    },
-    [setBefore],
-  );
   const current = useRef<QueuedEntry | null>(null);
+  // The game from before a turn that passed, while the entry that passed it is on its way.
+  const awaited = useRef<{ before: GameMoment; revision: number } | null>(null);
+  const setBefore = useFrame((s) => s.setBefore);
+  /** Holds the panel on the game from before the first entry left that passes the turn, or lets it go. */
+  const holdPanel = useCallback(() => {
+    const next = [current.current, ...queue.current].find((item) => item != null && item.before !== null);
+    setBefore(next?.before ?? awaited.current?.before ?? null);
+  }, [setBefore]);
   const running = useRef(false);
   const skipped = useRef(false);
   const beats = useRef(0);
@@ -266,7 +252,43 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   const mountRevision = useRef(revision);
   const openingQueued = useRef(false);
 
-  const release = useCallback(() => setHold(null), []);
+  const release = useCallback(() => {
+    setHold(null);
+    awaited.current = null;
+    holdPanel();
+  }, [holdPanel]);
+
+  // The game from before the newest one, which an entry that arrives after its game holds.
+  const earlier = useRef<GameMoment | null>(null);
+  const store = useTableStoreApi();
+  useLayoutEffect(() => {
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    // The store tells this before the screen renders, so no render runs ahead of the board.
+    const stop = store.subscribe(({ game: now }, { game: was, tactical }) => {
+      if (now === null || was === null || now.revision === was.revision) return;
+      const before = momentOf(was, tactical);
+      earlier.current = before;
+      if (live.current.speed === 0 || !turnPasses(was, now, useTacticalUi.getState().selected)) return;
+      const playsIt = [current.current, ...queue.current].find(
+        (item) => item != null && item.entry.revision > was.revision && item.entry.revision <= now.revision,
+      );
+      if (playsIt != null) playsIt.before ??= before;
+      else if (now.revision > covered.current) {
+        awaited.current ??= { before, revision: now.revision };
+        awaited.current.revision = now.revision;
+        clearTimeout(grace);
+        grace = setTimeout(() => {
+          awaited.current = null;
+          holdPanel();
+        }, HOLD_GRACE_MS);
+      }
+      holdPanel();
+    });
+    return () => {
+      stop();
+      clearTimeout(grace);
+    };
+  }, [store, holdPanel]);
 
   const helpers = useCallback((): StageHelpers => {
     const { ctx: names, latest: scene, hitDiceOf: sizes } = live.current;
@@ -337,15 +359,22 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
     try {
       for (let item = queue.current.shift(); item; item = queue.current.shift()) {
         current.current = item;
-        holdPanel(item);
+        useFrame.getState().setPlayed(null);
+        holdPanel();
         const board = boardRef.current;
-        if (board !== null) await playEntry(item.entry, board);
+        try {
+          if (board !== null) await playEntry(item.entry, board);
+        } catch (error) {
+          // The board shows the settled scene when the playback ends, so an entry that it can't play stops nothing.
+          reportError(error);
+        }
         const { seq } = item.entry;
         setTold((now) => (seq <= now.done ? now : { done: seq, partial: null }));
       }
     } finally {
       current.current = null;
-      holdPanel(null);
+      useFrame.getState().setPlayed(null);
+      holdPanel();
       running.current = false;
       skipped.current = false;
       boardRef.current?.endRush();
@@ -376,19 +405,28 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
         if (after !== null)
           setHold((current) => current ?? sceneBefore(after, events, entry.hit_points_before));
       }
-      const { newest, earlier } = moments.current;
-      const gameActs = events.some(monsterActed) || confusedTurns(events, entry.confused_turns).length > 0;
-      const before = [newest, earlier].find(
-        (moment) => moment !== null && moment.game.revision < entry.revision,
-      );
-      queue.current.push({ entry, before: gameActs ? (before ?? null) : null });
+      const { game: newest, tactical } = store.getState();
+      const { selected } = useTacticalUi.getState();
+      const waited = awaited.current;
+      // The game that the panel holds already, or the newest one from before the entry.
+      const before =
+        [waited?.before, newest === null ? null : momentOf(newest, tactical), earlier.current].find(
+          (moment) => moment != null && moment.game.revision < entry.revision,
+        ) ?? null;
+      const passes =
+        eventsPassTurn(events, selected) ||
+        confusedTurns(events, entry.confused_turns).length > 0 ||
+        (before !== null && newest !== null && turnPasses(before.game, newest, selected));
+      const holds = live.current.speed > 0 && (waited !== null || passes);
       covered.current = Math.max(covered.current, entry.revision);
+      if (waited !== null && covered.current >= waited.revision) awaited.current = null;
+      queue.current.push({ entry, before: holds ? before : null });
     }
     setCoveredRevision(covered.current);
-    holdPanel(current.current);
+    holdPanel();
     if (skipped.current) boardRef.current?.rush();
     void pump();
-  }, [feed, sessionId, pump, holdPanel, boardRef]);
+  }, [feed, sessionId, pump, holdPanel, boardRef, store]);
 
   // The entry that opened the battle plays once, when the screen mounts. The board comes a moment after the screen,
   // once its canvas is in place, so the entry waits for it.

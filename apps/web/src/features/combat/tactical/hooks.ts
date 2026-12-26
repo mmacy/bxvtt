@@ -5,10 +5,10 @@
  * The tactical state arrives in a frame of its own after the game frame, so for a moment the game can be newer than
  * the state. {@link useTacticalSlice} says so with `fresh`, and the screen offers nothing from a state that isn't.
  *
- * While the board plays turns that the game takes, a monster's or a confused member's, these hooks read the game from
- * before the command that ran them, so the panel, the action bar, and the keys don't run ahead of the board. The slice
- * isn't `fresh` then, so nobody can act on that older game. After any other command they follow the game at once,
- * whatever the board still plays, so nobody waits for an animation.
+ * Until the board has played a command that passed the turn, these hooks read the game from before it, so the panel, the
+ * order strip, the action bar, and the keys don't run ahead of the board. The slice isn't `fresh` then, so nobody can act
+ * on that older game. After any other command, such as a move, they follow the game at once, whatever the board still
+ * plays, so nobody waits for an animation.
  */
 import type {
   EncounterGroupView,
@@ -288,7 +288,9 @@ export function useTacticalSelection(): void {
       const next = nextMember({ acting: mineActing, selected, phase, workOf });
       if (next !== null && next !== selected) {
         setSelected(next);
-        announce(`${memberName(next, ctx)} selected.`, false, state.revision);
+        // "Your turn: Wren." names a member whose turn alone has just started, and this would take its place.
+        if (mineActing.length > 1 || before?.includes(next) !== false)
+          announce(`${memberName(next, ctx)} selected.`, false, state.revision);
       }
       return;
     }

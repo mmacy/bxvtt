@@ -133,7 +133,7 @@ export function BattleTab() {
   const { state } = useTacticalSlice();
   if (view === null || state === null) return null;
   return (
-    <div className={styles.panel}>
+    <div className={styles.panel} data-battle-panel="">
       <BattleHeading />
       <BattleBody />
     </div>

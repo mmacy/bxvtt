@@ -131,7 +131,7 @@ function actsBefore(view: TacticalView | null | undefined, id: string): string |
 /** The commands of a battle on the grid. */
 export function TacticalActions() {
   const view = useTacticalView();
-  const { state, fresh } = useTacticalSlice();
+  const { state, fresh, held } = useTacticalSlice();
   const mine = useMyCombatants();
   const workOf = useWorkOf();
   const ctx = useTextContext();
@@ -380,6 +380,7 @@ export function TacticalActions() {
           keepLabel
           icon="user"
           secondary={holder === null}
+          disabled={held}
           onClick={() => takeOrders(toTake, holder)}
         />
       )}
