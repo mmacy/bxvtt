@@ -200,10 +200,16 @@ export function TacticalActions() {
     if (!canDelay || delayRefusal !== null || !ready || busy) return;
     const result = await commands.delay(current);
     if (result.status !== 'accepted') return;
-    // The order strip shows the new place, and a screen reader hears it.
-    const before = actsBefore(store.getState().game?.view.encounter?.tactical, current);
+    // The order strip shows the new place, and a screen reader hears it. A save that was restored meanwhile is
+    // another game, so the answer no longer says anything about the one on screen.
+    const { game: answered } = result.result;
+    if (store.getState().game?.session_id !== answered.session_id) return;
+    const before = actsBefore(answered.view.encounter?.tactical, current);
     if (before !== null)
-      announceResult(`${memberName(current, ctx)} follows ${entityName(before, ctx)} in the order.`);
+      announceResult(
+        `${memberName(current, ctx)} follows ${entityName(before, ctx)} in the order.`,
+        answered.revision,
+      );
   };
   const doSkip = () => skip?.();
 

@@ -13,8 +13,8 @@ test.describe.configure({ mode: 'parallel' });
 
 const NAMES = ['Flarg', 'Tinks', 'Clarence', 'Mazpar'] as const;
 
-/** A table with a referee, where Sam plays a party of four in the corridor of the priory. */
-async function corridorTable(crew: Crew, seed: number) {
+/** A table with a referee, where Sam plays a party of four in the corridor of the priory. Each name ends in the title. */
+async function corridorTable(crew: Crew, seed: number, title = '') {
   const ruth = await crew.person('Ruth');
   const sam = await crew.person('Sam');
   const setup = await setupTable({
@@ -24,14 +24,14 @@ async function corridorTable(crew: Crew, seed: number) {
     party: [
       {
         owner: sam,
-        name: 'Flarg',
+        name: `Flarg${title}`,
         classId: 'fighter',
         buy: ['leather', 'sword', 'torch', 'tinder_box'],
         equip: ['leather', 'sword'],
       },
-      { owner: sam, name: 'Tinks', classId: 'thief' },
-      { owner: sam, name: 'Clarence', classId: 'cleric' },
-      { owner: sam, name: 'Mazpar', classId: 'magic_user' },
+      { owner: sam, name: `Tinks${title}`, classId: 'thief' },
+      { owner: sam, name: `Clarence${title}`, classId: 'cleric' },
+      { owner: sam, name: `Mazpar${title}`, classId: 'magic_user' },
     ],
     adventure: ADVENTURES.bell,
     seed,
@@ -43,7 +43,7 @@ async function corridorTable(crew: Crew, seed: number) {
   const memberId = (name: string) => game.seats.find((seat) => seat.name === name)?.member_id ?? '';
   await send(sam.client, tableId, {
     command_type: 'light_source',
-    character_id: memberId('Flarg'),
+    character_id: memberId(`Flarg${title}`),
     item_id: 'torch',
     until_lit: true,
   });
@@ -193,7 +193,7 @@ test('the order strip scrolls beyond three lines, and keeps the acting combatant
 test('a delayed turn comes back as acting, and a member who has moved can only end their turn', async ({
   crew,
 }) => {
-  const table = await corridorTable(crew, 5);
+  const table = await corridorTable(crew, 5, ' of the Drowned Bell');
   const { sam, tableId, memberId } = table;
   await startRound(table, 2);
   const { page } = sam;
@@ -203,10 +203,16 @@ test('a delayed turn comes back as acting, and a member who has moved can only e
 
   const first = await whoActs(sam);
   // The label is the one place that says where the turn goes, so it stays on a phone too.
-  const label = delay.locator('[data-button-label]');
-  await expect(label).toBeVisible();
+  const cutOff = () =>
+    delay.locator('[data-button-label]').evaluate((label) => {
+      const words = document.createRange();
+      words.selectNodeContents(label);
+      return words.getBoundingClientRect().width - label.getBoundingClientRect().width;
+    });
+  expect(await cutOff()).toBeLessThan(1);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(label).toBeVisible();
+  await expect(page.getByRole('button', { name: `End ${first}'s turn` })).toBeVisible();
+  await expect.poll(cutOff).toBeLessThan(1);
   await screenshot(page, 'act-last-phone');
   await page.setViewportSize({ width: 1440, height: 900 });
   await delay.click();

@@ -390,6 +390,29 @@ describe('confirmations', () => {
         character_id: 'character-0001',
         delay: true,
       });
+
+      it('says nothing of an answer that comes after another save was restored', async () => {
+        const api = createFakeApi();
+        const snapshot = afterMoves([]);
+        const { game, table } = snapshot;
+        if (!game || !table || !game.view.encounter?.tactical) throw new Error('The fixture has no battle.');
+        table.settings.ruleset.individual_initiative = true;
+        let answer = () => {};
+        api.sendCommand.mockReturnValue(
+          new Promise<CommandResult>((resolve) => {
+            answer = () => resolve(accepted(game));
+          }),
+        );
+        useTacticalUi.setState({ selected: 'character-0001' });
+        const { user, store } = screenOf(snapshot, api);
+        await user.click(screen.getByRole('button', { name: /^Act last/ }));
+        act(() => store.setState({ game: { ...game, session_id: 'restored', revision: game.revision + 9 } }));
+        await act(async () => {
+          answer();
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(useTacticalUi.getState().announcement?.text ?? '').not.toContain('follows');
+      });
     });
   });
 
