@@ -101,7 +101,7 @@ describe('group counts through a round', () => {
 
   it('names a lone goblin as one when it runs and dies', () => {
     expect(texts(round(loneGoblinRuns, { before: 1, size: 2 }))).toEqual([
-      'The goblin breaks and runs.',
+      "The goblin's morale breaks.",
       'The goblin is now 80 feet away.',
       'Goblin 2 dies.',
     ]);
@@ -123,7 +123,7 @@ describe('group counts through a round', () => {
       'Fighter 2 closes in to 5 feet from the goblin.',
     ]);
     expect(texts(round(loneGoblinRuns, { size: 2 }))).toEqual([
-      'The goblins break and run.',
+      "The goblins' morale breaks.",
       'The goblins are now 80 feet away.',
       'Goblin 2 dies.',
     ]);
@@ -209,7 +209,7 @@ describe('group counts through a round', () => {
         items: {},
       },
     };
-    expect(texts(entry)).toEqual(['The goblin breaks and runs.', 'The goblin is now 10 feet away.']);
+    expect(texts(entry)).toEqual(["The goblin's morale breaks.", 'The goblin is now 10 feet away.']);
   });
 
   it('has no counts for an entry without them', () => {

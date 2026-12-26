@@ -100,15 +100,19 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
       go: () => void,
     ) => {
       const words = (battle: BattleNow) => {
-        const { view: field, turns, phase, workOf } = battle;
+        const { view: field, turns, phase, workOf, moved } = battle;
         if (!offered(turns[memberId])) return null;
         const passed = leftBehind({ acting: field.acting, actor: memberId, phase, actionPhase, workOf });
         if (passed.length === 0) return null;
         return confirm.endPhases(
-          passed.map((entry) => ({
-            phase: entry.phase,
-            names: entry.ids.map((id) => memberName(id, battle.ctx)),
-          })),
+          passed.map(({ phase: left, ids }) => {
+            const partly = left === 'movement' ? ids.filter((id) => moved.has(id)) : [];
+            return {
+              phase: left,
+              names: ids.filter((id) => !partly.includes(id)).map((id) => memberName(id, battle.ctx)),
+              moved: partly.map((id) => memberName(id, battle.ctx)),
+            };
+          }),
           verb,
         );
       };
