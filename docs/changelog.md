@@ -17,8 +17,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A page on designing adventures for play with no referee (docs):** [Design an adventure for play with no referee](adventures/designing-for-no-referee.md) covers choices, people, room texts, danger, and endings.
 - **`by_itself` in the request that opens a round on a grid (`@bxvtt/server`, `@bxvtt/shared`):** A client that opens a round without the user asking sends `by_itself: true` to `POST /api/tables/{t}/game/tactical/round`, or passes `byItself` to `openTacticalRound`. If the round is already open, the server doesn't send the user a `table_changed` notice.
 
+### Changed
+
+- **A shorter wait on your turn (`@bxvtt/server`):** When you play with friends and no referee, the game marks you as away after 1 minute without input on your turn in a battle on a grid with individual initiative. A friend who is present can then give orders for your characters. The limit for other waits for input stays at 2 minutes.
+
 ### Fixed
 
+- **Taking over a character starts a fresh count (`@bxvtt/server`):** In games with no referee, the server no longer counts time before a friend gave you a character or time from an earlier wait in the round. If you delay, the count starts again when your turn comes back. It also starts again when the game goes back to a save.
 - **Giving an item and waking a sleeper ask before they end a phase (`@bxvtt/web`):** In a battle on a grid, both count as acts of the spells phase. Before, they ended the movement and missile fire phases for the whole party without asking.
 - **A question in a battle on a grid follows the battle (`@bxvtt/web`):** While a question such as **End the movement phase?** is open, it names only the characters who still lose something. It closes when its action is no longer possible, when nobody loses anything by it, or when the battle ends. When the words of an open question change, or another question takes its place, the confirm button does nothing for half a second, so a double click can't answer words you haven't read.
 - **Waiting for your phase doesn't make you away (`@bxvtt/server`):** In a battle on a grid in a game with no referee, the 2 minutes without input don't count while someone else has something to do in an earlier phase.
