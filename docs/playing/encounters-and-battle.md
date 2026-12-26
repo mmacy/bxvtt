@@ -211,7 +211,7 @@ If you restore a save from the middle of a round, **Delay** can still appear ava
 
 A battle opens on the whole battlefield. When the first turn of round 1 starts, the board closes in on the character or monster who acts, with squares 48 pixels wide. A battlefield that fits the screen at that size or larger stays whole. If you open the game in the middle of a battle, the board starts close in.
 
-From then on the board follows the fight. It pans when a turn starts out of view, and when someone walks or is attacked out of view. It keeps more room around a character you command. It never moves for something already in view, and it doesn't change the size of the squares. With reduced motion, or when you skip, it jumps instead of gliding.
+From then on the board follows the fight. It pans when a turn starts out of view, and when someone walks or is attacked out of view. It keeps more room around a character you command. It never moves for something already in view, and it doesn't change the size of the squares. With reduced motion, or when you skip, it jumps instead of gliding. On a phone, it also pans when the **Battle** sheet opens over whoever acts.
 
 Two of the **Board view** buttons are switches:
 
