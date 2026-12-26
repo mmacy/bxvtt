@@ -53,18 +53,24 @@ describe('the table ruleset', () => {
     const { items } = await alice.client.listRulesets();
     expect(items.map((item) => item.id)).toEqual(['standard', 'creation_house_rules']);
     const [standard, house] = items;
-    expect(standard?.ruleset).toEqual({ ...OSRLIB_DEFAULTS, hp_reroll_at_first_level: true });
+    const ours = {
+      hp_reroll_at_first_level: true,
+      individual_initiative: true,
+      combat_mode: 'tactical',
+    } as const;
+    expect(standard?.ruleset).toEqual({ ...OSRLIB_DEFAULTS, ...ours });
     const example = JSON.parse(
       await readFile(join(findRepoRoot(), 'apps/server/rulesets/creation_house_rules.json'), 'utf8'),
     ) as Ruleset;
     expect(example).toMatchObject({ ability_score_method: '4d6_drop_lowest', max_hp_at_first_level: true });
-    expect(house?.ruleset).toEqual({ ...OSRLIB_DEFAULTS, ...example, hp_reroll_at_first_level: true });
+    expect(house?.ruleset).toEqual({ ...OSRLIB_DEFAULTS, ...example, ...ours });
     const anonymous = await fetch(`${server.url}/api/rulesets`);
     expect(anonymous.status).toBe(401);
   });
 
   it('gives a new table the standard ruleset, no rerolls, and no sub-par restart', async () => {
-    const table = await referee.client.getTable(tableId);
+    const table = await referee.client.createTable({ name: 'As it starts' });
+    await alice.client.joinTable(table.invite_code);
     const { items } = await referee.client.listRulesets();
     expect(table.settings).toMatchObject({
       ruleset: items[0]?.ruleset,
@@ -72,7 +78,7 @@ describe('the table ruleset', () => {
       sub_par_restart: false,
     });
     // Every member reads the same settings.
-    expect((await alice.client.getTable(tableId)).settings).toEqual(table.settings);
+    expect((await alice.client.getTable(table.id)).settings).toEqual(table.settings);
   });
 
   it('lets only a referee change the rules, and merges a partial ruleset into the stored one', async () => {

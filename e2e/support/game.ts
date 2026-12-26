@@ -9,7 +9,7 @@ import type { AdventureDocument, GameState, RefereeTableDetail } from '@bxvtt/sh
 import { expect, type Page } from '@playwright/test';
 import { BXAPI_URL, REPO_ROOT } from './env';
 import type { Actor } from './fixtures';
-import { ADVENTURES, enterDungeon, send, waitForGame } from './table';
+import { ADVENTURES, GRID_BY_SIDES, WITHOUT_A_MAP, enterDungeon, send, waitForGame } from './table';
 
 /** Who plays, and what the game starts with. */
 export interface GameSetup {
@@ -23,8 +23,11 @@ export interface GameSetup {
   partySeed?: number;
   /** The seed for the game's dice. */
   seed?: number;
-  /** Whether battles in dungeons are on a grid. */
-  grid?: boolean;
+  /**
+   * How battles are fought: `default` for the rules of a new game, on a grid with individual initiative, or `sides` for a
+   * grid with side initiative. Without it, battles are without a map and by side initiative.
+   */
+  grid?: 'default' | 'sides';
   /**
    * Whether the party stands as wide as the space allows, for a test that needs everyone in the front rank, or a seed
    * chosen with them there. A game starts at 2 abreast.
@@ -47,13 +50,15 @@ export async function startGameWithNoReferee({
   adventure = ADVENTURES.bell,
   partySeed = 41,
   seed = 7,
-  grid = false,
+  grid,
   wide = false,
 }: GameSetup): Promise<StartedGame> {
   const table = await starter.client.createTable({ kind: 'no_referee', adventure_id: adventure });
   for (const friend of friends) await friend.client.joinTable(table.invite_code);
-  if (grid)
-    await starter.client.updateTable(table.id, { settings: { ruleset: { combat_mode: 'tactical' } } });
+  if (grid !== 'default')
+    await starter.client.updateTable(table.id, {
+      settings: { ruleset: grid === 'sides' ? GRID_BY_SIDES : WITHOUT_A_MAP },
+    });
   await starter.client.rollParty(table.id, { seed: partySeed });
   let game = await starter.client.startGame(table.id, { adventure_id: adventure, seed });
   if (wide) game = await widenParty(starter.client, table.id);

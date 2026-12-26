@@ -201,6 +201,20 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
       .getByRole('radiogroup', { name: 'Adventure' })
       .getByRole('radio', { name: /^The Toll at Crookback Bridge/ })
       .click();
+    // A new table fights on a grid with individual initiative, and this night plays by neither.
+    await ruth.page.getByRole('button', { name: 'Change settings' }).click();
+    const settings = ruth.page.getByRole('dialog', { name: 'Table settings' });
+    await settings.getByRole('tab', { name: 'Rules of play' }).click();
+    const battles = settings.getByRole('combobox', { name: 'Battles in dungeons' });
+    await expect(battles).toHaveText('On a grid');
+    await battles.click();
+    await ruth.page.getByRole('option', { name: 'Without a map' }).click();
+    await expect(battles).toHaveText('Without a map');
+    const individual = settings.getByRole('switch', { name: 'Individual initiative' });
+    await expect(individual).toBeChecked();
+    await individual.click();
+    await expect(individual).not.toBeChecked();
+    await ruth.page.keyboard.press('Escape');
     await ruth.page.getByRole('button', { name: 'Start game' }).click();
     for (const page of everyone) {
       await expect(scenePanel(page).getByRole('heading', { name: 'Wethercote', level: 2 })).toBeVisible({

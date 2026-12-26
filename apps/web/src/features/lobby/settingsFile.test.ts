@@ -90,7 +90,7 @@ describe('the rules of a game with no referee', () => {
     expect(isDefaultSettings(next, settings, true)).toBe(false);
   });
 
-  it('is standard whoever controls companions, until a rule changes', () => {
+  it('ignores who controls companions when checking for default rules', () => {
     expect(hasStandardGameRules(settings, [standard])).toBe(true);
     expect(hasStandardGameRules({ ...settings, sub_par_restart: true }, [standard])).toBe(false);
     expect(hasStandardGameRules({ ...settings, ability_score_rerolls: null }, [standard])).toBe(false);

@@ -12,6 +12,7 @@ import { expect, test, type Crew } from './support/fixtures';
 import { moveWithKey } from './support/party-actions';
 import { openRefereeSection } from './support/referee';
 import {
+  WITHOUT_A_MAP,
   createCharacter,
   enterDungeon,
   openTable,
@@ -53,7 +54,12 @@ test.describe('resilience', () => {
   test('a reload on every screen brings the same screen back', async ({ crew }) => {
     const ruth = await crew.person('Ruth');
     const sam = await crew.person('Sam');
-    const setup = await setupTable({ referee: ruth, players: [sam], name: 'Reloads' });
+    const setup = await setupTable({
+      referee: ruth,
+      players: [sam],
+      name: 'Reloads',
+      settings: { ruleset: WITHOUT_A_MAP },
+    });
     const tableId = setup.table.id;
 
     // Home.

@@ -12,17 +12,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **New games and tables use a grid and individual initiative by default (`@bxvtt/server`, `@bxvtt/web`):** Two settings changed: **Battles in dungeons** starts as **On a grid**, and **Individual initiative** starts on. Existing games, tables, and saved defaults keep their rules. The **Rules of play** preset is **Default rules**. The **Standard B/X** preset for creating characters stays the same. See [Change how battles are fought](refereeing/lobby-and-setup.md#change-how-battles-are-fought). Both `standard` and `creation_house_rules` in `GET /api/rulesets` use `combat_mode: "tactical"` and `individual_initiative: true`.
+- **A shorter wait on your turn (`@bxvtt/server`):** When you play with friends and no referee, the game marks you as away after 1 minute without input on your turn in a battle on a grid with individual initiative. A friend who is present can then give orders for your characters. The limit for other waits for input stays at 2 minutes.
+
 ### Added
 
 - **A page on designing adventures for play with no referee (docs):** [Design an adventure for play with no referee](adventures/designing-for-no-referee.md) covers choices, people, room texts, danger, and endings.
 - **`by_itself` in the request that opens a round on a grid (`@bxvtt/server`, `@bxvtt/shared`):** A client that opens a round without the user asking sends `by_itself: true` to `POST /api/tables/{t}/game/tactical/round`, or passes `byItself` to `openTacticalRound`. If the round is already open, the server doesn't send the user a `table_changed` notice.
 
-### Changed
-
-- **A shorter wait on your turn (`@bxvtt/server`):** When you play with friends and no referee, the game marks you as away after 1 minute without input on your turn in a battle on a grid with individual initiative. A friend who is present can then give orders for your characters. The limit for other waits for input stays at 2 minutes.
-
 ### Fixed
 
+- **Without a map, each side acts together (`@bxvtt/shared`, `@bxvtt/web`):** With individual initiative, the story, the round summary, and **Rolls** show which side wins initiative. Previously, the story listed combatants in an order they didn't follow. The story also identifies monsters that come first or last in the order without rolling.
+- **The story doesn't say that the winner of initiative acts first (`@bxvtt/shared`, `@bxvtt/web`):** Surprised monsters lose their turns even when they win initiative. The story, the round summary, and **Rolls** name only the winner and the monster groups that rolled, and name no winner when only one side rolls.
+- **Battles follow the current game's rules (`@bxvtt/web`):** After a restore, the rules for the next game could change the turn order on the screen, offer **Delay** with side initiative, or disable **Resolve rounds automatically** for battles without a map.
+- **The Rolls view shows initiative on a grid (`@bxvtt/shared`):** Previously, it showed initiative only for battles without a map.
 - **Taking over a character starts a fresh count (`@bxvtt/server`):** In games with no referee, the server no longer counts time before a friend gave you a character or time from an earlier wait in the round. If you delay, the count starts again when your turn comes back. It also starts again when the game goes back to a save.
 - **Giving an item and waking a sleeper ask before they end a phase (`@bxvtt/web`):** In a battle on a grid, both count as acts of the spells phase. Before, they ended the movement and missile fire phases for the whole party without asking.
 - **A question in a battle on a grid follows the battle (`@bxvtt/web`):** While a question such as **End the movement phase?** is open, it names only the characters who still lose something. It closes when its action is no longer possible, when nobody loses anything by it, or when the battle ends. When the words of an open question change, or another question takes its place, the confirm button does nothing for half a second, so a double click can't answer words you haven't read.

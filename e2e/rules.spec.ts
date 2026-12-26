@@ -75,7 +75,7 @@ test.describe('table rules', () => {
 
     // A rule of play leaves the creation preset as it is, and makes the rules of play custom.
     await settings.getByRole('tab', { name: 'Rules of play' }).click();
-    await expect(settings.getByText('Standard B/X', { exact: true })).toBeVisible();
+    await expect(settings.getByText('Default rules', { exact: true })).toBeVisible();
     await settings.getByRole('switch', { name: 'Weapon reload' }).click();
     await expect(settings.getByRole('switch', { name: 'Weapon reload' })).toBeChecked();
     await expect(settings.getByText('Custom', { exact: true })).toBeVisible();
@@ -94,11 +94,11 @@ test.describe('table rules', () => {
     await sam.page.keyboard.press('Escape');
 
     // Leaving custom rules of play discards the referee's changes, so it asks first. The creation rules stay.
-    await settings.getByRole('button', { name: 'Use standard B/X' }).click();
-    const confirm = ruth.page.getByRole('alertdialog', { name: 'Use standard B/X rules of play?' });
+    await settings.getByRole('button', { name: 'Use default rules' }).click();
+    const confirm = ruth.page.getByRole('alertdialog', { name: 'Use default rules?' });
     await expect(confirm).toBeVisible();
-    await confirm.getByRole('button', { name: 'Use standard B/X' }).click();
-    await expect(settings.getByText('Standard B/X', { exact: true })).toBeVisible();
+    await confirm.getByRole('button', { name: 'Use default rules' }).click();
+    await expect(settings.getByText('Default rules', { exact: true })).toBeVisible();
     await expect(settings.getByRole('combobox', { name: 'Encumbrance' })).toBeFocused();
     await expect(samSettings.getByRole('button', { name: 'Weapon reload' })).toHaveCount(0);
     await expect(sam.page.getByText('Roll 4d6, drop the lowest', { exact: true })).toBeVisible();

@@ -1,6 +1,13 @@
 import { LIMITS, type UpdateTableRequest } from '@bxvtt/shared/protocol';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { displayStringProblem, getApi, useApiAction, useTableDetail, useTableStoreApi } from '@/app';
+import {
+  displayStringProblem,
+  getApi,
+  useApiAction,
+  useRulesInPlay,
+  useTableDetail,
+  useTableStoreApi,
+} from '@/app';
 import { Field, RadioGroup, Select, Switch, TextInput } from '@/ui';
 import { HintedSwitch } from './HintedSwitch';
 import { autoResolveHint } from './rules';
@@ -97,9 +104,12 @@ export function TableNameForm() {
  */
 export function RunningTableForm() {
   const table = useTableDetail();
+  const rulesInPlay = useRulesInPlay();
   const { update, pending } = useTableUpdate();
   if (table === null) return null;
   const settings = table.settings;
+  // The switch works in the battle of the game in play, whatever the rules for the next game are.
+  const play = rulesInPlay ?? settings.ruleset;
   // The caller can act for the party whoever moves it, so the select works in both modes.
   const callerHint =
     table.phase === 'lobby'
@@ -150,7 +160,7 @@ export function RunningTableForm() {
       <HintedSwitch
         label="Resolve rounds automatically"
         description="A battle round resolves as soon as every character who can act has declared."
-        hint={autoResolveHint(settings.ruleset)}
+        hint={autoResolveHint(play)}
         checked={settings.auto_resolve}
         // The switches hold while a change is on its way.
         readOnly={pending}

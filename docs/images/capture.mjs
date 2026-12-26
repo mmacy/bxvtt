@@ -54,6 +54,8 @@ const LISTED_ADVENTURES = [
 
 // A fixed session seed makes the dice repeat when the same commands run in the same order.
 const SESSION_SEED = 1981;
+/** The rules of a battle without a map and by side initiative, which a new game doesn't have. */
+const WITHOUT_A_MAP = { combat_mode: 'abstract', individual_initiative: false };
 // The grid table's seed opens its fight with the goblins 30 feet away.
 const GRID_SEED = 3;
 // The third table's seed, under which both of the town's people for hire take their offers.
@@ -413,6 +415,7 @@ async function newGame(starter, friends, seed) {
     kind: 'no_referee',
     adventure_id: 'sample:the-drowned-bell',
   });
+  await starter.call('PATCH', `/tables/${table.id}`, { settings: { ruleset: WITHOUT_A_MAP } });
   for (const friend of friends) await friend.call('POST', '/join', { invite_code: table.invite_code });
   const { roster } = await starter.call('POST', `/tables/${table.id}/roster/roll`, {
     seed: PARTY_SEED,
@@ -704,6 +707,7 @@ async function playTheGame() {
   });
   await sleep(500);
   await snap(ruthPage, 'lobby');
+  await ruth.call('PATCH', `/tables/${tableId}`, { settings: { ruleset: WITHOUT_A_MAP } });
   await ruthPage.setViewportSize(viewport);
 
   // Ruth starts the game from the lobby, with everyone online.
@@ -993,8 +997,8 @@ async function playTheGrid() {
   const tableId = table.id;
   for (const player of [sam, priya, theo])
     await player.call('POST', '/join', { invite_code: table.invite_code });
-  // The referee chooses a grid before the characters roll, as the rules for play allow.
-  await ruth.call('PATCH', `/tables/${tableId}`, { settings: { ruleset: { combat_mode: 'tactical' } } });
+  // The pictures of the grid show the party's turn in phases, which needs side initiative.
+  await ruth.call('PATCH', `/tables/${tableId}`, { settings: { ruleset: { individual_initiative: false } } });
 
   const create = (person, spec) => createCharacter(tableId, person, spec);
   await create(sam, {
@@ -1167,6 +1171,7 @@ async function playTheCompany() {
   const theo = await newPerson('Theo');
   const table = await ruth.call('POST', '/tables', { name: 'Saturday at the Drowned Bell' });
   const tableId = table.id;
+  await ruth.call('PATCH', `/tables/${tableId}`, { settings: { ruleset: WITHOUT_A_MAP } });
   for (const player of [sam, priya, theo])
     await player.call('POST', '/join', { invite_code: table.invite_code });
 

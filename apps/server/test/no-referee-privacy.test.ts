@@ -9,6 +9,7 @@ import {
   BXAPI_URL,
   connect,
   createCharacter,
+  createGame,
   createUser,
   findRefereeData,
   startGamesAsBefore,
@@ -275,9 +276,13 @@ describe.each([
   /**
    * Creates the game, brings Bob in, and gives each of them a fighter. Then they do everything that members do before the
    * start, and leave the party as it was.
+   *
+   * @param byDefaults - Whether the game plays by Alice's default settings.
    */
-  const gather = async (adventure_id = ADVENTURE_ID): Promise<string> => {
-    const table = await alice.client.createTable({ kind: 'no_referee', adventure_id });
+  const gather = async (adventure_id = ADVENTURE_ID, byDefaults = false): Promise<string> => {
+    const table = byDefaults
+      ? await alice.client.createTable({ kind: 'no_referee', adventure_id })
+      : await createGame(alice, adventure_id);
     games.push(table.id);
     await bob.client.joinTable(table.invite_code);
     for (const [user, name, seed] of [
@@ -701,7 +706,7 @@ describe.each([
   it('plays an added file with a battle on a grid, and refuses every route for a referee', async () => {
     await alice.client.setTableDefaults(await tacticalDefaults(alice));
     const { adventure } = await alice.client.addPlayableAdventure(JSON.parse(file));
-    const tableId = await gather(adventure.id);
+    const tableId = await gather(adventure.id, true);
     await start(tableId, adventure.id);
     await walkToTheStore(tableId);
     let game = await must(alice, tableId, { command_type: 'engage_battle' });
@@ -766,7 +771,7 @@ describe.each([
 
   /** Loses another game of the same adventure, and starts again. */
   const startAgain = async (): Promise<void> => {
-    const { id } = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+    const { id } = await createGame(alice, ADVENTURE_ID);
     games.push(id);
     const character = await createCharacter(alice, 'Una', 'fighter', 21, id);
     await alice.client.addToRoster(id, character.id);
@@ -967,7 +972,7 @@ describe.each([
   /** A person's default settings, with battles on a grid. */
   const tacticalDefaults = async (user: TestUser) => {
     const { settingsFileOf } = await import('@bxvtt/shared/protocol');
-    const table = await user.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+    const table = await createGame(user, ADVENTURE_ID);
     const settings = { ...table.settings, ruleset: { ...table.settings.ruleset } };
     settings.ruleset.combat_mode = 'tactical';
     return settingsFileOf(settings);

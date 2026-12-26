@@ -36,6 +36,7 @@ import {
   useIsReferee,
   usePermissionContext,
   useRefereeLens,
+  useRulesInPlay,
   useSendCommand,
   useTableStore,
   useTableStoreApi,
@@ -206,9 +207,9 @@ export function usePhase(): Phase | null {
   return view?.side_acting === 'party' ? asPhase(view.phase) : null;
 }
 
-/** Whether the table's rules give every combatant a turn of their own. */
+/** Whether the game's rules give every combatant a turn of their own. */
 export function useIndividualInitiative(): boolean {
-  return useTableStore((s) => s.table?.settings.ruleset.individual_initiative === true);
+  return useRulesInPlay()?.individual_initiative === true;
 }
 
 /**

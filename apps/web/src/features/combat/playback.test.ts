@@ -687,11 +687,11 @@ describe('a hide attempt', () => {
 });
 
 describe('digestRound', () => {
-  it('sums up who acted first, the damage, the slain, and who flees', () => {
+  it('sums up who won initiative, the damage, the slain, and who flees', () => {
     const digest = digestRound(round, () => 'group-0001');
     expect(digest).toMatchObject({
       round: 2,
-      first: 'party',
+      wonInitiative: 'party',
       damageDealt: 6,
       damageTaken: 3,
       slain: [{ groupId: 'group-0001', count: 1 }],
@@ -1085,8 +1085,8 @@ describe('a blow at a fallen creature', () => {
   });
 });
 
-describe('who acts first', () => {
-  it('names a side under side initiative, and none under individual initiative', () => {
+describe('who won initiative', () => {
+  it('names a side under side initiative and under individual initiative', () => {
     const lookup = () => null;
     const side = p({
       event_type: 'initiative_rolled',
@@ -1100,8 +1100,8 @@ describe('who acts first', () => {
       entries: [],
       order: ['character-0002', 'monster-0001'],
     });
-    expect(digestRound([side], lookup).first).toBe('monsters');
-    expect(digestRound([individual], lookup).first).toBeNull();
+    expect(digestRound([side], lookup).wonInitiative).toBe('monsters');
+    expect(digestRound([individual], lookup).wonInitiative).toBe('party');
   });
 });
 
@@ -1286,12 +1286,16 @@ describe('the playback on osrlib 2.18.0 (spec 218, section 2)', () => {
       fixed: [{ key: 'group-0001', place: 'last' }],
     });
     const stored = { ...fixed, fixed: undefined };
-    for (const event of [fixed, stored]) {
+    // The party rolled against nobody in the first, and against the group in the second.
+    for (const [event, text, won] of [
+      [fixed, 'The monsters come last in the order without rolling.', null],
+      [stored, 'The party wins initiative.', 'party'],
+    ] as const) {
       const beats = buildBeats([event], emptyContext(), { includeReferee: false, lookup: () => null });
       expect(beats).toHaveLength(1);
-      expect(beats[0]?.lines[0]?.text).toMatch(/^The party wins initiative and acts first\./);
+      expect(beats[0]?.lines[0]?.text).toBe(text);
       expect(trackStates(start, beats, () => null)[0]).toEqual(start);
-      expect(digestRound([event], () => null).first).toBe('party');
+      expect(digestRound([event], () => null).wonInitiative).toBe(won);
     }
   });
 
@@ -1306,37 +1310,35 @@ describe('the playback on osrlib 2.18.0 (spec 218, section 2)', () => {
         order,
         fixed: [{ key: 'group-0001', place: 'first' }],
       });
-    expect(digestRound([viper(['group-0001', 'character-0001', 'group-0002'])], () => null).first).toBe(
-      'party',
-    );
-    expect(digestRound([viper(['group-0001', 'group-0002', 'character-0001'])], () => null).first).toBe(
-      'monsters',
-    );
+    expect(
+      digestRound([viper(['group-0001', 'character-0001', 'group-0002'])], () => null).wonInitiative,
+    ).toBe('party');
+    expect(
+      digestRound([viper(['group-0001', 'group-0002', 'character-0001'])], () => null).wonInitiative,
+    ).toBe('monsters');
   });
 
-  it('marks a round with a fixed place, so the digest says who won the roll and not who acted first (D-11)', () => {
-    const initiative = (fixed: unknown) =>
-      p({
-        event_type: 'initiative_rolled',
-        code: 'combat.initiative.rolled',
-        mode: 'side',
-        entries: [{ key: 'party', rolls: [3], modifier: 0, total: 3 }, { key: 'monsters' }],
-        order: ['group-0001', 'character-0001', 'group-0002'],
-        fixed,
-      });
-    const withViper = digestRound([initiative([{ key: 'group-0001', place: 'first' }])], () => null);
-    expect(withViper).toMatchObject({ first: 'party', fixedPlace: true });
-    expect(digestRound([initiative(undefined)], () => null).fixedPlace).toBe(false);
-    // Zombies that act last leave the side that won the roll first, and the digest still names the roll only.
-    const zombies = p({
-      event_type: 'initiative_rolled',
-      code: 'combat.initiative.rolled',
-      mode: 'side',
-      entries: [],
-      order: ['character-0001', 'group-0002', 'group-0001'],
-      fixed: [{ key: 'group-0001', place: 'last' }],
+  it('lists only the groups that rolled, and names no winner when a side had nobody who rolled', () => {
+    const initiative = (order: string[], fixed: string[]) =>
+      digestRound(
+        [
+          p({
+            event_type: 'initiative_rolled',
+            code: 'combat.initiative.rolled',
+            mode: 'side',
+            entries: [],
+            order,
+            fixed: fixed.map((key) => ({ key, place: 'last' })),
+          }),
+        ],
+        () => null,
+      );
+    expect(initiative(['group-0002', 'character-0001', 'group-0001'], ['group-0001'])).toMatchObject({
+      wonInitiative: 'monsters',
+      rolledInitiative: ['group-0002'],
     });
-    expect(digestRound([zombies], () => null)).toMatchObject({ first: 'party', fixedPlace: true });
+    expect(initiative(['character-0001', 'group-0001'], ['group-0001']).wonInitiative).toBeNull();
+    expect(initiative(['group-0002'], []).wonInitiative).toBeNull();
   });
 });
 

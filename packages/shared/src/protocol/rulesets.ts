@@ -176,9 +176,10 @@ export type StartingRuleset = z.infer<typeof StartingRuleset>;
 /**
  * Response of `GET /api/rulesets`: the starting rulesets, `standard` then `creation_house_rules`.
  *
- * - `standard` is osrlib's defaults, which follow the SRD, with the SRD's optional first-level hit die re-roll on.
+ * - `standard` is osrlib's defaults, which follow the SRD, with the SRD's optional first-level hit die re-roll and
+ *   individual initiative on, and dungeon battles on a grid.
  * - `creation_house_rules` is osrlib's example ruleset `examples/rulesets/creation_house_rules.json`, which turns
- *   on 4d6 drop lowest and maximum hit points at first level, with the same re-roll on.
+ *   on 4d6 drop lowest and maximum hit points at first level, with the same three rules on top.
  *
  * A client finds the starting ruleset a table's ruleset matches, if any, by comparing every field.
  */

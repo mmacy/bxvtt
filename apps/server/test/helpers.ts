@@ -287,7 +287,26 @@ export async function createFromRoll(
 }
 
 /**
- * Creates a table with a referee, and has each player join it.
+ * The rules of a battle without a map and by side initiative. A new game has neither, so a test asks for them. A test that
+ * then sets only `combat_mode: 'tactical'` gets a grid with the party's turn in phases.
+ */
+export const WITHOUT_A_MAP = { combat_mode: 'abstract', individual_initiative: false } as const;
+
+/**
+ * Creates a game with no referee, which fights {@link WITHOUT_A_MAP}.
+ *
+ * @param starter - Who starts it.
+ * @param adventure_id - The adventure.
+ */
+export async function createGame(starter: TestUser, adventure_id: string): Promise<RefereeTableDetail> {
+  const { id } = await starter.client.createTable({ kind: 'no_referee', adventure_id });
+  return RefereeTableDetail.parse(
+    await starter.client.updateTable(id, { settings: { ruleset: WITHOUT_A_MAP } }),
+  );
+}
+
+/**
+ * Creates a table with a referee, which fights {@link WITHOUT_A_MAP}, and has each player join it.
  *
  * @param referee - The referee.
  * @param players - The players.
@@ -299,6 +318,7 @@ export async function createTable(
   name = 'Test table',
 ): Promise<RefereeTableDetail> {
   const table = await referee.client.createTable({ name });
+  await referee.client.updateTable(table.id, { settings: { ruleset: WITHOUT_A_MAP } });
   for (const player of players) await player.client.joinTable(table.invite_code);
   return RefereeTableDetail.parse(await referee.client.getTable(table.id));
 }

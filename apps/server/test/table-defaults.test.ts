@@ -100,7 +100,13 @@ describe("a user's default table settings", () => {
     const { items } = await rhea.client.listRulesets();
     const standard = items[0]?.ruleset;
     if (standard === undefined) throw new Error('no standard ruleset');
-    const { weapon_reload: _missing, ...olderRuleset } = standard;
+    // It was saved before bxvtt had these rules, or before a new game started with today's values of the last two.
+    const {
+      weapon_reload: _reload,
+      combat_mode: _mode,
+      individual_initiative: _initiative,
+      ...olderRuleset
+    } = standard;
     storeRaw(
       rhea,
       JSON.stringify({
@@ -124,13 +130,36 @@ describe("a user's default table settings", () => {
       autosave: true,
       ability_score_rerolls: 3,
       sub_par_restart: false,
-      // A missing rule takes the standard value, an invalid one too, and an unknown one falls away.
-      ruleset: { ...standard, thac0_arithmetic: true },
+      // A missing rule takes the value it had when no default could state another, an invalid one too, and an unknown
+      // one falls away. So the person's games keep side initiative and battles without a map.
+      ruleset: {
+        ...standard,
+        thac0_arithmetic: true,
+        combat_mode: 'abstract',
+        individual_initiative: false,
+      },
     };
     const table = await rhea.client.createTable({ name: 'From an older default' });
     expect(table.settings).toEqual(expected);
     const { caller_user_id: _caller, ...withoutCaller } = expected;
     expect(await rhea.client.getTableDefaults()).toEqual({ defaults: settingsFileOf(withoutCaller) });
+  });
+
+  it('leaves battles without a map and side initiative to a person who saved them, in both kinds of game', async () => {
+    const pat = await createUser(server, 'Pat');
+    const { settings } = await pat.client.createTable({ name: 'Mine' });
+    const ruleset = { ...settings.ruleset, combat_mode: 'abstract', individual_initiative: false } as const;
+    await pat.client.setTableDefaults(settingsFileOf({ ...settings, ruleset }));
+    const kept = { combat_mode: 'abstract', individual_initiative: false };
+    expect((await pat.client.createTable({ name: 'Next' })).settings.ruleset).toMatchObject(kept);
+    const game = await pat.client.createTable({ kind: 'no_referee', adventure_id: 'builtin-barrow' });
+    expect(game.settings.ruleset).toMatchObject(kept);
+    // Without a default, both kinds start on a grid with individual initiative.
+    await pat.client.clearTableDefaults();
+    const started = { combat_mode: 'tactical', individual_initiative: true };
+    expect((await pat.client.createTable({ name: 'After' })).settings.ruleset).toMatchObject(started);
+    const again = await pat.client.createTable({ kind: 'no_referee', adventure_id: 'builtin-barrow' });
+    expect(again.settings.ruleset).toMatchObject(started);
   });
 
   it('creates a table with the built-in settings when the stored default is unreadable', async () => {

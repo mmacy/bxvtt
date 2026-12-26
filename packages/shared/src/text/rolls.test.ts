@@ -97,10 +97,10 @@ describe('engine roll rows', () => {
         }),
         ctx,
       ),
-    ).toMatchObject({ label: 'Initiative', badge: 'Enemy first', owner: { kind: 'initiative' } });
+    ).toMatchObject({ label: 'Initiative', badge: 'Enemy won', owner: { kind: 'initiative' } });
   });
 
-  it('says a side won the roll, not that it went first, when a group with a fixed place leads the order', () => {
+  it('names the side that won the roll when a group with a fixed place leads the order', () => {
     const initiative = (order: string[]) =>
       describeRoll(
         event({
@@ -114,7 +114,27 @@ describe('engine roll rows', () => {
         context(),
       );
     expect(initiative(['group-0001', 'character-0001', 'group-0002'])?.badge).toBe('Party won');
-    expect(initiative(['group-0001', 'group-0002', 'character-0001'])?.badge).toBe('Enemy first');
+    expect(initiative(['group-0001', 'group-0002', 'character-0001'])?.badge).toBe('Enemy won');
+  });
+
+  it('says which side won in individual initiative without a map, and no side on a grid', () => {
+    const initiative = (event_type: string, mode: string) =>
+      describeRoll(
+        event({
+          event_type,
+          code: 'combat.initiative.rolled',
+          mode,
+          entries: [],
+          order: ['character-0001', 'monster-0001'],
+          unseen: [],
+        }),
+        context(),
+      );
+    expect(initiative('initiative_rolled', 'individual')?.badge).toBe('Party won');
+    expect(initiative('tactical_initiative_rolled', 'side')?.badge).toBe('Party won');
+    const grid = initiative('tactical_initiative_rolled', 'individual');
+    expect(grid).toMatchObject({ label: 'Initiative', owner: { kind: 'initiative' } });
+    expect(grid?.badge).toBeUndefined();
   });
 
   it("marks the referee's rolls", () => {

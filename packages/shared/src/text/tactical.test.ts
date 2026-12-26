@@ -345,7 +345,7 @@ describe('the line of a side initiative roll', () => {
       entries: [party(2), monsters(5)],
       order: ['monster-0001', 'character-0001'],
     });
-    expect(monstersWin?.text).toBe('The monsters win initiative and act first.');
+    expect(monstersWin?.text).toBe('The monsters win initiative.');
   });
 
   it('reads the order of a player copy that holds a member and a monster', () => {
@@ -353,7 +353,7 @@ describe('the line of a side initiative roll', () => {
       entries: [party(5), { key: 'monsters' }],
       order: ['character-0001', 'monster-0001'],
     });
-    expect(copy?.text).toBe('The party wins initiative and acts first.');
+    expect(copy?.text).toBe('The party wins initiative.');
   });
 
   it('names no winner when a player copy holds only members, and keeps the party roll in the detail', () => {

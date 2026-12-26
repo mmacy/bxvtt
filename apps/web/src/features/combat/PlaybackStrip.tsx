@@ -1,6 +1,6 @@
 import {
   capitalizeFirst,
-  encounterAudience,
+  groupsAudience,
   conditionLabel,
   countedLabel,
   groupName,
@@ -87,17 +87,16 @@ function beforeLosses(digest: RoundDigest, ctx: TextContext): TextContext {
 }
 
 /**
- * The round in a few chips: who acted first (or won initiative, when a group has a fixed place), damage both ways,
- * who fell, what was slain, who flees.
+ * The round in a few chips: who won initiative, damage both ways, who fell, what was slain, who flees.
  */
 export function digestChips(
   digest: RoundDigest,
   ctx: TextContext,
 ): Array<{ text: string; tone: 'good' | 'bad' | 'neutral' }> {
   const chips: Array<{ text: string; tone: 'good' | 'bad' | 'neutral' }> = [];
-  if (digest.first)
+  if (digest.wonInitiative !== null)
     chips.push({
-      text: `${digest.first === 'party' ? 'The party' : capitalizeFirst(encounterAudience(beforeLosses(digest, ctx)).text)} ${digest.fixedPlace ? 'won initiative' : 'acted first'}`,
+      text: `${digest.wonInitiative === 'party' ? 'The party' : capitalizeFirst(groupsAudience(digest.rolledInitiative, beforeLosses(digest, ctx)).text)} won initiative`,
       tone: 'neutral',
     });
   if (digest.damageDealt > 0) chips.push({ text: `${digest.damageDealt} damage dealt`, tone: 'good' });

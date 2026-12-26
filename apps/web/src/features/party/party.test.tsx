@@ -481,7 +481,7 @@ describe('friends', () => {
 });
 
 describe('the game’s rules', () => {
-  it('reads as standard although the players order companions, and saves a default that keeps tables as they are', async () => {
+  it('shows Default rules when players order companions and saves a default without changing existing tables', async () => {
     const { api, user } = open(
       game({
         settings: {
@@ -491,7 +491,7 @@ describe('the game’s rules', () => {
         },
       }),
     );
-    expect(await screen.findByText('Standard B/X rules')).toBeInTheDocument();
+    expect(await screen.findByText('Default rules')).toBeInTheDocument();
     await user.click(button('Change rules'));
     const dialog = await screen.findByRole('dialog', { name: 'Game rules' });
     expect(

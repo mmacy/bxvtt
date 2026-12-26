@@ -45,7 +45,7 @@ test('a new visitor presses Play, rolls a party, and begins alone', async ({ cre
   await expect(page.getByText(/referee/i)).toHaveCount(0);
   await expect(begin(page)).toBeDisabled();
   await expect(begin(page)).toHaveAccessibleDescription('The party has no characters.');
-  await expect(page.getByText('Standard B/X rules')).toBeVisible();
+  await expect(page.getByText('Default rules')).toBeVisible();
   // Nobody has made a character yet, so there is nothing to choose from.
   await expect(page.getByRole('button', { name: 'Use your characters' })).toHaveCount(0);
   await expect(page.getByRole('spinbutton', { name: 'Characters' })).toHaveValue('3');
@@ -198,13 +198,16 @@ test('a person makes one character and the game rolls the rest', async ({ crew }
   await expect(rules.getByText('Changes save as you make them.')).toBeVisible();
   await expect(rules.getByRole('tab')).toHaveText(['Creating characters', 'Rules of play']);
   await rules.getByRole('tab', { name: 'Rules of play' }).click();
-  await expect(rules.getByText('Standard B/X', { exact: true })).toBeVisible();
+  await expect(rules.getByText('Default rules', { exact: true })).toBeVisible();
   await expect(rules.getByText('Who controls companions')).toHaveCount(0);
+  // A new game fights on a grid, and each combatant acts in the order of the dice.
+  await expect(rules.getByRole('combobox', { name: 'Battles in dungeons' })).toHaveText('On a grid');
+  await expect(rules.getByRole('switch', { name: 'Individual initiative' })).toBeChecked();
   await rules.getByRole('switch', { name: 'Individual initiative' }).click();
   await expect(rules.getByText('Custom', { exact: true })).toBeVisible();
-  await rules.getByRole('button', { name: 'Use standard B/X' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Use standard B/X' }).click();
-  await expect(rules.getByText('Standard B/X', { exact: true })).toBeVisible();
+  await rules.getByRole('button', { name: 'Use default rules' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Use default rules' }).click();
+  await expect(rules.getByText('Default rules', { exact: true })).toBeVisible();
   await rules.getByRole('switch', { name: 'Individual initiative' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByText('Custom rules')).toBeVisible();

@@ -247,7 +247,7 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       });
       expect(player.messages[0]).toBe('Initiative (side): party 2. Order: group-0001, character-0001.');
       expect(describeEvents(player.events, ctx())[0]).toMatchObject({
-        text: 'The goblin wins initiative and acts first.',
+        text: 'The goblin wins initiative.',
         detail: 'Party rolled 2.',
       });
       expect(describeEvents([side], ctx())[0]?.detail).toBe('Party rolled 2. The goblin rolled 4.');
