@@ -27,8 +27,9 @@
 //   the whole game, but it writes only those files.
 // - CAPTURE_PARTS: a comma-separated list of the games to play: `alone`, `friends`, `game`, `grid`, and `company`.
 //   Default: all five. The `alone` part makes the first page, an adventure's page, and the screens of a game that one
-//   person plays with no referee. The `friends` part makes the screens of a game that friends play with no referee. The
-//   other three have a referee: the `game` part makes the screens of a table that fights without a map, the `grid` part
+//   person plays with no referee. The `friends` part makes the screens of a game that friends play with no referee, and
+//   one of them shows a battle without a map. The games with no referee otherwise keep a new game's rules. The other
+//   three have a referee: the `game` part makes the screens of a table that fights without a map, the `grid` part
 //   makes the screens of a battle on a grid, and the `company` part makes the screens with retainers and a companion.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -408,14 +409,15 @@ async function createCharacter(tableId, person, spec) {
 
 /**
  * Makes a game of The Drowned Bell with no referee: the friends join, the server rolls the party, and each friend gets
- * the character at their place in the marching order, after the starter's. Returns its table ID and each person's API.
+ * the character at their place in the marching order, after the starter's. The game has a new game's rules unless
+ * `ruleset` changes some. Returns its table ID, a function that begins the adventure, and the starter's API.
  */
-async function newGame(starter, friends, seed) {
+async function newGame(starter, friends, seed, ruleset) {
   const table = await starter.call('POST', '/tables', {
     kind: 'no_referee',
     adventure_id: 'sample:the-drowned-bell',
   });
-  await starter.call('PATCH', `/tables/${table.id}`, { settings: { ruleset: WITHOUT_A_MAP } });
+  if (ruleset !== undefined) await starter.call('PATCH', `/tables/${table.id}`, { settings: { ruleset } });
   for (const friend of friends) await friend.call('POST', '/join', { invite_code: table.invite_code });
   const { roster } = await starter.call('POST', `/tables/${table.id}/roster/roll`, {
     seed: PARTY_SEED,
@@ -458,6 +460,22 @@ async function meetTheGoblins(api) {
 async function openPlay(page, tableId) {
   await page.goto(`${base}/tables/${tableId}`);
   await page.getByRole('button', { name: 'Game menu' }).waitFor();
+}
+
+/** Plays a battle on a grid in which the party only ends its turns, and returns the game after the battle. */
+async function standStill(person, { tableId, api }) {
+  let game = await api.game();
+  for (let turn = 0; turn < 200 && game.mode === 'tactical'; turn += 1) {
+    if (game.view.encounter.tactical.round_open) {
+      await api.send({ command_type: 'end_tactical_turn' });
+    } else {
+      await person.call('POST', `/tables/${tableId}/game/tactical/round`, {
+        expected_revision: game.revision,
+      });
+    }
+    game = await api.game();
+  }
+  return game;
 }
 
 /** The way into a game with no referee, and a game that one person plays. */
@@ -513,12 +531,7 @@ async function playAlone() {
   await enterThePriory(lost.api);
   await meetTheGoblins(lost.api);
   await lost.api.send({ command_type: 'engage_battle' });
-  let game = await lost.api.game();
-  for (let round = 0; round < 40 && game.mode === 'battle'; round += 1) {
-    const before = game.revision;
-    for (const id of game.view.encounter.declarers) await lost.api.declare(id, { action: 'hold' });
-    game = await waitForGame(lost.api, (next) => next.revision > before, 'the round to resolve');
-  }
+  const game = await standStill(ana, lost);
   if (game.mode !== 'game_over') throw new Error(`The party didn't fall (${game.mode}).`);
   await openPlay(page, lost.tableId);
   await page.getByRole('button', { name: 'Start again' }).waitFor();
@@ -536,7 +549,10 @@ async function playAlone() {
   await snap(page, 'home');
 }
 
-/** A game that three friends play with no referee: the party page, the priory, and a battle that waits for a friend. */
+/**
+ * A game that three friends play with no referee: the party page and the priory. A second game of theirs fights without
+ * a map, for the picture of a battle that waits for a friend.
+ */
 async function playWithFriends() {
   const ana = await newPerson('Ana');
   const ben = await newPerson('Ben');
@@ -577,15 +593,21 @@ async function playWithFriends() {
   await snap(anaPage, 'question');
   await ben.call('POST', `/tables/${tableId}/order-questions/${question.id}/answer`, { answer: 'withdraw' });
 
-  // Ana and Cy have declared, and the round waits for Ben.
-  await meetTheGoblins(api);
-  await api.send({ command_type: 'engage_battle' });
-  const game = await api.game();
+  // Ana and Cy have declared, and the round waits for Ben. The rules can't change once a game begins, so this is
+  // another game.
+  const ranks = await newGame(ana, [ben, cy], EVEN_SEED, WITHOUT_A_MAP);
+  const { tableId: ranksId, api: ranksApi } = ranks;
+  await ranks.begin();
+  await enterThePriory(ranksApi);
+  await meetTheGoblins(ranksApi);
+  await ranksApi.send({ command_type: 'engage_battle' });
+  await openPlay(anaPage, ranksId);
+  const game = await ranksApi.game();
   const goblins = firstGroup(game);
   for (const { member_id: id, user_id: player } of game.seats) {
     const person = [ana, cy].find((candidate) => candidate.user.id === player);
     if (person === undefined) continue;
-    await at(person, tableId).declare(id, { action: 'move', move: 'close', target_group_id: goblins.id });
+    await at(person, ranksId).declare(id, { action: 'move', move: 'close', target_group_id: goblins.id });
   }
   await anaPage
     .getByText(/^Waiting for Ben/)
@@ -1135,6 +1157,8 @@ async function playTheGrid() {
   const phonePage = await newPage(sam, { phone: true });
   await phonePage.goto(`${base}/tables/${tableId}`);
   await phonePage.getByRole('region', { name: 'Battle' }).waitFor();
+  // Following the fight zooms in too far for a phone to hold every goblin.
+  await phonePage.getByRole('button', { name: 'Show the whole battlefield' }).click();
   await sleep(1200);
   await snap(phonePage, 'grid-phone');
 
