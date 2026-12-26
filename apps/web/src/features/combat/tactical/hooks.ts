@@ -5,10 +5,10 @@
  * The tactical state arrives in a frame of its own after the game frame, so for a moment the game can be newer than
  * the state. {@link useTacticalSlice} says so with `fresh`, and the screen offers nothing from a state that isn't.
  *
- * While the board plays turns that the game takes, a monster's or a confused member's, these hooks read the game from
- * before the command that ran them, so the panel, the action bar, and the keys don't run ahead of the board. The slice
- * isn't `fresh` then, so nobody can act on that older game. After any other command they follow the game at once,
- * whatever the board still plays, so nobody waits for an animation.
+ * Until the board has played a command that passed the turn, these hooks read the game from before it, so the panel, the
+ * order strip, the action bar, and the keys don't run ahead of the board. The slice isn't `fresh` then, so nobody can act
+ * on that older game. After any other command, such as a move, they follow the game at once, whatever the board still
+ * plays, so nobody waits for an animation.
  */
 import type {
   EncounterGroupView,
@@ -222,11 +222,12 @@ export function useIndividualInitiative(): boolean {
  * the person's next member with something to do, as {@link nextMember} says. Anyone in the party can be selected to read
  * their card, also someone who is dead or left the battle. Only a person selects someone like that: when the selected
  * member falls or leaves, the selection moves on. When someone else takes over the orders of the selected member, it goes
- * back to one of the person's own.
+ * back to one of the person's own. While the board plays several turns that came in one game, it goes with them, and so it
+ * ends on whoever acts now.
  */
 export function useTacticalSelection(): void {
   const view = useTacticalView();
-  const { state, fresh } = useTacticalSlice();
+  const { state, fresh, held } = useTacticalSlice();
   const mine = useMyCombatants();
   const orders = useFriendOrders();
   const fighters = useShownFighters();
@@ -243,7 +244,15 @@ export function useTacticalSelection(): void {
   const fielded = useRef<ReadonlySet<string> | null>(null);
 
   useEffect(() => {
-    if (view === null || !fresh || state === null) return;
+    if (view === null) return;
+    if (held) {
+      const playing = view.acting.filter((id) => mine.includes(id));
+      const next = playing.find((id) => acted.current !== null && !acted.current.includes(id));
+      acted.current = playing;
+      if (next !== undefined && selected !== null && !playing.includes(selected)) setSelected(next);
+      return;
+    }
+    if (!fresh || state === null) return;
     const onField = new Set([
       ...view.combatants.filter((c) => c.side === 'party').map((c) => c.id),
       ...view.waiting,
@@ -288,7 +297,9 @@ export function useTacticalSelection(): void {
       const next = nextMember({ acting: mineActing, selected, phase, workOf });
       if (next !== null && next !== selected) {
         setSelected(next);
-        announce(`${memberName(next, ctx)} selected.`, false, state.revision);
+        // "Your turn: Wren." names a member whose turn alone has just started, and this would take its place.
+        if (mineActing.length > 1 || before?.includes(next) !== false)
+          announce(`${memberName(next, ctx)} selected.`, false, state.revision);
       }
       return;
     }
@@ -307,6 +318,7 @@ export function useTacticalSelection(): void {
     view,
     state,
     fresh,
+    held,
     mine,
     orders,
     fighters,

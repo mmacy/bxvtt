@@ -138,6 +138,7 @@ describe('the pointer tip', () => {
     const two = [attack, dagger];
     const token = { name: 'Goblin 1', side: 'monsters' as const };
     expect(tipLines(input({ token, choices: two }))).toContain('Right-click for more choices');
+    expect(tipLines(input({ token, choices: two, keyboard: true }))).toContain('Shift+F10 for more choices');
     expect(tipLines(input({ token, choices: two, touch: true }))).toContain(
       'Press and hold for more choices',
     );

@@ -19,6 +19,7 @@ import { useMyCombatants, useShownFighters, useTacticalSlice, useTacticalView } 
 import { MemberBadge, MemberLine } from './MemberLine';
 import { listedStatus, memberStatus, roundToShow } from './model';
 import { useTacticalUi } from './state';
+import { TurnControls, useTurnKeys } from './turnControls';
 import { TurnPanel } from './TurnPanel';
 import styles from './tactical.module.css';
 
@@ -98,6 +99,7 @@ export function BattleBody() {
   const nothing = useNothingToDeclare();
   const selected = useTacticalUi((s) => s.selected);
   const ctx = useTextContext();
+  const turn = useTurnKeys();
   if (view === null || state === null) return null;
   if (undirected) return null;
 
@@ -118,7 +120,9 @@ export function BattleBody() {
               {describeRejection({ code: 'tactical.actor.waiting', params: { character: member.id } }, ctx)}
             </p>
           )}
-          <DeclareStep fighters={fighters} />
+          <TurnControls key={turn.side}>
+            <DeclareStep fighters={fighters} />
+          </TurnControls>
         </>
       )}
       {/* The declare step lists everyone itself, unless its choices didn't load. */}
@@ -133,7 +137,7 @@ export function BattleTab() {
   const { state } = useTacticalSlice();
   if (view === null || state === null) return null;
   return (
-    <div className={styles.panel}>
+    <div className={styles.panel} data-battle-panel="">
       <BattleHeading />
       <BattleBody />
     </div>

@@ -26,7 +26,7 @@ export function useTipInput({
   selected: string | null;
   tokens: readonly BoardToken[];
   input: BoardInput;
-}): Omit<TipInput, 'place' | 'touch' | 'ctx'> | null {
+}): Omit<TipInput, 'place' | 'touch' | 'keyboard' | 'ctx'> | null {
   const ctx = useTextContext();
   const board = useTacticalUi((s) => s.board);
   const company = useCompany();
