@@ -77,8 +77,8 @@ interface GamePeople {
    * for the whole round: a player's idle time starts again when the member passes to them or acts again.
    */
   turns: Map<string, { player: string; since: number }>;
-  /** The people who can act for the party, as one string, and since when it has been these people. */
-  actors: { key: string; since: number } | null;
+  /** The wait outside a round on a grid for the people who can act for the party, or `null` while nobody waits for them. */
+  partyWait: { key: string; since: number } | null;
   /** What the members were last sent. */
   sent: string;
 }
@@ -447,7 +447,7 @@ export class AwayService {
         round: null,
         waits: new Map(),
         turns: new Map(),
-        actors: null,
+        partyWait: null,
         sent: '',
       };
       this.games.set(tableId, game);
@@ -513,6 +513,7 @@ export class AwayService {
       for (const person of people.values()) person.steppedAt = person.idleAt = null;
       game.waits.clear();
       game.turns.clear();
+      game.partyWait = null;
     } else {
       const here = new Set<string>();
       for (const [id, person] of people)
@@ -545,17 +546,10 @@ export class AwayService {
     game.round = round?.key ?? null;
     this.computeQuestions(tableId, game, here, now);
     if (live === null || live.ended) {
-      game.actors = null;
+      game.partyWait = null;
       return;
     }
     const seats = readSeats(this.ctx.db, tableId, live.sessionId);
-    const actors = new Set(
-      live.view.party
-        .filter((member) => !member.conditions.includes('dead'))
-        .map((member) => orderedBy(live.view, seats, member.id)),
-    );
-    const key = JSON.stringify([...actors].sort());
-    if (game.actors?.key !== key) game.actors = { key, since: now };
     // The longest idle first, so that of two people who wait for each other, one stays.
     const idle = [...here]
       .flatMap((id) => {
@@ -566,7 +560,8 @@ export class AwayService {
       .sort((a, b) => a.person.inputAt - b.person.inputAt);
     if (round?.settled === true) this.computeRound(game, live, seats, round, here, idle, now);
     // A round on a grid has its own wait for each person it needs, so nobody becomes away here for waiting their turn.
-    if (round?.grid !== true) this.computeParty(game, actors, here, idle, now);
+    if (round?.grid === true) game.partyWait = null;
+    else this.computeParty(game, live, seats, here, idle, now);
   }
 
   /**
@@ -591,24 +586,32 @@ export class AwayService {
   /**
    * Marks the longest idle of the people who can act for the party, when they have all done nothing and someone else who
    * is here can't act for it. Otherwise a person whose character died would wait for good for a friend who left a tab
-   * open. With one of them away, everyone here can act. The time starts again when the people who can act for the party
-   * change, so nobody is away at once when a friend gives them a character or loses their own.
-   *
-   * @param actors - The players of the living members, with `null` for a member whom nobody plays.
+   * open. With one of them away, everyone here can act. The time counts from the moment this wait began, and
+   * starts again when the people who can act change, or when the game goes back to a save.
    */
   private computeParty(
     game: GamePeople,
-    actors: ReadonlySet<string | null>,
+    live: LiveGame,
+    seats: readonly Seat[],
     here: Set<string>,
     idle: readonly { id: string; person: Person }[],
     now: number,
   ): void {
-    // A living member whom nobody here plays lets everyone here act.
-    if ([...actors].some((id) => id === null || !here.has(id))) return;
-    if ([...here].every((id) => actors.has(id))) return;
-    const idleActors = idle.filter(
-      ({ id, person }) => actors.has(id) && this.idle(person, game.actors?.since),
+    const actors = new Set(
+      live.view.party
+        .filter((member) => !member.conditions.includes('dead'))
+        .map((member) => orderedBy(live.view, seats, member.id)),
     );
+    // A living member whom nobody here plays lets everyone here act.
+    const anyoneActs = [...actors].some((id) => id === null || !here.has(id));
+    if (anyoneActs || [...here].every((id) => actors.has(id))) {
+      game.partyWait = null;
+      return;
+    }
+    const key = JSON.stringify([live.sessionId, ...[...actors].sort()]);
+    if (game.partyWait?.key !== key) game.partyWait = { key, since: now };
+    const { since } = game.partyWait;
+    const idleActors = idle.filter(({ id, person }) => actors.has(id) && this.idle(person, since));
     const first = idleActors[0];
     if (first === undefined || idleActors.length < actors.size) return;
     first.person.idleAt = now;

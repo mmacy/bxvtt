@@ -264,7 +264,7 @@ describe('a person is away', () => {
     expect(presence.away).toEqual([
       { user_id: bob.id, since: new Date(clock.now()).toISOString(), stepped_away: true },
     ]);
-    await waitFor(() => awayIds(open.alice).includes(bob.id));
+    await waitFor(() => String(awayIds(open.alice)) === bob.id);
     await pass(MINUTE);
     await open.bob.touch();
     expect(awayIds(open.alice)).toEqual([bob.id]);
@@ -390,7 +390,7 @@ describe('a person is away', () => {
     await pass(50 * SECOND);
     expect(awayIds(open.alice)).toEqual([]);
     await pass(20 * SECOND);
-    expect(awayIds(open.alice)).toEqual([bob.id]);
+    await waitFor(() => String(awayIds(open.alice)) === bob.id);
     await open.bob.touch();
     await waitFor(() => awayIds(open.alice).length === 0);
   });
@@ -405,7 +405,7 @@ describe('a person is away', () => {
     await pass(50 * SECOND);
     expect(awayIds(open.alice)).toEqual([]);
     await pass(20 * SECOND);
-    expect(awayIds(open.alice)).toEqual([bob.id]);
+    await waitFor(() => String(awayIds(open.alice)) === bob.id);
   });
 
   it.each([1, 6])(
@@ -427,7 +427,7 @@ describe('a person is away', () => {
       // The limit for giving their orders counts for the whole round, so a delay doesn't end it.
       expect(open.bob.presence?.long_waits).toEqual(minutes > 5 ? [WREN] : []);
       await pass(20 * SECOND);
-      expect(awayIds(open.bob)).toEqual([alice.id]);
+      await waitFor(() => String(awayIds(open.bob)) === alice.id);
     },
   );
 
@@ -440,7 +440,7 @@ describe('a person is away', () => {
     await pass(110 * SECOND);
     expect(awayIds(open.alice)).toEqual([]);
     await pass(20 * SECOND);
-    expect(awayIds(open.alice)).toEqual([bob.id]);
+    await waitFor(() => String(awayIds(open.alice)) === bob.id);
   });
 
   it('not for an earlier wait in the round that lasted 5 minutes', async () => {
@@ -459,7 +459,7 @@ describe('a person is away', () => {
     await pass(110 * SECOND);
     expect(awayIds(open.alice)).toEqual([]);
     await pass(20 * SECOND);
-    expect(awayIds(open.alice)).toEqual([bob.id]);
+    await waitFor(() => String(awayIds(open.alice)) === bob.id);
   });
 
   it('outside a battle, not for the time before they had a character', async () => {
@@ -471,7 +471,35 @@ describe('a person is away', () => {
     await pass(110 * SECOND);
     expect(awayIds(open.alice)).toEqual([]);
     await pass(20 * SECOND);
-    expect(awayIds(open.alice)).toEqual([bob.id]);
+    await waitFor(() => String(awayIds(open.alice)) === bob.id);
+  });
+
+  it('after a restore from a round on a grid, not for the time before it', async () => {
+    const { id, tabs: open } = await walk('exploring', 'tactical');
+    await bob.client.setSeat(id, ODO, alice.id);
+    await cass.client.leaveTable(id);
+    tabs.delete(open.cass);
+    const save = await alice.client.createSave(id, 'Before the goblin');
+    await force(id, {
+      command_type: 'spawn_monsters',
+      template_id: 'goblin',
+      count_fixed: 1,
+      distance_feet: 60,
+      aware: true,
+      party_aware: true,
+      stance: 'hostile',
+    });
+    await must(alice, id, { command_type: 'engage_battle' });
+    await alice.client.openTacticalRound(id);
+    const { question } = await alice.client.askToRestore(id, save.id);
+    open.alice.busy = false;
+    await pass(110 * SECOND);
+    await bob.client.answerRestore(id, question?.id ?? '', 'agree');
+    expect((await bob.client.getGame(id)).mode).toBe('exploring');
+    await pass(110 * SECOND);
+    expect(awayIds(open.bob)).toEqual([]);
+    await pass(20 * SECOND);
+    await waitFor(() => String(awayIds(open.bob)) === alice.id);
   });
 
   it('on a grid, not while someone else has something to do in an earlier phase', async () => {

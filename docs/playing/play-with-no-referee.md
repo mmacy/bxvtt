@@ -118,7 +118,14 @@ A character whose player left the game shows **No player** in the **Party** tab.
 
 ### Step away
 
-When you have to leave for a while, open **Friends** and select **Step away** beside your name. Your friends can then give orders for your characters, and you can give orders only for your own. Select **I'm back** when you return. The game also marks you as away when you close the browser, or when you do nothing for 2 minutes while your friends wait for you. In a battle on a grid with individual initiative, 1 minute of your own turn is enough. In a battle on a grid where the party shares its turn in phases, they don't wait for you while someone else has something to do in an earlier phase.
+Open **Friends** and select **Step away** beside your name. Your friends can give orders for your characters while you're away. You can give orders only for your own characters. Select **I'm back** when you return.
+
+When you play with friends, the game also marks you as away if it loses contact with all your browsers for 30 seconds.
+
+If your friends have to wait for you, the usual limit is 2 minutes without input before the game marks you as away. On a grid, the limit depends on initiative.
+
+- With **individual initiative**, you have **1 minute** without input on your turn. Time you spend waiting for your turn doesn't count. If you delay, the minute starts again when your turn comes back.
+- With **side initiative**, you have **2 minutes** without input. If the party acts in phases, the wait doesn't start while someone can still act in an earlier phase.
 
 An order that a friend gives in your place shows both names in the story, such as "Ana, for Garrick". When you come back, a notice names who gave orders for your characters and what your characters gave away.
 
