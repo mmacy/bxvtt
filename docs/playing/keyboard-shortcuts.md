@@ -76,7 +76,7 @@ These keys appear in the **Keyboard shortcuts** dialog under **Battle** while th
 
 | Keys | Action |
 | --- | --- |
-| `1` to `9` | Select a character on the board by marching order. During your turn, press the number of a member who can't take your orders to open or close their card. |
+| `1` to `9` | Select a party member on the board by marching order. On your turn, if that member can't take your orders, the key opens or closes their card. |
 | `A` | Select your next character with something to do. |
 | `M` | Go to the board. |
 | `E` | End the selected character's turn. |
