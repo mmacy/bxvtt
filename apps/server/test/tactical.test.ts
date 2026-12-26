@@ -675,7 +675,8 @@ describe('a tactical battle at a shared table', () => {
             : [],
         ),
       );
-      // The one difference is on purpose: the numbers behind a monster's initiative roll stay with the referee.
+      // The one difference is on purpose: the numbers behind a monster's initiative roll stay with the referee, and the
+      // copy names the side that won in their place.
       const expected = engine.map((event) => {
         if (event.event_type !== 'tactical_initiative_rolled') return event;
         const entries = (event.entries as Array<Loose>).map((entry) => {
@@ -684,7 +685,11 @@ describe('a tactical battle at a shared table', () => {
           const rolls = entry.rolls as number[];
           return event.mode === 'side' && rolls.length > 1 ? { ...entry, rolls: rolls.slice(-1) } : entry;
         });
-        return { ...event, entries };
+        if (event.mode !== 'side') return { ...event, entries };
+        const total = (key: string) =>
+          Number((event.entries as Array<Loose>).find((entry) => entry.key === key)?.total);
+        const winner = total('party') > total('monsters') ? 'party' : 'monsters';
+        return { ...event, entries, winner };
       });
       expect(received).toEqual(expected);
     });

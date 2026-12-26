@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memberTest, redactEvent, redactForPlayers, type GameEvent } from '../protocol';
 import { EVENT_SAMPLES } from './fixtures/event-samples';
-import { describeEvents, emptyContext, type TextContext } from './index';
+import { describeEvents, describeRoll, emptyContext, type TextContext } from './index';
 
 function context(): TextContext {
   const ctx = emptyContext();
@@ -243,6 +243,7 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       );
       expect(player.events[0]).toEqual({
         ...side,
+        winner: 'monsters',
         entries: [{ key: 'party', rolls: [2], modifier: 0, total: 2 }, { key: 'monsters' }],
       });
       expect(player.messages[0]).toBe('Initiative (side): party 2. Order: group-0001, character-0001.');
@@ -251,6 +252,36 @@ describe('a player sees only the outcome of a monster’s roll', () => {
         detail: 'Party rolled 2.',
       });
       expect(describeEvents([side], ctx())[0]?.detail).toBe('Party rolled 2. The goblin rolled 4.');
+    });
+
+    it('names the winner of side initiative although a slow weapon puts the winner last in the order', () => {
+      const slow = {
+        ...side,
+        entries: [
+          { key: 'party', rolls: [5], modifier: 0, total: 5 },
+          { key: 'monsters', rolls: [3], modifier: 0, total: 3 },
+        ],
+      } as unknown as GameEvent;
+      const player = redactForPlayers([slow], [''], memberTest([])).events;
+      expect(JSON.stringify(player)).not.toMatch(/"(rolls|total)":(\[3\]|3)/);
+      for (const events of [[slow], player, redactForPlayers(player, [''], memberTest([])).events]) {
+        expect(describeEvents(events, ctx())[0]?.text).toBe('The party wins initiative.');
+        expect(events.map((event) => describeRoll(event, ctx())?.badge)).toEqual(['Party won']);
+      }
+    });
+
+    it('never says that monsters the party can’t see won or lost', () => {
+      const grid = {
+        ...side,
+        event_type: 'tactical_initiative_rolled',
+        order: ['monster-0001', 'character-0001'],
+        fixed: [],
+        unseen: ['monster-0001'],
+      } as unknown as GameEvent;
+      const [player] = redactForPlayers([grid], [''], memberTest([])).events;
+      expect(player).not.toHaveProperty('winner');
+      const [seen] = redactForPlayers([{ ...grid, unseen: [] } as GameEvent], [''], memberTest([])).events;
+      expect(seen).toHaveProperty('winner', 'monsters');
     });
 
     it('lists only the party’s rolls in a player’s individual initiative, with the order unchanged', () => {
@@ -282,6 +313,7 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       );
       expect(player.events[0]).toEqual({
         ...tied,
+        winner: 'party',
         entries: [{ key: 'party', rolls: [5], modifier: 0, total: 5 }, { key: 'monsters' }],
       });
       expect(player.messages[0]).toBe('Initiative (side): party 5. Order: character-0001, group-0001.');

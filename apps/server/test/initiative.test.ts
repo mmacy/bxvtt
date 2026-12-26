@@ -1,8 +1,21 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { contextFromPlayerView, describeEvents } from '@bxvtt/shared/text';
-import type { GameEvent } from '@bxvtt/shared/protocol';
+import {
+  contextFromPlayerView,
+  describeEvents,
+  emptyContext,
+  entryGroupCounts,
+  extendContextWithEntryNames,
+} from '@bxvtt/shared/text';
+import type { GameEntry, GameEvent } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
-import { createCharacter, createTable, createUser, startServer } from './helpers';
+import {
+  createCharacter,
+  createFromRoll,
+  createTable,
+  createUser,
+  startServer,
+  WITHOUT_A_MAP,
+} from './helpers';
 
 /**
  * The Individual initiative rule on osrlib 2.17.0. Before it, a battle round with seven or more rollers never
@@ -146,4 +159,122 @@ describe('individual initiative', () => {
     expect(line?.detail).not.toMatch(/goblin/i);
     expect(refereeLine?.detail).toMatch(/goblin/i);
   });
+});
+
+describe('the winner of side initiative in what a player receives', () => {
+  let server: TestServer;
+  let referee: TestUser;
+  let alice: TestUser;
+
+  beforeAll(async () => {
+    server = await startServer();
+    referee = await createUser(server, 'Rhea');
+    alice = await createUser(server, 'Alice');
+  });
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  const nameless = (entry: GameEntry) => extendContextWithEntryNames(emptyContext(), entry.names);
+
+  /** One round of a fighter with a two-handed sword against goblins and a zombie, as each reader's feed has it. */
+  const roundOf = async (combat_mode: 'abstract' | 'tactical', seed: number) => {
+    const { id } = await createTable(referee, [alice]);
+    await referee.client.updateTable(id, {
+      settings: {
+        auto_resolve: false,
+        ruleset: { ...WITHOUT_A_MAP, combat_mode },
+      },
+    });
+    const brenna = await createFromRoll(
+      alice,
+      {
+        name: 'Brenna',
+        class_id: 'fighter',
+        alignment: 'lawful',
+        purchases: [{ item_id: 'two_handed_sword' }],
+        equip_item_ids: ['two_handed_sword'],
+      },
+      51,
+      id,
+    );
+    await alice.client.addToRoster(id, brenna.id);
+    await referee.client.startGame(id, { adventure_id: 'builtin-barrow', seed });
+    const send = async (command: Record<string, unknown>) => {
+      const result = await referee.client.sendCommand(id, command as never);
+      expect(result.rejections, JSON.stringify(command)).toEqual([]);
+      return result.game;
+    };
+    await send({ command_type: 'enter_dungeon', dungeon_id: 'barrow' });
+    for (const template_id of ['goblin', 'zombie'])
+      await send({
+        command_type: 'spawn_monsters',
+        template_id,
+        count_fixed: 2,
+        distance_feet: 10,
+        aware: true,
+        party_aware: true,
+        stance: 'hostile',
+      });
+    const mode = (await alice.client.getGame(id)).mode;
+    if (mode === 'encounter') await send({ command_type: 'engage_battle' });
+    if (combat_mode === 'tactical') {
+      const declared = await alice.client.declareTactical(id, 'character-0001', {
+        weapon_id: 'two_handed_sword',
+      });
+      expect(declared.refusals).toEqual([]);
+      await alice.client.openTacticalRound(id);
+    } else {
+      const target = (await alice.client.getGame(id)).view.encounter?.groups[0]?.id;
+      await alice.client.declare(id, 'character-0001', {
+        action: 'attack',
+        weapon_id: 'two_handed_sword',
+        target_group_id: target,
+        move: 'close',
+      });
+      const resolved = await referee.client.resolveRound(id);
+      expect(resolved.accepted).toBe(true);
+    }
+    const read = async (user: TestUser) => {
+      const { entries } = await user.client.getFeed(id, { limit: 100 });
+      for (const entry of entries) {
+        if (entry.kind !== 'game') continue;
+        const event = entry.events.find((candidate) => /initiative_rolled$/.test(candidate.event_type));
+        if (event === undefined) continue;
+        return {
+          event: event as Extract<GameEvent, { event_type: 'initiative_rolled' }>,
+          // The names that the entry recorded, as after a reload when the battle is over.
+          line: describeEvents([event], nameless(entry), { groupCounts: entryGroupCounts(entry.names) })[0]
+            ?.text,
+        };
+      }
+      throw new Error('The feed has no initiative roll.');
+    };
+    return { theirs: await read(referee), ours: await read(alice) };
+  };
+
+  it.each(['abstract', 'tactical'] as const)(
+    'is the side with the higher roll, by the groups that rolled (%s)',
+    async (mode) => {
+      const winners = new Set<string>();
+      for (let seed = 1; seed <= 20 && winners.size < 2; seed += 1) {
+        const { theirs, ours } = await roundOf(mode, seed);
+        const total = (key: string) =>
+          theirs.event.entries.find((entry) => entry.key === key)?.total ?? Number.NaN;
+        const winner = total('party') > total('monsters') ? 'party' : 'monsters';
+        winners.add(winner);
+        // The slow sword puts Brenna last, whoever won.
+        expect(ours.event.order.at(-1)).toBe('character-0001');
+        expect(ours.event.winner).toBe(winner);
+        expect(ours.event.entries.find((entry) => entry.key === 'monsters')).toEqual({ key: 'monsters' });
+        expect(ours.line).toBe(theirs.line);
+        expect(ours.line).toMatch(
+          winner === 'party' ? /^The party wins initiative\./ : /^The goblins win initiative\./,
+        );
+      }
+      expect(winners.size).toBe(2);
+    },
+    120_000,
+  );
 });

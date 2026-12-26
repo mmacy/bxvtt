@@ -181,7 +181,8 @@ describe("a player's copy of a tactical battle against bxapi's", () => {
     });
 
     // Take out of the engine's copy what bxvtt leaves out on purpose, as it does for an abstract battle: the numbers
-    // behind a monster's initiative roll, and the rolls of a party entry that broke a tie with the monsters.
+    // behind a monster's initiative roll, and the rolls of a party entry that broke a tie with the monsters. bxvtt puts
+    // the winner of the two sides' rolls in their place, when the copy lists a monster.
     const expected = engine.map((event) => {
       if (event.event_type !== 'tactical_initiative_rolled') return event;
       const entries = (event.entries as Array<Loose>).map((entry) => {
@@ -190,7 +191,13 @@ describe("a player's copy of a tactical battle against bxapi's", () => {
         const rolls = entry.rolls as number[];
         return event.mode === 'side' && rolls.length > 1 ? { ...entry, rolls: rolls.slice(-1) } : entry;
       });
-      return { ...event, entries };
+      const listed = (event.order as string[]).some((key) => key.startsWith('monster-'));
+      const [party, monsters] = ['party', 'monsters'].map((key) =>
+        Number((event.entries as Array<Loose>).find((entry) => entry.key === key)?.total),
+      );
+      if (event.mode !== 'side' || !listed || party === undefined || monsters === undefined)
+        return { ...event, entries };
+      return { ...event, entries, winner: party > monsters ? 'party' : 'monsters' };
     });
     expect(received).toEqual(expected);
     // Nothing a player received is a referee event.

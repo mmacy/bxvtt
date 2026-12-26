@@ -1,3 +1,4 @@
+import { initiativeWin } from '../text/context';
 import { isKnownEventType } from '../text/events';
 import type { GameEvent } from './game';
 
@@ -74,7 +75,11 @@ function withoutTurningNumbers(event: Extract<GameEvent, { event_type: 'undead_t
 /**
  * A player's copy of an initiative roll leaves out `rolls`, `modifier`, and `total` from each monster's entry: the
  * monsters' side under side initiative (`key` `monsters`), and each monster or NPC adventurer under individual
- * initiative. `order` states the outcome, who acts first, and it stays.
+ * initiative. `order` stays.
+ *
+ * Under side initiative, the copy gains `winner`, the side with the higher total. `order` can't say it, because a slow
+ * weapon puts its wielder last whatever the roll. The copy has a winner only when `order` lists a member and a monster
+ * that rolled, so it never tells the players that a monster they can't see rolled.
  *
  * The party's entries keep their numbers, apart from the rolls that broke a tie with a monster, because a tie states
  * the monster's number:
@@ -88,9 +93,9 @@ function withoutTurningNumbers(event: Extract<GameEvent, { event_type: 'undead_t
  */
 function withoutMonsterInitiative<
   E extends Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical_initiative_rolled' }>,
->(event: E, isMember: IsMember): E {
+>(event: E, isMember: IsMember, rollsOpenly: IsMember): E {
   type Entry = (typeof event.entries)[number];
-  const monsters = (key: string) => key !== 'party' && !isMember(key);
+  const monsters = (key: string) => key !== 'party' && !rollsOpenly(key);
   const tiedTotal = (entry: Entry, others: (key: string) => boolean) =>
     event.entries.some((other) => other !== entry && others(other.key) && other.total === entry.total);
   const tiedMonster = (entry: Entry): boolean => {
@@ -109,8 +114,10 @@ function withoutMonsterInitiative<
     )
   )
     return event;
+  const winner = event.mode === 'side' ? (event.winner ?? initiativeWin(event, isMember)?.side) : undefined;
   return {
     ...event,
+    ...(winner === undefined ? {} : { winner }),
     entries: event.entries.map((entry) => {
       if (!monsters(entry.key)) return outcome(entry);
       const { rolls: _rolls, modifier: _modifier, total: _total, ...rest } = entry;
@@ -128,6 +135,7 @@ function withoutMonsterInitiative<
 function tacticalInitiative(
   event: Extract<GameEvent, { event_type: 'tactical_initiative_rolled' }>,
   isMember: IsMember,
+  rollsOpenly: IsMember,
 ): GameEvent {
   const listed = event.unseen ?? [];
   const unseen = new Set(listed);
@@ -141,7 +149,7 @@ function tacticalInitiative(
           fixed: (event.fixed ?? []).filter((entry) => !unseen.has(entry.key)),
           unseen: [],
         };
-  return withoutMonsterInitiative(trimmed, isMember);
+  return withoutMonsterInitiative(trimmed, isMember, rollsOpenly);
 }
 
 /**
@@ -321,7 +329,7 @@ function outcomeMessage(event: GameEvent): string {
  * - A monster's defeat has no `xp`, which would state its Hit Dice, and no `template_id`, which would name a
  *   disguised creature. The text reads the monster's name from the player's own names. The party's award, `xp_awarded`, keeps it.
  * - An initiative roll's entries for the monsters' side, or for each monster, have no `rolls`, `modifier`, or
- *   `total`. `order` says who acts first. A party entry that tied a monster keeps only the roll its total comes from.
+ *   `total`. Under side initiative the roll gains `winner`, the side that won it. A party entry that tied a monster keeps only the roll its total comes from.
  *
  * An automatic hit or save has no roll to hide, and the outcome code, the damage, and the hit or miss stay.
  *
@@ -419,9 +427,9 @@ export function redactEvent(
     case 'monster_defeated':
       return without(event, DEFEAT_FIELDS);
     case 'initiative_rolled':
-      return withoutMonsterInitiative(event, rollsOpenly);
+      return withoutMonsterInitiative(event, isMember, rollsOpenly);
     case 'tactical_initiative_rolled':
-      return tacticalInitiative(event, rollsOpenly);
+      return tacticalInitiative(event, isMember, rollsOpenly);
     case 'combatant_moved': {
       const copy = withPlayerPath(event);
       if (event.sheet_hidden !== true) return copy;
