@@ -26,6 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A spell for one target names every creature it can reach (`@bxvtt/web`):** When you choose a target for *sleep* on a grid, the tip and the cursor's announcement list the creatures within its reach. Before, "Enter casts Sleep on Giant rat 3." named one creature, and the spell put four to sleep.
 - **Start round says what an undecided caster loses (`@bxvtt/web`):** In a battle on a grid, **Start round 2?** adds "Elowen won't get to cast a spell this round." for a character who has a spell to declare.
 
+## [0.27.0] - 2026-12-25
+
+This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later, as version 0.26.0 did. The file `.bxapi-version` still names the release `v0.25.1`, and `SCHEMA_VERSION`, the database layout version, stays at 25. A game that has begun keeps the adventure it began with, so the changes to the sample adventures reach games that begin on this version. The other changes below apply to earlier games too, unless an entry says otherwise.
+
 ### Changed
 
 - **A game with no referee starts two abreast (`@bxvtt/server`):** The first two characters in the marching order form the front rank, and the others stand behind them. Before, the whole party stood in the front rank in an open space, whatever the marching order said. You can change **Width** in town and while exploring. A party of one starts at **As the space allows**, which changes to **2 abreast** when the party grows, even if you chose it or the game had already begun. Otherwise, games that have begun keep their width, and so do games with a referee. See [Walk to a place you know](playing/dungeon-exploration.md#walk-to-a-place-you-know).
@@ -1296,7 +1300,8 @@ This release needs a `bxapi` built on `osrlib` 2.8, which is `bxapi` `main` from
 - **Bundled adventures, authoring builder, and automated verifier (`adventures/`):** Every server offers two original `osrlib` modules compiled from `adventures/src/*.mjs` (*The Drowned Bell*, a 3-level, 36-area campaign dungeon, and *The Toll at Crookback Bridge*, a 1-level, 13-area single-session module) alongside `bxapi`'s built-in *The Barrow of the Forgotten King*, plus per-table custom `.json` upload validation (up to 8 MiB) and live `adventures/` directory scanning. Zero-dependency scripts in `adventures/tools/` provide an ASCII grid compiler (`LevelBuilder` in `build.mjs`) and an automated static and live `bxapi` verifier (`check.mjs`) that checks schema validity, entrance reachability, level transitions, keyed encounters, triggers, and quests. See [Included and custom adventures](adventures/included-adventures.md) and [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Design system, verification suites, and documentation site:** `@bxvtt/web` builds on a token-driven UI kit (`apps/web/src/ui`, with component galleries at `/kit` and `/kit/table`) using Radix UI primitives, self-hosted Fraunces, Atkinson Hyperlegible Next, and Rokkitt variable fonts, custom B/X class, equipment, and die SVGs, full keyboard navigation, code-split client bundles, and in-memory Brotli and gzip asset serving. Automated checks cover TypeScript, ESLint, Prettier, Vitest unit and live-`bxapi` server integration suites (including scans ensuring player responses never include referee data), multi-browser Playwright end-to-end game and `axe-core` accessibility suites (`e2e/`), GitHub Actions CI against production bundles, and a Docusaurus 3.10 documentation site (`website/` and `docs/`) with light and dark torch-ember themes.
 
-[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/mmacy/bxvtt/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/mmacy/bxvtt/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/mmacy/bxvtt/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/mmacy/bxvtt/compare/v0.23.0...v0.24.0
