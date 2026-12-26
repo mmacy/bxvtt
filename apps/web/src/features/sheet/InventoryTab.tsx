@@ -170,7 +170,7 @@ export function InventoryTab({ member, model }: TabProps) {
     inventory.pack.length + inventory.valuables.length > 0 ||
     equippedEntries(inventory).some((entry) => entry.kind === 'magic') ||
     Object.values(inventory.purse).some((coins) => coins > 0);
-  const alone = party.every((other) => other.id === member.id);
+  const alone = !party.some((other) => other.id !== member.id && !other.conditions.includes('dead'));
   // A member who carries only mundane equipped gear has something, just nothing the transfer dialog offers.
   const empty =
     equippedEntries(inventory).length > 0
@@ -540,12 +540,13 @@ export function TransferDialog({
   const party = useParty();
   const view = usePlayerView();
   const { send, pending } = useSendCommand();
-  const recipients = mode === 'take' ? takers : party.filter((m) => m.id !== member.id);
-  const [chosenRecipient, setRecipient] = useState('');
-  // The recipient is worked out on every render, so a member who leaves the party never stays chosen.
-  const recipient = recipients.some((m) => m.id === chosenRecipient)
-    ? chosenRecipient
-    : (recipients[0]?.id ?? '');
+  // bxapi refuses a gift to the dead.
+  const recipients =
+    mode === 'take' ? takers : party.filter((m) => m.id !== member.id && !m.conditions.includes('dead'));
+  const [recipient, setRecipient] = useState(recipients[0]?.id ?? '');
+  // Someone who dies or leaves is no longer chosen. The person chooses again, so nothing goes to a member they didn't
+  // pick.
+  if (recipient !== '' && !recipients.some((m) => m.id === recipient)) setRecipient('');
   const worn = useMemo(
     () => (mode === 'take' ? equippedEntries(model.inventory) : []),
     [mode, model.inventory],
@@ -661,11 +662,13 @@ export function TransferDialog({
             loading={pending}
             disabled={noRecipient || nothing}
             disabledReason={
-              noRecipient
-                ? mode === 'take'
-                  ? `None of your characters can take from ${member.name}.`
-                  : 'The party has no other members.'
-                : 'Nothing is chosen.'
+              !noRecipient
+                ? 'Nothing is chosen.'
+                : recipients.length > 0
+                  ? 'Choose a party member.'
+                  : mode === 'take'
+                    ? `None of your characters can take from ${member.name}.`
+                    : 'No one else can receive a gift.'
             }
             onClick={() => void submit()}
           >

@@ -73,7 +73,6 @@ export function MemberLine({
           ...(deserting ? ['deserting'] : []),
           ...(status ? [STATUS_LABELS[status].toLowerCase()] : []),
         ].join(', ')}
-        disabled={left}
         onClick={() => setSelected(member.id)}
       >
         <PersonToken id={member.id} person={member} size={24} />
