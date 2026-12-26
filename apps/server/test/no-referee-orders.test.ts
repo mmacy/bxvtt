@@ -1,5 +1,5 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Command } from '@bxvtt/shared/protocol';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Command, GazeGuard, TacticalState } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
 import {
   BXAPI_URL,
@@ -346,6 +346,242 @@ it('keep the guard of a friend who is away when their slow weapon carries into t
   expect(next?.declarations[WREN]).toMatchObject(declared);
 });
 
+describe('the guard that a member keeps against a gaze', () => {
+  const AVERT = { gaze_defense: 'avert_eyes' } as const;
+  const tactical = async () => {
+    const state = await alice.client.getTactical(id);
+    if (state === null) throw new Error('No battle is on.');
+    return state;
+  };
+  /** Chooses a member's guard from a screen that shows the battle as it is, or as it was. */
+  const choose = async (user: TestUser, memberId: string, guard: GazeGuard | null, seen?: TacticalState) =>
+    user.client.chooseGuard(id, memberId, guard, seen ?? (await tactical()));
+  /** Opens a round, and says which guard each member has in it. */
+  const openRound = async () => {
+    const { accepted, game } = await alice.client.openTacticalRound(id);
+    expect(accepted).toBe(true);
+    const declared = game.view.encounter?.tactical?.declarations ?? {};
+    return Object.fromEntries(Object.entries(declared).map(([member, one]) => [member, one.gaze_defense]));
+  };
+  /** Ends the turns of everyone in the round, which ends it. A friend can give the orders for Bob's members. */
+  const endRound = async (forBob = bob) => {
+    for (let turn = 0; turn < 4 && (await tactical()).round_open; turn += 1) {
+      const acting = (await alice.client.getGame(id)).view.encounter?.tactical?.acting[0] ?? '';
+      const user = acting === WREN ? alice : forBob;
+      await user.client.sendCommand(id, { command_type: 'end_tactical_turn', character_id: acting });
+    }
+    expect((await tactical()).round_open).toBe(false);
+  };
+
+  it('is stored when the player chooses it, and every later round has it with no browser asking', async () => {
+    expect(await openRound()).toEqual({});
+    const chosen = await choose(bob, ODO, 'avert_eyes');
+    expect(chosen.guards).toEqual({ [ODO]: 'avert_eyes' });
+    // Every tab hears of it, and nobody has it in the round that was open.
+    await open.alice.beat();
+    const last = open.alice.messages.findLast((message) => message.type === 'tactical');
+    expect(last).toMatchObject({ tactical: { guards: { [ODO]: 'avert_eyes' } } });
+    // Whoever chose it can close every tab.
+    open.bob.drop();
+    await endRound();
+    const step = await tactical();
+    expect(step.guards).toBeUndefined();
+    expect(step.declarations).toEqual({ [ODO]: { character_id: ODO, ...AVERT } });
+    expect(step.declared_by).toEqual({ [ODO]: bob.id });
+    expect(await openRound()).toEqual({ [ODO]: 'avert_eyes' });
+    expect((await tactical()).guards).toBeUndefined();
+    await endRound();
+    expect(await openRound()).toEqual({ [ODO]: 'avert_eyes' });
+  });
+
+  it('stays off after a clear and after a choice of no guard', async () => {
+    await bob.client.declareTactical(id, ODO, AVERT);
+    await bob.client.declareTactical(id, PIP, AVERT);
+    expect(await openRound()).toEqual({ [ODO]: 'avert_eyes', [PIP]: 'avert_eyes' });
+    expect((await choose(bob, PIP, null)).guards).toEqual({ [PIP]: null });
+    await endRound();
+    expect(Object.keys((await tactical()).declarations)).toEqual([ODO]);
+    await bob.client.clearTacticalDeclaration(id, ODO);
+    expect(await openRound()).toEqual({});
+    await endRound();
+    expect((await tactical()).declarations).toEqual({});
+  });
+
+  it('goes into what the member declares when it is chosen between rounds', async () => {
+    expect((await choose(bob, ODO, 'avert_eyes')).declarations[ODO]).toMatchObject(AVERT);
+    expect((await choose(bob, ODO, null)).declarations).toEqual({});
+  });
+
+  it('is dropped when the game refuses it, and the round starts', async () => {
+    // Nobody carries a mirror.
+    await bob.client.declareTactical(id, PIP, AVERT);
+    for (const refused of [
+      await bob.client.declareTactical(id, ODO, { gaze_defense: 'mirror' }),
+      await choose(bob, ODO, 'mirror'),
+    ]) {
+      // Nobody hears of a refusal, so every browser can start the round.
+      expect(refused).toMatchObject({ refusals: [], declared: [PIP] });
+      await open.alice.beat();
+      const last = open.alice.messages.findLast((message) => message.type === 'tactical');
+      expect(last).toMatchObject({ tactical: { refusals: [], declared: [PIP] } });
+    }
+    expect(await openRound()).toEqual({ [PIP]: 'avert_eyes' });
+    await choose(bob, ODO, 'mirror');
+    await endRound();
+    expect(Object.keys((await tactical()).declarations)).toEqual([PIP]);
+    expect((await tactical()).refusals).toEqual([]);
+  });
+
+  it('reaches the declare step that began while the game service didn’t answer', async () => {
+    await openRound();
+    await choose(bob, ODO, 'avert_eyes');
+    const { bxapi } = server.server.ctx;
+    const original = bxapi.get;
+    bxapi.get = (async (path: string, ...rest: unknown[]) => {
+      if (path.endsWith('/tactical-round/preview')) throw new Error('bxapi is not answering.');
+      return (original as (...args: unknown[]) => unknown).call(bxapi, path, ...rest);
+    }) as typeof bxapi.get;
+    try {
+      await endRound();
+      expect(await tactical()).toMatchObject({ unavailable: true, declarations: {} });
+    } finally {
+      bxapi.get = original;
+    }
+    await vi.waitFor(async () => expect((await tactical()).declarations[ODO]).toMatchObject(AVERT), {
+      timeout: 9000,
+      interval: 250,
+    });
+  }, 20_000);
+
+  it('is only for whoever gives the member’s orders, and belongs to its battle', async () => {
+    const save = await alice.client.createSave(id, 'Before the round');
+    await openRound();
+    await expect(choose(cass, ODO, 'avert_eyes')).rejects.toMatchObject({ code: 'forbidden' });
+    await choose(bob, ODO, 'avert_eyes');
+    const { question } = await alice.client.askToRestore(id, save.id);
+    for (const user of [bob, cass]) await user.client.answerRestore(id, question?.id ?? '', 'agree');
+    // The answer says which game this is now.
+    await alice.client.getGame(id);
+    expect(await openRound()).toEqual({});
+    await endRound();
+    expect((await tactical()).declarations).toEqual({});
+  });
+
+  it('counts only for the round and the battle that the player’s screen showed', async () => {
+    const step = await tactical();
+    await openRound();
+    // A request that waited while a friend's browser opened the round.
+    await expect(choose(bob, ODO, 'avert_eyes', step)).rejects.toMatchObject({ code: 'revision_conflict' });
+    const round = await tactical();
+    expect(round.guards).toBeUndefined();
+    // One from before this battle, in a round with the same number.
+    await expect(choose(bob, ODO, 'avert_eyes', { ...round, revision: 1 })).rejects.toMatchObject({
+      code: 'revision_conflict',
+    });
+    expect((await tactical()).guards).toBeUndefined();
+    // A choice for the next round still counts after this one ends.
+    await endRound();
+    expect((await choose(bob, ODO, 'avert_eyes', round)).declarations[ODO]).toMatchObject(AVERT);
+  });
+
+  describe('in a battle that began on an older release', () => {
+    /** Leaves only what an older release kept, then reads the game as a server that starts again does. */
+    const upgrade = async (...kinds: Array<'guard' | 'stored'>) => {
+      const { db, game, tables } = server.server.ctx;
+      for (const kind of kinds)
+        db.run('DELETE FROM tactical_declarations WHERE table_id = ? AND kind = ?', id, kind);
+      return () => game.locked(id, () => game.load(id, tables.game(id)?.sessionId ?? ''));
+    };
+    beforeEach(async () => {
+      await bob.client.declareTactical(id, ODO, AVERT);
+      await bob.client.declareTactical(id, PIP, AVERT);
+      await openRound();
+    });
+
+    it('is the one of the round that was open', async () => {
+      await (
+        await upgrade('guard')
+      )();
+      expect((await tactical()).guards).toBeUndefined();
+      await choose(bob, PIP, null);
+      await endRound();
+      expect((await tactical()).declarations).toEqual({ [ODO]: { character_id: ODO, ...AVERT } });
+      expect(await openRound()).toEqual({ [ODO]: 'avert_eyes' });
+    });
+
+    it('is the one of the round just played, between rounds, except for a member whose guard someone cleared', async () => {
+      await endRound();
+      const start = await upgrade('guard', 'stored');
+      await bob.client.clearTacticalDeclaration(id, PIP);
+      await start();
+      const step = await tactical();
+      expect(step.declarations).toEqual({ [ODO]: { character_id: ODO, ...AVERT } });
+      expect(step.declared_by).toEqual({ [ODO]: bob.id });
+      expect(await openRound()).toEqual({ [ODO]: 'avert_eyes' });
+      await endRound();
+      expect(Object.keys((await tactical()).declarations)).toEqual([ODO]);
+    });
+
+    it('is what the member’s own declaration says, between rounds', async () => {
+      await endRound();
+      await bob.client.declareTactical(id, ODO, {});
+      await (
+        await upgrade('guard')
+      )();
+      expect(await openRound()).toEqual({ [PIP]: 'avert_eyes' });
+      await endRound();
+      expect(Object.keys((await tactical()).declarations)).toEqual([PIP]);
+    });
+  });
+
+  it('survives a clear and a declaration that arrive after the round opened', async () => {
+    const { revision } = await tactical();
+    await openRound();
+    await choose(bob, ODO, 'avert_eyes');
+    for (const late of [
+      bob.client.clearTacticalDeclaration(id, ODO, revision),
+      bob.client.declareTactical(id, ODO, {}, revision),
+    ])
+      await expect(late).rejects.toMatchObject({ code: 'revision_conflict' });
+    await endRound();
+    const step = await tactical();
+    expect(step.declarations[ODO]).toMatchObject(AVERT);
+    expect((await bob.client.clearTacticalDeclaration(id, ODO, step.revision)).declarations).toEqual({});
+  });
+
+  it('names the friend who chose it for someone who is away, in every round, until that player chooses', async () => {
+    await bob.client.setAway(id, true);
+    await openRound();
+    await choose(alice, ODO, 'avert_eyes');
+    /** Who stood in for whom in the last round that opened. */
+    const stoodIn = async () => {
+      const { entries } = await alice.client.getFeed(id);
+      const last = entries.findLast(
+        (entry) => entry.kind === 'game' && entry.command_type === 'declare_tactical_round',
+      );
+      return last?.kind === 'game' ? last.stood_in : undefined;
+    };
+    const stand = { member_id: ODO, user_id: alice.id, for_user_id: bob.id };
+    for (let round = 0; round < 2; round += 1) {
+      await endRound(alice);
+      expect(await tactical()).toMatchObject({
+        declared_by: { [ODO]: alice.id },
+        declared_for: { [ODO]: bob.id },
+      });
+      expect(await openRound()).toEqual({ [ODO]: 'avert_eyes' });
+      expect(await stoodIn()).toEqual([stand]);
+    }
+    await bob.client.setAway(id, false);
+    await endRound();
+    await bob.client.declareTactical(id, ODO, AVERT);
+    await openRound();
+    await endRound();
+    const step = await tactical();
+    expect(step.declared_by).toEqual({ [ODO]: bob.id });
+    expect(step.declared_for).toBeUndefined();
+  });
+});
+
 it('ignores orders at a table with a referee', async () => {
   const table = await createTable(alice, [cass]);
   await alice.client.updateTable(table.id, { settings: RULES });
@@ -355,6 +591,12 @@ it('ignores orders at a table with a referee', async () => {
   await alice.client.startGame(table.id, { adventure_id: ADVENTURE_ID, seed: SEED });
   await alice.client.setSeat(table.id, WREN, null);
   await toBattle(alice, table.id);
+  // Nor does a member keep a guard from round to round there.
+  await expect(
+    alice.client.chooseGuard(table.id, WREN, 'avert_eyes', { revision: 1, round: 0 }),
+  ).rejects.toMatchObject({
+    code: 'not_found',
+  });
   const theirs = await Tab.open(server, cass, table.id);
   ask(theirs, [WREN]);
   await theirs.beat();
