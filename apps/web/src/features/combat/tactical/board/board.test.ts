@@ -35,11 +35,23 @@ function press(canvas: HTMLCanvasElement, key: string, init: KeyboardEventInit =
   return event.defaultPrevented;
 }
 
-function pointer(canvas: HTMLCanvasElement, type: string, at: readonly [number, number]): void {
+function pointer(
+  canvas: HTMLCanvasElement,
+  type: string,
+  at: readonly [number, number],
+  { id = 1, kind = 'mouse' }: { id?: number; kind?: 'mouse' | 'touch' } = {},
+): void {
   const event = new MouseEvent(type, { clientX: at[0], clientY: at[1], bubbles: true });
-  Object.defineProperty(event, 'pointerId', { value: 1 });
-  Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+  Object.defineProperty(event, 'pointerId', { value: id });
+  Object.defineProperty(event, 'pointerType', { value: kind });
   canvas.dispatchEvent(event);
+}
+
+/** A point just inside the bottom left corner of a square, which no figure covers. */
+function cornerOf(board: Board, square: [number, number]): [number, number] {
+  const [x, y] = board.pointOf(square) ?? [0, 0];
+  const half = 12 * board.camera.scale;
+  return [x - half + 1, y + half - 1];
 }
 
 /** A board with a hall and a selected member on the square 2, 2. */
@@ -231,13 +243,64 @@ describe('the keyboard cursor', () => {
     expect(board.cursor).toBeNull();
   });
 
-  it('shows again on an arrow key after the pointer was used', () => {
-    const { board, canvas, cursors } = setup();
+  it('goes to the square that the pointer moves to, and Enter chooses that one', () => {
+    const { board, canvas, clicks, cursors, handlers } = setup();
     canvas.focus();
-    pointer(canvas, 'pointerdown', [200, 200]);
-    expect(board.cursor).toBeNull();
-    expect(cursors.at(-1)).toBeNull();
+    pointer(canvas, 'pointermove', board.pointOf([5, 3]) ?? [0, 0]);
+    expect(board.cursor).toEqual([5, 3]);
+    expect(cursors.at(-1)?.cell).toEqual([5, 3]);
+    expect(handlers.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ cell: [5, 3] }));
+    press(canvas, 'Enter');
+    expect(clicks.at(-1)).toMatchObject({ cell: [5, 3], keyboard: true });
     press(canvas, 'ArrowRight');
+    expect(board.cursor).toEqual([6, 3]);
+  });
+
+  it('stays where an arrow key put it while the mouse rests or trembles', () => {
+    const { board, canvas } = setup();
+    canvas.focus();
+    const [x, y] = board.pointOf([5, 3]) ?? [0, 0];
+    pointer(canvas, 'pointermove', [x, y]);
+    press(canvas, 'ArrowRight');
+    // The browser reports the pointer again where it was when something under it changes.
+    pointer(canvas, 'pointermove', [x, y]);
+    pointer(canvas, 'pointermove', [x + 1, y]);
+    expect(board.cursor).toEqual([6, 3]);
+    pointer(canvas, 'pointermove', [x + 5, y]);
+    expect(board.cursor).toEqual([5, 3]);
+  });
+
+  it('stays where it is when a menu closes over a mouse at rest', () => {
+    const { board, canvas } = setup();
+    canvas.focus();
+    pointer(canvas, 'pointermove', board.pointOf([5, 3]) ?? [0, 0]);
+    const [x, y] = board.pointOf([6, 4]) ?? [0, 0];
+    const move = new MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true });
+    document.body.dispatchEvent(move);
+    pointer(canvas, 'pointermove', [x, y]);
+    expect(board.cursor).toEqual([5, 3]);
+  });
+
+  it('goes away while the pointer is off the battlefield, and comes back with it', () => {
+    const { board, canvas } = setup();
+    canvas.focus();
+    pointer(canvas, 'pointermove', board.pointOf([-3, 3]) ?? [0, 0]);
+    expect(board.cursor).toBeNull();
+    pointer(canvas, 'pointermove', board.pointOf([4, 3]) ?? [0, 0]);
+    expect(board.cursor).toEqual([4, 3]);
+    pointer(canvas, 'pointerleave', [0, 0]);
+    expect(board.cursor).toEqual([4, 3]);
+  });
+
+  it('goes with a click to the figure whose head was clicked', () => {
+    const { board, canvas, clicks } = setup();
+    canvas.focus();
+    press(canvas, 'ArrowRight');
+    const [x, y] = board.pointOf('wren') ?? [0, 0];
+    pointer(canvas, 'pointermove', [x, y + 1]);
+    pointer(canvas, 'pointerdown', [x, y + 1]);
+    pointer(canvas, 'pointerup', [x, y + 1]);
+    expect(clicks.at(-1)).toMatchObject({ tokenId: 'wren', square: [2, 2], cell: [2, 2] });
     expect(board.cursor).toEqual([2, 2]);
   });
 
@@ -310,6 +373,66 @@ describe('the pointer', () => {
     pointer(canvas, 'pointerup', at);
     expect(clicks).toHaveLength(1);
     expect(clicks[0]).toMatchObject({ cell: [4, 3], square: [4, 3], keyboard: false, touch: false });
+  });
+
+  it('takes the whole square of a figure for the figure, as Enter does', () => {
+    const { board, canvas, clicks, handlers } = setup();
+    // The bottom left corner of the square is beside the feet.
+    const corner = cornerOf(board, [2, 2]);
+    pointer(canvas, 'pointermove', corner);
+    expect(handlers.onHover).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tokenId: 'wren', cell: [2, 2] }),
+    );
+    pointer(canvas, 'pointerdown', corner);
+    pointer(canvas, 'pointerup', corner);
+    expect(clicks.at(-1)).toMatchObject({ tokenId: 'wren', cell: [2, 2] });
+  });
+
+  it.each([-1, 1])('makes no click when the press ends on another square, %s pixel over the edge', (side) => {
+    const { board, canvas, clicks } = setup();
+    const [x, y] = board.pointOf([5, 3]) ?? [0, 0];
+    const edge = x + (side * 24 * board.camera.scale) / 2;
+    const from: [number, number] = [edge - side, y];
+    const to: [number, number] = [edge + side, y];
+    pointer(canvas, 'pointerdown', from);
+    pointer(canvas, 'pointerup', to);
+    expect(clicks).toEqual([]);
+    pointer(canvas, 'pointerdown', from);
+    pointer(canvas, 'pointerup', from);
+    expect(clicks.at(-1)?.cell).toEqual([5, 3]);
+  });
+
+  it('makes no click when the turn passes during the press, even when it comes back', () => {
+    const { board, canvas, clicks } = setup();
+    const at = board.pointOf([4, 3]) ?? [0, 0];
+    board.setTurn('wren');
+    pointer(canvas, 'pointerdown', at);
+    board.setTurn('orc');
+    board.setTurn('wren');
+    pointer(canvas, 'pointerup', at);
+    expect(clicks).toEqual([]);
+    pointer(canvas, 'pointerdown', at);
+    board.setTurn('wren');
+    pointer(canvas, 'pointerup', at);
+    expect(clicks).toHaveLength(1);
+  });
+
+  it('opens no menu for a long press during which the turn passes', () => {
+    const { board, canvas, handlers } = setup();
+    const onContext = vi.fn();
+    Object.assign(handlers, { onContext });
+    const at = board.pointOf([4, 3]) ?? [0, 0];
+    board.setTurn('wren');
+    pointer(canvas, 'pointerdown', at, { kind: 'touch' });
+    board.setTurn('orc');
+    vi.advanceTimersByTime(1000);
+    // A phone's browser can raise the event of its own long press too.
+    canvas.dispatchEvent(new MouseEvent('contextmenu', { clientX: at[0], clientY: at[1], bubbles: true }));
+    expect(onContext).not.toHaveBeenCalled();
+    pointer(canvas, 'pointerup', at, { kind: 'touch' });
+    pointer(canvas, 'pointerdown', at, { kind: 'touch' });
+    vi.advanceTimersByTime(1000);
+    expect(onContext).toHaveBeenCalledOnce();
   });
 
   it('pans on a drag and sends no click', () => {
@@ -682,13 +805,67 @@ describe('following the fight', () => {
     expect(y).toBeLessThan(200 - 24);
   });
 
-  it('leaves the view where the user dragged it when a sheet opens', () => {
+  it('keeps the view where the user dragged it when a sheet opens with Follow off', () => {
     const { board } = battle();
     board.startTurn('orc', 2);
-    board.pan(0, 40);
-    const before = board.camera;
+    board.setFollow(false);
+    board.pan(90, 0);
+    const dragged = board.camera;
     board.setCovered(0, 400);
-    expect(board.camera).toBe(before);
+    expect(board.camera).toBe(dragged);
+  });
+
+  it('fits the whole battlefield above a sheet, each time the sheet changes its height', () => {
+    const { board } = battle();
+    const corners: [number, number][] = [
+      [0, 0],
+      [39, 29],
+    ];
+    const above = (height: number) =>
+      corners.every((corner) => shows(board, corner) && (board.pointOf(corner)?.[1] ?? NaN) < height);
+    const scale = board.camera.scale;
+    board.setCovered(0, 400);
+    expect(above(200)).toBe(true);
+    board.setCovered(0, 300);
+    expect(above(300)).toBe(true);
+    // A drag moves the view only until the sheet opens or closes, while the camera follows the fight.
+    board.pan(500, 500);
+    board.setCovered(0, 0);
+    expect(above(600)).toBe(true);
+    expect(board.camera.scale).toBe(scale);
+  });
+
+  it('shows a small battlefield whole again when the sheet that made the view close in goes', () => {
+    const { board } = battle({ width: 10, height: 8 });
+    board.setCovered(0, 400);
+    board.startTurn('orc', 2);
+    expect(board.whole).toBe(false);
+    board.setCovered(0, 0);
+    expect(board.whole).toBe(true);
+  });
+
+  it('shows the target of a pick above a sheet that opens over it', () => {
+    const { board } = battle();
+    board.startTurn('orc', 2);
+    board.setStill(true);
+    board.setCursor([33, 20]);
+    board.setCovered(0, 400);
+    expect(shows(board, [33, 20])).toBe(true);
+    expect(board.pointOf([33, 20])?.[1]).toBeLessThan(200 - 24);
+    expect(board.camera.scale).toBe(2);
+  });
+
+  it('shows the stored target of a pick above a sheet that took the focus', () => {
+    const { board, canvas } = battle();
+    vi.spyOn(canvas, 'matches').mockReturnValue(true);
+    board.setHandlers({ cursorStart: () => [33, 20] });
+    board.startTurn('orc', 2);
+    board.setStill(true);
+    canvas.focus();
+    canvas.blur();
+    board.setCovered(0, 400);
+    expect(shows(board, [33, 20])).toBe(true);
+    expect(board.pointOf([33, 20])?.[1]).toBeLessThan(200 - 24);
   });
 
   it('starts a glide from where the view is when a frame began before it', () => {
@@ -1046,14 +1223,25 @@ describe('following the fight', () => {
     else expect(board.camera).toBe(before);
   });
 
-  it('reports the square under a resting mouse again after the view moves', () => {
+  it('leaves the square alone when the view moves under a resting mouse, and a click there only points first', () => {
     const { board, canvas, onHover } = battle();
+    const clicks = vi.fn();
+    board.setHandlers({ onHover, onClick: clicks });
     board.startTurn('orc', 2);
     pointer(canvas, 'pointermove', [400, 300]);
-    const under = onHover.mock.lastCall?.[0].cell;
+    const square = onHover.mock.lastCall?.[0].cell;
     board.startTurn('wren', 4);
-    expect(onHover.mock.lastCall?.[0].cell).not.toEqual(under);
-    expect(onHover.mock.lastCall?.[0].point).toEqual([400, 300]);
+    expect(onHover.mock.lastCall?.[0]).toMatchObject({ cell: square, point: board.pointOf(square) });
+    const click = () => {
+      pointer(canvas, 'pointerdown', [400, 300]);
+      pointer(canvas, 'pointerup', [400, 300]);
+    };
+    click();
+    expect(clicks).not.toHaveBeenCalled();
+    const next = onHover.mock.lastCall?.[0].cell;
+    expect(next).not.toEqual(square);
+    click();
+    expect(clicks).toHaveBeenCalledWith(expect.objectContaining({ cell: next }));
   });
 });
 
@@ -1112,11 +1300,38 @@ describe('asking for more choices', () => {
     board.destroy();
   });
 
+  it('opens no menu while the menu key is held', () => {
+    const { board, canvas, onContext } = withHandlers();
+    canvas.focus();
+    expect(press(canvas, 'F10', { shiftKey: true, repeat: true })).toBe(true);
+    expect(press(canvas, 'ContextMenu', { repeat: true })).toBe(true);
+    expect(onContext).not.toHaveBeenCalled();
+    board.destroy();
+  });
+
   it('hands Space to the pick and keeps it from scrolling the page', () => {
     const { board, canvas, onChoose } = withHandlers();
     canvas.focus();
     expect(press(canvas, ' ')).toBe(true);
     expect(onChoose).toHaveBeenCalledOnce();
+    board.destroy();
+  });
+
+  it('opens no menu for a right-click during which the turn passes, when the menu comes with the release', () => {
+    const { board, canvas, onContext } = withHandlers();
+    const rightClick = (during: () => void = () => undefined) => {
+      for (const type of ['pointerdown', 'pointerup', 'contextmenu']) {
+        const event = new MouseEvent(type, { clientX: 100, clientY: 100, bubbles: true, button: 2 });
+        Object.defineProperty(event, 'pointerId', { value: 1 });
+        Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+        canvas.dispatchEvent(event);
+        if (type === 'pointerdown') during();
+      }
+    };
+    rightClick(() => board.setTurn('wren'));
+    expect(onContext).not.toHaveBeenCalled();
+    rightClick();
+    expect(onContext).toHaveBeenCalledOnce();
     board.destroy();
   });
 

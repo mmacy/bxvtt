@@ -57,11 +57,13 @@ function useTurnAnnouncements(): void {
   const key = `${view?.round ?? 0}:${view?.round_open ?? false}:${yours.join(',')}:${view?.phase ?? ''}`;
   const phase = view?.phase ?? null;
   const lastPhase = useRef<string | null>(null);
+  // Turns that are over already can play one after another, and nobody can take them.
+  const { held } = useTacticalSlice();
   useEffect(() => {
-    if (key === last.current) return;
+    if (held || key === last.current) return;
     last.current = key;
     if (text !== '') announce(text, false, revision);
-  }, [key, text, revision, announce]);
+  }, [held, key, text, revision, announce]);
   // Whom the round waits for, as the action bar says it. The game plays a turn that it takes itself, so nobody waits then.
   const undirected = useUndirectedTurn();
   const waiting = useWaitingForOthers();

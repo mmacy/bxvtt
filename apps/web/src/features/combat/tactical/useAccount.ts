@@ -34,7 +34,7 @@ export function useMonstersAccount(playing: boolean, opening: GameEntry | null =
   const showAccount = useFrame((s) => s.showAccount);
   const closeAccount = useFrame((s) => s.closeAccount);
   const setPlayingTurn = useFrame((s) => s.setPlayingTurn);
-  const announce = useTacticalUi((s) => s.announce);
+  const announceResult = useTacticalUi((s) => s.announceResult);
   const sessionId = game?.session_id ?? null;
   const partyIds = partyIdsOf(game?.view);
 
@@ -52,9 +52,10 @@ export function useMonstersAccount(playing: boolean, opening: GameEntry | null =
         ],
   );
   const sawPlaying = useRef(false);
-  const live = useRef({ ctx, lens, partyIds });
+  const revision = game?.revision ?? 0;
+  const live = useRef({ ctx, lens, partyIds, revision });
   useEffect(() => {
-    live.current = { ctx, lens, partyIds };
+    live.current = { ctx, lens, partyIds, revision };
   });
 
   useEffect(() => {
@@ -87,7 +88,8 @@ export function useMonstersAccount(playing: boolean, opening: GameEntry | null =
       pending.current = null;
       const lines = monstersAccount(parts, live.current.ctx);
       showAccount(lines);
-      announce(lines.join(' '));
+      // A member's turn can start in the same moment, and a screen reader hears both.
+      if (lines.length > 0) announceResult(lines.join(' '), live.current.revision);
     };
     if (pending.current !== null && sawPlaying.current) {
       reveal();
@@ -96,7 +98,7 @@ export function useMonstersAccount(playing: boolean, opening: GameEntry | null =
     if (pending.current === null) return;
     const timer = setTimeout(reveal, ACCOUNT_GRACE_MS);
     return () => clearTimeout(timer);
-  }, [playing, feed, showAccount, announce]);
+  }, [playing, feed, showAccount, announceResult]);
 
   // No monster's turn is playing once playback is over.
   useEffect(() => {

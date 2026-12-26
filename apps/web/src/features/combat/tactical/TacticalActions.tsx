@@ -9,7 +9,7 @@
 import type { TacticalView } from '@bxvtt/shared/bxapi';
 import { orderSeat, turnsEndedTogether } from '@bxvtt/shared/protocol';
 import { describeRejection, entityName, memberName } from '@bxvtt/shared/text';
-import { useEffect, useRef, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ComponentProps, type Ref, type RefObject } from 'react';
 import {
   formatShortcut,
   toParamMap,
@@ -42,6 +42,8 @@ import { useUndirectedTurn } from './frameHooks';
 import { roundToShow } from './model';
 import { turnButton, usePickState } from './pick';
 import { useTacticalUi } from './state';
+import { useTurnKeys, useTurnPress } from './turnControls';
+import { focusBoardForRound } from './turnFocus';
 import { useStatusSentence, useWaitingForOthers, waitingToStart } from './statusSentence';
 import { useAutoRound } from './autoRound';
 import { hasWork } from './tactics';
@@ -63,6 +65,7 @@ function BarButton({
   reason = null,
   loading = false,
   keepLabel = false,
+  press,
   ref,
   onClick,
 }: {
@@ -77,6 +80,7 @@ function BarButton({
   disabled?: boolean;
   reason?: string | null;
   loading?: boolean;
+  press?: ReturnType<typeof useTurnPress>;
   ref?: Ref<HTMLButtonElement>;
   onClick: () => void;
 }) {
@@ -92,6 +96,7 @@ function BarButton({
         loading={loading}
         shortcut={keys === undefined ? undefined : formatShortcut(keys)}
         aria-keyshortcuts={keys}
+        {...press}
         onClick={onClick}
       >
         {label}
@@ -101,23 +106,54 @@ function BarButton({
 }
 
 /**
- * Keeps focus with a member's turn when the user takes their orders or loses them. The button they pressed, or were on,
- * leaves the bar, and focus moves to the one that takes its place. Focus that is anywhere else on the page stays there.
+ * A button that belongs to a turn. Give it a key that names the turn, as {@link useTurnKeys} does. The bar measures its
+ * buttons, so nothing goes around them, and each one drops the presses of the turn before by itself.
  *
+ * @param props.hadFocus - Takes whether the button had focus when it left the bar.
+ */
+function TurnButton({
+  hadFocus,
+  ...props
+}: Omit<ComponentProps<typeof BarButton>, 'press' | 'ref'> & { hadFocus?: RefObject<boolean> }) {
+  const press = useTurnPress();
+  useLayoutEffect(() => {
+    if (hadFocus === undefined) return;
+    const button = turnButton.current;
+    return () => {
+      hadFocus.current = button !== null && document.activeElement === button;
+    };
+  }, [hadFocus]);
+  return <BarButton {...props} ref={hadFocus && turnButton} press={press} />;
+}
+
+/**
+ * Keeps focus with a member's turn when the user takes their orders or loses them. The button they pressed, or were on,
+ * leaves the bar, and focus moves to the one that takes its place. So it does when the selection moves to another member
+ * while the side's turn lasts. Focus that is anywhere else on the page stays there.
+ *
+ * @param side - The side's turn, as {@link useTurnKeys} names it.
  * @param control - The bar's button for the turn: which one, and whose turn it is. `null` when there is none.
  */
-function useTurnFocus(control: { kind: 'end' | 'take' | 'takeover'; memberId: string } | null) {
-  const last = useRef(control);
+function useTurnFocus(
+  side: string,
+  control: { kind: 'end' | 'take' | 'takeover'; memberId: string } | null,
+): RefObject<boolean> {
+  const last = useRef(control === null ? null : { ...control, side });
+  const hadFocus = useRef(false);
   const kind = control?.kind ?? null;
   const memberId = control?.memberId ?? null;
   useEffect(() => {
     if (kind === null || memberId === null) return;
     const before = last.current;
-    last.current = { kind, memberId };
-    if (before?.memberId !== memberId || before.kind === kind) return;
+    last.current = { kind, memberId, side };
+    const left = hadFocus.current;
+    hadFocus.current = false;
+    const moves = before?.memberId === memberId ? before.kind !== kind : before?.side === side && left;
+    if (!moves) return;
     const { activeElement } = document;
     if (activeElement === null || activeElement === document.body) turnButton.current?.focus();
-  }, [kind, memberId]);
+  }, [kind, memberId, side]);
+  return hadFocus;
 }
 
 /** The combatant on the field whose place in the order is directly before a member's, or `null` when there is none. */
@@ -131,7 +167,7 @@ function actsBefore(view: TacticalView | null | undefined, id: string): string |
 /** The commands of a battle on the grid. */
 export function TacticalActions() {
   const view = useTacticalView();
-  const { state, fresh } = useTacticalSlice();
+  const { state, fresh, held } = useTacticalSlice();
   const mine = useMyCombatants();
   const workOf = useWorkOf();
   const ctx = useTextContext();
@@ -181,7 +217,7 @@ export function TacticalActions() {
   /** Asks a question that the battle now calls for, and otherwise acts. */
   const askOrRun = (
     words: (at: BattleNow) => confirm.Draft | null,
-    run: () => void,
+    run: () => unknown,
     memberIds?: readonly string[],
   ) => {
     if (now === null || words(now) === null) run();
@@ -195,7 +231,10 @@ export function TacticalActions() {
         at.view.round_open || roundToShow(at.view) !== round || at.undecided.length === 0
           ? null
           : confirm.startRound(round, at.undecided),
-      () => void declare.startRound(),
+      async () => {
+        const { status } = await declare.startRound();
+        if (status === 'done') focusBoardForRound();
+      },
     );
   };
   const endTurn = () => {
@@ -264,7 +303,9 @@ export function TacticalActions() {
   const showEnd = view?.round_open === true && current !== null && !undirected;
   const showParty = view?.round_open === true && ending.length > 1 && myActing.length > 0 && !undirected;
   const showTake = view?.round_open === true && toTake !== null && !showEnd && !undirected;
-  useTurnFocus(
+  const turn = useTurnKeys();
+  const hadFocus = useTurnFocus(
+    turn.side,
     showEnd && current !== null
       ? { kind: 'end', memberId: current }
       : showTake
@@ -336,7 +377,8 @@ export function TacticalActions() {
     <>
       {playing && skip && <BarButton label="Skip" keys="escape" icon="skip-forward" onClick={doSkip} />}
       {showStart && (
-        <BarButton
+        <TurnButton
+          key={`start:${round}`}
           label={`Start round ${round}`}
           keys="mod+enter"
           icon="play"
@@ -349,8 +391,9 @@ export function TacticalActions() {
       )}
       {showEnd && current !== null && (
         <>
-          <BarButton
-            ref={turnButton}
+          <TurnButton
+            key={`end:${turn.member}`}
+            hadFocus={hadFocus}
             label={`End ${memberName(current, ctx)}'s turn`}
             keys="e"
             icon="step-forward"
@@ -360,7 +403,8 @@ export function TacticalActions() {
             onClick={endTurn}
           />
           {canDelay && (
-            <BarButton
+            <TurnButton
+              key={`delay:${turn.member}`}
               label="Act last"
               keepLabel
               keys="d"
@@ -373,20 +417,22 @@ export function TacticalActions() {
         </>
       )}
       {showTake && (
-        <BarButton
-          key={holder === null ? 'take' : 'takeover'}
-          ref={turnButton}
+        <TurnButton
+          key={`${holder === null ? 'take' : 'takeover'}:${turn.side}:${toTake}`}
+          hadFocus={hadFocus}
           label={holder === null ? 'Give orders' : 'Take over'}
           keepLabel
           icon="user"
           secondary={holder === null}
+          disabled={held}
           onClick={() => takeOrders(toTake, holder)}
         />
       )}
       {showParty && (
         <>
           <ActionBarDivider />
-          <BarButton
+          <TurnButton
+            key={turn.side}
             label="End the party's turn"
             keepLabel
             keys="shift+e"

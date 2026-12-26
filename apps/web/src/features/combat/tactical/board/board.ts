@@ -95,6 +95,8 @@ const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 const PAN_STEP = 72;
 /** How many squares the keyboard cursor keeps between itself and the edge of the view. */
 const CURSOR_MARGIN = 2;
+/** How far a hand can tremble on a mouse at rest, in CSS pixels, before the pointer takes the target from the keyboard. */
+const TREMBLE = 3;
 /** How long the view glides to a square, in milliseconds at normal speed, which is a beat of the playback. */
 const GLIDE_MS = 250;
 /** The smallest square, in CSS pixels, that shows the mark in its corner. */
@@ -207,6 +209,20 @@ interface Floater {
   duration: number;
 }
 
+/**
+ * A pointer that is down on the board, from its press to its release or its cancel. The click or the long press that it
+ * makes belongs to the turn and the square in which it began.
+ */
+interface Press {
+  /** Where the pointer is now. */
+  at: Point;
+  /** The turn on the board when the press began, by the board's own count. */
+  turn: number;
+  square: string | null;
+  /** Whether the press only points, because the view had moved another square under a mouse at rest. */
+  points: boolean;
+}
+
 type Drag =
   | { kind: 'pan'; start: Point; last: Point; moved: boolean }
   | { kind: 'pinch'; spread: { distance: number; centre: Point } };
@@ -282,14 +298,25 @@ export class Board {
   private tweens = new Set<Tween>();
   private sleepers = new Set<Sleeper>();
   private frame: number | null = null;
-  private pointers = new Map<number, Point>();
+  private pointers = new Map<number, Press>();
+  /** The turn in which the right button went down, until its menu comes. Some systems send that with the release. */
+  private rightPress: number | null = null;
+  /** The turn that the board takes orders for, and how many it has had, so a turn that comes back is another one. */
+  private turn = '';
+  private turns = 0;
   private drag: Drag | null = null;
   private longPress: ReturnType<typeof setTimeout> | null = null;
   /** Whether the press that is down, or just lifted, was a long press, so it makes no click. */
   private longPressed = false;
   private pointed: string | null = null;
-  /** Where a mouse rests on the canvas, or null. */
-  private hoverPoint: Point | null = null;
+  /** The square that the pointer chose last, or null. Enter, a click, and the tip are all about it or the cursor's. */
+  private hovered: Square | null = null;
+  /** Where a mouse was on the page when it moved last, or when the user went on with the keys. */
+  private rest: Point | null = null;
+  /** Whether the keyboard chose the target square last. */
+  private byKeys = false;
+  /** Whether the cursor is away because the pointer went where it can't be, so it comes back with the pointer. */
+  private cursorAway = false;
   /** Which of the pointer and the keyboard cursor moved last, which decides whose figure shows its name. */
   private lastPointed: 'hover' | 'cursor' = 'hover';
   private stopRatio: (() => void) | null = null;
@@ -793,19 +820,34 @@ export class Board {
   }
 
   /**
-   * Say how much of the canvas's right edge and of its bottom the screen covers, in CSS pixels. The whole battlefield fits
-   * beside what covers the right edge, and the close view shows a square clear of both. When what covers the bottom
-   * changes, the close view shows the acting figure again, unless the user has moved it.
+   * Say how much of the canvas's right edge and of its bottom the screen covers, in CSS pixels. What the camera shows fits
+   * clear of both, and it fits again each time that they change. The close view keeps its scale and shows the target of a
+   * pick, or the acting figure. As with a new size of the canvas, a view that the user has moved stays with Follow off.
    */
   setCovered(right: number, bottom = 0): void {
-    const resized = this.coveredBottom !== bottom;
+    if (this.covered === right && this.coveredBottom === bottom) return;
+    const opened = this.coveredBottom !== bottom;
+    this.covered = right;
     this.coveredBottom = bottom;
-    if (this.covered !== right) {
-      this.covered = right;
-      this.#refit();
-      this.redraw();
+    if (opened && this.following) this.strayed = false;
+    this.#refit();
+    this.redraw();
+    if (!opened || this.strayed || this.view.kind !== 'close') return;
+    // A sheet that covered part of the view can be why it closed in on a battlefield that fits.
+    if (this.following && !this.scaled && this.#fits()) {
+      this.fit();
+      return;
     }
-    if (resized && this.view.kind === 'close' && !this.strayed) this.#showSubject(true);
+    // The control that moves the sheet takes the focus, and the cursor with it, but the pick keeps its target.
+    const target = this.still ? (this.cursorSquare ?? this.handlers.cursorStart?.()) : null;
+    if (target) this.#showNow(target, CURSOR_MARGIN);
+    else this.#showSubject(true);
+  }
+
+  /** Show a square of a pick at once, though the pick holds the view. The user moved what covers the square. */
+  #showNow(square: Square, margin: number): void {
+    if (!this.field || !this.following) return;
+    this.#moveTo(showCamera(this.cam, this.field, this.#viewport(), square, margin), false);
   }
 
   /**
@@ -957,6 +999,17 @@ export class Board {
     else this.show(square, this.subject?.margin ?? CURSOR_MARGIN, glide);
   }
 
+  /**
+   * Say whose turn the board takes orders for. A press or a long press during which this changes does nothing.
+   *
+   * @param turn - A text that names the turn.
+   */
+  setTurn(turn: string): void {
+    if (turn === this.turn) return;
+    this.turn = turn;
+    this.turns += 1;
+  }
+
   /** Whether the user is moving the view with a pointer. */
   #dragging(): boolean {
     return this.drag?.kind === 'pinch' || (this.drag?.kind === 'pan' && this.drag.moved);
@@ -1079,12 +1132,42 @@ export class Board {
     this.goal = null;
   }
 
-  /** Report the square under a resting mouse, or the cursor's, after the view moved beneath it. */
+  /** Report the target square again where it is now, after the view moved. A mouse that rests chooses no other one. */
   #pointAgain(): void {
     if (this.destroyed) return;
-    if (this.cursorSquare && this.lastPointed === 'cursor') this.#announceCursor(this.cursorSquare);
-    // A mouse that rests while a pick is open aims at the square it chose, wherever the view goes.
-    else if (this.hoverPoint && !this.still) this.handlers.onHover?.(this.hit(this.hoverPoint));
+    if (this.cursorSquare) this.#announceCursor(this.cursorSquare);
+    // The tip names the way that the user points: with the mouse, or with the keys.
+    if (this.hovered && !this.byKeys) this.handlers.onHover?.(this.#placeOf(this.hovered));
+  }
+
+  /** Make the square under the mouse the target. */
+  #pointAt(hit: BoardHit): void {
+    this.hovered = hit.cell;
+    this.byKeys = false;
+    this.#bringCursor(hit.cell);
+    this.lastPointed = 'hover';
+    this.handlers.onHover?.(hit);
+  }
+
+  /** Put the cursor, while it shows, on a square that the pointer chose. */
+  #bringCursor(square: Square | null): void {
+    if (!this.cursorSquare && !this.cursorAway) return;
+    if (square && this.takesCursor(square)) {
+      this.cursorAway = false;
+      this.cursorSquare = square;
+      this.#announceCursor(square);
+    } else {
+      this.#hideCursor();
+      this.cursorAway = true;
+    }
+  }
+
+  /** Whether the user moved the mouse since the target was chosen. After an arrow key, a tremble of the hand is no move. */
+  #moved(at: Point): boolean {
+    const from = this.rest;
+    if (!from) return true;
+    const distance = Math.hypot(at[0] - from[0], at[1] - from[1]);
+    return distance > (this.byKeys ? TREMBLE : 0);
   }
 
   /** Move the world under the camera by a distance in units of the art. */
@@ -1177,6 +1260,7 @@ export class Board {
   }
 
   #hideCursor(): void {
+    this.cursorAway = false;
     if (!this.cursorSquare) return;
     this.cursorSquare = null;
     delete this.canvas.dataset['boardCursor'];
@@ -1192,6 +1276,9 @@ export class Board {
     // pick to end still comes after it.
     if (this.glide) this.#settle();
     this.cam = showCamera(this.cam, this.field, this.#viewport(), square, CURSOR_MARGIN);
+    this.cursorAway = false;
+    this.hovered = null;
+    this.byKeys = true;
     this.#announceCursor(square);
   }
 
@@ -1201,22 +1288,22 @@ export class Board {
     this.redraw();
   }
 
-  /** Who stands and who lies on the cursor's square, which is what the screen reader hears first. */
+  /** Who stands and who lies on the target square, which is what the screen reader hears first. */
   #cursorFigure(): string | null {
-    const square = this.cursorSquare;
+    const square = this.cursorSquare ?? this.hovered;
     if (!square) return null;
     const key = keyOfSquare(square);
     const bodies = this.bodies.filter((body) => keyOfSquare(body.square) === key);
     return [tokenOn(this.placed.values(), square)?.id, ...bodies.map(({ name }) => name)].join('|');
   }
 
-  /** Announce the cursor's square again when a figure or a body came onto it or left it. */
+  /** Report the target square again when a figure or a body came onto it or left it. */
   #cursorFigureChanged(before: string | null): void {
-    const square = this.cursorSquare;
-    if (square && this.#cursorFigure() !== before) this.#announceCursor(square);
+    if (this.#cursorFigure() !== before) this.#pointAgain();
   }
 
-  #cursorInfo(square: Square): BoardCursor {
+  /** What is on a square, as a pointer there would say it. */
+  #placeOf(square: Square): BoardHit {
     const token = tokenOn(this.placed.values(), square);
     return {
       square: this.#inField(square) ? square : null,
@@ -1224,6 +1311,13 @@ export class Board {
       exitEdge: this.#exitEdge(square),
       tokenId: token?.id ?? null,
       point: token ? this.pointOf(token.id) : this.pointOf(square),
+    };
+  }
+
+  #cursorInfo(square: Square): BoardCursor {
+    return {
+      ...this.#placeOf(square),
+      cell: square,
       text: this.plan
         ? describeSquare(
             { plan: this.plan, tokens: this.placed.values(), bodies: this.bodies, effects: this.effects },
@@ -1263,21 +1357,35 @@ export class Board {
     on('pointerdown', (event) => {
       this.longPressed = false;
       // A right or middle button belongs to the context menu and the browser, not to a click or a pan.
+      this.rightPress = event.button === 2 ? this.turns : null;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       try {
         canvas.setPointerCapture(event.pointerId);
       } catch {
         // A pointer that is no longer active can't be captured. The gesture goes on without it.
       }
-      // The pointer is in use, so the keyboard cursor steps aside until the next arrow key.
-      this.#hideCursor();
-      this.pointers.set(event.pointerId, point(event));
       this.pressed = this.painted;
+      const hit = this.hit(point(event), this.painted);
+      const press: Press = {
+        at: point(event),
+        turn: this.turns,
+        square: hit.cell && keyOfSquare(hit.cell),
+        points: false,
+      };
+      this.pointers.set(event.pointerId, press);
+      if (event.pointerType !== 'touch') {
+        const target = this.cursorSquare ?? this.hovered;
+        if (target && hit.cell && keyOfSquare(target) !== keyOfSquare(hit.cell)) {
+          press.points = true;
+          this.#pointAt(hit);
+        }
+        this.rest = [event.clientX, event.clientY];
+      }
       // The press is on what the view shows now, so a view on its way stops until the pointer lifts.
       this.#stopGlide();
       if (this.pointers.size === 1) {
         this.drag = { kind: 'pan', start: point(event), last: point(event), moved: false };
-        if (event.pointerType === 'touch') this.#startLongPress(point(event));
+        if (event.pointerType === 'touch') this.#startLongPress(press);
       } else {
         this.#cancelLongPress();
         this.drag = { kind: 'pinch', spread: this.#spread() };
@@ -1285,12 +1393,15 @@ export class Board {
     });
     on('pointermove', (event) => {
       const at = point(event);
-      if (!this.pointers.has(event.pointerId)) {
-        this.hoverPoint = at;
-        this.handlers.onHover?.(this.hit(at, this.painted));
+      const press = this.pointers.get(event.pointerId);
+      if (!press) {
+        const moved: Point = [event.clientX, event.clientY];
+        if (!this.#moved(moved)) return;
+        this.rest = moved;
+        this.#pointAt(this.hit(at, this.painted));
         return;
       }
-      this.pointers.set(event.pointerId, at);
+      press.at = at;
       const drag = this.drag;
       if (this.pointers.size >= 2 && drag?.kind === 'pinch') {
         const spread = this.#spread();
@@ -1316,18 +1427,21 @@ export class Board {
       drag.last = at;
     });
     const release = (event: PointerEvent, onBoard = true): void => {
-      if (!this.pointers.has(event.pointerId)) return;
+      const press = this.pointers.get(event.pointerId);
+      if (!press) return;
       const where = point(event);
       this.pointers.delete(event.pointerId);
       const drag = this.drag;
       if (this.pointers.size === 0) this.drag = null;
       this.#cancelLongPress();
-      if (onBoard && event.type === 'pointerup' && drag?.kind === 'pan' && !drag.moved && !this.longPressed) {
-        this.handlers.onClick?.({
-          ...this.hit(where, this.pressed),
-          touch: event.pointerType === 'touch',
-          keyboard: false,
-        });
+      const clicked = onBoard && event.type === 'pointerup' && drag?.kind === 'pan' && !drag.moved;
+      const hit = this.hit(where, this.pressed);
+      // A click is on one square and in one turn: where and when the press began, and where and when it lifts.
+      const same = press.turn === this.turns && press.square === (hit.cell && keyOfSquare(hit.cell));
+      if (clicked && !this.longPressed && same && !press.points) {
+        const touch = event.pointerType === 'touch';
+        if (touch) this.#bringCursor(hit.cell);
+        this.handlers.onClick?.({ ...hit, touch, keyboard: false });
       }
       if (this.pointers.size === 0) this.pressed = null;
       this.#proceed();
@@ -1339,11 +1453,14 @@ export class Board {
       if (this.longPressed) return;
       this.#cancelLongPress();
       this.longPressed = true;
-      this.handlers.onContext?.({
-        ...this.hit(point(event), this.pressed ?? this.painted),
-        touch: (event as PointerEvent).pointerType === 'touch',
-        keyboard: false,
-      });
+      const began = [...this.pointers.values()].map((press) => press.turn);
+      if (this.rightPress !== null) began.push(this.rightPress);
+      this.rightPress = null;
+      if (began.some((turn) => turn !== this.turns)) return;
+      const hit = this.hit(point(event), this.pressed ?? this.painted);
+      const touch = (event as PointerEvent).pointerType === 'touch';
+      if (!touch) this.#pointAt(hit);
+      this.handlers.onContext?.({ ...hit, touch, keyboard: false });
     });
     on('pointercancel', (event) => release(event));
     // The browser can take the pointer away without a release, and this event also follows each release.
@@ -1351,8 +1468,10 @@ export class Board {
     on('pointerleave', (event) => {
       // A finger leaves the board each time it lifts, and what it tapped stays the thing pointed at.
       if (event.pointerType !== 'touch') {
-        this.hoverPoint = null;
-        this.handlers.onHover?.({ square: null, cell: null, exitEdge: null, tokenId: null, point: null });
+        this.hovered = null;
+        if (this.cursorSquare) this.#announceCursor(this.cursorSquare);
+        else
+          this.handlers.onHover?.({ square: null, cell: null, exitEdge: null, tokenId: null, point: null });
       }
     });
     on(
@@ -1394,15 +1513,23 @@ export class Board {
         win.addEventListener(type, outside, true);
         this.cleanup.push(() => win.removeEventListener(type, outside, true));
       }
+      // When a menu or a dialog over the board closes, the browser reports a mouse at rest there as a move on the canvas.
+      const elsewhere = (event: PointerEvent): void => {
+        if (event.target !== canvas) this.rest = [event.clientX, event.clientY];
+      };
+      win.addEventListener('pointermove', elsewhere, true);
+      this.cleanup.push(() => win.removeEventListener('pointermove', elsewhere, true));
     }
   }
 
   /** Raises the context request when a finger stays down on the board, without moving, for about half a second. */
-  #startLongPress(at: Point): void {
+  #startLongPress(press: Press): void {
+    const { at } = press;
     this.#cancelLongPress();
     this.longPress = setTimeout(() => {
       this.longPress = null;
       this.longPressed = true;
+      if (press.turn !== this.turns) return;
       this.handlers.onContext?.({ ...this.hit(at, this.pressed), touch: true, keyboard: false });
     }, LONG_PRESS_MS);
   }
@@ -1413,7 +1540,7 @@ export class Board {
   }
 
   #spread(): { distance: number; centre: Point } {
-    const [a, b] = [...this.pointers.values()];
+    const [a, b] = [...this.pointers.values()].map(({ at }) => at);
     if (!a || !b) return { distance: 1, centre: a ?? [0, 0] };
     return {
       distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])),
@@ -1457,12 +1584,15 @@ export class Board {
     if ((key === 'F10' && event.shiftKey) || key === 'ContextMenu') {
       const square = this.cursorSquare;
       if (!square) return false;
+      // The turn can pass while the key is held, and the menu would be the next character's.
+      if (event.repeat) return true;
       this.handlers.onContext?.({ ...this.#cursorInfo(square), touch: false, keyboard: true });
       return true;
     }
     if (key === ' ' && this.cursorSquare)
       return this.handlers.onChoose?.(this.#cursorInfo(this.cursorSquare)) ?? false;
     if (key === 'Escape' && this.cursorSquare) {
+      if (this.handlers.leavesEscape?.() === true) return false;
       this.#hideCursor();
       this.handlers.onCancel?.();
       return true;
@@ -1477,7 +1607,8 @@ export class Board {
   /**
    * Return what's under a point of the canvas: `square` is the battlefield's square there, or null off the
    * battlefield. `cell` is the square the grid would have there either way, which is how a click just past an exit is
-   * told from a click on nothing.
+   * told from a click on nothing. A point on a figure is on the figure's own square, also where its head stands over the
+   * one behind.
    *
    * @param point - The point, in CSS pixels.
    * @param camera - The camera to read it against, such as the one on screen. Without one, it's the camera as it is now.
@@ -1485,7 +1616,10 @@ export class Board {
   hit(point: Point, camera: Camera | null = null): BoardHit {
     if (!this.field) return { square: null, cell: null, exitEdge: null, tokenId: null, point };
     const hit = hitTest(point, camera ?? this.cam, this.field, this.placed.values());
-    return { ...hit, exitEdge: this.#exitEdge(hit.cell) };
+    const figure = hit.tokenId === null ? undefined : this.placed.get(hit.tokenId);
+    // The rest of a square is its figure's too, so a click there means what Enter means there.
+    if (!figure) return hit.cell ? { ...this.#placeOf(hit.cell), point } : hit;
+    return { ...this.#placeOf([figure.square[0], figure.square[1]]), tokenId: figure.id, point };
   }
 
   /** The exit that a square lies just past, by its edge key. */
