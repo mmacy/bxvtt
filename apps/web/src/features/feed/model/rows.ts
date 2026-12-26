@@ -429,8 +429,8 @@ export function commandLabel(entry: GameEntry, ctx: TextContext, lens: boolean):
   if (isRound(entry)) return 'Battle round';
   if (entry.command_type === 'end_tactical_turn') {
     if (!entry.actor_id) return "End the party's turn";
-    const whose = possessive(memberName(entry.actor_id, extendContextWithEntryNames(ctx, entry.names)));
-    return `${isDelay(entry) ? 'Delay' : 'End'} ${whose} turn`;
+    const name = memberName(entry.actor_id, extendContextWithEntryNames(ctx, entry.names));
+    return isDelay(entry) ? `Have ${name} act last` : `End ${possessive(name)} turn`;
   }
   if (MOVEMENT_COMMANDS.has(entry.command_type)) return commandInfo('move_party').label;
   if (entry.command_type === 'use_feature') {

@@ -60,7 +60,7 @@ describe('RejoinPrompt', () => {
     });
     const card = screen.getByRole('region', { name: 'People asking to come back' });
     expect(card).toHaveTextContent('Someone wants to come back as Sam.');
-    expect(card).toHaveTextContent("Let them in only if Sam has told you it's them.");
+    expect(card).toHaveTextContent("They take over Sam's place in this game.");
     expect(card).toHaveTextContent('1 more person is asking.');
     await user.click(screen.getByRole('button', { name: 'Let Sam in' }));
     expect(api.approveRejoin).toHaveBeenCalledWith(store.getState().tableId, 'rjq_1');
