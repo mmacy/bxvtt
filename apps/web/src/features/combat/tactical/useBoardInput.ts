@@ -14,6 +14,7 @@ import {
   aimEnter,
   areaAnswer,
   areaSentence,
+  pickCursor,
   reachSentence,
   spaceEffect,
   targetEnterSentence,
@@ -78,7 +79,7 @@ export interface BoardInput {
   aiming: string | null;
   /** Whom else a spell or an item can reach from the creature under the pointer, for the tip. */
   reach: string | null;
-  /** What {@link BoardInput.describeCursor} reads: whose turn it is, the turn's choices, and what the preview said last. */
+  /** What {@link BoardInput.describeCursor} reads: whose turn it is, the turn's and the pick's choices, and what the preview said last. */
   previewed: unknown;
   /** Whether a pick is waiting, so a click chooses a target or an aim and the tip says no more than what is there. */
   picking: boolean;
@@ -88,6 +89,7 @@ export interface BoardInput {
   onContext: (context: BoardContext) => void;
   onChoose: (cursor: BoardCursor) => boolean;
   onCursor: (cursor: BoardCursor | null) => void;
+  cursorStart: () => Square | null | undefined;
   onCancel: () => void;
   describeCursor: (cursor: BoardCursor) => string | undefined;
 }
@@ -114,6 +116,7 @@ export function useBoardInput({
   const pick = usePickState((s) => s.pick);
   const aim = usePickState((s) => s.aim);
   const setAim = usePickState((s) => s.setAim);
+  const setAt = usePickState((s) => s.setAt);
   const setPicks = usePickState((s) => s.setPicks);
   const setStart = usePickState((s) => s.setStart);
   const cancelPick = usePickState((s) => s.cancelPick);
@@ -368,9 +371,16 @@ export function useBoardInput({
         const square = aimSquare(placeOf(next));
         if (square) setAim(square);
       }
+      // The cursor can be where nothing can be aimed, such as past an exit, so it has a square of its own.
+      if (next && pick) setAt(next.cell);
     },
-    [pick, aimSquare, pointAt, setAim],
+    [pick, aimSquare, pointAt, setAim, setAt],
   );
+
+  const cursorStart = useCallback(() => {
+    const now = usePickState.getState();
+    return pickCursor(now.pick, now.aim, now.at);
+  }, []);
 
   const onCancel = useCallback(() => {
     setArmed(null);
@@ -491,9 +501,10 @@ export function useBoardInput({
       ? reachSentence(pick, under, answer.result, partyIds, ctx)
       : null;
 
+  const candidates = pick?.candidates;
   const previewed = useMemo(
-    () => ({ selected, turn, result: answer.result }),
-    [selected, turn, answer.result],
+    () => ({ selected, turn, candidates, result: answer.result }),
+    [selected, turn, candidates, answer.result],
   );
 
   return {
@@ -511,6 +522,7 @@ export function useBoardInput({
     onContext,
     onChoose,
     onCursor,
+    cursorStart,
     onCancel,
     describeCursor,
   };

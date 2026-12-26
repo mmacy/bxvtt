@@ -583,6 +583,132 @@ describe('the other actions', () => {
     });
   });
 
+  describe('a spell that raises the dead', () => {
+    // The living are among the targets of both usages, as bxapi lists them.
+    const usage = (spell_mode: string, targets: string[]) =>
+      option({ action: 'cast', spell_id: 'raise_dead', spell_mode, targets });
+    const cleric = (options: unknown[], conditions: string[]) => {
+      const api = createFakeApi();
+      const mode = (key: string, kind: string) => ({ key, effect: { kind }, save: null });
+      api.fullCatalog.mockResolvedValue({
+        catalog: 'spells',
+        total: 1,
+        items: [
+          {
+            id: 'raise_dead',
+            name: 'Raise Dead',
+            modes: [mode('restore_life', 'restore_life'), mode('destroy_undead', 'kill')],
+            reversed_form: null,
+          },
+        ],
+      } as never);
+      return turnOf(
+        { magic: options },
+        (snapshot) => {
+          const wren = snapshot.game?.view.party.find((member) => member.id === 'character-0002');
+          if (wren) wren.conditions = conditions;
+        },
+        api,
+      );
+    };
+    const both = [
+      usage('restore_life', [BRENNA, 'character-0002', 'monster-0001']),
+      usage('destroy_undead', ['monster-0001']),
+    ];
+
+    it('offers the dead by name in a menu, and the monsters on the board', async () => {
+      const { user, api } = cleric(both, ['dead']);
+      await waitFor(() => expect(api.fullCatalog).toHaveBeenCalled());
+      const button = screen.getByRole('button', { name: /^Cast Raise Dead/i });
+      await user.click(button);
+      const entries = (await screen.findAllByRole('menuitem')).map((entry) => entry.textContent);
+      expect(entries).toEqual(['Wren', 'Destroy undead']);
+      await user.click(screen.getByRole('menuitem', { name: 'Wren' }));
+      await confirmNext(user, /^End the .* phases?\?$/);
+      await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+      expect(sent(api)).toMatchObject({
+        action: {
+          character_id: BRENNA,
+          action: 'cast',
+          spell_id: 'raise_dead',
+          spell_mode: 'restore_life',
+          targets: ['character-0002'],
+        },
+      });
+      expect(usePickState.getState().pick).toBeNull();
+    });
+
+    it('offers the same for an identified scroll, whose option names no spell, while the details load', async () => {
+      const scroll = both.map((entry) => ({
+        ...(entry as object),
+        action: 'use_item',
+        item_id: 'spell_scroll_1',
+        spell_id: null,
+      }));
+      const { user } = turnOf({ magic: scroll }, (snapshot) => {
+        const party = snapshot.game?.view.party ?? [];
+        const wren = party.find((member) => member.id === 'character-0002');
+        if (wren) wren.conditions = ['dead'];
+        const brenna = party.find((member) => member.id === BRENNA);
+        (brenna?.inventory.items as unknown[]).push({
+          instance_type: 'magic_item',
+          instance_id: 'spell_scroll_1',
+          template_id: 'spell_scroll',
+          name: 'scroll of raise dead',
+          quantity: 1,
+          spells: ['raise_dead'],
+        });
+      });
+      await user.click(screen.getByRole('button', { name: /^Read / }));
+      const entries = (await screen.findAllByRole('menuitem')).map((entry) => entry.textContent);
+      expect(entries).toEqual(['Wren', 'Destroy undead']);
+    });
+
+    /** Gives a member conditions in the game, as when someone dies or another caster brings Wren back. */
+    const change = (store: ReturnType<typeof cleric>['store'], id: string, conditions: string[]) =>
+      act(() =>
+        store.setState((was) => {
+          const game = structuredClone(was.game);
+          const member = game?.view.party.find((one) => one.id === id);
+          if (member) member.conditions = conditions;
+          return { game };
+        }),
+      );
+
+    it('closes the menu when its choices change, and gives focus back to the button', async () => {
+      const three = [usage('restore_life', ['character-0002', 'character-0003']), both[1]];
+      const { user, store } = cleric(three, ['dead']);
+      await user.click(screen.getByRole('button', { name: /^Cast Raise Dead/i }));
+      expect(await screen.findAllByRole('menuitem')).toHaveLength(2);
+      change(store, 'character-0003', ['dead']);
+      await waitFor(() => expect(screen.queryByRole('menuitem')).not.toBeInTheDocument());
+      const button = screen.getByRole('button', { name: /^Cast Raise Dead/i });
+      await waitFor(() => expect(button).toHaveFocus());
+      await user.click(button);
+      expect(await screen.findAllByRole('menuitem')).toHaveLength(3);
+    });
+
+    it('sends nothing for a member who came back while the question about the phase waits', async () => {
+      const { user, store, api } = cleric(both, ['dead']);
+      await user.click(screen.getByRole('button', { name: /^Cast Raise Dead/i }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Wren' }));
+      const dialog = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
+      change(store, 'character-0002', []);
+      await user.click(within(dialog).getByRole('button', { name: 'Cast' }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(api.sendCommand).not.toHaveBeenCalled();
+    });
+
+    it('starts the pick on the board when nobody is dead', async () => {
+      const { user, api } = cleric(both, []);
+      await waitFor(() => expect(api.fullCatalog).toHaveBeenCalled());
+      await user.click(screen.getByRole('button', { name: /^Cast Raise Dead/i }));
+      expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+      await confirmNext(user, /^End the .* phases?\?$/);
+      await waitFor(() => expect(usePickState.getState().pick?.candidates).toEqual(['monster-0001']));
+    });
+  });
+
   it('shows the spell disrupted badge and offers no cast', () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     const view = snapshot.game?.view.encounter?.tactical;
