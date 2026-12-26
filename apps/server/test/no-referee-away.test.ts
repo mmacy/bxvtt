@@ -369,6 +369,45 @@ describe('a person is away', () => {
     expect(awayIds(open.alice)).toEqual([bob.id]);
   });
 
+  it('on a grid, not while someone else has something to do in an earlier phase', async () => {
+    const { id, tabs: open } = await walk('exploring', 'tactical');
+    await force(id, {
+      command_type: 'spawn_monsters',
+      template_id: 'goblin',
+      count_fixed: 1,
+      distance_feet: 60,
+      aware: true,
+      party_aware: true,
+      stance: 'hostile',
+    });
+    await must(alice, id, { command_type: 'engage_battle' });
+    const { game } = await alice.client.openTacticalRound(id);
+    const from = game.view.encounter?.tactical?.combatants.find(({ id: each }) => each === ODO)?.square;
+    // Odo walks until he can move no farther, and holds his blow while Wren can still move.
+    const moves = (await bob.client.getTactical(id))?.turns[ODO]?.moves ?? [];
+    const last = moves.reduce((best, move) => (move.movement_left < best.movement_left ? move : best));
+    const path = [last.square];
+    while (from !== undefined && String(path[0]) !== String(from)) {
+      const step = moves.find((move) => String(move.square) === String(path[0]));
+      path.unshift(step?.via ?? from);
+    }
+    await must(bob, id, { command_type: 'move_combatant', character_id: ODO, path });
+    const turns = (await bob.client.getTactical(id))?.turns;
+    expect(turns?.[ODO]?.moves).toEqual([]);
+    expect(turns?.[WREN]?.moves).not.toEqual([]);
+    open.bob.busy = false;
+    await pass(6 * MINUTE);
+    expect(awayIds(open.alice)).toEqual([]);
+    expect(open.alice.presence?.long_waits).not.toContain(ODO);
+
+    // Once Odo is the only one left, the 2 minutes start.
+    await must(alice, id, { command_type: 'end_tactical_turn', character_id: WREN });
+    await pass(110 * SECOND);
+    expect(awayIds(open.alice)).toEqual([]);
+    await pass(20 * SECOND);
+    expect(awayIds(open.alice)).toEqual([bob.id]);
+  });
+
   it('but never alone, and the last of two who both do nothing stays', async () => {
     const { id, tabs: open } = await fight('tactical');
     await cass.client.leaveTable(id);

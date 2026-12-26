@@ -242,6 +242,10 @@ export function magicVerb(kind: MagicKind): string {
       return 'Turn';
     case 'ready':
       return 'Ready';
+    case 'give':
+      return 'Give';
+    case 'wake':
+      return 'Wake';
     default:
       return 'Use';
   }

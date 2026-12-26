@@ -2,7 +2,15 @@ import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import { z } from 'zod';
 import type { Presence, Seat } from '@bxvtt/shared/protocol';
-import { membersOrderedBy, orderedBy, SetAwayRequest } from '@bxvtt/shared/protocol';
+import {
+  asPhase,
+  membersDue,
+  membersOrderedBy,
+  orderedBy,
+  partySeesUndead,
+  SetAwayRequest,
+  work,
+} from '@bxvtt/shared/protocol';
 import { joinList } from '@bxvtt/shared/text';
 import type { Context } from './context';
 import { str } from './db';
@@ -69,9 +77,12 @@ interface OpenRound {
   key: string;
   /** Whether the battle is on a grid. */
   grid: boolean;
-  /** Whether bxapi has judged the stored declarations as they stand, so `waitsFor` is right. */
+  /** Whether the server holds what bxapi says of the round as it stands, so `waitsFor` and `due` are right. */
   settled: boolean;
+  /** Everyone who has yet to declare or, on a grid, to finish their turn. */
   waitsFor: string[];
+  /** Those of `waitsFor` whom the round waits for now. The others wait for them. */
+  due: string[];
   /** Who saved each stored declaration, by member. */
   declaredBy: Record<string, string>;
 }
@@ -83,20 +94,29 @@ function openRound(ctx: Context, live: LiveGame): OpenRound | null {
   if (tactical != null) {
     if (!tactical.round_open) return null;
     const key = `${live.sessionId}#grid#${tactical.round}`;
-    return { key, grid: true, settled: true, waitsFor: tactical.acting, declaredBy: {} };
+    const turns = ctx.game.tactical.heldTurns(live);
+    const undead = partySeesUndead(tactical, encounter?.groups);
+    const due = membersDue({
+      acting: tactical.acting,
+      phase: tactical.side_acting === 'party' ? asPhase(tactical.phase) : null,
+      workOf: (id) => work(turns?.[id], { undead }),
+    });
+    return { key, grid: true, settled: turns !== null, waitsFor: tactical.acting, due, declaredBy: {} };
   }
   const waiting = ctx.game.battle.waiting(live);
   if (waiting === null) return null;
-  return { key: `${live.sessionId}#${encounter?.battle_round ?? 0}`, grid: false, ...waiting };
+  const key = `${live.sessionId}#${encounter?.battle_round ?? 0}`;
+  return { key, grid: false, due: waiting.waitsFor, ...waiting };
 }
 
 /**
  * Decides who is away from each game with no referee, so that nobody's absence stops it. A person is away when they
  * chose to step away, when the server has heard nothing from their browsers for {@link GONE_MS}, or when the game waits
  * for them and they have done nothing for {@link IDLE_MS}. In a round, and for a question, that time starts no earlier
- * than the wait. The game waits for the people whom a round needs, for the
- * people who can act for the party while someone here can't, and for the people who haven't answered an open question
- * about restoring a save or a friend's question about an order. A person who is alone in a game is never away.
+ * than the wait. On a grid, the wait for a person hasn't started while someone else has something to do in an earlier
+ * phase. The game waits for the people whom a round needs, for the people who can act for the party while someone here
+ * can't, and for the people who haven't answered an open question about restoring a save or a friend's question about an
+ * order. A person who is alone in a game is never away.
  *
  * It also times how long a round has waited for a member whose player is here. After {@link LONG_WAIT_MS}, anyone here
  * may give that member's orders until the round ends.
@@ -551,7 +571,8 @@ export class AwayService {
    *
    * Without a grid, the round waits for a person when a member of theirs has no declaration that bxapi would accept, and
    * someone else who is here has declared for all of theirs. On a grid it waits for a person whose member is acting,
-   * while someone else is here.
+   * while someone else is here, but not while a member of someone else has something to do in an earlier phase of the
+   * party's turn.
    */
   private computeRound(
     game: GamePeople,
@@ -562,7 +583,7 @@ export class AwayService {
     idle: readonly { id: string; person: Person }[],
     now: number,
   ): void {
-    const players = new Map(round.waitsFor.map((id) => [id, orderedBy(live.view, seats, id)]));
+    const players = new Map(round.due.map((id) => [id, orderedBy(live.view, seats, id)]));
     const undecided = new Set(players.values());
     const waitsForPerson = (userId: string) =>
       undecided.has(userId) && [...here].some((id) => id !== userId && (round.grid || !undecided.has(id)));

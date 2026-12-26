@@ -3,33 +3,53 @@
  * be undone and that leaves something unused or someone behind. The text is the spec's.
  */
 import { joinList } from '@bxvtt/shared/text';
+import type { BattleNow, Undecided } from './battleNow';
 import type { Phase, Work } from './tactics';
 
-/** What a confirmation dialog shows, and what its confirm button does. */
-export interface Confirmation {
+/** What a confirmation dialog shows. */
+export interface Draft {
   id: 'C1' | 'C2' | 'C3' | 'C4' | 'C5' | 'C6' | 'C7';
   title: string;
   body: string;
   confirm: string;
-  run: () => void;
 }
 
-type Draft = Omit<Confirmation, 'run'>;
+/** A question that waits for an answer. */
+export interface Confirmation {
+  /**
+   * What the dialog shows in the battle as it is now, or `null` when the question is over: its action is no longer
+   * offered, or nobody loses anything by it. The dialog asks again each time the battle changes.
+   */
+  words: (now: BattleNow) => Draft | null;
+  /** Does what the confirm button says. */
+  run: (now: BattleNow) => void;
+}
+
+/** What an undecided member can't do in a round that starts without their declaration, or `null` for nothing to say. */
+function undeclaredLoss({ spells, scrolls }: { spells: boolean; scrolls: boolean }): string | null {
+  const lost = [spells ? 'cast a spell' : null, scrolls ? 'read a scroll' : null].filter(
+    (entry): entry is string => entry !== null,
+  );
+  return lost.length === 0 ? null : joinList(lost, 'or');
+}
 
 /** C1: starting a round while another person's member has something to declare and is undecided. */
-export function startRound(
-  round: number,
-  undecided: readonly { owner: string; members: readonly string[] }[],
-): Draft {
+export function startRound(round: number, undecided: readonly Undecided[]): Draft {
+  const losses = new Map<string, string[]>();
+  for (const member of undecided.flatMap(({ members }) => members)) {
+    const loss = undeclaredLoss(member);
+    if (loss !== null) losses.set(loss, [...(losses.get(loss) ?? []), member.name]);
+  }
   return {
     id: 'C1',
     title: `Start round ${round}?`,
-    body: undecided
-      .map(
+    body: [
+      ...undecided.map(
         ({ owner, members }) =>
-          `${owner} ${owner === 'You' ? "haven't" : "hasn't"} decided for ${joinList(members)}.`,
-      )
-      .join(' '),
+          `${owner} ${owner === 'You' ? "haven't" : "hasn't"} decided for ${joinList(members.map(({ name }) => name))}.`,
+      ),
+      ...[...losses].map(([loss, names]) => `${joinList(names)} won't get to ${loss} this round.`),
+    ].join(' '),
     confirm: `Start round ${round}`,
   };
 }
@@ -71,7 +91,7 @@ function passedSentence(phase: Phase, names: readonly string[]): string {
  * C3: under phases, an action that closes a phase in which another acting member has work.
  *
  * @param passed - Each passed phase that leaves someone behind, with their names.
- * @param verb - The action's verb: Attack, Shoot, Cast, Use, Throw, or Turn.
+ * @param verb - The action's verb, such as Attack, Shoot, Cast, or Give.
  */
 export function endPhases(
   passed: readonly { phase: Phase; names: readonly string[] }[],

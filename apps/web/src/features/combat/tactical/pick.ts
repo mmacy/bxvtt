@@ -29,7 +29,7 @@ export interface Pick {
   want: number | null;
   /** Whether a creature may be chosen again, as a spell with one missile for each target allows. */
   repeat: boolean;
-  /** The creatures chosen, in the order chosen. */
+  /** The creatures chosen, in the order chosen. For one target, the creature under the pointer or the cursor. */
   picks: readonly string[];
   /** For an area that runs as a line: the square it starts on, once chosen. */
   start: Square | null;
@@ -92,12 +92,11 @@ export function resetPickState(): void {
 
 /**
  * The action to ask the area preview about, or `null` while the pick lacks what the preview needs: an aim, the second
- * square of a line, or a first chosen target.
+ * square of a line, or a target, chosen or under the pointer.
  */
 export function areaAction(pick: Pick | null, aim: Square | null): TacticalActionBody | null {
   if (!pick) return null;
-  if (pick.kind === 'multi') return pick.picks.length > 0 ? { ...pick.base, targets: [...pick.picks] } : null;
-  if (pick.kind !== 'aim') return null;
+  if (pick.kind !== 'aim') return pick.picks.length > 0 ? { ...pick.base, targets: [...pick.picks] } : null;
   if (pick.aimKind === 'line') {
     if (!pick.start || !aim || keyOfSquare(aim) === keyOfSquare(pick.start)) return null;
     return { ...pick.base, aim: [pick.start[0], pick.start[1]], toward: [aim[0], aim[1]] };
@@ -162,7 +161,21 @@ export function pickCommit(
 
 /** Whether the member's turn still offers the option the pick came from. */
 export function stillOffered(pick: Pick, preview: TacticalTurnPreview | undefined): boolean {
-  const wanted = pick.option;
+  return offersMagic(preview, pick.option);
+}
+
+/**
+ * Whether a member's turn offers a magic option, and on a creature when one is named.
+ *
+ * @param preview - The member's turn.
+ * @param wanted - The option, which can come from an older turn.
+ * @param target - The creature.
+ */
+export function offersMagic(
+  preview: TacticalTurnPreview | undefined,
+  wanted: TacticalMagicOption,
+  target?: string,
+): boolean {
   return (
     preview?.magic.some(
       (option) =>
@@ -171,6 +184,7 @@ export function stillOffered(pick: Pick, preview: TacticalTurnPreview | undefine
         (option.spell_mode ?? null) === (wanted.spell_mode ?? null) &&
         Boolean(option.reversed) === Boolean(wanted.reversed) &&
         (option.item_id ?? null) === (wanted.item_id ?? null) &&
+        (target === undefined || option.targets.includes(target)) &&
         usable(option),
     ) ?? false
   );
@@ -198,12 +212,38 @@ export function spaceEffect(pick: Pick, id: string): 'adds' | 'removes' | null {
 }
 
 /**
- * The sentence that says what Enter does at a creature while a single-target pick waits: "Enter casts Sleep on
- * Goblin 1." for a spell or a scroll, or "Enter uses the wand of sleep on Goblin 1." for an item. It is `null` for a
- * creature the pick doesn't offer.
+ * The creatures that a single-target pick can reach when the area preview lists more than the one under the pointer, as
+ * for *sleep*: "Can reach Goblin 1 and Goblin 2." The party's members come first. It is `null` when the preview lists
+ * nobody else. The preview doesn't say how many of them the spell takes, so neither does the sentence.
  */
-export function targetEnterSentence(pick: Pick, creatureId: string, ctx: TextContext): string | null {
+export function reachSentence(
+  pick: Pick,
+  creatureId: string,
+  result: TacticalAreaResult | null,
+  partyIds: ReadonlySet<string>,
+  ctx: TextContext,
+): string | null {
+  if (pick.kind !== 'target' || result === null || result.unavailable || result.rejections.length > 0)
+    return null;
+  if (result.affected.every((id) => id === creatureId)) return null;
+  return `Can reach ${joinList(namesOf(result.affected, partyIds, ctx))}.`;
+}
+
+/**
+ * The sentence that says what Enter does at a creature while a single-target pick waits: "Enter casts Sleep on
+ * Goblin 1." for a spell or a scroll, or "Enter uses the wand of sleep on Goblin 1." for an item. With the creatures it
+ * can reach, from {@link reachSentence}, they stand in place of the one: "Enter casts Sleep. Can reach Goblin 1 and
+ * Goblin 2." It is `null` for a creature the pick doesn't offer.
+ */
+export function targetEnterSentence(
+  pick: Pick,
+  creatureId: string,
+  ctx: TextContext,
+  reach: string | null = null,
+): string | null {
   if (pick.kind !== 'target' || !pick.candidates.includes(creatureId)) return null;
+  if (reach !== null)
+    return `${pick.option.spell_id ? `Enter casts ${pick.name}.` : `Enter uses the ${pick.name}.`} ${reach}`;
   const who = entityName(creatureId, ctx);
   return pick.option.spell_id
     ? `Enter casts ${pick.name} on ${who}.`
@@ -265,8 +305,16 @@ export function areaSentence(
     return { text: texts.join(' '), warning: false, refused: true };
   }
   if (result.affected.length === 0) return { text: 'Catches no one.', warning: false, refused: false };
-  const friends = result.affected.filter((id) => partyIds.has(id));
-  const foes = result.affected.filter((id) => !partyIds.has(id));
-  const names = [...friends, ...foes].map((id) => entityName(id, ctx));
-  return { text: `Catches ${joinList(names)}.`, warning: friends.length > 0, refused: false };
+  return {
+    text: `Catches ${joinList(namesOf(result.affected, partyIds, ctx))}.`,
+    warning: result.affected.some((id) => partyIds.has(id)),
+    refused: false,
+  };
+}
+
+/** The names of creatures, the party's members first. */
+function namesOf(ids: readonly string[], partyIds: ReadonlySet<string>, ctx: TextContext): string[] {
+  const friends = ids.filter((id) => partyIds.has(id));
+  const foes = ids.filter((id) => !partyIds.has(id));
+  return [...friends, ...foes].map((id) => entityName(id, ctx));
 }

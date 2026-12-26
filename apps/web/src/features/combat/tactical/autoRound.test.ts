@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { FRIENDS_GUARD_MS, guardToStore, nothingToDeclare, useAutoRound } from './autoRound';
+import { FRIENDS_GUARD_MS, guardToStore, NEXT_STARTER_MS, nothingToDeclare, useAutoRound } from './autoRound';
 
 const WREN = 'character-0002';
 
@@ -88,13 +88,23 @@ describe('nothingToDeclare', () => {
 
 describe('useAutoRound', () => {
   /** A game with no referee whose round has nothing to declare, with the reader away or here. */
-  function mount(away: boolean) {
+  function mount(away: boolean, friend?: 'online' | 'away' | 'gone') {
     const snapshot = fixtureSnapshot('tactical-declare', 'player');
     const { table, user } = snapshot;
     if (!table || !user) throw new Error('The fixture has no table.');
     table.kind = 'no_referee';
     table.settings.party_control = 'anyone';
     snapshot.tactical = { ...step('avert'), refusals: [] };
+    // A friend who joined first, with a character of their own.
+    const FRIEND = 'user-friend';
+    if (friend !== undefined) {
+      const mine = table.members.find((member) => member.user_id === user.id);
+      const seat = snapshot.game?.seats.find((each) => each.user_id !== user.id);
+      if (!mine || !seat) throw new Error('The fixture has no member or seat to copy.');
+      table.members = [{ ...mine, user_id: FRIEND, name: 'Friend' }, mine];
+      seat.user_id = FRIEND;
+      snapshot.tactical = { ...step(), refusals: [] };
+    }
     const api = createFakeApi();
     api.declareTactical.mockResolvedValue(snapshot.tactical);
     api.openTacticalRound.mockRejectedValue(new Error('stop here'));
@@ -109,8 +119,43 @@ describe('useAutoRound', () => {
           away: [{ user_id: user.id, since: '2026-12-23T08:00:00Z', stepped_away: false }],
         }),
       );
+    if (friend !== undefined)
+      act(() =>
+        store.setState({
+          online: friend === 'gone' ? [user.id] : [FRIEND, user.id],
+          away:
+            friend === 'away'
+              ? [{ user_id: FRIEND, since: '2026-12-23T08:00:00Z', stepped_away: false }]
+              : [],
+        }),
+      );
     return api;
   }
+
+  it('leaves the start to the friend who joined first, and starts it when that takes too long', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = mount(false, 'online');
+      await act(() => vi.advanceTimersByTimeAsync(FRIENDS_GUARD_MS + NEXT_STARTER_MS - 50));
+      expect(api.openTacticalRound).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(api.openTacticalRound).toHaveBeenCalledTimes(1);
+      expect(api.openTacticalRound.mock.calls[0]?.[2]).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['away', 'gone'] as const)('starts in its place when that friend is %s', async (friend) => {
+    vi.useFakeTimers();
+    try {
+      const api = mount(false, friend);
+      await act(() => vi.advanceTimersByTimeAsync(FRIENDS_GUARD_MS + 50));
+      expect(api.openTacticalRound).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("keeps up the reader's guard while they are here", async () => {
     const api = mount(false);

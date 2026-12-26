@@ -1518,11 +1518,18 @@ export class BxvttClient {
    * @param tableId - The table ID.
    * @param expectedRevision - The revision of the state the user acted on. When the game has moved on, the server
    *   answers `409 revision_conflict` and opens nothing.
+   * @param byItself - Whether the browser opens the round with nobody asking. The request then doesn't show that its
+   *   sender is here, and a conflict sends no `table_changed` notice.
    */
-  openTacticalRound(tableId: string, expectedRevision?: number): Promise<OpenTacticalRoundResult> {
+  openTacticalRound(
+    tableId: string,
+    expectedRevision?: number,
+    byItself = false,
+  ): Promise<OpenTacticalRoundResult> {
     return this.request('POST', `/api/tables/${enc(tableId)}/game/tactical/round`, {
       body: {
         ...(expectedRevision === undefined ? {} : { expected_revision: expectedRevision }),
+        ...(byItself ? { by_itself: true } : {}),
         ...this.orderFor(tableId),
       },
     });

@@ -19,7 +19,6 @@ import {
   memberMissileCount,
   targetPlan,
   useDeclarations,
-  useFullEquipmentCatalog,
   useMonsterCatalog,
   useNoReferee,
   useRevision,
@@ -52,7 +51,6 @@ import {
   type MenuEntry,
 } from '@/ui';
 import {
-  ammunitionCatalog,
   ammunitionKinds,
   attackManner,
   attackNote,
@@ -97,6 +95,7 @@ import { useEncounterCreatures } from './text';
 import { useCasting } from './casting';
 import { useSpellScene } from './companionSpells';
 import { FreeReadyButton, readyingIsFree } from './FreeReady';
+import { useAmmunitionCatalog } from './useAmmunitionCatalog';
 import { countBadge, groupHeading, theGroup, viewLabels } from './names';
 
 export type ComposerTab =
@@ -192,12 +191,6 @@ export function sleepersFor(
   return party
     .filter((m) => m.id !== memberId && m.conditions.includes('asleep') && !m.conditions.includes('dead'))
     .map((m) => m.id);
-}
-
-/** The ammunition entries of the full equipment catalog, once it has loaded. */
-function useAmmunitionCatalog(): CatalogAmmunition[] {
-  const catalog = useFullEquipmentCatalog().data;
-  return useMemo(() => (catalog ? ammunitionCatalog(catalog.items) : []), [catalog]);
 }
 
 /** The declaration of handing over an item, without its target. */

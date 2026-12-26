@@ -33,8 +33,9 @@ import {
 } from '@/app';
 import { conditionTone } from '@/features/sheet/SheetSections';
 import { FreeReadyButton, readyingIsFree } from '../FreeReady';
-import { type ActingMember } from '../model';
+import { emptyLauncher, memberGear, type ActingMember } from '../model';
 import type { BattlePerson } from '../people';
+import { useAmmunitionCatalog } from '../useAmmunitionCatalog';
 import {
   useMyCombatants,
   useShownEncounter,
@@ -170,9 +171,20 @@ function Choices({
   const hint = deserting ? deserterHint(preview, member.name, ctx) : moveHint(preview, ctx);
   const groups = groupAttacks(preview);
   const order = useMemo(() => sheetItemOrder(member.inventory), [member.inventory]);
+  // The preview leaves out the shots of a launcher with nothing to shoot, and doesn't say why.
+  const ammunition = useAmmunitionCatalog();
+  const empty = deserting ? null : emptyLauncher(memberGear(member, ctx), ammunition);
   return (
     <>
       {hint && !stale && <p className={styles.hint}>{hint}</p>}
+      {empty && (
+        <p className={styles.hint}>
+          {describeRejection(
+            { code: 'battle.declaration.no_ammunition', params: { character: member.id, weapon: empty.id } },
+            ctx,
+          )}
+        </p>
+      )}
       {groups.length > 0 && (
         <div className={styles.actions}>
           {groups.map((group) => (

@@ -118,7 +118,7 @@ A character whose player left the game shows **No player** in the **Party** tab.
 
 ### Step away
 
-When you have to leave for a while, open **Friends** and select **Step away** beside your name. Your friends can then give orders for your characters, and you can give orders only for your own. Select **I'm back** when you return. The game also marks you as away when you close the browser, or when you do nothing while your friends wait for you.
+When you have to leave for a while, open **Friends** and select **Step away** beside your name. Your friends can then give orders for your characters, and you can give orders only for your own. Select **I'm back** when you return. The game also marks you as away when you close the browser, or when you do nothing for 2 minutes while your friends wait for you. In a battle on a grid, they don't wait for you while someone else has something to do in an earlier phase.
 
 An order that a friend gives in your place shows both names in the story, such as "Ana, for Garrick". When you come back, a notice names who gave orders for your characters and what your characters gave away.
 

@@ -35,6 +35,14 @@ const move = {
 } as unknown as Choice;
 
 describe('the pointer tip', () => {
+  it('says whom else a spell can reach, under the name of the creature', () => {
+    const token = { name: 'Goblin 1', side: 'monsters', hp: null } as const;
+    expect(tipLines(input({ token, reach: 'Can reach Goblin 1 and Goblin 2.' }))).toEqual([
+      'Goblin 1',
+      'Can reach Goblin 1 and Goblin 2.',
+    ]);
+  });
+
   it("never gives a player a monster's hit points, because the board gives a player none", () => {
     const lines = tipLines(
       input({ token: { name: 'Goblin 1', side: 'monsters', hp: null }, choices: [attack] }),

@@ -44,8 +44,11 @@ function option(patch: Partial<TacticalMagicOption>): TacticalMagicOption {
 const BRENNA = 'character-0001';
 
 /** Brenna's turn with the given preview fields, on the fixture's first round. */
-function turnOf(patch: Record<string, unknown>, edit?: (snapshot: Snapshot) => void) {
-  const api = createFakeApi();
+function turnOf(
+  patch: Record<string, unknown>,
+  edit?: (snapshot: Snapshot) => void,
+  api: FakeApi = createFakeApi(),
+) {
   const snapshot: Snapshot = fixtureSnapshot('tactical-round', 'player');
   const turn = snapshot.tactical?.turns[BRENNA];
   if (!turn) throw new Error('The fixture has no turn for Brenna.');
@@ -122,6 +125,95 @@ describe('a confirmation that leads to another', () => {
     const second = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
     await user.click(within(second).getByRole('button', { name: 'Cancel' }));
     expect(api.sendCommand).not.toHaveBeenCalled();
+    await waitFor(() => expect(usePickState.getState().confirmation).toBeNull());
+  });
+});
+
+describe('a launcher in hand', () => {
+  it('says when there is nothing to shoot from it', async () => {
+    const api = createFakeApi();
+    api.fullCatalog.mockResolvedValue({
+      catalog: 'equipment',
+      items: [
+        {
+          item_type: 'ammunition',
+          id: 'sling_stones',
+          name: 'Sling stones',
+          display_name: 'sling stone',
+          display_name_plural: 'sling stones',
+          cost_gp: 0,
+          lot_size: 1,
+          weight_coins: 0,
+          material: 'standard',
+          fired_by: ['sling'],
+        },
+      ],
+    } as never);
+    turnOf(
+      {},
+      (snapshot) => {
+        const brenna = snapshot.game?.view.party.find((member) => member.id === BRENNA);
+        if (!brenna) throw new Error('The fixture has no Brenna.');
+        const template = { item_type: 'weapon', id: 'sling', name: 'Sling', qualities: ['missile'] };
+        Object.assign(brenna, {
+          inventory: { items: [], wielded: [{ instance_type: 'item', template }] },
+        });
+      },
+      api,
+    );
+    expect(await screen.findByText('Brenna has nothing to shoot from the sling.')).toBeInTheDocument();
+  });
+});
+
+describe('a question while the battle goes on', () => {
+  const gift = option({ action: 'give_item', item_id: 'torch', targets: ['character-0002'] });
+
+  /** Asks whether to give the torch, and returns what changes the battle under the question. */
+  async function asked() {
+    const view = turnOf({ magic: [gift] });
+    await view.user.click(screen.getByRole('button', { name: /^Give an item/ }));
+    await view.user.click(await screen.findByRole('menuitem', { name: /to Wren$/ }));
+    const dialog = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
+    const change = (edit: (turns: NonNullable<Snapshot['tactical']>['turns']) => void) => {
+      const now = structuredClone(view.store.getState().tactical);
+      if (!now) throw new Error('The fixture has no tactical state.');
+      edit(now.turns);
+      act(() => view.store.getState().receiveTactical(now));
+    };
+    return { ...view, dialog, change };
+  }
+
+  it('names only those who still lose something', async () => {
+    const { dialog, change, snapshot } = await asked();
+    const others = Object.keys(snapshot.tactical?.turns ?? {}).filter((id) => id !== BRENNA);
+    const before = dialog.textContent;
+    change((turns) => {
+      const first = turns[others[0] ?? ''];
+      if (first) Object.assign(first, { moves: [], attacks: [], magic: [], body_attacks: [] });
+    });
+    await waitFor(() => expect(dialog.textContent).not.toBe(before));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  it('closes when its action is no longer offered, and sends nothing', async () => {
+    const { api, change } = await asked();
+    change((turns) => {
+      const mine = turns[BRENNA];
+      if (mine) Object.assign(mine, { magic: [] });
+    });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(usePickState.getState().confirmation).toBeNull();
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it('closes when the battle ends', async () => {
+    const { store, snapshot } = await asked();
+    const game = structuredClone(snapshot.game) as GameState;
+    game.mode = 'exploring';
+    game.view.encounter = null;
+    game.revision += 1;
+    act(() => store.getState().receiveGame(game));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     await waitFor(() => expect(usePickState.getState().confirmation).toBeNull());
   });
 });
@@ -262,6 +354,9 @@ describe('the other actions', () => {
       magic: [option({ action: 'wake', targets: ['character-0002'] })],
     });
     await user.click(screen.getByRole('button', { name: 'Wake Wren' }));
+    const dialog = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Wake' }));
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
     expect(sent(api)).toMatchObject({
       action: { character_id: BRENNA, action: 'wake', targets: ['character-0002'] },
@@ -274,6 +369,9 @@ describe('the other actions', () => {
     });
     await user.click(screen.getByRole('button', { name: /^Give an item/ }));
     await user.click(await screen.findByRole('menuitem', { name: /to Wren$/ }));
+    const dialog = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Give' }));
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
     expect(sent(api)).toMatchObject({
       action: { character_id: BRENNA, action: 'give_item', item_id: 'torch', targets: ['character-0002'] },

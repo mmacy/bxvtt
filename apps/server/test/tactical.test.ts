@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BxvttProblemError } from '@bxvtt/shared/client';
+import { BxvttProblemError, isProblem } from '@bxvtt/shared/client';
 import type { GameState, TacticalState } from '@bxvtt/shared/protocol';
 import type { TestConnection, TestServer, TestUser } from './helpers';
 import {
@@ -291,6 +291,19 @@ describe('a tactical battle at a shared table', () => {
       const declared = opened.view.encounter?.tactical?.declarations ?? {};
       expect(Object.keys(declared).sort()).toEqual([ALICE_MEMBER, BOB_MEMBER, REFEREE_MAGE]);
       expect(declared[REFEREE_MAGE]).toMatchObject({ spell_id: 'sleep' });
+    });
+
+    it('says nothing of a start that a browser made by itself and that came too late', async () => {
+      const ws = await connect(server, alice, tableId);
+      const late = await alice.client
+        .openTacticalRound(tableId, opened.revision - 1, true)
+        .catch((error: unknown) => error);
+      expect(isProblem(late, 'revision_conflict')).toBe(true);
+      // The same start from a person's click tells them, and its notice is the only one.
+      await alice.client.openTacticalRound(tableId, opened.revision - 1).catch(() => undefined);
+      await waitFor(() => ws.messages.some((message) => message.type === 'notice'));
+      expect(ws.messages.filter((message) => message.type === 'notice')).toHaveLength(1);
+      ws.close();
     });
 
     it('states the round while it is open, at the revision of the game state', async () => {

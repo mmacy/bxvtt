@@ -338,6 +338,7 @@ export class GameService {
    * @param userId - The person, who hears about the conflict.
    * @param madeFor - The number of the game that the order was made for, if it said.
    * @param fn - The work.
+   * @param tell - Whether the person hears about the conflict on every screen of theirs.
    * @throws ApiError `revision_conflict` when the table has another game, and `not_found` when the person is no longer in
    *   the game with no referee.
    */
@@ -346,6 +347,7 @@ export class GameService {
     userId: string,
     madeFor: number | undefined,
     fn: () => Promise<T>,
+    tell = true,
   ): Promise<T> {
     const { tables } = this.ctx;
     const arrivedIn = tables.isRefereed(tableId) ? undefined : tables.game(tableId)?.sessionId;
@@ -358,7 +360,7 @@ export class GameService {
         (arrivedIn !== undefined && arrivedIn !== sessionId);
       if (sessionId !== undefined && replaced) {
         const live = await this.require(tableId);
-        this.notifyConflict(tableId, userId);
+        if (tell) this.notifyConflict(tableId, userId);
         throw new ApiError('revision_conflict', this.changedFirst(tableId), { revision: live.revision });
       }
       return fn();
@@ -1506,12 +1508,13 @@ export class GameService {
    *
    * @param live - The game.
    * @param expected - The revision the sender acted on, if it said.
-   * @param userId - The sender, who hears about the conflict.
+   * @param userId - The sender.
+   * @param tell - Whether the sender hears about the conflict on every screen of theirs.
    * @throws ApiError `revision_conflict` when the game has moved on.
    */
-  checkRevision(live: LiveGame, expected: number | undefined, userId: string): void {
+  checkRevision(live: LiveGame, expected: number | undefined, userId: string, tell = true): void {
     if (expected === undefined || expected === live.revision) return;
-    this.notifyConflict(live.tableId, userId);
+    if (tell) this.notifyConflict(live.tableId, userId);
     const first = this.ctx.tables.isRefereed(live.tableId)
       ? null
       : firstToAct(this.ctx, live, expected, userId);

@@ -12,6 +12,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **`by_itself` in the request that opens a round on a grid (`@bxvtt/server`, `@bxvtt/shared`):** A client that opens a round without the user asking sends `by_itself: true` to `POST /api/tables/{t}/game/tactical/round`, or passes `byItself` to `openTacticalRound`. If the round is already open, the server doesn't send the user a `table_changed` notice.
+
+### Fixed
+
+- **Giving an item and waking a sleeper ask before they end a phase (`@bxvtt/web`):** In a battle on a grid, both count as acts of the spells phase. Before, they ended the movement and missile fire phases for the whole party without asking.
+- **A question in a battle on a grid follows the battle (`@bxvtt/web`):** While a question such as **End the movement phase?** is open, it names only the characters who still lose something. It closes when its action is no longer possible, when nobody loses anything by it, or when the battle ends.
+- **Waiting for your phase doesn't make you away (`@bxvtt/server`):** In a battle on a grid in a game with no referee, the 2 minutes without input don't count while someone else has something to do in an earlier phase.
+- **"The game changed before you acted." no longer appears when you did nothing (`@bxvtt/web`, `@bxvtt/server`):** When nobody had anything to declare, every browser in the game started the round, and everyone but the fastest got the message. One browser now starts it, and another takes over when that person is away or their browser is gone.
+- **The Scout kit has 20 sling stones (`@bxvtt/web`):** It had one. In a battle on a grid, the turn panel also says when a character holds a bow or a sling with nothing to shoot, such as "Poppy has nothing to shoot from the sling."
+- **A spell for one target names every creature it can reach (`@bxvtt/web`):** When you choose a target for *sleep* on a grid, the tip and the cursor's announcement list the creatures within its reach. Before, "Enter casts Sleep on Giant rat 3." named one creature, and the spell put four to sleep.
+- **Start round says what an undecided caster loses (`@bxvtt/web`):** In a battle on a grid, **Start round 2?** adds "Elowen won't get to cast a spell this round." for a character who has a spell to declare.
+
 ### Changed
 
 - **A game with no referee starts two abreast (`@bxvtt/server`):** The first two characters in the marching order form the front rank, and the others stand behind them. Before, the whole party stood in the front rank in an open space, whatever the marching order said. You can change **Width** in town and while exploring. A party of one starts at **As the space allows**, which changes to **2 abreast** when the party grows, even if you chose it or the game had already begun. Otherwise, games that have begun keep their width, and so do games with a referee. See [Walk to a place you know](playing/dungeon-exploration.md#walk-to-a-place-you-know).

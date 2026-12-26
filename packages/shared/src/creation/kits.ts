@@ -21,8 +21,8 @@ interface KitLine {
   options: string[];
   quantity?: number;
   equip?: boolean;
-  /** An item bought with the chosen option, one lot, on the same terms. */
-  with?: string;
+  /** An item bought with the chosen option, in `lots` lots, on the same terms. */
+  with?: { id: string; lots: number };
 }
 
 const BASICS: KitLine[] = [
@@ -98,7 +98,7 @@ const KITS: Record<string, { label: string; lines: KitLine[] }> = {
       { options: ['chainmail', 'leather'], equip: true },
       { options: ['shield'], equip: true },
       ...BASICS,
-      { options: ['short_bow'], with: 'arrows' },
+      { options: ['short_bow'], with: { id: 'arrows', lots: 1 } },
     ],
   },
   halfling: {
@@ -107,7 +107,7 @@ const KITS: Record<string, { label: string; lines: KitLine[] }> = {
       { options: ['short_sword'], equip: true },
       { options: ['leather'], equip: true },
       { options: ['shield'], equip: true },
-      { options: ['sling'], with: 'sling_stones' },
+      { options: ['sling'], with: { id: 'sling_stones', lots: 20 } },
       ...BASICS,
     ],
   },
@@ -123,8 +123,8 @@ export interface CartLine {
 export interface KitResult {
   cart: CartLine[];
   equip: string[];
-  /** The kit's lines the purse couldn't cover, each as its items: a launcher and its ammunition are one line. */
-  skipped: string[][];
+  /** The kit's lines the purse couldn't cover, each as what it buys: a launcher and its ammunition are one line. */
+  skipped: CartLine[][];
 }
 
 /** The name of a class's kit, or `null` when the class has none. */
@@ -152,7 +152,8 @@ export function applyKit(
   let left = gold ?? Number.POSITIVE_INFINITY;
   for (const line of kit.lines) {
     const quantity = line.quantity ?? 1;
-    const extra = line.with === undefined ? 0 : price.get(line.with);
+    const each = line.with === undefined ? 0 : price.get(line.with.id);
+    const extra = each === undefined ? undefined : each * (line.with?.lots ?? 0);
     const choice =
       extra === undefined
         ? undefined
@@ -161,14 +162,16 @@ export function applyKit(
             return cost !== undefined && cost * quantity + extra <= left;
           });
     if (choice === undefined || extra === undefined) {
-      const first = line.options[0];
-      const missed = [first, line.with].filter((id): id is string => id !== undefined && price.has(id));
+      const missed = [
+        ...line.options.slice(0, 1).map((itemId) => ({ itemId, quantity: 1 })),
+        ...(line.with === undefined ? [] : [{ itemId: line.with.id, quantity: line.with.lots }]),
+      ].filter(({ itemId }) => price.has(itemId));
       if (missed.length > 0) result.skipped.push(missed);
       continue;
     }
     left -= (price.get(choice) ?? 0) * quantity + extra;
     result.cart.push({ itemId: choice, quantity });
-    if (line.with !== undefined) result.cart.push({ itemId: line.with, quantity: 1 });
+    if (line.with !== undefined) result.cart.push({ itemId: line.with.id, quantity: line.with.lots });
     if (line.equip) result.equip.push(choice);
   }
   return result;
@@ -191,7 +194,9 @@ export function describeKit(
     ? `Added what your gold covers, skipping ${result.skipped
         .map((line) =>
           line
-            .map((id) => cartPhrase(id, 1, equipment.find((e) => e.id === id)?.name).toLowerCase())
+            .map(({ itemId, quantity }) =>
+              cartPhrase(itemId, quantity, equipment.find((e) => e.id === itemId)?.name).toLowerCase(),
+            )
             .join(' and '),
         )
         .join(', ')}.`
