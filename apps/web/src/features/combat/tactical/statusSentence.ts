@@ -1,14 +1,15 @@
 /**
- * The one line that the phone's battle sheet shows beside the selected member: what the monsters did, the turn's
- * hint, or who the table waits for. The wording is the same as the action bar's and the turn panel's, so a person
+ * The one line that the phone's battle sheet shows beside the selected member, such as the refusal of a command, the
+ * turn's hint, or who the table waits for. The wording is the same as the action bar's and the turn panel's, so a person
  * reads the same sentence wherever it shows.
  */
 import { joinList, memberName, possessive } from '@bxvtt/shared/text';
 import { useCaller, useCanActForParty, useIsReferee, useMembers, useNoReferee, useTextContext } from '@/app';
 import { useFriendOrders } from './friendOrders';
-import { useFrame } from './frame';
 import { useMyCombatants, useShownPeople, useTacticalSlice, useTacticalView } from './hooks';
 import { deserterHint, moveHint, roundToShow } from './model';
+import { usePickState } from './pick';
+import { pickHeading } from './PickPanel';
 import { useTacticalUi } from './state';
 
 /**
@@ -66,8 +67,30 @@ export function waitingToStart(callerName: string | null, round: number, noRefer
     : `Waiting for the referee to start round ${round}.`;
 }
 
-/** The sentence for a screen where the person has nothing to do now, or `null`. */
-export function useStatusSentence(): string | null {
+/** The one line of the folded battle sheet, and whether it's a refusal, which alerts. */
+export interface SheetLine {
+  text: string;
+  /** The refusal's own ID, so the same words refused twice alert twice. */
+  refusal?: number;
+}
+
+/**
+ * The line that the folded battle sheet shows for the selected member, or `null`. The first of these that applies: the
+ * refusal of the last command, the heading of a pick, a result that the screen doesn't show, what the member's turn
+ * offers, and who the table waits for.
+ */
+export function useSheetLine(): SheetLine | null {
+  const refusal = useTacticalUi((s) => s.refusal);
+  const pick = usePickState((s) => s.pick);
+  const result = useTacticalUi((s) => (s.result?.said === true ? s.result.text : null));
+  const turn = useTurnLine();
+  if (refusal !== null) return { text: refusal.text, refusal: refusal.id };
+  const text = pick === null ? (result ?? turn) : pickHeading(pick);
+  return text === null ? null : { text };
+}
+
+/** What the selected member's turn offers, or who the table waits for, or `null`. */
+function useTurnLine(): string | null {
   const view = useTacticalView();
   const { state, fresh, held } = useTacticalSlice();
   const ctx = useTextContext();
@@ -75,20 +98,19 @@ export function useStatusSentence(): string | null {
   const caller = useCaller();
   const noReferee = useNoReferee();
   const waiting = useWaitingForOthers();
-  const account = useFrame((s) => s.account);
   const selected = useTacticalUi((s) => s.selected);
   const mine = useMyCombatants();
   const people = useShownPeople();
   if (view === null || state === null) return null;
-  if (account) return account.lines[0] ?? null;
   const round = roundToShow(view);
   if (!view.round_open) {
     if (actForParty.allowed) return null;
     return waitingToStart(caller.member?.name ?? null, round, noReferee);
   }
   const preview = selected !== null && mine.includes(selected) ? state.turns[selected] : undefined;
-  // The hint stays while the panel holds, so the line doesn't blink.
+  // The line stays while the panel holds, so it doesn't blink.
   if (preview && (fresh || held)) {
+    if (preview.attacks.length > 0 || preview.body_attacks.length > 0) return 'Attacking ends the turn.';
     const hint =
       selected !== null && people.isDeserting(selected)
         ? deserterHint(preview, memberName(selected, ctx), ctx)

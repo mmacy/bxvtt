@@ -52,7 +52,7 @@ export function useCommit(pick: Pick) {
   return { ready, sentence, failed: answer.failed && pick.kind !== 'target' };
 }
 
-/** The pick's panel. */
+/** The pick's panel, under the turn panel's label that its choice ends the turn. */
 export function PickPanel({ pick }: { pick: Pick }) {
   const ctx = useTextContext();
   const actions = useActionCommands();
@@ -69,7 +69,7 @@ export function PickPanel({ pick }: { pick: Pick }) {
 
   return (
     <section className={tactical.section} aria-label={pickHeading(pick)}>
-      <h3 className={styles.pickHead}>{pickHeading(pick)}</h3>
+      <h5 className={styles.pickHead}>{pickHeading(pick)}</h5>
       {hint && <p className={tactical.hint}>{hint}</p>}
       {pick.kind === 'multi' && pick.picks.length > 0 && (
         <div className={styles.tags}>

@@ -180,6 +180,11 @@ export interface TextContext {
    */
   restInTown?: boolean;
   /**
+   * The members who were dead when the party changed its marching order, whom the line about the new order leaves out.
+   * `describeGameEntry` sets it from the entry's `dead_members`.
+   */
+  deadMembers?: readonly string[];
+  /**
    * The `command_type` of the command whose events are being described, for an event that doesn't say who caused it, such
    * as the end of an encounter. `describeGameEntry` sets it from the entry.
    */
@@ -1261,6 +1266,7 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.stance !== undefined) copy.stance = ctx.stance;
   if (ctx.entryRounds !== undefined) copy.entryRounds = ctx.entryRounds;
   if (ctx.restInTown !== undefined) copy.restInTown = ctx.restInTown;
+  if (ctx.deadMembers !== undefined) copy.deadMembers = [...ctx.deadMembers];
   if (ctx.command !== undefined) copy.command = ctx.command;
   return copy;
 }

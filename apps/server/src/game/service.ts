@@ -2145,6 +2145,14 @@ export class GameService {
     );
     const confusedTurnsField = confusedTurns.length === 0 ? {} : { confused_turns: confusedTurns };
     const restField = meta.commandType === 'rest' && previousMode === 'town' ? { rest_in_town: true } : {};
+    const dead = [
+      ...live.view.party.filter((member) => member.conditions.includes('dead')),
+      ...live.view.companions.filter((companion) => companion.dead),
+    ];
+    const deadField =
+      dead.length > 0 && forPlayers.events.some((event) => event.event_type === 'party_reordered')
+        ? { dead_members: dead.map((member) => member.id) }
+        : {};
     if (actorId !== null) this.ctx.away.memberActed(live.tableId, actorId);
     const standInField = {
       ...(meta.forUserId == null ? {} : { for_user_id: meta.forUserId }),
@@ -2177,6 +2185,7 @@ export class GameService {
         ...hitPointsField,
         ...confusedTurnsField,
         ...restField,
+        ...deadField,
         ...standInField,
       },
       referee: {
@@ -2205,6 +2214,7 @@ export class GameService {
         ...hitPointsField,
         ...confusedTurnsField,
         ...restField,
+        ...deadField,
       },
     });
     if (actsForParty(meta.commandType, meta.class) && meta.userId !== null)

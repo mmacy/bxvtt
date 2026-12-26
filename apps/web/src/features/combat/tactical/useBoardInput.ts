@@ -24,7 +24,9 @@ import {
 import type { BoardClick, BoardContext, BoardCursor, BoardHighlights, BoardHit, Square } from './board';
 import { keyOfSquare } from './board/util';
 import {
+  bodiesAt,
   choicesAt,
+  clickChoice,
   enterChoice,
   enterSentence,
   menuChoices,
@@ -33,6 +35,7 @@ import {
   type Choice,
   type Place,
 } from './choices';
+import { ENDS_THE_TURN } from './actions';
 import { useTacticalCommands } from './hooks';
 import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
@@ -80,6 +83,8 @@ export interface BoardInput {
   choices: (place: Place) => Choice[];
   /** The area sentence while an area is aimed, for the tip. */
   aiming: string | null;
+  /** The creature under the pointer that a pick would take: the figure, or a body under it. It's `null` with no pick. */
+  target: string | null;
   /** Whom else a spell or an item can reach from the creature under the pointer, for the tip. */
   reach: string | null;
   /** What {@link BoardInput.describeCursor} reads: whose turn it is, the turn's and the pick's choices, and what the preview said last. */
@@ -218,16 +223,15 @@ export function useBoardInput({
 
   // A pick ----------------------------------------------------------------------------------------------------
 
-  /** The creature a place names for a pick: its figure, or a body on its square. */
+  /** The creature a place names for a pick: its figure, or a body on its square when the pick can't take the figure. */
   const creatureAt = useCallback(
     (place: Place): string | null => {
-      if (place.tokenId) return place.tokenId;
-      const body = bodies.find(
-        (entry) => place.square && keyOfSquare(entry.square) === keyOfSquare(place.square),
+      const there = [place.tokenId, ...bodiesAt(place, bodies).map((body) => body.id)].filter(
+        (id): id is string => id !== null,
       );
-      return body?.id ?? null;
+      return there.find((id) => pick?.candidates.includes(id)) ?? there[0] ?? null;
     },
-    [bodies],
+    [pick, bodies],
   );
 
   /** The square an aim lands on: a square of the field, or for a cone any square, even past the field's edge. */
@@ -347,8 +351,7 @@ export function useBoardInput({
         return;
       }
       if (!turn || selected === null) return;
-      // A click takes the first choice that a click may take. Handing an item over and waking go through the menu.
-      const first = choices(place).find((choice) => choice.kind !== 'give' && choice.kind !== 'wake');
+      const first = clickChoice(choices(place));
       if (!first) return;
       // The second tap does what the first one showed, so the key names the choice too.
       const key = `${placeKey(place) ?? ''}|${JSON.stringify(first)}`;
@@ -425,12 +428,18 @@ export function useBoardInput({
   const menu = useMemo<SquareMenuState | null>(() => {
     if (!menuState || !turn) return null;
     const found = choices(menuState.place);
+    const listed = menuChoices(found, ctx, itemOrder);
+    const entriesOf = (picked: typeof listed): MenuEntry[] =>
+      picked.map(({ choice, label }) => ({ label, onSelect: () => run(choice) }));
+    const moves = listed.filter(({ choice }) => choice.kind === 'move');
+    const others = listed.filter(({ choice }) => choice.kind !== 'move');
     const entries: MenuEntry[] =
       found.length > 0
-        ? menuChoices(found, ctx, itemOrder).map(({ choice, label }) => ({
-            label,
-            onSelect: () => run(choice),
-          }))
+        ? [
+            ...entriesOf(moves),
+            ...(others.length > 0 ? [{ type: 'label', label: ENDS_THE_TURN } as const] : []),
+            ...entriesOf(others),
+          ]
         : [
             {
               label: noChoiceReason(turn, menuState.place, name, ctx),
@@ -538,6 +547,7 @@ export function useBoardInput({
     pointer,
     choices,
     aiming,
+    target: pick === null ? null : under,
     reach,
     previewed,
     picking: pick !== null,

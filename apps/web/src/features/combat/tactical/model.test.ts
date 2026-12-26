@@ -103,7 +103,7 @@ describe('the move hint', () => {
 describe('declarations', () => {
   const none: TacticalDeclaration | undefined = undefined;
 
-  it('tells undecided, nothing this round, and declared apart', () => {
+  it('tells undecided, nothing declared, and declared apart', () => {
     expect(declarationState(none)).toBe('undecided');
     expect(declarationState({ character_id: 'c', reversed: false })).toBe('nothing');
     expect(declarationState({ character_id: 'c', reversed: false, move: 'retreat' })).toBe('declared');

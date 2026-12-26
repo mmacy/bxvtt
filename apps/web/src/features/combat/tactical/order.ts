@@ -117,25 +117,38 @@ export function stripLabel(view: TacticalView): string {
   return view.round_open ? `Round ${view.round}` : `Before round ${view.round + 1}`;
 }
 
+/**
+ * The combatants on the field in the round's order. One who fell or left keeps a place in the game's order, and has none
+ * here.
+ *
+ * @param grid - The referee's `battle.grid`, for a referee with the lens on, whose order has every monster.
+ * @param unseen - The monsters on that grid that the party can't see and that still stand.
+ */
+export function fieldOrder(
+  view: TacticalView,
+  grid: TacticalBattle | null = null,
+  unseen: ReadonlySet<string> = new Set(),
+): string[] {
+  const present = new Set(view.combatants.map((combatant) => combatant.id));
+  const ids = grid?.round?.order?.length ? grid.round.order : view.order;
+  return ids.filter((id) => !view.left.includes(id) && (present.has(id) || unseen.has(id)));
+}
+
 /** The order of combatants under individual initiative. */
 function orderEntries(input: StripInput): OrderEntry[] {
   const { view, grid, unseen, playing } = input;
   const present = new Map(view.combatants.map((combatant) => [combatant.id, combatant]));
-  const hidden = unseen ?? new Set<string>();
-  const ids = grid?.round?.order?.length ? grid.round.order : view.order;
   const finished = new Set(grid?.round?.finished ?? []);
   // While a turn plays, it is that one's turn alone, whoever the view says may act.
   const acting = playing ? [playing] : view.acting;
-  return ids
-    .filter((id) => !view.left.includes(id) && (present.has(id) || hidden.has(id)))
-    .map((id): OrderEntry => {
-      const combatant = present.get(id);
-      let state: PlaceState = 'waiting';
-      if (acting.includes(id)) state = 'acting';
-      else if (combatant ? combatant.turn_over : finished.has(id)) state = 'done';
-      else if (view.delayed.includes(id)) state = 'delayed';
-      return { id, side: combatant?.side ?? sideOf(id), state, unseen: !combatant };
-    });
+  return fieldOrder(view, grid, unseen).map((id): OrderEntry => {
+    const combatant = present.get(id);
+    let state: PlaceState = 'waiting';
+    if (acting.includes(id)) state = 'acting';
+    else if (combatant ? combatant.turn_over : finished.has(id)) state = 'done';
+    else if (view.delayed.includes(id)) state = 'delayed';
+    return { id, side: combatant?.side ?? sideOf(id), state, unseen: !combatant };
+  });
 }
 
 /**

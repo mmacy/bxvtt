@@ -140,7 +140,7 @@ describe('the monsters account', () => {
       }
     });
     act(() => setPlaying(false));
-    expect(useFrame.getState().account?.lines).toEqual(['The goblins attacked twice and hit once.']);
+    expect(useFrame.getState().account?.lines).toEqual(['Goblin 1 attacked twice and hit once.']);
   });
 
   it('stays when the round closes and closes when the next round opens', () => {

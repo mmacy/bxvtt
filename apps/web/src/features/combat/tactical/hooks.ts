@@ -427,7 +427,7 @@ export type DeclareResult = { status: 'done' } | { status: 'failed' };
 export interface DeclareCommands {
   /** Whether a request is on its way. */
   pending: boolean;
-  /** Stores what a member declares. `{}` stores "nothing this round". */
+  /** Stores what a member declares. `{}` declares nothing. */
   store: (memberId: string, declaration: TacticalDeclarationBody) => Promise<DeclareResult>;
   /**
    * Chooses the guard against a gaze that a member keeps, or `null` for none, in a game with no referee. `shown` is the

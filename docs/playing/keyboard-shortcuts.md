@@ -82,7 +82,7 @@ These keys appear in the **Keyboard shortcuts** dialog under **Battle** while th
 | `E` | End the selected character's turn. |
 | `Shift+E` | End the party's turn (when more than one character can act). |
 | `D` | Choose **Act last** for the selected character (individual initiative only). |
-| `N` | Choose **Nothing this round** for the selected character (between rounds). |
+| `N` | **Declare nothing** for the selected character between rounds. |
 | `Ctrl+Enter` | Start the round. |
 | `Esc` | Cancel a pick, an aim, or a shown path, or skip the monsters' turns. |
 | `?` | Show these keys. |
