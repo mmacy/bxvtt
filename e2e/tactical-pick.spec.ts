@@ -1,6 +1,6 @@
 /**
  * Choosing a target in a battle on a grid with the keyboard: the cursor stays where the person left it when the board
- * loses focus and takes it again, so `Enter` never casts on the caster by surprise. The board also shows the body of a
+ * loses focus and takes it again, and never moves to the caster. The board also shows the body of a
  * party member who falls.
  */
 import type { Page } from '@playwright/test';
@@ -74,15 +74,15 @@ test("a spell's cursor stays on its monster when the board loses focus and takes
   if ((await confirm.count()) > 0) await confirm.getByRole('button', { name: 'Cast' }).click();
 
   await expect(board).toBeFocused();
-  await expect(cursorSays(page)).toContainText(/^Goblin 1.*Enter casts Magic Missile/i);
+  await expect(cursorSays(page)).toContainText(/^Goblin 1.*Space chooses it/);
   await page.keyboard.press('t');
-  await expect(cursorSays(page)).toContainText(/^Goblin 2.*Enter casts Magic Missile/i);
+  await expect(cursorSays(page)).toContainText(/^Goblin 2.*Space chooses it/);
   await page.keyboard.press('Tab');
   await expect(board).not.toBeFocused();
   await expect(cursorSays(page)).toBeEmpty();
   await page.keyboard.press('Shift+Tab');
   await expect(board).toBeFocused();
-  await expect(cursorSays(page)).toContainText(/^Goblin 2.*Enter casts Magic Missile/i);
+  await expect(cursorSays(page)).toContainText(/^Goblin 2.*Space chooses it/);
 
   // Flarg falls, and the board shows the body on the square where Flarg stood.
   const squareOf = async (id: string) => {
