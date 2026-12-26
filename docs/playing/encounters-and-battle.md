@@ -93,11 +93,17 @@ The compendium has the rules in full. Open it with `B` and choose **Battles on a
 
 - **Board:** The map fills the stage. It shows the ground the party has seen, the party, and every monster that isn't invisible. Ground the party hasn't seen is dark. A creature with no picture stands as a counter with its initials, such as **G** for a goblin. Walls, closed doors, and solid rock block movement and sight. An exit is an edge of the map that a combatant crosses to leave the battle. The tip over a figure of the party gives the person's name, class, and hit points, and says whose retainer someone is or that they're a companion. Drag to pan, scroll the wheel or pinch to zoom, and use the **Board view** buttons at the bottom right to zoom, show the whole battlefield, centre on the selected character, or follow the fight.
 - **Order strip:** Between rounds, the strip above the board shows only the next round, such as **Before round 2**. During a round, it shows the round number and highlights the combatant, side, or phase in play. With individual initiative, it lists the combatants you can see in turn order. Scroll up or down if the names fill more than three lines. On narrow screens, scroll sideways through one line. A faded edge marks more names beyond it. The strip scrolls to the current turn. The board stays in place as combatants fall. With side initiative, the strip shows **Party** and **Enemy**. If the party acts in phases, **Party** lists **Movement**, **Missile fire**, **Spells**, and **Melee**. Past phases appear in grey. A **Free round** badge appears when the party surprises the enemy.
-- **Battle tab:** The **Battle** tab replaces **Party** in the dock and uses the same key, `Alt+1`. Between rounds, you declare under a heading such as **Declare round 1**. During a round, the heading shows the round number or names the groups taking their turns, as in **The goblins are acting**. The **Party** list below the turn panel shows the living in marching order, then the dead. Each row shows at most one status, such as **Done**, **Delayed**, **Dead**, **Takes no orders**, **Waiting to enter**, **Left the battle**, or **Spell disrupted**. You see **Acting** and **Waiting** only when characters take individual turns. During a round, select a row to read that character's card, whoever plays them, and also when they're dead or left the battle. You can do so when all your characters are dead too. For someone on the board, you can select their figure instead. While one of your characters acts, the turn panel stays with them, and another character's card opens under that character's row. Your character's buttons, keys, and aim keep working. To close the card, select the same row or figure again. It also closes when you open another card or a new turn starts. If you select another of your characters who can act now, the turn panel goes to them. The row and the card show hit points. Only a referee with the lens on sees the hit points of a companion the referee controls. The card, the tip over a figure, and the character sheet show other conditions. The book button at the end of each row opens the sheet.
+- **Battle tab:** The **Battle** tab replaces **Party** in the dock and uses the same key, `Alt+1`. Between rounds, you declare under a heading such as **Declare round 1**. During a round, the heading shows the round number or names the groups taking their turns, as in **The goblins are acting**. The **Party** list below the turn panel shows the living in marching order, then the dead. Each row shows at most one status, such as **Done**, **Delayed**, **Dead**, **Takes no orders**, **Waiting to enter**, **Left the battle**, or **Spell disrupted**. You see **Acting** and **Waiting** only when characters take individual turns.
 - **Action bar:** The buttons for the round include **Start round**, **End turn**, **End the party's turn**, **Act last**, and **Skip**. When you can't act, the bar shows who the table is waiting for.
 - **Tool rail:** The map tools are hidden, because the board replaces the dungeon map.
 
-A character who waits off the battlefield to enter later shows **Waiting to enter** and has no figure on the board. A character who left the battle by an exit shows **Left the battle**, greyed.
+A character who waits off the battlefield to enter later shows **Waiting to enter** and has no figure on the board. A character who leaves by an exit has a grey row with **Left the battle**.
+
+During a round, select a name in the **Party** list to read that member's card. The list includes members who die or leave the battle. The row and the card show hit points. Only a referee with the lens on sees the hit points of a companion the referee controls. The card, the tip over a figure and the character sheet show other conditions. The book button at the end of each row opens the sheet.
+
+On Wren's turn, select Jo Reed's name to open Jo's card under the row. Wren stays selected. You can still use Wren's buttons and keys or finish aiming a spell. Select Jo's name again to close the card. The card also closes when you open another one, a new turn starts, or Jo leaves the battle. If you aren't aiming, you can click Jo's figure instead. On a phone, tap the figure to see Jo's tip without unfolding the sheet.
+
+With side initiative, you can switch the turn panel to another member who can act. Select a member whose orders you give or can take over. An open card closes when its member can take your orders or when none of your characters can act. When none of your characters can act, the turn panel shows the card you choose.
 
 ### Declare the round
 
@@ -142,18 +148,18 @@ The turn panel shows, from top to bottom:
 
 1. **The character's card:** The name, the class and level, a hit point bar, its conditions, and badges for what the character declared.
 2. **A move hint:** "Select a highlighted square to move." When a move ends next to an enemy, the hint adds "A move ends next to an enemy." A character who can't move shows the game's reason instead. Once the party's turn has passed the movement phase, the panel shows no hint, because the order strip shows the phase.
-3. **Exits:** One button for each exit the character can try to reach.
+3. **Exits:** Each button lets you try an exit.
 4. **Attacks:** One button for each target the game accepts.
 5. **Magic and items:** One button for each spell, scroll, wand, potion, flask, or other item use the game accepts, and **Turn undead** and **Wake** where they apply.
-6. **Other actions:** You can **Hide in shadows**, use a door, **Strike a body**, **Give an item** or **Ready an item** when the turn allows it. **Ready an item** lists items in your pack and shows what you put away for each. If you can't ready an item, its row shows why. If the same reason rules out every item, as when you cast a spell, the button stays unavailable. Choosing an item here ends your turn.
+6. **Other actions:** You can **Hide in shadows**, use a door, **Strike a body**, **Give an item** or **Ready an item** when the turn allows it. **Ready an item** lists items in your pack and shows what you put away for each. If you can't ready an item, its row shows why. If the same reason rules out every item, as when you cast a spell, the button stays unavailable. Readying an item here ends your turn.
 
-The turn panel groups actions under **Ends the turn**, below the move hint and the exits. While you choose a target for a spell, an item, or a blow, the heading stays above the prompt. If you can only move or try an exit, you won't see this heading, even if the panel lists items you can't ready. Crossing an exit ends your turn. If an invisible monster blocks the way, you stop short and your turn continues.
+The move hint and exits appear above **Ends the turn**. The heading stays above the prompt while you choose a target for a spell, an item or a blow. If you can only move or try an exit, the panel omits the heading, even if it lists items you can't ready.
 
 At a table where **Readying takes an action** is off, **Ready an item** sits on the character's card instead of under **Other actions**. Readying from the card takes no time, so the character keeps their move and their action, and the character stays selected. It's there until the character acts or ends the turn.
 
 Everything you can do on the board you can also do from this panel.
 
-On the board, `Enter` with the cursor on another party member wakes that member when the selected character can, or gives the one item the selected character has to give. The board announces what `Enter` does before you press it, the cursor's square shows the same tip as the pointer, and `Shift+F10` lists every choice there. Clicking a party member selects that member instead.
+When you aren't aiming, clicking a party member works like selecting their name in the **Party** list. With the cursor on another member, `Enter` wakes them if you can. Otherwise, if you can give them only one item, `Enter` gives them that item. The cursor shows the same tip as the pointer. The board announces what `Enter` does before you press it. Press `Shift+F10` for every choice at that square.
 
 Taking an action ends the character's turn, but moving doesn't, so a character can move and then act. Select **End Wren's turn** (`E`) to end a turn without acting. The game asks before you give up a move or an attack. If Wren has only part of a move left, the game skips the question and leaves Wren out of the one for **End the party's turn**. If you restore a game you saved after a move, you might still get the question.
 
@@ -214,7 +220,11 @@ Select **Cancel** or press `Esc` to back out of a pick. Using **Turn undead** wh
 
 A character beside a door can open or close it, with **Open the north door** or **Close the north door**, naming the door's side. A locked door opens only for the character who carries its key, and a stuck door stays shut, because nobody forces a door in a battle. A door action ends the turn.
 
-**Leave by the west exit** takes the character out of the battle, unless a monster they can't see blocks the way. The game asks **Leave the battle?** first, because a character who leaves takes no further part in it. On the board, right-click the exit for the same choice, or move the cursor to it and press `Enter`. When every character who can still move has left, the party flees, and the monsters may pursue. When the battlefield has more than one exit on a side, the buttons add where the exit lies on that side, such as **Leave by the west exit (north)**, **(middle)**, or **(south)**. The word comes from all the exits of the battlefield, not only the ones the character can reach this turn, so an exit keeps its word from turn to turn. Focus or point at a button, and the board highlights its square.
+Choose **Leave by the west exit** in the turn panel or right-click the exit on the board and choose it there. With the keyboard, move the cursor to the exit and press `Enter`. When the game asks **Leave the battle?**, choose **Leave** to try the exit.
+
+Crossing the exit ends your turn and takes your character out of the battle. If an invisible monster stops you short, your turn continues. When every character who can still move has left, the party flees. The monsters may pursue.
+
+If a side has several exits, each button gives the position along that side, as in **Leave by the west exit (north)**, **(middle)** or **(south)**. The game counts every exit on that side, even those you can't reach this turn. Each exit keeps the same name from turn to turn. Point at a button or give it keyboard focus to highlight its square.
 
 ### Take a deserter's or a companion's turn
 
@@ -271,9 +281,9 @@ Your screen reader announces the account once. The account stays on the tab unti
 
 ### Wait for other players
 
-While another player's character acts, the action bar says "Waiting for" the player and the character's name in parentheses, and the **Battle** tab shows the acting character's card without controls. For a seat the referee controls, it says "Waiting for the referee" and the character's name. The referee sees the same sentence when only players' characters are left to act. The board, the story, and the **Party** list show every move and action as it happens. When the game takes turns, the **Party** list follows once the board has played them.
+While you wait for another player, the action bar shows "Waiting for" followed by the player's name and the character's name in parentheses. For a seat the referee controls, you see "Waiting for the referee" and the character's name. The referee sees the same message when only players' characters can act. The board, the story and the **Party** list show each move and action. When the game takes a turn, the **Party** list updates after the board plays it.
 
-A player with no character in the battle sees "You don't have a character in this battle." in place of the turn panel, and watches.
+Even if all your characters die or you have no character in the battle, you can select a name in the **Party** list to read that character's card.
 
 ### What you can't see
 
