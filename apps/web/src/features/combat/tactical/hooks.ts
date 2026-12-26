@@ -18,6 +18,7 @@ import type {
 } from '@bxvtt/shared/bxapi';
 import { isProblem } from '@bxvtt/shared/client';
 import {
+  type GazeGuard,
   partySeesUndead,
   type GameState,
   type TacticalDeclarationBody,
@@ -414,16 +415,10 @@ export type DeclareResult = { status: 'done' } | { status: 'failed' };
 export interface DeclareCommands {
   /** Whether a request is on its way. */
   pending: boolean;
-  /**
-   * Stores what a member declares. `{}` stores "nothing this round".
-   *
-   * @param byItself - Whether the browser stores it with nobody asking. It then replaces nothing.
-   */
-  store: (
-    memberId: string,
-    declaration: TacticalDeclarationBody,
-    byItself?: boolean,
-  ) => Promise<DeclareResult>;
+  /** Stores what a member declares. `{}` stores "nothing this round". */
+  store: (memberId: string, declaration: TacticalDeclarationBody) => Promise<DeclareResult>;
+  /** Chooses the guard against a gaze that a member keeps, or `null` for none, in a game with no referee. */
+  chooseGuard: (memberId: string, guard: GazeGuard | null) => Promise<DeclareResult>;
   /** Clears a member's declaration, so the member has decided nothing. */
   clear: (memberId: string) => Promise<DeclareResult>;
   /**
@@ -487,12 +482,18 @@ export function useDeclareCommands(): DeclareCommands {
   return useMemo(
     () => ({
       pending,
-      store: (memberId, declaration, byItself = false) =>
+      store: (memberId, declaration) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();
-          take(await getApi().declareTactical(tableId, memberId, declaration, byItself), before);
+          take(await getApi().declareTactical(tableId, memberId, declaration), before);
           return { status: 'done' };
-        }, byItself),
+        }),
+      chooseGuard: (memberId, guard) =>
+        failed(async () => {
+          const { tableId, tactical: before } = storeApi.getState();
+          take(await getApi().chooseGuard(tableId, memberId, guard), before);
+          return { status: 'done' };
+        }),
       clear: (memberId) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();

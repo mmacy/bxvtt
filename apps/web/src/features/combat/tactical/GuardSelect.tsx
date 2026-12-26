@@ -1,5 +1,5 @@
+import type { GazeGuard } from '@bxvtt/shared/protocol';
 import { Select, type SelectOption } from '@/ui';
-import type { GazeGuard } from './state';
 
 const NONE = 'none';
 

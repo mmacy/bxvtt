@@ -36,6 +36,7 @@ import type {
   OpenTacticalRoundResult,
   TacticalActionBody,
   TacticalAreaResult,
+  GazeGuard,
   TacticalDeclarationBody,
   TacticalState,
   PreviewCandidate,
@@ -1488,17 +1489,14 @@ export class BxvttClient {
    * @param tableId - The table ID.
    * @param memberId - The party member ID.
    * @param declaration - The declaration, without `character_id`.
-   * @param byItself - Whether the browser stores it with nobody asking. The server then keeps what is stored already.
-   *   The request doesn't show that its sender is here, and a conflict sends no `table_changed` notice.
    */
   declareTactical(
     tableId: string,
     memberId: string,
     declaration: TacticalDeclarationBody,
-    byItself = false,
   ): Promise<TacticalState> {
     return this.request('PUT', `/api/tables/${enc(tableId)}/game/tactical/declarations/${enc(memberId)}`, {
-      body: { declaration, ...(byItself ? { by_itself: true } : {}), ...this.orderFor(tableId) },
+      body: { declaration, ...this.orderFor(tableId) },
     });
   }
 
@@ -1511,6 +1509,20 @@ export class BxvttClient {
   clearTacticalDeclaration(tableId: string, memberId: string): Promise<TacticalState> {
     return this.request('DELETE', `/api/tables/${enc(tableId)}/game/tactical/declarations/${enc(memberId)}`, {
       query: this.orderFor(tableId),
+    });
+  }
+
+  /**
+   * Chooses the guard against a gaze that a member keeps from round to round, in a game with no referee. During a round it
+   * counts from the next round on.
+   *
+   * @param tableId - The table ID.
+   * @param memberId - The party member ID.
+   * @param guard - The guard, or `null` for none.
+   */
+  chooseGuard(tableId: string, memberId: string, guard: GazeGuard | null): Promise<TacticalState> {
+    return this.request('PUT', `/api/tables/${enc(tableId)}/game/tactical/guards/${enc(memberId)}`, {
+      body: { guard, ...this.orderFor(tableId) },
     });
   }
 

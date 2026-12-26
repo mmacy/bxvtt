@@ -89,6 +89,7 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'GET /api/tables/:tableId/game/tactical': 'member',
   'PUT /api/tables/:tableId/game/tactical/declarations/:memberId': 'member',
   'DELETE /api/tables/:tableId/game/tactical/declarations/:memberId': 'member',
+  'PUT /api/tables/:tableId/game/tactical/guards/:memberId': 'member',
   'POST /api/tables/:tableId/game/tactical/round': 'member',
   'POST /api/tables/:tableId/game/tactical/area-preview': 'member',
   'GET /api/tables/:tableId/saves': 'member',
@@ -715,6 +716,7 @@ describe.each([
     await bob.client.getTactical(tableId);
     await bob.client.clearTacticalDeclaration(tableId, 'character-0002');
     game = (await alice.client.openTacticalRound(tableId)).game;
+    await bob.client.chooseGuard(tableId, 'character-0002', null);
     for (let turn = 0; turn < 4 && game.mode === 'tactical'; turn += 1) {
       if ((game.view.encounter?.tactical?.acting.length ?? 0) === 0) break;
       const acting = game.view.encounter?.tactical?.acting[0];

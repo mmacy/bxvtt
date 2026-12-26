@@ -63,6 +63,48 @@ beforeEach(() => {
   resetPickState();
 });
 
+describe('the guard against a gaze in the turn panel, in a game with no referee', () => {
+  const WREN = 'character-0002';
+
+  /** Opens **More** on Wren's turn, in a round in which Wren averts their eyes. */
+  async function openGuard(guards?: Record<string, 'avert_eyes' | 'mirror' | null>) {
+    const snapshot = actingOnly(fixtureSnapshot('tactical-round', 'player'), [WREN]);
+    const view = snapshot.game?.view.encounter?.tactical;
+    const { table, user: me, tactical } = snapshot;
+    const seat = snapshot.game?.seats.find((each) => each.member_id === WREN);
+    if (!view || !table || !tactical || !seat) throw new Error('The fixture has no round with Wren in it.');
+    table.kind = 'no_referee';
+    seat.user_id = me.id;
+    view.declarations = { [WREN]: { character_id: WREN, gaze_defense: 'avert_eyes' } as never };
+    if (guards !== undefined) tactical.guards = guards;
+    useTacticalUi.setState({ selected: WREN, guardChoices: { [WREN]: ['avert_eyes', 'mirror'] } });
+    const api = createFakeApi();
+    api.chooseGuard.mockResolvedValue({ ...tactical, guards: { [WREN]: null } });
+    const { user, store } = screenOf(snapshot, api);
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    return {
+      api,
+      user,
+      store,
+      select: () => screen.getByRole('combobox', { name: /^Guard against a gaze/ }),
+    };
+  }
+
+  it('is the one the member has this round, and a choice goes to the server at once', async () => {
+    const { api, user, store, select } = await openGuard();
+    expect(select()).toHaveTextContent('Avert eyes');
+    await user.click(select());
+    await user.click(screen.getByRole('option', { name: 'No guard' }));
+    expect(api.chooseGuard).toHaveBeenCalledWith(store.getState().tableId, WREN, null);
+    await waitFor(() => expect(select()).toHaveTextContent('No guard'));
+  });
+
+  it('is the one that someone chose since the round opened, in every tab', async () => {
+    const { select } = await openGuard({ [WREN]: 'mirror' });
+    expect(select()).toHaveTextContent('Use a mirror');
+  });
+});
+
 describe('between rounds', () => {
   it('lists each member with what they can declare, and says nothing to declare for a member with no options', () => {
     const snapshot = fixtureSnapshot('tactical-declare', 'player');

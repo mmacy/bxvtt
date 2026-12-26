@@ -35,6 +35,7 @@ const ORDERS: [method: string, path: string, body?: Record<string, unknown>, onl
     ['POST', 'declarations/hold-for-away', {}, 'games'],
     ['PUT', `tactical/declarations/${WREN}`, { declaration: {} }],
     ['DELETE', `tactical/declarations/${WREN}`],
+    ['PUT', `tactical/guards/${WREN}`, { guard: null }, 'games'],
     ['POST', 'tactical/round', { expected_revision: 0 }],
   ];
 

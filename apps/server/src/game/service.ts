@@ -63,6 +63,7 @@ import { ApiError, notFound } from '../errors';
 import { BUSY, CHANGED_BEFORE } from '../game-words';
 import { checkHealth } from '../health';
 import { now } from '../ids';
+import { recoverWinners } from '../winners';
 import type { GameRecord } from '../tables';
 import { KeyedMutex, sleep } from '../util';
 import { BattleService } from './battle';
@@ -285,6 +286,8 @@ function rawFeatureId(command: Command): Rejection | null {
  */
 export class GameService {
   private readonly live = new Map<string, LiveGame>();
+  /** The sessions whose older initiative rolls the server has looked up since it started. */
+  private readonly winnersRead = new Set<string>();
   private readonly mutex = new KeyedMutex();
   private readonly adventureCache = new Map<string, { etag: string; body: string }>();
   /** What bxapi's catalog says of each command. */
@@ -442,6 +445,14 @@ export class GameService {
       if (isMissingSession(error)) throw this.sessionLost(tableId, sessionId);
       if (isUnreadableSession(error)) throw this.sessionUnreadable(tableId, sessionId, error);
       throw toApiError(error);
+    }
+    if (!this.winnersRead.has(sessionId)) {
+      try {
+        await recoverWinners(this.ctx, tableId, sessionId);
+        this.winnersRead.add(sessionId);
+      } catch (error) {
+        this.ctx.log.warn({ err: error, table: tableId }, 'could not read who won older initiative rolls');
+      }
     }
     return this.hold(tableId, sessionId, number, parts);
   }

@@ -3,18 +3,9 @@
  * member, the refusal on screen, whether playback runs, and which declare rows are open. It lives apart from the
  * game state because it belongs to this browser.
  */
-import type { TacticalDeclarationBody } from '@bxvtt/shared/protocol';
+import type { GazeGuard } from '@bxvtt/shared/protocol';
 import { create } from 'zustand';
 import type { Board, Square } from './board';
-
-/** A guard against a gaze, as a declaration names it. */
-export type GazeGuard = NonNullable<TacticalDeclarationBody['gaze_defense']>;
-
-/** A guard that a person chose for a member, or `null` for none, and the round in which they chose it. */
-export interface GuardChoice {
-  guard: GazeGuard | null;
-  round: number | null;
-}
 
 interface TacticalUiState {
   /** The member the person selected, who may be another person's. */
@@ -32,12 +23,6 @@ interface TacticalUiState {
   /** The members whose "nothing this round" row is open to change again. */
   editing: readonly string[];
   setEditing: (id: string, editing: boolean) => void;
-  /**
-   * The guard against a gaze that this person chose in each member's turn panel in this tab, in a game with no referee.
-   * A choice counts at the declare step after its round. A member who isn't here keeps the guard of the last round.
-   */
-  guards: Readonly<Record<string, GuardChoice>>;
-  setGuard: (id: string, choice: GuardChoice) => void;
   /** The guards each member could use at the last declare step, because the game lists them only between rounds. */
   guardChoices: Readonly<Record<string, readonly GazeGuard[]>>;
   setGuardChoices: (choices: Readonly<Record<string, readonly GazeGuard[]>>) => void;
@@ -128,8 +113,6 @@ export const useTacticalUi = create<TacticalUiState>()((set) => ({
     set((state) => ({
       editing: editing ? [...new Set([...state.editing, id])] : state.editing.filter((entry) => entry !== id),
     })),
-  guards: {},
-  setGuard: (id, choice) => set((state) => ({ guards: { ...state.guards, [id]: choice } })),
   guardChoices: {},
   setGuardChoices: (guardChoices) => set({ guardChoices }),
   board: null,
@@ -170,7 +153,6 @@ export function resetTacticalUi(): void {
     reselect: false,
     monstersActing: false,
     editing: [],
-    guards: {},
     guardChoices: {},
     whole: true,
     ended: false,

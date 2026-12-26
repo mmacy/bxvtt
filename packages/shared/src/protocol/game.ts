@@ -30,7 +30,7 @@ type BxapiEvent = CommandOutcome['events'][number];
  * - `search_completed`: has no `found`, which lists authored IDs. `finds` stands in for it.
  * - `initiative_rolled`: the monsters' entries have no `rolls`, `modifier`, or `total`. Under side initiative, the
  *   copy has `winner`, the side that won the roll, when `order` lists a member and a monster that rolled.
- *   A copy stored before the field existed has it only when the server still holds the referee's copy.
+ *   A copy stored before the field existed has it only when the referee's copy or bxapi's log still has the roll.
  *   `tactical_initiative_rolled` is the same.
  *
  * A player's copy also leaves out what bxapi's own player copy hides about a companion whom the referee controls, in

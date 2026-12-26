@@ -7,6 +7,7 @@ import {
   extendContextWithEntryNames,
 } from '@bxvtt/shared/text';
 import type { GameEntry, GameEvent } from '@bxvtt/shared/protocol';
+import { GameService } from '../src/game/service';
 import type { TestServer, TestUser } from './helpers';
 import {
   createCharacter,
@@ -304,5 +305,24 @@ describe('the winner of side initiative in what a player receives', () => {
     expect(rolled).toHaveLength(1);
     expect(rolled[0]).not.toHaveProperty('winner');
     expect(describeEvents(rolled, emptyContext())[0]?.text).toMatch(/^The party rolls initiative\./);
+
+    // An entry with no referee's copy, as in a game with no referee, takes the winner from the game service's own log
+    // once the server starts again and reads the game, and nothing else.
+    const { ctx } = server.server;
+    const sessionId = ctx.tables.game(round.id)?.sessionId ?? '';
+    await new GameService(ctx).load(round.id, sessionId);
+    expect(await history()).toEqual(before);
+    // The log no longer has the roll that the entry describes.
+    db.run(
+      `UPDATE feed SET data_json = replace(replace(data_json, '"winner":"party",', ''), ',"winner":"party"', '')
+       WHERE table_id = ?`,
+      round.id,
+    );
+    db.run(
+      `UPDATE feed SET data_json = replace(data_json, '"total":', '"total":1') WHERE table_id = ?`,
+      round.id,
+    );
+    await new GameService(ctx).load(round.id, sessionId);
+    expect(JSON.stringify(await history())).not.toContain('"winner"');
   }, 120_000);
 });
