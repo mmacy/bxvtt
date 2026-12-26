@@ -1203,6 +1203,37 @@ describe('Give items', () => {
     expect(screen.getByRole('combobox', { name: 'From' })).toHaveTextContent('Wren');
     expect(await options(user, 'To')).toEqual(['Brenna', 'Osric', 'Tamsin']);
   });
+
+  it.each(['To', 'From'] as const)('asks for another member when the one in %s falls', async (field) => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'referee');
+    const { user, store } = renderWithTable(<ItemBar />, { snapshot, api });
+    await user.click(screen.getByRole('button', { name: 'Give items' }));
+    const choose = async (name: string, member: string) => {
+      await user.click(screen.getByRole('combobox', { name }));
+      await user.click(await screen.findByRole('option', { name: member }));
+    };
+    await choose('From', 'Wren');
+    await choose('To', 'Osric');
+    const gold = screen.getByRole('spinbutton', { name: 'Gold pieces' });
+    await user.clear(gold);
+    await user.type(gold, '1');
+    const give = screen.getByRole('button', { name: 'Give' });
+    await waitFor(() => expect(give).toBeEnabled());
+
+    const after = structuredClone(snapshot.game as GameState);
+    const id = after.view.party.find((m) => m.name === (field === 'To' ? 'Osric' : 'Wren'))?.id;
+    const encounter = after.view.encounter;
+    if (!encounter) throw new Error('No encounter in the fixture.');
+    encounter.declarers = encounter.declarers.filter((entry) => entry !== id);
+    act(() => store.setState({ game: after }));
+    expect(screen.getByRole('combobox', { name: field })).toHaveTextContent('Choose a party member');
+    expect(give).toHaveAttribute('aria-disabled', 'true');
+    expect(give).toHaveAccessibleDescription('Choose a party member.');
+    await user.click(give);
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
 });
 
 describe('fleeing', () => {

@@ -192,6 +192,7 @@ function MemberSelect({
         value={value}
         onValueChange={onChange}
         options={members.map((m) => ({ value: m.id, label: m.name }))}
+        placeholder="Choose a party member"
       />
     </Field>
   );
@@ -401,27 +402,47 @@ function GivePopover({
 }: { members: MemberView[]; all: MemberView[]; ctx: TextContext } & BarProps) {
   const { send, pending } = useSendCommand();
   const [open, setOpen] = useState(false);
-  // The choices are read against the lists on every render, so a list that changes after the popover mounts, such
-  // as a seat handed to someone else, never leaves a stale giver or recipient selected.
-  const [chosenGiver, setGiverId] = useState('');
-  const giver = members.find((m) => m.id === chosenGiver) ?? members[0];
-  const giverId = giver?.id ?? '';
-  const items = useMemberItems(giver, ctx);
-  const recipients = all.filter((m) => m.id !== giverId);
+  const [giverId, setGiverId] = useState('');
   const [recipientId, setRecipientId] = useState('');
   const [chosenItem, setItemId] = useState('');
-  const itemId = items.some((i) => i.id === chosenItem) ? chosenItem : '';
   const [gold, setGold] = useState<number | null>(0);
   const [error, setError] = useState<string | null>(null);
-  const recipient = (recipients.find((m) => m.id === recipientId) ?? recipients[0])?.id ?? '';
-  const giveReason = !itemId && !gold ? 'Nothing is chosen.' : null;
+  const giver = members.find((m) => m.id === giverId);
+  const recipients = all.filter((m) => m.id !== giverId);
+  // Someone who can no longer give or receive, such as one who dies, is no longer chosen. The person chooses again, so
+  // nothing goes from or to a member they didn't pick.
+  if (open && giverId !== '' && giver === undefined) {
+    setGiverId('');
+    setItemId('');
+    setGold(0);
+  }
+  if (open && recipientId !== '' && !recipients.some((m) => m.id === recipientId)) setRecipientId('');
+  const chooseGiver = (id: string) => {
+    setGiverId(id);
+    setItemId('');
+    setRecipientId(all.find((m) => m.id !== id)?.id ?? '');
+  };
+  const onOpenChange = (next: boolean) => {
+    // The popover opens with a choice that the lists still have.
+    if (next && giver === undefined) chooseGiver(members[0]?.id ?? '');
+    else if (next && !recipients.some((m) => m.id === recipientId)) setRecipientId(recipients[0]?.id ?? '');
+    setOpen(next);
+  };
+  const items = useMemberItems(giver, ctx);
+  const itemId = items.some((i) => i.id === chosenItem) ? chosenItem : '';
+  const giveReason =
+    giverId === '' || recipientId === ''
+      ? 'Choose a party member.'
+      : !itemId && !gold
+        ? 'Nothing is chosen.'
+        : null;
   const give = async () => {
     setError(null);
     const result = await send(
       {
         command_type: 'give_items',
         character_id: giverId,
-        recipient_id: recipient,
+        recipient_id: recipientId,
         item_ids: itemId ? [itemId] : [],
         coins: { pp: 0, gp: gold ?? 0, ep: 0, sp: 0, cp: 0 },
       },
@@ -431,19 +452,10 @@ function GivePopover({
     else setError(result.message);
   };
   return (
-    <BarPopover {...bar} label="Give items" icon="hand" open={open} onOpenChange={setOpen}>
+    <BarPopover {...bar} label="Give items" icon="hand" open={open} onOpenChange={onOpenChange}>
       <div className={styles.popoverForm}>
-        <MemberSelect
-          members={members}
-          value={giverId}
-          onChange={(id) => {
-            setGiverId(id);
-            setItemId('');
-            setRecipientId('');
-          }}
-          label="From"
-        />
-        <MemberSelect members={recipients} value={recipient} onChange={setRecipientId} label="To" />
+        <MemberSelect members={members} value={giverId} onChange={chooseGiver} label="From" />
+        <MemberSelect members={recipients} value={recipientId} onChange={setRecipientId} label="To" />
         <Field label="Item">
           <Select
             size="sm"
