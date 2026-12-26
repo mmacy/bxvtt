@@ -312,8 +312,8 @@ export interface Naming {
 }
 
 /**
- * The name of the stack a missile option fires, in the plural: "silver-tipped arrows", or "second arrows". It's `null`
- * when the menu doesn't name it.
+ * The name of the stack a missile option fires, in the plural: "silver-tipped arrows", or "second stack of
+ * arrows". It's `null` when the menu doesn't name it.
  */
 export function ammunitionName(
   option: Pick<TacticalAttackOption, 'ammunition_id'>,
@@ -322,7 +322,7 @@ export function ammunitionName(
 ): string | null {
   if (!ammunition || !option.ammunition_id) return null;
   const noun = itemNoun(option.ammunition_id, ctx, 2);
-  return ammunitionNth ? `${ammunitionNth} ${noun}` : noun;
+  return ammunitionNth ? `${ammunitionNth} stack of ${noun}` : noun;
 }
 
 const STAB_REASONS: Record<NonNullable<TacticalAttackOption['back_stab']>, string> = {
@@ -415,8 +415,8 @@ export function sheetItemOrder(inventory: unknown): string[] {
  * The options a menu lists, each with its label. Two options that send the same command are one choice, and the menu
  * lists the first. A missile from a weapon that fires several kinds of ammunition names the ammunition. When two
  * different choices would read the same, each item that differs takes an ordinal in the order the character sheet lists
- * the items: "First dagger" and "Second dagger" for two daggers that aren't the same item, or "first arrows" and "second
- * arrows" for two stacks that one bow fires.
+ * the items: "First dagger" and "Second dagger" for two daggers that aren't the same item, or "first stack
+ * of arrows" and "second stack of arrows" for two stacks that one bow fires.
  *
  * @param text - The label of an option, given how it's told from the others.
  * @param order - The IDs of the character's items in the order the sheet lists them.

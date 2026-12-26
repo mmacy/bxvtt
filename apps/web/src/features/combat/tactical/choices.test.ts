@@ -155,14 +155,14 @@ describe('the choices at a place', () => {
     const goblin = at({ square: [3, 3], cell: [3, 3], tokenId: 'monster-0001' });
     const attacks = stacks.map((option) => ({ ...option, range_band: 'short', back_stab: null }));
     expect(labels(choicesAt(preview({ attacks }), goblin, [], party))).toEqual([
-      'Shoot with the short bow, second arrows',
-      'Shoot with the short bow, first arrows',
+      'Shoot with the short bow, second stack of arrows',
+      'Shoot with the short bow, first stack of arrows',
     ]);
     const place = at({ square: [3, 3], cell: [3, 3] });
     const bodies = [{ id: 'monster-0001', square: [3, 3] as [number, number] }];
     expect(labels(choicesAt(preview({ body_attacks: stacks }), place, bodies, party))).toEqual([
-      "Shoot the goblin's body with the short bow, second arrows",
-      "Shoot the goblin's body with the short bow, first arrows",
+      "Shoot the goblin's body with the short bow, second stack of arrows",
+      "Shoot the goblin's body with the short bow, first stack of arrows",
     ]);
   });
 
