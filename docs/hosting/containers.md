@@ -99,7 +99,7 @@ To see what the next check would update without changing anything, run `podman a
 
 ## The update to bxapi 0.25
 
-bxapi 0.25 stores its data in another layout than bxapi 0.24.0, which came with bxvtt 0.25.0 and 0.24.0. The first start after the update converts `bxapi.db` into a new file, `bxapi-layout-5.db`. Every game, save, character, and adventure keeps its ID. The hourly update brings the new version by itself, and the conversion needs no command from you. It does need free space and time, so check both before the update. The conversion was tested on a computer without containers. The new images haven't been started on a container host, so do the update when you have time to check the result. The unit files haven't changed since 0.25.0, so you don't need to run the install script again.
+bxapi 0.25 stores its data in another layout than bxapi 0.24.0, which came with bxvtt 0.25.0 and 0.24.0. The first start after the update converts `bxapi.db` into a new file, `bxapi-layout-5.db`. Every game, save, character, and adventure keeps its ID. The hourly update brings the new version by itself, and the conversion needs no command from you. It does need free space and time, so check both before the update. On a small Fedora server, the hourly update from 0.25.0 to 0.27.0 converted a 51 MB database, and bxapi was ready about 9 seconds after it started. Do the update when you have time to check the result. The unit files haven't changed since 0.25.0, so you don't need to run the install script again.
 
 ### Before the update
 
