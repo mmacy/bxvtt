@@ -10,6 +10,7 @@ import {
   areaSentence,
   pickCandidates,
   pickCommit,
+  pickCursor,
   pickSide,
   pickStartSquare,
   reachSentence,
@@ -32,6 +33,7 @@ function pickOf(overrides: Partial<Pick>): Pick {
     name: 'Sleep',
     base: { command_type: 'take_tactical_action', character_id: 'character-0004', action: 'cast' } as never,
     candidates: ['monster-0001', 'monster-0002', 'monster-0003'],
+    standing: [],
     want: 2,
     repeat: false,
     picks: [],
@@ -243,12 +245,40 @@ describe('whether the turn still offers the option', () => {
     expect(refreshPick(pick, several, [foe('monster-0002')], nobody)).toMatchObject(left);
   });
 
+  it('drops a creature that died, although the option takes its body', () => {
+    const pick = pickOf({
+      option: listed as unknown as TacticalMagicOption,
+      candidates: ['monster-0001', 'monster-0002', 'monster-0003'],
+      // The third lay dead when the pick began, so choosing its body is on purpose.
+      standing: ['monster-0001', 'monster-0002'],
+      picks: ['monster-0001', 'monster-0003'],
+    });
+    const bodies = turn([{ ...listed, targets: ['monster-0001', 'monster-0002', 'monster-0003'] }]);
+    expect(refreshPick(pick, bodies, [foe('monster-0002')], nobody)).toMatchObject({
+      candidates: ['monster-0002', 'monster-0003'],
+      picks: ['monster-0003'],
+    });
+  });
+
   it("never offers the party's dead on the board", () => {
     const raise = {
       ...listed,
       targets: ['character-0001', 'character-0002'],
     } as unknown as TacticalMagicOption;
     expect(pickCandidates(raise, [], new Set(['character-0002']))).toEqual(['character-0001']);
+  });
+});
+
+describe('where the cursor of a pick appears again', () => {
+  const area = pickOf({ kind: 'aim', aimKind: 'point' });
+
+  it('is its own square, although nothing can be aimed there, and the aim once the pointer moved that', () => {
+    expect(pickCursor(area, [4, 4], [4, 9])).toEqual([4, 9]);
+    expect(pickCursor(area, [4, 4], null)).toEqual([4, 4]);
+  });
+
+  it('is nowhere for a target when the cursor has been nowhere', () => {
+    expect(pickCursor(pickOf({ kind: 'target' }), [4, 4], null)).toBeNull();
   });
 });
 

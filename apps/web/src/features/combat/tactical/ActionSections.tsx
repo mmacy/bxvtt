@@ -3,8 +3,8 @@
  * exits, a blow at a body, handing an item over, waking a sleeper, and readying an item. A button exists only for an
  * option that the member's turn preview lists, and a magic option that the session can't take shows its reason.
  */
-import type { TacticalTurnPreview } from '@bxvtt/shared/bxapi';
-import { useEffect } from 'react';
+import type { SpellTemplate, TacticalMagicOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import { useEffect, useState } from 'react';
 import { capitalizeFirst, itemName, memberName } from '@bxvtt/shared/text';
 import { catalogUsage } from '@bxvtt/shared/protocol';
 import { useSpellDetail, useTextContext } from '@/app';
@@ -46,18 +46,19 @@ const MAGIC_ICONS: Record<MagicGroup['kind'], IconName> = {
   ready: 'weapon-dagger',
 };
 
-/**
- * One magic button, or a menu where the spell has several usages or the potion has several drinkers. The dead have no
- * figure on the board, so a menu names those whom an option such as *raise dead* offers.
- */
-function MagicButton({ group, turn }: { group: MagicGroup; turn: TurnActions }) {
+/** One magic button, or a menu where the spell has several usages or the potion has several drinkers. */
+function MagicButton({
+  group,
+  turn,
+  member,
+}: {
+  group: MagicGroup;
+  turn: TurnActions;
+  member: ActingMember;
+}) {
   const ctx = useTextContext();
-  const view = useShownGame()?.view;
   const label = groupLabel(group, ctx);
   const icon = MAGIC_ICONS[group.kind];
-  const spell = useSpellDetail(group.option.spell_id ?? null).data;
-  const reasonOf = (option: MagicGroup['option']) =>
-    !startable(option) && option.rejection ? capitalizeFirst(why(option.rejection, ctx)) : null;
 
   if (group.kind === 'give_drink') {
     const items: MenuEntry[] = group.option.targets.map((target) => ({
@@ -89,17 +90,81 @@ function MagicButton({ group, turn }: { group: MagicGroup; turn: TurnActions }) 
     );
   }
 
+  return <UsageButton group={group} turn={turn} member={member} />;
+}
+
+/** Whether a magic option only brings back the dead. While the details of the spell load, its usage's key says so. */
+function restoresLife(option: TacticalMagicOption, spell: SpellTemplate | null): boolean {
+  const usage = catalogUsage(spell, option.spell_mode, option.reversed);
+  return usage ? usage.effect?.kind === 'restore_life' : option.spell_mode === 'restore_life';
+}
+
+/**
+ * The state of a menu that closes when its list of choices changes, so a key press never lands on an entry that took
+ * another one's place. Focus goes back to the button once the button can take it.
+ *
+ * @param listed - The choices, as a key.
+ * @param pending - Whether the button is off until the turn's new choices arrive.
+ */
+function useMenuOf(listed: string, pending: boolean) {
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);
+  useEffect(() => {
+    if (opened === null || opened === listed || pending) return;
+    const timer = setTimeout(() => {
+      setOpened(null);
+      if (document.activeElement === null || document.activeElement === document.body) button?.focus();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [opened, listed, pending, button]);
+  return {
+    setButton,
+    open: opened === listed,
+    onOpenChange: (opens: boolean) => setOpened(opens ? listed : null),
+  };
+}
+
+/**
+ * A button for a spell or an item, or a menu where it has several usages. The dead have no figure on the board, so the
+ * menu names those whom an option such as *raise dead* offers.
+ */
+function UsageButton({
+  group,
+  turn,
+  member,
+}: {
+  group: MagicGroup;
+  turn: TurnActions;
+  member: ActingMember;
+}) {
+  const ctx = useTextContext();
+  const view = useShownGame()?.view;
+  const label = groupLabel(group, ctx);
+  const icon = MAGIC_ICONS[group.kind];
+  // The option of an identified scroll names no spell. The member's sheet lists the scroll's spells, the next one first.
+  const { spell_id, item_id } = group.option;
+  const inscribed = memberGear(member, ctx).items.find((item) => item.id === item_id)?.spells?.[0];
+  const spell = useSpellDetail(spell_id ?? inscribed ?? null).data;
+  const reasonOf = (option: MagicGroup['option']) =>
+    !startable(option) && option.rejection ? capitalizeFirst(why(option.rejection, ctx)) : null;
+
   const dead = deadOf(view);
   const raised = group.options.flatMap((option) =>
     option.targets.filter((id) => dead.has(id)).map((target) => ({ option, target })),
   );
   // bxapi also lists the living for a usage that restores life, which does nothing for them.
-  const others = group.options.filter((option) => {
-    if (catalogUsage(spell, option.spell_mode, option.reversed)?.effect?.kind === 'restore_life')
-      return false;
-    return option.targets.length === 0 || option.targets.some((id) => !dead.has(id));
-  });
+  const others = group.options.filter(
+    (option) =>
+      !restoresLife(option, spell) &&
+      (option.targets.length === 0 || option.targets.some((id) => !dead.has(id))),
+  );
   const choices = raised.length === 0 && others.length === 0 ? group.options : others;
+
+  const listed = [
+    ...raised.map(({ option, target }) => `${option.spell_mode ?? ''}>${target}`),
+    ...choices.map((option) => `${option.spell_mode ?? ''}:${startable(option)}`),
+  ].join('|');
+  const { setButton, open, onOpenChange } = useMenuOf(listed, turn.pending);
 
   if (raised.length > 0 || choices.length > 1) {
     const items: MenuEntry[] = [
@@ -120,8 +185,17 @@ function MagicButton({ group, turn }: { group: MagicGroup; turn: TurnActions }) 
     return (
       <DropdownMenu
         items={items}
+        open={open}
+        onOpenChange={onOpenChange}
         trigger={
-          <Button size="sm" variant="secondary" icon={icon} iconEnd="chevron-down" disabled={turn.pending}>
+          <Button
+            ref={setButton}
+            size="sm"
+            variant="secondary"
+            icon={icon}
+            iconEnd="chevron-down"
+            disabled={turn.pending}
+          >
             {label}
           </Button>
         }
@@ -133,6 +207,7 @@ function MagicButton({ group, turn }: { group: MagicGroup; turn: TurnActions }) 
   const reason = reasonOf(option);
   return (
     <Button
+      ref={setButton}
       size="sm"
       variant="secondary"
       icon={icon}
@@ -158,6 +233,7 @@ export function MagicSection({ member, preview }: { member: ActingMember; previe
           key={[group.kind, group.option.item_id, group.option.spell_id, group.option.reversed].join(':')}
           group={group}
           turn={turn}
+          member={member}
         />
       ))}
     </div>

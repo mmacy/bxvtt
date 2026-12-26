@@ -366,12 +366,13 @@ export function useBoardInput({
       // The cursor's square shows the tip the pointer would show there.
       if (next) setPointer({ place: placeOf(next), point: next.point, touch: false, fromCursor: true });
       else setPointer((was) => (was?.fromCursor ? null : was));
-      if (next && pick) setAt(next.cell);
       if (next) pointAt(placeOf(next));
       if (next && pick?.kind === 'aim') {
         const square = aimSquare(placeOf(next));
         if (square) setAim(square);
       }
+      // The cursor can be where nothing can be aimed, such as past an exit, so it has a square of its own.
+      if (next && pick) setAt(next.cell);
     },
     [pick, aimSquare, pointAt, setAim, setAt],
   );

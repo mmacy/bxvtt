@@ -14,7 +14,7 @@ import type {
 import { partySeesUndead } from '@bxvtt/shared/protocol';
 import { itemNoun, memberName, spellFormName } from '@bxvtt/shared/text';
 import { useCallback, useMemo } from 'react';
-import { useTextContext } from '@/app';
+import { useTableStoreApi, useTextContext } from '@/app';
 import {
   isUnidentified,
   magicAction,
@@ -37,7 +37,7 @@ import {
   useTacticalSlice,
   useTacticalView,
 } from './hooks';
-import { useActionCommands } from './useActions';
+import { offersNow, useActionCommands } from './useActions';
 
 export interface TurnActions {
   /** Whether a command is on its way. */
@@ -86,6 +86,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
   const fighters = useShownFighters();
   const commands = useTacticalCommands();
   const actions = useActionCommands();
+  const store = useTableStoreApi();
   // A turn older than the game offers nothing to send, so every control waits.
   const { fresh } = useTacticalSlice();
   const ask = usePickState((s) => s.ask);
@@ -130,11 +131,12 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
       const plan = pickPlan(option, playerView);
       const base = magicAction(memberId, option);
       if (target !== undefined) {
-        void actions.act({ ...base, targets: [target] });
+        if (offersNow(store, memberId, option, target, true))
+          void actions.act({ ...base, targets: [target] });
         return;
       }
       if (plan.kind === 'now') {
-        void actions.act(base);
+        if (offersNow(store, memberId, option)) void actions.act(base);
         return;
       }
       const itemWord = option.item_id ? itemNoun(option.item_id, ctx) : '';
@@ -152,6 +154,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
         name: spell ?? (option.spell_id ? spellFormName(option.spell_id, option.reversed, ctx) : itemWord),
         base,
         candidates: pickCandidates(option, view?.combatants ?? [], deadOf(playerView)),
+        standing: (view?.combatants ?? []).map((combatant) => combatant.id),
         want: plan.kind === 'multi' ? plan.want : null,
         repeat: plan.kind === 'multi' ? plan.repeat : false,
         picks: [],
@@ -188,13 +191,10 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
     const giveToDrink = (option: TacticalMagicOption, target: string) => {
       const offered = (turn: TacticalTurnPreview | undefined) => offersMagic(turn, option, target);
       const go = (at: BattleNow | null) =>
-        guardPhase(
-          at,
-          MAGIC_PHASE,
-          magicVerb('give_drink'),
-          offered,
-          () => void actions.act({ ...magicAction(memberId, option), targets: [target] }),
-        );
+        guardPhase(at, MAGIC_PHASE, magicVerb('give_drink'), offered, () => {
+          if (offersNow(store, memberId, option, target))
+            void actions.act({ ...magicAction(memberId, option), targets: [target] });
+        });
       if (option.item_id && isUnidentified(member, option.item_id)) {
         const draft = confirm.useUnknown(itemNoun(option.item_id, ctx), name);
         ask({ words: (at) => (offered(at.turns[memberId]) ? draft : null), run: go });
@@ -253,6 +253,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
     };
   }, [
     playerView,
+    store,
     fighters,
     memberId,
     ctx,

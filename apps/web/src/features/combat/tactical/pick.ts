@@ -36,6 +36,8 @@ export interface Pick {
   base: TacticalActionBody;
   /** The creatures a target or a multi-target pick may choose, from the option. Empty for an aim. */
   candidates: readonly string[];
+  /** Who stood on the field when the pick began. One of them who dies leaves the pick, although a spell can take a body. */
+  standing: readonly string[];
   /** For several targets: how many, or `null` for as many as the spell takes. */
   want: number | null;
   /** Whether a creature may be chosen again, as a spell with one missile for each target allows. */
@@ -66,6 +68,7 @@ interface PickState {
   setStart: (start: Square | null) => void;
   /** The square the aim is on: the pointer's last square on the board, or the keyboard cursor's. */
   aim: Square | null;
+  /** Moves the aim, which the cursor then appears on, unless it moves too. */
   setAim: (aim: Square | null) => void;
   /** The square the keyboard cursor was on last in this pick, where it appears when the board takes focus again. */
   at: Square | null;
@@ -92,7 +95,7 @@ export const usePickState = create<PickState>()((set) => ({
       const was = state.aim;
       if (was === aim || (was !== null && aim !== null && keyOfSquare(was) === keyOfSquare(aim)))
         return state;
-      return { aim };
+      return { aim, at: null };
     }),
   at: null,
   setAt: (at) => set({ at }),
@@ -215,7 +218,10 @@ export function refreshPick(
   const option = findMagic(preview, pick.option);
   if (option === undefined) return null;
   if (pick.kind === 'aim') return pick;
-  const candidates = pickCandidates(option, combatants, dead);
+  const now = new Set(combatants.map((one) => one.id));
+  const candidates = pickCandidates(option, combatants, dead).filter(
+    (id) => !pick.standing.includes(id) || now.has(id),
+  );
   if (
     candidates.length === pick.candidates.length &&
     candidates.every((id, at) => id === pick.candidates[at])
@@ -362,9 +368,9 @@ export function pickStartSquare(
 }
 
 /**
- * Where the keyboard cursor appears when the board takes focus while a pick waits: on the aim, or for a target on the
- * square the cursor was on last. With neither it is `null`, so no cursor shows and Enter casts nothing by surprise. It is
- * `undefined` with no pick, when the board starts the cursor on the selected member.
+ * Where the keyboard cursor appears when the board takes focus while a pick waits: on the square that it was on last, or
+ * on the aim when the pointer has moved that since. With neither it is `null`, so no cursor shows and Enter casts nothing by
+ * surprise. It is `undefined` with no pick, when the board starts the cursor on the selected member.
  */
 export function pickCursor(
   pick: Pick | null,
@@ -372,7 +378,7 @@ export function pickCursor(
   at: Square | null,
 ): Square | null | undefined {
   if (!pick) return undefined;
-  return pick.kind === 'aim' ? aim : at;
+  return at ?? (pick.kind === 'aim' ? aim : null);
 }
 
 /** What Enter does at the aimed square: "Enter casts here." for a spell, and "Enter uses the wand here." for an item. */

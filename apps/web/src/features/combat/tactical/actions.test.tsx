@@ -637,6 +637,63 @@ describe('the other actions', () => {
       expect(usePickState.getState().pick).toBeNull();
     });
 
+    it('offers the same for an identified scroll, whose option names no spell, while the details load', async () => {
+      const scroll = both.map((entry) => ({
+        ...(entry as object),
+        action: 'use_item',
+        item_id: 'spell_scroll_1',
+        spell_id: null,
+      }));
+      const { user } = turnOf({ magic: scroll }, (snapshot) => {
+        const party = snapshot.game?.view.party ?? [];
+        const wren = party.find((member) => member.id === 'character-0002');
+        if (wren) wren.conditions = ['dead'];
+        const brenna = party.find((member) => member.id === BRENNA);
+        (brenna?.inventory.items as unknown[]).push({
+          instance_type: 'magic_item',
+          instance_id: 'spell_scroll_1',
+          template_id: 'spell_scroll',
+          name: 'scroll of raise dead',
+          quantity: 1,
+          spells: ['raise_dead'],
+        });
+      });
+      await user.click(screen.getByRole('button', { name: /^Read / }));
+      const entries = (await screen.findAllByRole('menuitem')).map((entry) => entry.textContent);
+      expect(entries).toEqual(['Wren', 'Destroy undead']);
+    });
+
+    /** Another caster brings Wren back. */
+    const raise = (store: ReturnType<typeof cleric>['store']) =>
+      act(() =>
+        store.setState((was) => {
+          const game = structuredClone(was.game);
+          const wren = game?.view.party.find((member) => member.id === 'character-0002');
+          if (wren) wren.conditions = [];
+          return { game };
+        }),
+      );
+
+    it('closes the menu when its choices change, and gives focus back to the button', async () => {
+      const { user, store } = cleric(both, ['dead']);
+      await user.click(screen.getByRole('button', { name: /^Cast Raise Dead/i }));
+      expect(await screen.findByRole('menuitem', { name: 'Wren' })).toBeInTheDocument();
+      raise(store);
+      await waitFor(() => expect(screen.queryByRole('menuitem')).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Cast Raise Dead/i })).toHaveFocus());
+    });
+
+    it('sends nothing for a member who came back while the question about the phase waits', async () => {
+      const { user, store, api } = cleric(both, ['dead']);
+      await user.click(screen.getByRole('button', { name: /^Cast Raise Dead/i }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Wren' }));
+      const dialog = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
+      raise(store);
+      await user.click(within(dialog).getByRole('button', { name: 'Cast' }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(api.sendCommand).not.toHaveBeenCalled();
+    });
+
     it('starts the pick on the board when nobody is dead', async () => {
       const { user, api } = cleric(both, []);
       await waitFor(() => expect(api.fullCatalog).toHaveBeenCalled());

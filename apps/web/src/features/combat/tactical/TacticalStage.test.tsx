@@ -231,6 +231,7 @@ describe('an area aimed on the board', () => {
         name: 'wand of fire balls',
         base: { character_id: 'character-0001', action: 'use_item', item_id: 'wand_of_fire_balls' },
         candidates: [],
+        standing: [],
         want: null,
         repeat: false,
         picks: [],
@@ -493,28 +494,41 @@ describe("the cursor of a spell's pick", () => {
     expect(usePickState.getState().aim).toEqual([-5, 20]);
   });
 
+  /** The first goblin dies, and the spell takes the other one alone. */
+  function goblinDies(store: ReturnType<typeof renderWithTable>['store']) {
+    store.setState((was) => {
+      const [game, tactical] = [structuredClone(was.game), structuredClone(was.tactical)];
+      const field = game?.view.encounter?.tactical;
+      const [option] = tactical?.turns['character-0001']?.magic ?? [];
+      if (!game || !field || !option) throw new Error('The battle is gone.');
+      field.combatants = field.combatants.filter(({ id }) => id !== 'monster-0001');
+      field.bodies = [{ id: 'monster-0001', group_id: 'group-0001', square: [16, 18] }];
+      option.targets = ['monster-0002'];
+      return { game, tactical };
+    });
+  }
+
   it('casts nothing at a target who died while the board had no focus', async () => {
     const { api, enter, cursor, store } = await casting({ kind: 'condition', condition: 'asleep' }, FOES);
     expect(cursor()).toEqual([16, 18]);
     act(() => screen.getByRole('application').blur());
-    act(() =>
-      store.setState((was) => {
-        const [game, tactical] = [structuredClone(was.game), structuredClone(was.tactical)];
-        const field = game?.view.encounter?.tactical;
-        const [option] = tactical?.turns['character-0001']?.magic ?? [];
-        if (!game || !field || !option) throw new Error('The battle is gone.');
-        field.combatants = field.combatants.filter(({ id }) => id !== 'monster-0001');
-        field.bodies = [{ id: 'monster-0001', group_id: 'group-0001', square: [16, 18] }];
-        option.targets = ['monster-0002'];
-        return { game, tactical };
-      }),
-    );
+    act(() => goblinDies(store));
     act(() => screen.getByRole('application').focus());
     expect(cursor()).toEqual([16, 18]);
     await waitFor(() => expect(screen.getByTestId('board-announcement')).toHaveTextContent(/^Body of/));
     expect(screen.getByTestId('board-announcement')).not.toHaveTextContent('Enter casts');
     expect(usePickState.getState().pick?.candidates).toEqual(['monster-0002']);
     enter();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it('casts nothing at a target who died a moment ago, before the screen shows it', async () => {
+    const { api, enter, store } = await casting({ kind: 'condition', condition: 'asleep' }, FOES);
+    act(() => {
+      goblinDies(store);
+      enter();
+    });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(api.sendCommand).not.toHaveBeenCalled();
   });

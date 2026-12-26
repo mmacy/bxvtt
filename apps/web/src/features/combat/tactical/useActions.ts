@@ -4,7 +4,8 @@
  */
 import { useCallback, useEffect, useMemo } from 'react';
 import { useTextContext } from '@/app';
-import type { TacticalActionBody } from '@bxvtt/shared/protocol';
+import type { TacticalMagicOption } from '@bxvtt/shared/bxapi';
+import type { GameState, TacticalActionBody, TacticalState } from '@bxvtt/shared/protocol';
 import {
   getApi,
   usePlayerView,
@@ -12,12 +13,14 @@ import {
   useTableStore,
   useTableStoreApi,
   type SendResult,
+  type TableStore,
 } from '@/app';
 import {
   actionKey,
   areaAction,
   areaAnswer,
   pickCommit,
+  offersMagic,
   refreshPick,
   deadOf,
   usePickState,
@@ -128,6 +131,34 @@ export function usePartyIds(): ReadonlySet<string> {
   return useMemo(() => new Set(partyIdsOf(view ?? undefined).all), [view]);
 }
 
+/** The game and its turns when they can be sent from, or `null`. */
+function currentTurns(store: TableStore): { game: GameState; turns: TacticalState['turns'] } | null {
+  const { game, tactical } = store.getState();
+  // A state older than the game's is not one to send from.
+  if (tactical === null || game === null || tactical.revision < game.revision) return null;
+  // Nor is one from which the board has yet to play a turn that the game took.
+  if (heldGame(useFrame.getState().before, game) !== null) return null;
+  return { game, turns: tactical.turns };
+}
+
+/**
+ * Whether a member's turn offers a magic option now, on the target when one is named. The question that ends a phase can
+ * wait while the game moves on, so a cast asks this right before it's sent.
+ *
+ * @param dead - Whether the target has to be one of the party's dead, as in the menu of *raise dead*.
+ */
+export function offersNow(
+  store: TableStore,
+  memberId: string,
+  option: TacticalMagicOption,
+  target?: string,
+  dead = false,
+): boolean {
+  const now = currentTurns(store);
+  if (now === null || !offersMagic(now.turns[memberId], option, target)) return false;
+  return !dead || (target !== undefined && deadOf(now.game.view).has(target));
+}
+
 /**
  * Sends what a pick builds. Every send checks the state it reads now: the member's turn must still offer the
  * option, or the pick ends. `commit` sends only what Cast sends, when the area preview has answered for this aim at
@@ -144,14 +175,11 @@ export function usePickCommit(): {
   const cancelPick = usePickState((s) => s.cancelPick);
   const send = useCallback(
     (pick: Pick, action: TacticalActionBody) => {
-      const now = store.getState();
-      // A state older than the game's is not one to send from.
-      if (now.tactical === null || now.game === null || now.tactical.revision < now.game.revision) return;
-      // Nor is one from which the board has yet to play a turn that the game took.
-      if (heldGame(useFrame.getState().before, now.game) !== null) return;
+      const now = currentTurns(store);
+      if (now === null) return;
       const { view } = now.game;
       const combatants = view.encounter?.tactical?.combatants ?? [];
-      const fresh = refreshPick(pick, now.tactical.turns[pick.memberId], combatants, deadOf(view));
+      const fresh = refreshPick(pick, now.turns[pick.memberId], combatants, deadOf(view));
       if (fresh === null) {
         cancelPick();
         return;
