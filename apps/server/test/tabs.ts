@@ -1,4 +1,4 @@
-import type { Presence, ServerMessage } from '@bxvtt/shared/protocol';
+import type { ClientMessage, PersonActivity, Presence, ServerMessage } from '@bxvtt/shared/protocol';
 import type { Clock } from '../src/util';
 import type { TestServer, TestUser } from './helpers';
 import { waitFor } from './helpers';
@@ -102,6 +102,19 @@ export class Tab {
   async touch(): Promise<void> {
     this.inputAt = clock.now();
     await this.beat();
+  }
+
+  /** Sends a message. The answer to the next {@link beat} shows that the server has read it. */
+  say(message: ClientMessage): void {
+    this.socket.send(JSON.stringify(message));
+  }
+
+  /** What the tab says that people are in the middle of. */
+  get activities(): PersonActivity[] {
+    const last = this.messages.findLast(
+      (message) => message.type === 'activities' || message.type === 'snapshot',
+    );
+    return last !== undefined && 'activities' in last ? (last.activities ?? []) : [];
   }
 
   get presence(): Presence | undefined {

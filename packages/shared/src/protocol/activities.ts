@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { LevelRef, UserId } from './common';
+import { LevelRef, MemberId, UserId } from './common';
 
 /**
- * What the people in a game with no referee are in the middle of. The server sends each notice to the others and never
- * stores it. A notice has only IDs and positions that every player's view of the game already shows, and no text.
+ * What the people in a game with no referee are in the middle of. The server sends each notice to the others, and one
+ * about a friend's orders to everyone. It never stores them. A notice has only IDs and positions that every player's view of the game already shows, and no text.
  */
 
 /** A cell of a level, in whole cells. */
@@ -48,8 +48,19 @@ export const TownPlaceActivity = z.strictObject({
 /** A place in town that a person has open. */
 export type TownPlaceActivity = z.infer<typeof TownPlaceActivity>;
 
+/**
+ * The orders that a person gives in a battle on a grid for members whom nobody here plays: those of a friend who is away,
+ * a member without a player, and a member whom the round has waited long for. No two people have the same member.
+ */
+export const OrdersActivity = z.strictObject({
+  kind: z.literal('orders'),
+  character_ids: z.array(MemberId).min(1).max(100),
+});
+/** The orders that a person gives in a battle on a grid for members whom nobody here plays. */
+export type OrdersActivity = z.infer<typeof OrdersActivity>;
+
 /** What a person is in the middle of. */
-export const Activity = z.discriminatedUnion('kind', [WalkActivity, TownPlaceActivity]);
+export const Activity = z.discriminatedUnion('kind', [WalkActivity, TownPlaceActivity, OrdersActivity]);
 /** What a person is in the middle of. */
 export type Activity = z.infer<typeof Activity>;
 
@@ -69,21 +80,34 @@ export type WalkStep = z.infer<typeof WalkStep>;
 /** The commands that can be a step of a walk. */
 export const WALK_COMMANDS: readonly string[] = ['move_party', 'open_door'];
 
+/** What a browser reports that its person is in the middle of. A walk begins with its first step instead. */
+export const ReportedActivity = z.discriminatedUnion('kind', [TownPlaceActivity, OrdersActivity]);
+/** What a browser reports that its person is in the middle of. */
+export type ReportedActivity = z.infer<typeof ReportedActivity>;
+
 /**
- * Say which place in town the person has open, and say it again every few seconds while it stays open, because the server
- * drops a notice that nobody renews. `null` ends the person's notice, whether it is a place or a walk. A walk begins with
- * its first step and not with this message. The server ignores a place while the party isn't in town, and any place at a
- * refereed table.
+ * Say which place in town the person has open, or whose orders they give, and say it again every few seconds while that
+ * stays true, because the server drops a notice that nobody renews. `null` ends the person's place or walk. The server
+ * ignores a place while the party isn't in town, orders outside a battle on a grid, and both at a refereed table.
+ *
+ * Orders for one member of a friend who is away cover all of that friend's members. The server adds them to the orders
+ * that the person has, and leaves out each member whom the person may not stand in for or whose orders someone else has.
+ * `take_over_from` names the person whom the sender takes the orders over from. When someone else took them over before,
+ * the orders stay with that person.
  */
 export const ClientActivityMessage = z.strictObject({
   type: z.literal('activity'),
-  activity: TownPlaceActivity.nullable(),
+  activity: ReportedActivity.nullable(),
+  take_over_from: UserId.optional(),
 });
 
 /** Stop the walk that a person is taking the party on. Any member of a game with no referee may. */
 export const StopWalkMessage = z.strictObject({ type: z.literal('stop_walk'), user_id: UserId });
 
-/** What the others in the game are in the middle of. It replaces the client's list, and never has the recipient. */
+/**
+ * What the others in the game are in the middle of. It replaces the client's list. The recipient is in it only for the
+ * orders that they give for others, because the server decides who has them.
+ */
 export const ActivitiesMessage = z.object({
   type: z.literal('activities'),
   activities: z.array(PersonActivity),
