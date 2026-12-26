@@ -85,9 +85,9 @@ export function useMonstersAccount(playing: boolean, opening: GameEntry | null =
       const parts = pending.current;
       if (parts === null) return;
       pending.current = null;
-      const lines = monstersAccount(parts, live.current.ctx);
-      showAccount(lines);
-      announce(lines.join(' '));
+      const account = monstersAccount(parts, live.current.ctx);
+      showAccount(account);
+      if (account !== null) announce(account.lines.join(' '));
     };
     if (pending.current !== null && sawPlaying.current) {
       reveal();

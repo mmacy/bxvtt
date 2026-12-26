@@ -66,12 +66,47 @@ const STANDING: ReadonlySet<string> = new Set([
   'hit_points_reported',
 ]);
 
+/** The monster that an event shows taking its turn, by starting it, moving, or attacking, or `null`. */
+function actingMonster(event: GameEvent): string | null {
+  const id =
+    event.event_type === 'tactical_turn' || event.event_type === 'combatant_moved'
+      ? event.combatant_id
+      : event.event_type === 'attack_rolled'
+        ? event.attacker_id
+        : null;
+  return id && isMonster(id) ? id : null;
+}
+
 /** Whether an event shows a monster taking its turn: it starts one, moves, or attacks. */
 export function monsterActed(event: GameEvent): boolean {
-  if (event.event_type === 'tactical_turn' || event.event_type === 'combatant_moved')
-    return isMonster(event.combatant_id);
-  if (event.event_type === 'attack_rolled') return isMonster(event.attacker_id);
-  return false;
+  return actingMonster(event) !== null;
+}
+
+/**
+ * The monsters who did something, as the heading and the report both name them: a single one by its own name, and
+ * several by their groups. Two or more of a group are plural, although some may have fallen since.
+ */
+function actorsName(ids: readonly string[], ctx: TextContext): string {
+  const actors = new Set(ids);
+  const [only] = actors;
+  if (only !== undefined && actors.size === 1) return entityName(only, ctx);
+  const acted = new Map<string, number>();
+  for (const id of actors) {
+    const groupId = ctx.monsters[id]?.groupId;
+    if (groupId) acted.set(groupId, (acted.get(groupId) ?? 0) + 1);
+  }
+  const groups = { ...ctx.groups };
+  for (const [groupId, count] of acted) {
+    const group = groups[groupId];
+    if (group?.count !== undefined) groups[groupId] = { ...group, count: Math.max(group.count, count) };
+  }
+  return groupsAudience(acted.keys(), { ...ctx, groups }).text;
+}
+
+/** The monsters' account: its heading, and its lines. */
+export interface Account {
+  title: string;
+  lines: string[];
 }
 
 /**
@@ -137,10 +172,10 @@ export function hitPointsLost(parts: readonly AccountPart[]): Map<string, number
 }
 
 /**
- * The lines of the account for the events of one or more commands, in the order the spec gives, leaving out a line
- * with nothing to say. It is empty when no monster acted in the events, and says "No one in the party was hurt." when
- * they acted and nothing happened to the party, or that they did nothing when they only stood there. The events that open a battle with the monsters' free round, after
- * they surprised the party, start with a line that says so.
+ * The account for the events of one or more commands, with its lines in the order the spec gives, leaving out a line
+ * with nothing to say. It is `null` when no monster acted in the events. It says "No one in the party was hurt." when
+ * they acted and nothing happened to the party, or that they did nothing when they only stood there. The events that
+ * open a battle with the monsters' free round, after they surprised the party, start with a line that says so.
  *
  * What a confused member did to a fellow member isn't the monsters' doing, so the account leaves it out: the damage, a
  * death from it, and a spell it disrupted.
@@ -148,9 +183,20 @@ export function hitPointsLost(parts: readonly AccountPart[]): Map<string, number
  * @param parts - The events of each feed entry, in the copy the person may see, with the hit points it recorded.
  * @param ctx - Names for the party's members, the creatures, and their groups.
  */
-export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext): string[] {
+export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext): Account | null {
   const events = parts.flatMap((part) => part.events);
-  if (!events.some(monsterActed)) return [];
+  const actors = events.flatMap((event) => actingMonster(event) ?? []);
+  if (actors.length === 0) return null;
+  return { title: `What ${actorsName(actors, ctx)} did`, lines: accountLines(parts, events, actors, ctx) };
+}
+
+/** The lines of the account. */
+function accountLines(
+  parts: readonly AccountPart[],
+  events: readonly GameEvent[],
+  actors: readonly string[],
+  ctx: TextContext,
+): string[] {
   let attacks = 0;
   let hits = 0;
   let absorbed = 0;
@@ -231,10 +277,7 @@ export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext)
         : hits === attacks
           ? 'hit every time'
           : `hit ${times(hits)}`;
-    const groups = attackers.flatMap((id) => ctx.monsters[id]?.groupId ?? []);
-    lines.push(
-      `${capitalizeFirst(groupsAudience(groups, ctx).text)} attacked ${times(attacks)} and ${landed}.`,
-    );
+    lines.push(`${capitalizeFirst(actorsName(attackers, ctx))} attacked ${times(attacks)} and ${landed}.`);
   }
   if (lost.size > 0) {
     lines.push(
@@ -252,12 +295,7 @@ export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext)
   lines.push(...afflicted, ...left);
   const harmed = lines.length > (surprised ? 1 : 0);
   if (harmed || fellowHurt) return lines;
-  const idle = events.flatMap((event) =>
-    event.event_type === 'tactical_turn' && isMonster(event.combatant_id) ? [event.combatant_id] : [],
-  );
-  if (idle.length > 0 && events.every((event) => STANDING.has(event.event_type))) {
-    const groups = idle.flatMap((id) => ctx.monsters[id]?.groupId ?? []);
-    return [...lines, `${capitalizeFirst(groupsAudience(groups, ctx).text)} did nothing.`];
-  }
+  if (events.every((event) => STANDING.has(event.event_type)))
+    return [...lines, `${capitalizeFirst(actorsName(actors, ctx))} did nothing.`];
   return [...lines, 'No one in the party was hurt.'];
 }

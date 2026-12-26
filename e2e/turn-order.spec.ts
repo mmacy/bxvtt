@@ -229,7 +229,8 @@ test('a delayed turn comes back as acting, and a member who has moved can only e
   }
   await expect(row(first)).toHaveAccessibleName(`${first}, acting`);
   await expect(place(page, first)).toHaveAccessibleName(`${first}, acting`);
-  await expect(delay).toHaveAccessibleDescription(`${first} has already delayed this round.`);
+  await expect(delay).toHaveAttribute('aria-disabled', 'true');
+  await expect(delay).toHaveAccessibleDescription(`${first} is already last.`);
 
   // In the next round, the member who acts first moves one square and has movement left.
   await page.getByRole('button', { name: `End ${first}'s turn` }).click();

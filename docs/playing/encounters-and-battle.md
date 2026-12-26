@@ -136,9 +136,9 @@ The turn panel shows, from top to bottom:
 2. **A move hint:** "Select a highlighted square to move." When a move ends next to an enemy, the hint adds "A move ends next to an enemy." A character who can't move shows the game's reason instead. Once the party's turn has passed the movement phase, the panel shows no hint, because the order strip shows the phase.
 3. **Attacks:** One button for each target the game accepts.
 4. **Magic and items:** One button for each spell, scroll, wand, potion, flask, or other item use the game accepts, and **Turn undead** and **Wake** where they apply.
-5. **Other actions:** **Hide in shadows**, a door, an exit, **Strike a body**, **Give an item**, and **Ready an item**, where they apply. **Ready an item** opens a menu of the items in the character's pack that the character can take in hand. Each entry says what goes back in the pack, such as "Puts away the shield.", and an entry the game refuses gives the reason first. Choosing an entry ends the turn.
+5. **Other actions:** **Hide in shadows**, a door, an exit, **Strike a body**, **Give an item**, and **Ready an item**, where they apply. **Ready an item** opens a menu of the items in the character's pack that the character can take in hand. Each entry says what goes back in the pack, such as "Puts away the shield.", and an entry the game refuses gives the reason first. Choosing an entry ends the turn. If the game refuses every item for the same reason, such as while the character casts a spell, **Ready an item** is unavailable.
 
-The turn panel groups your actions and exits under **Ends the turn**, below the move hint. If you can only move, the label doesn't appear, even when **Ready an item** still lists the items the game refuses. Crossing an exit ends your turn. If an invisible monster blocks the way, you stop short and your turn continues.
+The turn panel groups your actions and exits under **Ends the turn**, below the move hint. If you can only move, the label doesn't appear, even when **Ready an item** is there but the game refuses every item. Crossing an exit ends your turn. If an invisible monster blocks the way, you stop short and your turn continues.
 
 At a table where **Readying takes an action** is off, **Ready an item** sits on the character's card instead of under **Other actions**. Readying from the card takes no time, so the character keeps their move and their action, and the character stays selected. It's there until the character acts or ends the turn.
 
@@ -174,7 +174,7 @@ A melee attack reaches the eight squares around the attacker, but not through a 
 
 In the turn panel, each target has an **Attack** button, such as **Attack Goblin 2**. When a character holds a bow or a sling with no ammunition for it, the panel says so, such as "Poppy has nothing to shoot from the sling." A target that more than one weapon can reach has a menu of weapons, and a missile weapon shows its range band, such as "Sling, short range". When two different weapons would read the same, such as two daggers that aren't the same item, the buttons and menus number them in the order the character sheet lists the items: **First dagger**, **Second dagger**. **Back-stab** appears for a thief when the game allows it. **Strike a body** opens a menu of weapons and bodies. If you can strike a body but can't move to its square, click the body or press `Enter` to strike it. On the board, click a monster to attack with the first weapon the game lists. Right-click a square, press and hold on a touch screen, or press `Shift+F10` to see every choice there, such as **Attack with the sword**, **Shoot with the sling**, or **Throw the dagger**. The tip over a missile choice adds the range band, such as "Shoot with the sling, short range".
 
-When your thief can try a back-stab, the reason follows the weapon's name on the **Back-stab** button or in the menu.
+When your thief can try a back-stab, the reason follows the weapon's name on the **Back-stab** button or in the menu. If your thief has more than one weapon and the reason is the same for each, the button that opens the menu shows it too.
 
 - **By surprise** means the party has a free round because it surprised the monsters.
 - **From hiding** means your thief has tried to hide. The button doesn't reveal whether the attempt succeeded.
@@ -219,7 +219,7 @@ The card shows **Confused** while the condition lasts, also in a round when the 
 
 ### Act last
 
-With individual initiative, choose **Act last** (`D`) to move your character's turn to the end of the order. You can do this once per round, before your character spends movement or takes an action. Even a blocked step counts if it costs movement.
+With individual initiative, choose **Act last** (`D`) to move your character's turn to the end of the order. You can do this once per round, before your character spends movement or takes an action. Even a blocked step counts if it costs movement. If nobody comes after your character in the order, **Act last** is unavailable.
 
 Your screen reader names the combatant your character follows in the new order. The **Party** list shows **Delayed** until your character's turn comes around again, then **Acting**.
 
@@ -246,7 +246,7 @@ The board plays each move and action, whoever takes it. You don't have to wait f
 
 The game takes the turns of the monsters, of NPC adventurers, and of characters whom confusion controls. The board plays them one at a time, after the action that came before them. Until it's done, the **Battle** tab and the action bar show the battle as it was before that action, and you can't act. During each of these turns, the **Battle** tab shows only a heading, such as **The goblins are acting**, and the action bar shows only **Skip**. Select **Skip** (`Esc`) to go on at once.
 
-When the monsters finish or you skip their turns, the **Battle** tab shows an account such as **What the goblins did**. Each line reports a result, such as "Wren lost 4 hit points." A monster can lose its nerve without taking a step. For a failed morale check, you might read "Goblin 2's morale broke." For an escape, you might read "The goblin got away." A screen reader announces the account once. It stays until you select **Close**, the monsters act again, or the next round starts.
+When the monsters finish or you skip their turns, the **Battle** tab shows an account such as **What the goblins did**, or **What Goblin 1 did** if only one acted. Each line reports a result, such as "Wren lost 4 hit points." A monster can lose its nerve without taking a step. For a failed morale check, you might read "Goblin 2's morale broke." For an escape, you might read "The goblin got away." A screen reader announces the account once. It stays until you select **Close**, the monsters act again, or the next round starts.
 
 ### Wait for other players
 

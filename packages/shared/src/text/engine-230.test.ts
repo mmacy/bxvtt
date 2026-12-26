@@ -66,6 +66,21 @@ describe('osrlib 2.30.0 shared rations in the feed', () => {
     expect(lines[1]?.actorIds).toEqual(['character-0001', 'character-0002', 'character-0003']);
   });
 
+  it('leaves the members who were dead out of a new marching order, and keeps everyone in an older entry', () => {
+    const order = ['character-0002', 'character-0003', 'character-0001'];
+    const read = (dead_members?: string[]) =>
+      describeGameEntry(
+        {
+          command_type: 'reorder_party',
+          events: [event({ event_type: 'party_reordered', code: 'exploration.party.reordered', order })],
+          ...(dead_members ? { dead_members } : {}),
+        },
+        context(),
+      ).map((line) => line.text);
+    expect(read(['character-0001'])).toEqual(['The marching order is Osric and Tamsin.']);
+    expect(read()).toEqual(['The marching order is Osric, Tamsin, and Wren.']);
+  });
+
   it('counts no rations in a rest in town, where the town feeds whoever has none', () => {
     const ids = ['character-0001', 'character-0002', 'character-0003'];
     const day = ids.flatMap((id) => [meal(id, 'food'), meal(id, 'water')]).map(event);

@@ -219,7 +219,9 @@ describe('the strip between rounds', () => {
       return null;
     }
     useFrame.getState().setLastStrip(lastOrder);
-    useFrame.getState().showAccount(['The goblins attacked twice and hit once.']);
+    useFrame
+      .getState()
+      .showAccount({ title: 'What the goblins did', lines: ['The goblins attacked twice and hit once.'] });
     const { store } = renderWithTable(<Reset />, { snapshot: fixtureSnapshot('tactical-round', 'player') });
     expect(useFrame.getState().lastStrip).toBeNull();
     expect(useFrame.getState().account).toBeNull();
@@ -232,8 +234,22 @@ describe('the strip between rounds', () => {
 });
 
 describe('the monsters account', () => {
+  it('keeps its heading when the party kills all but one of the monsters', () => {
+    useFrame.getState().showAccount({
+      title: 'What the goblins did',
+      lines: ['The goblins attacked twice and missed every time.'],
+    });
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    for (const group of snapshot.game?.view.encounter?.groups ?? []) group.count = 1;
+    renderWithTable(<BattleTab />, { snapshot });
+    expect(screen.getByRole('heading', { name: 'What the goblins did' })).toBeInTheDocument();
+  });
+
   it('shows at the top of the Battle tab, and closes with its button', async () => {
-    useFrame.getState().showAccount(['The goblins attacked twice and missed every time.']);
+    useFrame.getState().showAccount({
+      title: 'What the goblins did',
+      lines: ['The goblins attacked twice and missed every time.'],
+    });
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     const { user } = renderWithTable(<BattleTab />, { snapshot });
     const account = screen.getByRole('region', { name: 'What the goblins did' });
@@ -476,7 +492,10 @@ describe('the battle sheet', () => {
   });
 
   it("peeks with the account's first line after the monsters acted", () => {
-    useFrame.getState().showAccount(['The goblins attacked twice and hit once.', 'Wren lost 3 hit points.']);
+    useFrame.getState().showAccount({
+      title: 'What the goblins did',
+      lines: ['The goblins attacked twice and hit once.', 'Wren lost 3 hit points.'],
+    });
     renderWithTable(<BattleSheet />, { snapshot: fixtureSnapshot('tactical-round', 'player') });
     const sheet = screen.getByRole('region', { name: 'Battle' });
     expect(within(sheet).getByText('The goblins attacked twice and hit once.')).toBeInTheDocument();

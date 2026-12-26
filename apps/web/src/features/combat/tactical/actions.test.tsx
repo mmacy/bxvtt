@@ -482,6 +482,45 @@ describe('the other actions', () => {
     });
   });
 
+  describe('when the game refuses every item', () => {
+    const refused = (item_id: string, code: string, params: Record<string, string>) =>
+      option({ action: 'ready_item', item_id, rejection: { code, params } as never });
+    const casting = { character: BRENNA };
+    const button = () => screen.getByRole('button', { name: /^Ready an item/ });
+
+    it('is off for one reason, which the panel says once', async () => {
+      const { user } = turnOf({
+        moves: [],
+        move_rejection: { code: 'tactical.move.casting', params: casting },
+        magic: ['torch', 'oil_flask'].map((id) => refused(id, 'tactical.action.casting', casting)),
+      });
+      const reason = 'Brenna is casting a spell this round.';
+      expect(button()).toHaveAttribute('aria-disabled', 'true');
+      expect(button()).toHaveAccessibleDescription(reason);
+      await user.click(button());
+      await user.hover(button());
+      expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+      expect(screen.getAllByText(reason)).toHaveLength(1);
+    });
+
+    it('is off with the reason of its own when the panel says something else', () => {
+      const spear = { class: 'magic_user', item: 'spear' };
+      turnOf({ magic: [refused('spear', 'items.equip.weapon_not_allowed', spear)] });
+      expect(button()).toHaveAttribute('aria-disabled', 'true');
+      expect(button()).toHaveAccessibleDescription("Magic-users can't wield a spear.");
+    });
+
+    it('still opens for different reasons', async () => {
+      const { user } = turnOf({
+        magic: ['spear', 'sword'].map((item) =>
+          refused(item, 'items.equip.weapon_not_allowed', { class: 'magic_user', item }),
+        ),
+      });
+      await user.click(button());
+      expect(await screen.findAllByRole('menuitem')).toHaveLength(2);
+    });
+  });
+
   it('readies an unidentified magic item by its masked name without asking first, since readying uses no magic', async () => {
     const { user, api } = turnOf(
       {
@@ -846,7 +885,7 @@ describe('what ends the turn', () => {
     expect(group()).not.toBeInTheDocument();
   });
 
-  it('is absent over a menu of refused items, which still gives the reason', async () => {
+  it('is absent over a menu of refused items', () => {
     const spear = option({
       action: 'ready_item',
       item_id: 'spear',
@@ -855,13 +894,9 @@ describe('what ends the turn', () => {
         params: { class: 'magic_user', item: 'spear' },
       } as never,
     });
-    const { user, unmount } = turnOf({ attacks: [], exits: [], doors: [], can_hide: false, magic: [spear] });
+    const { unmount } = turnOf({ attacks: [], exits: [], doors: [], can_hide: false, magic: [spear] });
     expect(screen.queryByText('Ends the turn')).not.toBeInTheDocument();
     expect(group()).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Ready an item/ }));
-    const entry = await screen.findByRole('menuitem', { name: /spear/i });
-    expect(entry).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getAllByText(/Magic-users can't wield a spear\./).length).toBeGreaterThan(0);
     unmount();
     const torch = option({ action: 'ready_item', item_id: 'torch', accepted_untargeted: true });
     turnOf({ attacks: [], exits: [], doors: [], can_hide: false, magic: [spear, torch] });
@@ -898,6 +933,24 @@ describe('what makes a back-stab legal', () => {
       'Dagger, from hiding',
       'Sword, from hiding',
     ]);
+  });
+
+  it('is on the closed button when every weapon has the same one', () => {
+    turnOf({
+      attacks: ['dagger', 'sword'].map((weapon_id) => ({ ...stab, weapon_id, back_stab: 'hiding' })),
+    });
+    const button = screen.getByRole('button', { name: /^Back-stab .+, from hiding$/ });
+    expect(within(button).getByText('From hiding')).toBeVisible();
+  });
+
+  it('is only on the lines of the menu when the weapons have different ones', () => {
+    turnOf({
+      attacks: [
+        { ...stab, back_stab: 'hiding' },
+        { ...stab, weapon_id: 'sword', back_stab: 'engaged' },
+      ],
+    });
+    expect(screen.getByRole('button', { name: /^Back-stab / })).toHaveAccessibleName(/^Back-stab [^,]+$/);
   });
 });
 

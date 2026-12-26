@@ -46,6 +46,7 @@ import {
 } from './hooks';
 import {
   attackEntries,
+  backStabReason,
   deserterHint,
   declaredBadges,
   groupAttacks,
@@ -72,7 +73,7 @@ import styles from './tactical.module.css';
  * shows the weapon and the range band, or what makes a back-stab legal, under its label, because a touch screen has no
  * tooltip, and its accessible name includes them. Its verb is Attack for a blow, a shot, and a throw alike, so the
  * buttons read alike. The menu names the ammunition of a weapon that fires several kinds, and lists two choices that
- * read the same once.
+ * read the same once. When every weapon has the same reason for a back-stab, the menu's button shows it too.
  */
 function AttackButtons({
   targetId,
@@ -132,6 +133,9 @@ function AttackButtons({
             </Button>
           );
         }
+        // A reason that every weapon shares is on the button too.
+        const reasons = new Set(entries.map(({ option }) => backStabReason(option)));
+        const [shared = null] = reasons.size === 1 ? reasons : [];
         const items: MenuEntry[] = entries.map(({ option, label: entry }) => ({
           label: entry,
           onSelect: () => turn.attack(option),
@@ -146,9 +150,18 @@ function AttackButtons({
                 variant="secondary"
                 icon="weapon-bow"
                 iconEnd="chevron-down"
+                className={shared === null ? undefined : styles.attackButton}
+                aria-label={shared === null ? undefined : `${label}, ${shared}`}
                 disabled={turn.pending}
               >
-                {label}
+                {shared === null ? (
+                  label
+                ) : (
+                  <span className={styles.attackLine}>
+                    {label}
+                    <span className={styles.attackDetail}>{capitalizeFirst(shared)}</span>
+                  </span>
+                )}
               </Button>
             }
           />
@@ -182,9 +195,14 @@ function Choices({
   const empty = deserting ? null : emptyLauncher(memberGear(member, ctx), ammunition);
   const usable = endsTurn(preview, readyingIsFree(useShownEncounter()));
   const label = useId();
+  const hintId = useId();
   return (
     <>
-      {hint && !stale && <p className={styles.hint}>{hint}</p>}
+      {hint && !stale && (
+        <p id={hintId} className={styles.hint}>
+          {hint}
+        </p>
+      )}
       {empty && (
         <p className={styles.hint}>
           {describeRejection(
@@ -217,7 +235,11 @@ function Choices({
             ))}
           </div>
         )}
-        <ActionSections member={member} preview={preview} />
+        <ActionSections
+          member={member}
+          preview={preview}
+          hint={hint && !stale ? { id: hintId, text: hint } : null}
+        />
       </div>
     </>
   );

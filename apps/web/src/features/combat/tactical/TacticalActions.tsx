@@ -120,12 +120,20 @@ function useTurnFocus(control: { kind: 'end' | 'take' | 'takeover'; memberId: st
   }, [kind, memberId]);
 }
 
-/** The combatant on the field whose place in the order is directly before a member's, or `null` when there is none. */
-function actsBefore(view: TacticalView | null | undefined, id: string): string | null {
-  if (!view) return null;
-  const there = new Set(view.combatants.map((one) => one.id));
-  const order = view.order.filter((one) => there.has(one) && !view.left.includes(one));
-  return order[order.indexOf(id) - 1] ?? null;
+/**
+ * The combatants on the field who come directly before and after a member in the game's order, each `null` when there is
+ * none. One who fell keeps a place in the order.
+ */
+function neighboursOf(
+  view: TacticalView | null | undefined,
+  id: string,
+): { before: string | null; after: string | null } {
+  const there = new Set(view?.combatants.map((one) => one.id));
+  const order = view?.order.filter((one) => there.has(one) && !view.left.includes(one)) ?? [];
+  const at = order.indexOf(id);
+  return at === -1
+    ? { before: null, after: null }
+    : { before: order[at - 1] ?? null, after: order[at + 1] ?? null };
 }
 
 /** The commands of a battle on the grid. */
@@ -232,15 +240,17 @@ export function TacticalActions() {
           ? 'tactical.turn.already_acting'
           : null;
   const canDelay = individual && current !== null;
+  const isLast =
+    current !== null && view?.order.includes(current) === true && neighboursOf(view, current).after === null;
   const delay = async () => {
-    if (!canDelay || delayRefusal !== null || !ready || busy) return;
+    if (!canDelay || isLast || delayRefusal !== null || !ready || busy) return;
     const result = await commands.delay(current);
     if (result.status !== 'accepted') return;
     // The order strip shows the new place, and a screen reader hears it. A save that was restored meanwhile is
     // another game, so the answer no longer says anything about the one on screen.
     const { game: answered } = result.result;
     if (store.getState().game?.session_id !== answered.session_id) return;
-    const before = actsBefore(answered.view.encounter?.tactical, current);
+    const { before } = neighboursOf(answered.view.encounter?.tactical, current);
     if (before !== null)
       announceResult(
         `${memberName(current, ctx)} follows ${entityName(before, ctx)} in the order.`,
@@ -319,9 +329,11 @@ export function TacticalActions() {
   const endReason = preview?.rejection
     ? describeRejection({ code: preview.rejection.code, params: toParamMap(preview.rejection.params) }, ctx)
     : null;
-  const delayReason = delayRefusal
-    ? describeRejection({ code: delayRefusal, params: { character: current } }, ctx)
-    : null;
+  const delayReason = isLast
+    ? `${memberName(current, ctx)} is already last.`
+    : delayRefusal
+      ? describeRejection({ code: delayRefusal, params: { character: current } }, ctx)
+      : null;
 
   let sentence: string | null = null;
   if (between && !actForParty.allowed) {
@@ -365,7 +377,7 @@ export function TacticalActions() {
               keepLabel
               keys="d"
               icon="hourglass"
-              disabled={!ready || delayRefusal !== null}
+              disabled={!ready || delayReason !== null}
               reason={delayReason}
               onClick={() => void delay()}
             />

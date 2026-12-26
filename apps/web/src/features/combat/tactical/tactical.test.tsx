@@ -392,6 +392,25 @@ describe('confirmations', () => {
       });
     });
 
+    it('turns Act last and its key off when nobody on the field follows the member in the order', async () => {
+      const api = createFakeApi();
+      const snapshot = afterMoves([]);
+      const view = snapshot.game?.view.encounter?.tactical;
+      if (!snapshot.table || !view) throw new Error('The fixture has no battle on the grid.');
+      snapshot.table.settings.ruleset.individual_initiative = true;
+      // The monster that fell keeps its place in the order.
+      view.order = ['monster-0001', 'character-0002', 'character-0001', 'monster-0002'];
+      view.combatants = view.combatants.filter(({ id }) => id !== 'monster-0002');
+      view.acting = ['character-0001'];
+      useTacticalUi.setState({ selected: 'character-0001' });
+      const { user } = screenOf(snapshot, api, <TacticalShortcuts />);
+      const button = screen.getByRole('button', { name: /^Act last/ });
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).toHaveAccessibleDescription('Brenna is already last.');
+      await user.keyboard('d');
+      expect(api.sendCommand).not.toHaveBeenCalled();
+    });
+
     it('says nothing of an answer that comes after another save was restored', async () => {
       const api = createFakeApi();
       const snapshot = afterMoves([]);

@@ -240,8 +240,23 @@ export function MagicSection({ member, preview }: { member: ActingMember; previe
   );
 }
 
+/** The move hint that the turn panel shows above the actions. */
+interface ShownHint {
+  /** The ID of its element. */
+  id: string;
+  text: string;
+}
+
 /** Hide, doors, exits, bodies, handing an item over, waking a sleeper, and readying an item. */
-export function OtherActions({ member, preview }: { member: ActingMember; preview: TacticalTurnPreview }) {
+export function OtherActions({
+  member,
+  preview,
+  hint,
+}: {
+  member: ActingMember;
+  preview: TacticalTurnPreview;
+  hint: ShownHint | null;
+}) {
   const ctx = useTextContext();
   const turn = useTurnActions(member.id, preview);
   const view = useTacticalView();
@@ -269,21 +284,25 @@ export function OtherActions({ member, preview }: { member: ActingMember; previe
   // preview still lists the readyings that take the action.
   const gear = memberGear(member, ctx);
   const free = readyingIsFree(useShownEncounter());
-  const readies: MenuEntry[] = (free ? [] : readyItemOptions(preview)).map((option) => {
-    const reason =
-      !startable(option) && option.rejection ? capitalizeFirst(why(option.rejection, ctx)) : null;
-    return {
-      label: option.item_id ? readyTitle(option.item_id, gear, ctx) : 'An item',
-      description: putAwayNote(
-        option.puts_away,
-        ctx,
-        reason === null ? null : (option.rejection?.code ?? null),
-      ),
-      disabled: reason !== null,
-      disabledReason: reason,
-      onSelect: () => turn.chooseMagic(option),
-    };
-  });
+  const offered = (free ? [] : readyItemOptions(preview)).map((option) => ({
+    option,
+    reason: !startable(option) && option.rejection ? capitalizeFirst(why(option.rejection, ctx)) : null,
+  }));
+  const readies: MenuEntry[] = offered.map(({ option, reason }) => ({
+    label: option.item_id ? readyTitle(option.item_id, gear, ctx) : 'An item',
+    description: putAwayNote(
+      option.puts_away,
+      ctx,
+      reason === null ? null : (option.rejection?.code ?? null),
+    ),
+    disabled: reason !== null,
+    disabledReason: reason,
+    onSelect: () => turn.chooseMagic(option),
+  }));
+  // One reason that refuses every item turns the button off. The button doesn't repeat a reason that the hint shows.
+  const reasons = new Set(offered.map(({ reason }) => reason));
+  const [refused = null] = reasons.size === 1 ? reasons : [];
+  const hinted = refused !== null && refused === hint?.text;
   if (
     !preview.can_hide &&
     preview.doors.length === 0 &&
@@ -370,7 +389,9 @@ export function OtherActions({ member, preview }: { member: ActingMember; previe
               variant="secondary"
               icon="weapon-dagger"
               iconEnd="chevron-down"
-              disabled={turn.pending}
+              disabled={turn.pending || refused !== null}
+              disabledBy={hinted && !turn.pending ? hint?.id : undefined}
+              disabledReason={hinted || turn.pending ? null : refused}
             >
               Ready an item
             </Button>
@@ -382,11 +403,19 @@ export function OtherActions({ member, preview }: { member: ActingMember; previe
 }
 
 /** Magic and items, then the other actions, as the turn preview lists them. */
-export function ActionSections({ member, preview }: { member: ActingMember; preview: TacticalTurnPreview }) {
+export function ActionSections({
+  member,
+  preview,
+  hint,
+}: {
+  member: ActingMember;
+  preview: TacticalTurnPreview;
+  hint: ShownHint | null;
+}) {
   return (
     <>
       <MagicSection member={member} preview={preview} />
-      <OtherActions member={member} preview={preview} />
+      <OtherActions member={member} preview={preview} hint={hint} />
     </>
   );
 }
