@@ -2541,18 +2541,16 @@ function describeKnown(
       };
     }
     case 'monster_fled': {
-      // The group breaks and runs, but it is still in the battle until it gets far enough away. A split names how
-      // many of the group's kind run (osrlib 2.19.0 states the count and the label).
+      // The group hasn't moved: it is still in the battle until it gets far enough away. Monsters who are turned or
+      // afraid split off, and their morale never broke. The split names how many of the group's kind they are (osrlib
+      // 2.19.0 states the count and the label).
       const split =
         event.source_group_id && event.label && typeof event.count === 'number' && event.count > 0
-          ? event.count === 1
-            ? `One of the ${pluralNoun(event.label, event.label_plural)} breaks and runs.`
-            : `${event.count} of the ${pluralNoun(event.label, event.label_plural)} break and run.`
+          ? `${splitSubject(event.label, event.label_plural, event.count)} must flee.`
           : null;
+      const name = possessive(groupName(event.group_id, ctx), groupIsPlural(event.group_id, ctx));
       return {
-        text:
-          split ??
-          `${capitalizeFirst(groupName(event.group_id, ctx))} ${groupIsPlural(event.group_id, ctx) ? 'break and run' : 'breaks and runs'}.`,
+        text: split ?? `${capitalizeFirst(name)} morale breaks.`,
         category: 'battle',
         tone: 'good',
         icon: 'run',
@@ -3382,6 +3380,30 @@ function countA(n: number, noun: string): string {
   return n === 1 ? withArticle(noun) : count(n, noun);
 }
 
+/** Some of a group's kind, as the subject of a sentence: "One of the goblins", or "3 of the goblins". */
+export function splitSubject(label: string, plural: string | null | undefined, count: number): string {
+  return `${count === 1 ? 'One' : count} of the ${pluralNoun(label, plural)}`;
+}
+
+/**
+ * Whether a group that flees gets away with nothing seen between the two. A group with a morale of 2 never fights and
+ * leaves at once. A group whose morale breaks moves before it gets away, but when the party can't see it, the players
+ * get no event of the move. So the events don't tell the two causes apart, and a sentence can't name one.
+ *
+ * @param event - The `monster_fled` event.
+ * @param next - The event after it.
+ */
+export function escapesAtOnce(
+  event: GameEvent | LooseEvent,
+  next: GameEvent | LooseEvent | undefined,
+): boolean {
+  return (
+    event.event_type === 'monster_fled' &&
+    next?.event_type === 'monster_escaped' &&
+    next.group_id === event.group_id
+  );
+}
+
 function groupIsPlural(groupId: string, ctx: TextContext): boolean {
   const known = ctx.groups[groupId];
   return known === undefined || groupNameIsPlural(known);
@@ -3922,6 +3944,20 @@ export function describeEvents(
     if (dropRedundant && event.event_type === 'encounter_ended' && event.outcome === 'escaped' && escaped)
       continue;
     const learned = contextAt(index);
+    if (event.event_type === 'monster_fled') {
+      // The referee's morale check already says that the group's morale breaks.
+      const check = (other: (typeof list)[number]) =>
+        other.event_type === 'morale_checked' && other.subject === event.group_id && !other.held;
+      if (dropRedundant && !event.source_group_id && list.slice(0, index).some(check)) continue;
+      if (escapesAtOnce(event, entry[entry.indexOf(event) + 1])) {
+        const fled = String(event.group_id);
+        lines.push({
+          ...describeEvent(event, learned, messageOption(index)),
+          text: `${capitalizeFirst(groupName(fled, learned))} ${groupIsPlural(fled, learned) ? 'flee' : 'flees'}.`,
+        });
+        continue;
+      }
+    }
     // A condition that ends on a dead creature has no line: the death already said what happened (spec F-25,
     // mmacy/bxvtt#107).
     if (event.event_type === 'condition_removed' && event.target_dead === true) continue;

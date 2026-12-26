@@ -77,7 +77,7 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
         ...group,
         count: 3,
       }),
-    ).toBe('3 of the goblins break and run.');
+    ).toBe('3 of the goblins must flee.');
     expect(
       line({
         event_type: 'monster_fled',
@@ -86,7 +86,7 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
         ...group,
         count: 1,
       }),
-    ).toBe('One of the goblins breaks and runs.');
+    ).toBe('One of the goblins must flee.');
     expect(line({ event_type: 'monster_escaped', code: 'battle.monster.escaped', ...group, count: 3 })).toBe(
       '3 goblins get away.',
     );

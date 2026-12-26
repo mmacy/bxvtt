@@ -32,6 +32,7 @@ import {
   isDeserting,
   toParamMap,
   useControllableMembers,
+  useFeed,
   useIsReferee,
   usePermissionContext,
   useRefereeLens,
@@ -51,6 +52,7 @@ import {
   type HeldParty,
 } from '../people';
 import type { Square } from './board';
+import { movedThisRound } from './moved';
 import { heldGame, useFrame, type GameMoment } from './frame';
 import { useTacticalUi } from './state';
 import { asPhase, nextMember, work, type Phase, type Work } from './tactics';
@@ -188,6 +190,15 @@ export function useWorkOf(): (id: string) => Work {
     (id: string) => work(state?.turns[id], { undead: view !== null && partySeesUndead(view, groups) }),
     [state, view, groups],
   );
+}
+
+/** The members who have moved in the open round, as far as this browser knows (see {@link movedThisRound}). */
+export function useMoved(): ReadonlySet<string> {
+  const feed = useFeed();
+  const sessionId = useShownGame()?.session_id ?? null;
+  const view = useTacticalView();
+  const round = view?.round_open ? view.round : null;
+  return useMemo(() => movedThisRound(feed, sessionId, round), [feed, sessionId, round]);
 }
 
 /** The phase of the party's turn, or `null` when it has no phases. */

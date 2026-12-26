@@ -136,13 +136,25 @@ describe('monstersAccount', () => {
         condition: 'asleep',
         target_dead: false,
       } as GameEvent,
-      { event_type: 'monster_fled', label: 'goblin', label_plural: 'goblins', count: 2 } as GameEvent,
-      { event_type: 'monster_escaped', label: 'goblin', label_plural: 'goblins', count: 1 } as GameEvent,
+      {
+        event_type: 'monster_fled',
+        group_id: 'group-0001',
+        label: 'goblin',
+        label_plural: 'goblins',
+        count: 2,
+      } as GameEvent,
+      {
+        event_type: 'monster_escaped',
+        group_id: 'group-0002',
+        label: 'goblin',
+        label_plural: 'goblins',
+        count: 1,
+      } as GameEvent,
     ];
     expect(account(events, ctx)).toEqual([
       "Wren's spell was disrupted.",
       'Wren falls asleep.',
-      'The goblins ran.',
+      "The goblins' morale broke.",
       'The goblin got away.',
     ]);
   });
@@ -150,10 +162,57 @@ describe('monstersAccount', () => {
   it('names a group that left by a proper name or a "the" label without another "the"', () => {
     const events = [
       turn,
-      { event_type: 'monster_fled', label: 'Mag Corrie', label_plural: 'Mag Corrie', count: 1 } as GameEvent,
+      {
+        event_type: 'monster_fled',
+        group_id: 'group-0001',
+        label: 'Mag Corrie',
+        label_plural: 'Mag Corrie',
+        count: 1,
+      } as GameEvent,
       { event_type: 'monster_escaped', label: 'The warden', label_plural: 'wardens', count: 1 } as GameEvent,
     ];
-    expect(account(events, ctx)).toEqual(['Mag Corrie ran.', 'The warden got away.']);
+    expect(account(events, ctx)).toEqual(["Mag Corrie's morale broke.", 'The warden got away.']);
+  });
+
+  describe('a group that means to flee', () => {
+    const fled = (fields: Record<string, unknown>) =>
+      ({
+        event_type: 'monster_fled',
+        code: 'battle.side.fled',
+        group_id: 'group-0001',
+        label: 'goblin',
+        label_plural: 'goblins',
+        ...fields,
+      }) as unknown as GameEvent;
+    const started = {
+      ...turn,
+      code: 'tactical.turn.started',
+      combatant_id: 'monster-0002',
+      group_id: 'group-0001',
+    } as GameEvent;
+
+    it('names the monster when it is the last of its group, and the group otherwise', () => {
+      expect(account([started, fled({ count: 1 })], ctx)).toEqual(["Goblin 2's morale broke."]);
+      expect(account([started, fled({ count: 3 })], ctx)).toEqual(["The goblins' morale broke."]);
+      expect(account([started, fled({ count: 1, group_id: 'group-0002' })], ctx)).toEqual([
+        "The goblin's morale broke.",
+      ]);
+    });
+
+    it('says nothing of morale for monsters who are turned or afraid', () => {
+      const split = { group_id: 'group-0002', source_group_id: 'group-0001' };
+      expect(account([started, fled({ ...split, count: 1 })], ctx)).toEqual([
+        'One of the goblins had to flee.',
+      ]);
+      expect(account([started, fled({ ...split, count: 2 })], ctx)).toEqual([
+        '2 of the goblins had to flee.',
+      ]);
+    });
+
+    it('says only that a group got away when it never fights', () => {
+      const escaped = { ...fled({ count: 2 }), event_type: 'monster_escaped' } as unknown as GameEvent;
+      expect(account([started, fled({ count: 2 }), escaped], ctx)).toEqual(['The goblins got away.']);
+    });
   });
 
   it('counts one hit point as one hit point', () => {

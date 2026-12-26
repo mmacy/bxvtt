@@ -70,6 +70,58 @@
   margin-inline-start: var(--space-3);
 }
 
+/* Beside the dock the places wrap. The label stays at the left of the first line, and a fade at the top or the bottom
+   marks more lines. The script sets the height when a round starts. */
+.strip[data-wraps] .scroller {
+  align-items: flex-start;
+  overflow: hidden auto;
+}
+
+.strip[data-wraps] .places {
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* A name or a side wider than the strip still shows whole or ends in an ellipsis. */
+.strip[data-wraps] .place {
+  max-width: 100%;
+}
+
+.strip[data-wraps] .segment,
+.strip[data-wraps] .phases {
+  flex-wrap: wrap;
+}
+
+.strip[data-wraps] .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.strip[data-wraps] .label {
+  top: 0;
+  align-self: flex-start;
+  padding-block: calc(var(--space-1) + var(--border-hair));
+}
+
+.strip[data-wraps]::before,
+.strip[data-wraps]::after {
+  right: 0;
+  left: 0;
+  width: auto;
+  height: var(--space-6);
+}
+
+.strip[data-wraps]::before {
+  bottom: auto;
+  background: linear-gradient(to bottom, var(--color-surface-1), transparent);
+}
+
+.strip[data-wraps]::after {
+  top: auto;
+  background: linear-gradient(to top, var(--color-surface-1), transparent);
+}
+
 .scroller:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);
@@ -123,6 +175,16 @@
 
 .monsters {
   border-left-color: var(--color-danger);
+}
+
+/* As wide as the bold name, so a turn that starts never moves the places after it. */
+.name::after {
+  content: attr(data-name);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  font-weight: var(--weight-semibold);
+  visibility: hidden;
 }
 
 /* The one signal of whose turn it is: a filled place. */

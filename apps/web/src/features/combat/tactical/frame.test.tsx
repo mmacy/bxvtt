@@ -1,7 +1,7 @@
 import type { TacticalView } from '@bxvtt/shared/bxapi';
 import { osrlibDefaultRuleset } from '@bxvtt/shared/protocol';
 import { act, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShortcutLayer, useRefereeState, usePreferences, useTableUi } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
@@ -122,6 +122,36 @@ describe('the order strip', () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     renderWithTable(<OrderStrip view={viewOf(snapshot)} referee={null} />, { snapshot });
     expect(screen.getByText('Round 1')).toBeInTheDocument();
+  });
+
+  it('keeps its height when the lens adds a monster that takes another line', () => {
+    // Two places on a line of 30 pixels, as the browser would lay them out.
+    vi.spyOn(HTMLLIElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const at = Array.from(this.parentElement?.children ?? []).indexOf(this);
+      const top = Math.floor(at / 2) * 30;
+      return { top, bottom: top + 28 } as DOMRect;
+    });
+    const snapshot = individually(fixtureSnapshot('tactical-round', 'referee'));
+    const view = viewOf(snapshot);
+    const round = snapshot.game?.referee?.battle?.grid?.round;
+    if (!round) throw new Error('The fixture has no round for the referee.');
+    // The party sees two combatants on one line. The referee also sees an invisible goblin, who needs a second line.
+    const seen = ['character-0001', 'monster-0001'];
+    round.order = [...seen, 'monster-0002'];
+    view.order = seen;
+    view.acting = seen.slice(0, 1);
+    view.combatants = view.combatants.filter(({ id }) => seen.includes(id));
+    renderWithTable(<LensedStrip />, { snapshot, preferences: { refereeLens: false } });
+    const height = () => screen.getByRole('list', { name: /^Turn order/ }).parentElement?.style.height;
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(height()).toBe('28px');
+    act(() => usePreferences.setState({ refereeLens: true }));
+    expect(
+      screen.getByRole('listitem', { name: /^Goblin 2, .*the party can't see it$/ }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(height()).toBe('28px');
+    vi.restoreAllMocks();
   });
 
   it('shows the free round badge on the party segment', () => {

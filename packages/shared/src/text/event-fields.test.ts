@@ -16,6 +16,7 @@ import {
   memberClass,
   monsterName,
   extendContextWithReferee,
+  type LooseEvent,
   type PlayerViewLike,
   type TextContext,
 } from './index';
@@ -154,13 +155,31 @@ describe('an unknown treasure', () => {
 });
 
 describe('monsters that break, run, and get away', () => {
-  it('says a group breaks and runs, because it is still in the battle', () => {
+  it('names no cause when a group gets away with nothing between, and names a broken morale once', () => {
+    const fled = event('monster_fled', 'battle.side.fled', { group_id: 'group-0001' });
+    const escaped = event('monster_escaped', 'battle.side.escaped', { group_id: 'group-0001' });
+    const check = event('morale_checked', 'combat.morale.broke', {
+      subject: 'group-0001',
+      score: 7,
+      roll: 9,
+      modifier: 0,
+      held: false,
+    });
+    const texts = (events: LooseEvent[], entry?: LooseEvent[]) =>
+      describeEvents(events, ctx, entry ? { entry } : {}).map((line) => line.text);
+    expect(texts([fled, escaped])).toEqual(['The goblins flee.', 'The goblins escape.']);
+    // The battle board words each beat alone, and knows the rest of the round.
+    expect(texts([fled], [fled, escaped])).toEqual(['The goblins flee.']);
+    expect(texts([check, fled])).toEqual(["The goblins' morale breaks."]);
+  });
+
+  it("says that a group's morale breaks, because it is still in the battle", () => {
     expect(
       describeEvent(event('monster_fled', 'battle.side.fled', { group_id: 'group-0001' }), ctx).text,
-    ).toBe('The goblins break and run.');
+    ).toBe("The goblins' morale breaks.");
     expect(
       describeEvent(event('monster_fled', 'battle.side.fled', { group_id: 'group-0002' }), ctx).text,
-    ).toBe('Mag Corrie breaks and runs.');
+    ).toBe("Mag Corrie's morale breaks.");
   });
 
   it('says a group escapes when it leaves the battle', () => {

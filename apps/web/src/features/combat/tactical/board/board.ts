@@ -843,6 +843,11 @@ export class Board {
     return this.cursorSquare;
   }
 
+  /** What is under the keyboard cursor now, or null while it isn't showing. */
+  get cursorPlace(): BoardCursor | null {
+    return this.cursorSquare ? this.#cursorInfo(this.cursorSquare) : null;
+  }
+
   /** Put the keyboard cursor on a square, keep it in view, and report it. Null takes the cursor away. */
   setCursor(square: Square | null): void {
     if (!square || !this.field) {

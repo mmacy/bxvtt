@@ -522,7 +522,7 @@ describe('events', () => {
     ],
     [
       { event_type: 'monster_fled', code: 'battle.side.fled', visibility: 'player', group_id: 'group-0001' },
-      'The goblins break and run.',
+      "The goblins' morale breaks.",
       'good',
       'battle',
     ],
