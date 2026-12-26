@@ -685,9 +685,11 @@ describe('a tactical battle at a shared table', () => {
           const rolls = entry.rolls as number[];
           return event.mode === 'side' && rolls.length > 1 ? { ...entry, rolls: rolls.slice(-1) } : entry;
         });
-        if (event.mode !== 'side') return { ...event, entries };
         const total = (key: string) =>
           Number((event.entries as Array<Loose>).find((entry) => entry.key === key)?.total);
+        // Without an entry for the monsters, no monster that the party sees rolled, and the copy names no winner.
+        if (event.mode !== 'side' || !entries.some((entry) => entry.key === 'monsters'))
+          return { ...event, entries };
         const winner = total('party') > total('monsters') ? 'party' : 'monsters';
         return { ...event, entries, winner };
       });
