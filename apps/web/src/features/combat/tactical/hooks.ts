@@ -441,6 +441,7 @@ export function useDeclareCommands(): DeclareCommands {
   const storeApi = useTableStoreApi();
   const pending = useTableStore((s) => s.pendingDeclaration);
   const ctx = useTextContext();
+  // With `quiet`, a conflict says nothing here, because the server's notice already says that the game changed.
   const failed = useCallback(
     async (work: () => Promise<DeclareResult>, quiet = false): Promise<DeclareResult> => {
       if (storeApi.getState().pendingDeclaration) return { status: 'failed' };
@@ -488,21 +489,21 @@ export function useDeclareCommands(): DeclareCommands {
       store: (memberId, declaration) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();
-          take(await getApi().declareTactical(tableId, memberId, declaration), before);
+          take(await getApi().declareTactical(tableId, memberId, declaration, before?.revision), before);
           return { status: 'done' };
-        }),
+        }, true),
       chooseGuard: (memberId, guard, shown) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();
           take(await getApi().chooseGuard(tableId, memberId, guard, shown), before);
           return { status: 'done' };
-        }),
+        }, true),
       clear: (memberId) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();
-          take(await getApi().clearTacticalDeclaration(tableId, memberId), before);
+          take(await getApi().clearTacticalDeclaration(tableId, memberId, before?.revision), before);
           return { status: 'done' };
-        }),
+        }, true),
       startRound: ({ byItself = false } = {}) =>
         failed(async () => {
           const state = storeApi.getState();

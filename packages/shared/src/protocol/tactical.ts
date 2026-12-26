@@ -6,7 +6,7 @@ import type {
   TacticalDeclarationPreview,
   TacticalTurnPreview,
 } from '../bxapi';
-import { GameNumber, MemberId, UserId } from './common';
+import { GameNumber, MemberId, OrderQuery, UserId } from './common';
 import { DeclarationRefusal } from './battle';
 import { GameState } from './game';
 
@@ -48,15 +48,27 @@ export type TacticalDeclarationBody = z.infer<typeof TacticalDeclarationBody>;
 
 /**
  * Body of `PUT /api/tables/{table_id}/game/tactical/declarations/{member_id}`. The user in the member's seat or a
- * referee may send it.
+ * referee may send it. Pass the `revision` of the state that the player acted on as `expected_revision`, so a declaration
+ * that arrives late, such as after the round has opened, gets `revision_conflict` and changes nothing.
  */
 export const SaveTacticalDeclarationRequest = z.strictObject({
   declaration: TacticalDeclarationBody,
+  expected_revision: z.number().int().optional(),
   /** The game that the order is for (see {@link GameNumber}). */
   game_number: GameNumber.optional(),
 });
 /** Body of `PUT /api/tables/{table_id}/game/tactical/declarations/{member_id}`. */
 export type SaveTacticalDeclarationRequest = z.infer<typeof SaveTacticalDeclarationRequest>;
+
+/**
+ * Query of `DELETE /api/tables/{table_id}/game/tactical/declarations/{member_id}`. `expected_revision` is the same as in
+ * {@link SaveTacticalDeclarationRequest}.
+ */
+export const ClearTacticalDeclarationQuery = OrderQuery.extend({
+  expected_revision: z.coerce.number().int().optional(),
+});
+/** Query of `DELETE /api/tables/{table_id}/game/tactical/declarations/{member_id}`. */
+export type ClearTacticalDeclarationQuery = z.infer<typeof ClearTacticalDeclarationQuery>;
 
 /** A guard against a gaze, as a declaration names it. */
 export type GazeGuard = NonNullable<TacticalDeclarationBody['gaze_defense']>;

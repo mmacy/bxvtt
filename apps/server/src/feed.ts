@@ -6,6 +6,8 @@ import type {
   FeedEntry,
   FeedPage,
   FeedVisibility,
+  GameEvent,
+  IsMember,
   Role,
   SystemNoticeCode,
   User,
@@ -19,6 +21,7 @@ import {
   redactForPlayers,
 } from '@bxvtt/shared/protocol';
 import type { RecordedRejection } from '@bxvtt/shared/text';
+import { initiativeWin } from '@bxvtt/shared/text';
 import { callBxapi } from './bxapi';
 import type { Context } from './context';
 import type { Row } from './db';
@@ -26,7 +29,6 @@ import { json, num, str, strOrNull } from './db';
 import { ApiError, parseBody, parseQuery } from './errors';
 import { now } from './ids';
 import { tooFast } from './auth';
-import { withWinners } from './winners';
 
 /** The fields every feed entry has, which the store fills in. */
 type BaseField = 'seq' | 'created_at' | 'user_id' | 'visibility' | 'to';
@@ -44,6 +46,42 @@ export interface NewFeedEntry {
   to?: string[];
   body: EntryBody;
   referee?: EntryBody;
+}
+
+/**
+ * Puts the side that won each side initiative roll into a player's copy that was stored before the server recorded it.
+ * The winner comes from the referee's copy of the same roll, and nothing else does. A copy that lists no monster that
+ * rolled gets none, so it never says that something the party couldn't see did.
+ *
+ * @param events - The player's copy of an entry's events.
+ * @param refereeJson - The referee's copy of the entry, as stored, or `null` when the server has none.
+ * @param isMember - Whether an ID is a party member's.
+ * @returns The events, with the winners that the referee's copy states.
+ */
+function withWinners(events: GameEvent[], refereeJson: string | null, isMember: IsMember): GameEvent[] {
+  const rolls = (from: GameEvent[]) =>
+    from.flatMap((event) =>
+      event.event_type === 'initiative_rolled' || event.event_type === 'tactical_initiative_rolled'
+        ? [event]
+        : [],
+    );
+  const ours = rolls(events);
+  if (refereeJson === null || !ours.some((event) => event.mode === 'side' && event.winner === undefined))
+    return events;
+  const referee = JSON.parse(refereeJson) as EntryBody;
+  if (referee.kind !== 'game') return events;
+  const theirs = rolls(referee.events.filter((event) => event.visibility === 'player'));
+  // Without a roll for each roll, nothing says which is which.
+  if (theirs.length !== ours.length) return events;
+  const found = new Map<GameEvent, GameEvent>();
+  ours.forEach((event, index) => {
+    const whole = theirs[index];
+    if (event.mode !== 'side' || event.winner !== undefined || whole === undefined) return;
+    const winner = initiativeWin(whole, isMember)?.side;
+    const copy = { ...event, ...(winner === undefined ? {} : { winner }) };
+    if (initiativeWin(copy, isMember) !== null) found.set(event, copy);
+  });
+  return events.map((event) => found.get(event) ?? event);
 }
 
 /** The path parameters of a feed route. */

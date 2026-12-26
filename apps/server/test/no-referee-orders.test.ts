@@ -484,16 +484,69 @@ describe('the guard that a member keeps against a gaze', () => {
     expect((await choose(bob, ODO, 'avert_eyes', round)).declarations[ODO]).toMatchObject(AVERT);
   });
 
-  it('is the one of the round before in a battle that began on an older release', async () => {
-    await bob.client.declareTactical(id, ODO, AVERT);
-    await bob.client.declareTactical(id, PIP, AVERT);
+  describe('in a battle that began on an older release', () => {
+    /** Leaves only what an older release kept, then reads the game as a server that starts again does. */
+    const upgrade = async (...kinds: Array<'guard' | 'stored'>) => {
+      const { db, game, tables } = server.server.ctx;
+      for (const kind of kinds)
+        db.run('DELETE FROM tactical_declarations WHERE table_id = ? AND kind = ?', id, kind);
+      return () => game.locked(id, () => game.load(id, tables.game(id)?.sessionId ?? ''));
+    };
+    beforeEach(async () => {
+      await bob.client.declareTactical(id, ODO, AVERT);
+      await bob.client.declareTactical(id, PIP, AVERT);
+      await openRound();
+    });
+
+    it('is the one of the round that was open', async () => {
+      await (
+        await upgrade('guard')
+      )();
+      expect((await tactical()).guards).toBeUndefined();
+      await choose(bob, PIP, null);
+      await endRound();
+      expect((await tactical()).declarations).toEqual({ [ODO]: { character_id: ODO, ...AVERT } });
+      expect(await openRound()).toEqual({ [ODO]: 'avert_eyes' });
+    });
+
+    it('is the one of the round just played, between rounds, except for a member whose guard someone cleared', async () => {
+      await endRound();
+      const start = await upgrade('guard', 'stored');
+      await bob.client.clearTacticalDeclaration(id, PIP);
+      await start();
+      const step = await tactical();
+      expect(step.declarations).toEqual({ [ODO]: { character_id: ODO, ...AVERT } });
+      expect(step.declared_by).toEqual({ [ODO]: bob.id });
+      expect(await openRound()).toEqual({ [ODO]: 'avert_eyes' });
+      await endRound();
+      expect(Object.keys((await tactical()).declarations)).toEqual([ODO]);
+    });
+
+    it('is what the member’s own declaration says, between rounds', async () => {
+      await endRound();
+      await bob.client.declareTactical(id, ODO, {});
+      await (
+        await upgrade('guard')
+      )();
+      expect(await openRound()).toEqual({ [PIP]: 'avert_eyes' });
+      await endRound();
+      expect(Object.keys((await tactical()).declarations)).toEqual([PIP]);
+    });
+  });
+
+  it('survives a clear and a declaration that arrive after the round opened', async () => {
+    const { revision } = await tactical();
     await openRound();
-    const { db } = server.server.ctx;
-    db.run("DELETE FROM tactical_declarations WHERE table_id = ? AND kind = 'guard'", id);
-    await choose(bob, PIP, null);
+    await choose(bob, ODO, 'avert_eyes');
+    for (const late of [
+      bob.client.clearTacticalDeclaration(id, ODO, revision),
+      bob.client.declareTactical(id, ODO, {}, revision),
+    ])
+      await expect(late).rejects.toMatchObject({ code: 'revision_conflict' });
     await endRound();
-    expect((await tactical()).declarations).toEqual({ [ODO]: { character_id: ODO, ...AVERT } });
-    expect(await openRound()).toEqual({ [ODO]: 'avert_eyes' });
+    const step = await tactical();
+    expect(step.declarations[ODO]).toMatchObject(AVERT);
+    expect((await bob.client.clearTacticalDeclaration(id, ODO, step.revision)).declarations).toEqual({});
   });
 
   it('names the friend who chose it for someone who is away, in every round, until that player chooses', async () => {

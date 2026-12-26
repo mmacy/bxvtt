@@ -1489,14 +1489,21 @@ export class BxvttClient {
    * @param tableId - The table ID.
    * @param memberId - The party member ID.
    * @param declaration - The declaration, without `character_id`.
+   * @param expectedRevision - The revision of the state that the player acted on. The server refuses a declaration for
+   *   another one with `revision_conflict`.
    */
   declareTactical(
     tableId: string,
     memberId: string,
     declaration: TacticalDeclarationBody,
+    expectedRevision?: number,
   ): Promise<TacticalState> {
     return this.request('PUT', `/api/tables/${enc(tableId)}/game/tactical/declarations/${enc(memberId)}`, {
-      body: { declaration, ...this.orderFor(tableId) },
+      body: {
+        declaration,
+        ...(expectedRevision === undefined ? {} : { expected_revision: expectedRevision }),
+        ...this.orderFor(tableId),
+      },
     });
   }
 
@@ -1505,10 +1512,16 @@ export class BxvttClient {
    *
    * @param tableId - The table ID.
    * @param memberId - The party member ID.
+   * @param expectedRevision - The revision of the state that the player acted on. The server refuses a clear for another
+   *   one with `revision_conflict`.
    */
-  clearTacticalDeclaration(tableId: string, memberId: string): Promise<TacticalState> {
+  clearTacticalDeclaration(
+    tableId: string,
+    memberId: string,
+    expectedRevision?: number,
+  ): Promise<TacticalState> {
     return this.request('DELETE', `/api/tables/${enc(tableId)}/game/tactical/declarations/${enc(memberId)}`, {
-      query: this.orderFor(tableId),
+      query: { expected_revision: expectedRevision, ...this.orderFor(tableId) },
     });
   }
 
