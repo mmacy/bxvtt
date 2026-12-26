@@ -20,13 +20,21 @@ export function PointerTip({
   input,
 }: {
   pointer: Pointer | null;
-  input: Omit<TipInput, 'place' | 'touch' | 'ctx'> | null;
+  input: Omit<TipInput, 'place' | 'touch' | 'keyboard' | 'ctx'> | null;
 }) {
   const ctx = useTextContext();
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const lines =
-    pointer && input ? tipLines({ ...input, place: pointer.place, touch: pointer.touch, ctx }) : [];
+    pointer && input
+      ? tipLines({
+          ...input,
+          place: pointer.place,
+          touch: pointer.touch,
+          keyboard: pointer.fromCursor === true,
+          ctx,
+        })
+      : [];
   const point = pointer?.point ?? null;
   const touch = pointer?.touch ?? false;
   const text = lines.join('\n');

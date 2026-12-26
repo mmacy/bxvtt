@@ -1103,7 +1103,8 @@ export class Board {
   #pointAgain(): void {
     if (this.destroyed) return;
     if (this.cursorSquare) this.#announceCursor(this.cursorSquare);
-    else if (this.hovered) this.handlers.onHover?.(this.#placeOf(this.hovered));
+    // The tip names the way that the user points: with the mouse, or with the keys.
+    if (this.hovered && !this.byKeys) this.handlers.onHover?.(this.#placeOf(this.hovered));
   }
 
   /** Make the square under the mouse the target. */
@@ -1540,6 +1541,7 @@ export class Board {
     if (key === ' ' && this.cursorSquare)
       return this.handlers.onChoose?.(this.#cursorInfo(this.cursorSquare)) ?? false;
     if (key === 'Escape' && this.cursorSquare) {
+      if (this.handlers.leavesEscape?.() === true) return false;
       this.#hideCursor();
       this.handlers.onCancel?.();
       return true;

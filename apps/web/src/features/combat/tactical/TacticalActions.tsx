@@ -42,6 +42,7 @@ import { useUndirectedTurn } from './frameHooks';
 import { roundToShow } from './model';
 import { turnButton, usePickState } from './pick';
 import { useTacticalUi } from './state';
+import { focusBoardForRound } from './turnFocus';
 import { useStatusSentence, useWaitingForOthers, waitingToStart } from './statusSentence';
 import { useAutoRound } from './autoRound';
 import { hasWork } from './tactics';
@@ -181,7 +182,7 @@ export function TacticalActions() {
   /** Asks a question that the battle now calls for, and otherwise acts. */
   const askOrRun = (
     words: (at: BattleNow) => confirm.Draft | null,
-    run: () => void,
+    run: () => unknown,
     memberIds?: readonly string[],
   ) => {
     if (now === null || words(now) === null) run();
@@ -195,7 +196,10 @@ export function TacticalActions() {
         at.view.round_open || roundToShow(at.view) !== round || at.undecided.length === 0
           ? null
           : confirm.startRound(round, at.undecided),
-      () => void declare.startRound(),
+      async () => {
+        const { status } = await declare.startRound();
+        if (status === 'done') focusBoardForRound();
+      },
     );
   };
   const endTurn = () => {

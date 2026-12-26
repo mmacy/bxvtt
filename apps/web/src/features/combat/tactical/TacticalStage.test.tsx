@@ -1,7 +1,7 @@
 import type { FeedEntry, GameState, TacticalState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ShownModeProvider, useCombatStage, useHeldMode, usePreferences } from '@/app';
+import { ShortcutLayer, ShownModeProvider, useCombatStage, useHeldMode, usePreferences } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { ActionBar } from '@/ui';
@@ -446,7 +446,7 @@ describe('a game update while the board plays', () => {
 
 describe('a turn that passes while the board plays', () => {
   /** Brenna's attack passes the turn to Wren, under individual initiative, and the board stops at the blow. */
-  async function passing(entry: 'before' | 'after' = 'before') {
+  async function passing(entry: 'before' | 'after' = 'before', first: () => void = () => undefined) {
     sizeCanvas();
     const { api, snapshot } = round();
     snapshot.table.settings.ruleset.individual_initiative = true;
@@ -461,6 +461,7 @@ describe('a turn that passes while the board plays', () => {
     delete turns['character-0002'];
     const { store, user } = renderWithTable(
       <>
+        <ShortcutLayer />
         <TacticalStage />
         <BattleTab />
         <ActionBar aria-label="Party actions">
@@ -501,6 +502,7 @@ describe('a turn that passes while the board plays', () => {
       ],
     } as unknown as FeedEntry;
     const send = () => store.getState().receive({ type: 'feed', entry: entryOf });
+    act(first);
     act(() => {
       if (entry === 'before') send();
       // The answer to the player's own command asks for the next member.
@@ -563,8 +565,63 @@ describe('a turn that passes while the board plays', () => {
     expect(screen.queryByRole('button', { name: /^Skip/ })).not.toBeInTheDocument();
   });
 
+  /** Focuses an element with the keyboard, as Tab and Enter do. */
+  const useKeysOn = (find: () => HTMLElement) => () => {
+    vi.spyOn(screen.getByRole('application'), 'matches').mockReturnValue(true);
+    find().focus();
+    find().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  };
+  const endButton = () => screen.getByRole('button', { name: /^End \w+'s turn/ });
+  const squareOf = (id: string) => useTacticalUi.getState().board?.tokens.get(id)?.square;
+
+  it('gives the keyboard to the board when its act takes the control away, and goes on to the next member', async () => {
+    const { board, land } = await passing('before', useKeysOn(endButton));
+    const canvas = screen.getByRole('application');
+    await waitFor(() => expect(canvas).toHaveFocus());
+    expect(board.cursor).toEqual(squareOf('character-0001'));
+    await act(async () => land());
+    await waitFor(() => expect(board.cursor).toEqual(squareOf('character-0002')));
+    expect(canvas).toHaveFocus();
+  });
+
+  it('leaves the cursor where the person moves it while the board plays', async () => {
+    const { board, square, land } = await passing('before', useKeysOn(endButton));
+    await waitFor(() => expect(screen.getByRole('application')).toHaveFocus());
+    act(() => board.setCursor(square));
+    await act(async () => land());
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(board.cursor).toEqual(square);
+  });
+
+  it('leaves the focus of someone who used the mouse, or who reads elsewhere on the page', async () => {
+    const story = document.createElement('div');
+    story.tabIndex = 0;
+    document.body.append(story);
+    const { land } = await passing(
+      'before',
+      useKeysOn(() => story),
+    );
+    await act(async () => land());
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(story).toHaveFocus();
+    story.remove();
+  });
+
+  it('skips on Escape while the board has the keyboard', async () => {
+    const { user, board, land } = await passing('before', useKeysOn(endButton));
+    await waitFor(() => expect(screen.getByRole('application')).toHaveFocus());
+    vi.spyOn(board, 'rush').mockImplementation(() => land());
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    await waitFor(() => expect(board.cursor).toEqual(squareOf('character-0002')));
+  });
+
   it('drops the clicks and the keys that come before the turn does', async () => {
     const { api, board, square, user, land } = await passing();
+    // The square stays under the pointer.
+    act(() => board.setFollow(false));
     chooseSquare(square);
     const [clientX, clientY] = board.pointOf(square) ?? [0, 0];
     const canvas = screen.getByRole('application');
@@ -588,6 +645,75 @@ describe('a turn that passes while the board plays', () => {
     pointer('pointerup');
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
     expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ character_id: 'character-0002' });
+  });
+});
+
+describe('the keyboard in a battle', () => {
+  /** Starts the round with Mod+Enter, from wherever `from` puts the focus. */
+  async function starting(from: () => void = () => undefined) {
+    sizeCanvas();
+    const api = createFakeApi();
+    const snapshot = fixtureSnapshot('tactical-declare', 'referee');
+    const next = fixtureSnapshot('tactical-round', 'referee');
+    const game = next.game as GameState;
+    game.session_id = snapshot.game?.session_id ?? '';
+    game.revision = (snapshot.game?.revision ?? 0) + 1;
+    api.openTacticalRound.mockResolvedValue({
+      accepted: true,
+      game,
+      tactical: { ...(next.tactical as TacticalState), revision: game.revision },
+    });
+    const { user } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <TacticalStage />
+        <BattleTab />
+        <ActionBar aria-label="Party actions">
+          <TacticalActions />
+        </ActionBar>
+        <div role="log" aria-label="Story" tabIndex={0} />
+      </>,
+      { snapshot, api },
+    );
+    vi.spyOn(screen.getByRole('application'), 'matches').mockReturnValue(true);
+    act(from);
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    const confirm = screen.queryByRole('alertdialog');
+    if (confirm) await user.click(within(confirm).getAllByRole('button').at(-1) as HTMLElement);
+    await waitFor(() => expect(api.openTacticalRound).toHaveBeenCalled());
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+    return { api, user };
+  }
+
+  it('puts the focus on the board, on the member who acts, when it starts the round', async () => {
+    await starting();
+    const { board, selected } = useTacticalUi.getState();
+    expect(screen.getByRole('application')).toHaveFocus();
+    expect(board?.cursor).toEqual(board?.tokens.get(selected ?? '')?.square);
+  });
+
+  it('leaves the focus with the story when it starts the round', async () => {
+    await starting(() => screen.getByRole('log').focus());
+    expect(screen.getByRole('log')).toHaveFocus();
+  });
+
+  it('comes back to the square whose menu Escape closes', async () => {
+    sizeCanvas();
+    const { api, snapshot } = round();
+    const { user } = renderWithTable(<TacticalStage />, { snapshot, api });
+    const canvas = screen.getByRole('application');
+    vi.spyOn(canvas, 'matches').mockReturnValue(true);
+    const board = useTacticalUi.getState().board;
+    const goblin = board?.tokens.get('monster-0001')?.square;
+    act(() => {
+      canvas.focus();
+      board?.setCursor(goblin ?? null);
+    });
+    await user.keyboard('{Shift>}{F10}{/Shift}');
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(canvas).toHaveFocus());
+    expect(board?.cursor).toEqual(goblin);
   });
 });
 

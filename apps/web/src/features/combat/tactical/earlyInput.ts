@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { useFrame } from './frame';
 
 /** The board, the action bar, and the Battle tab. Nothing outside them acts for a combatant. */
-const CONTROLS = '[data-tactical-stage], [data-battle-panel], [role="toolbar"]';
+export const BATTLE_CONTROLS = '[data-tactical-stage], [data-battle-panel], [role="toolbar"]';
 
 /** Whether the press that is down, or just lifted, began while the board played. */
 let beganHeld = false;
@@ -16,7 +16,8 @@ export function pressedEarly(): boolean {
   return beganHeld && useFrame.getState().before === null;
 }
 
-const onControl = ({ target }: Event) => target instanceof Element && target.closest(CONTROLS) !== null;
+const onControl = ({ target }: Event) =>
+  target instanceof Element && target.closest(BATTLE_CONTROLS) !== null;
 
 /** Watches the presses of the whole page while the battle is on screen. */
 export function useDropEarlyInput(): void {

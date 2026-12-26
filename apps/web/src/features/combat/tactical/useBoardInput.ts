@@ -37,6 +37,7 @@ import { pressedEarly } from './earlyInput';
 import { useTacticalCommands } from './hooks';
 import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
+import { useCombatUi } from '../state';
 import { useTacticalUi } from './state';
 import { actingSheet, type Scene } from './usePlayback';
 import { useAreaAnswer, useAreaRevision, usePickCommit } from './useActions';
@@ -92,6 +93,7 @@ export interface BoardInput {
   onCursor: (cursor: BoardCursor | null) => void;
   cursorStart: () => Square | null | undefined;
   onCancel: () => void;
+  leavesEscape: () => boolean;
   describeCursor: (cursor: BoardCursor) => string | undefined;
 }
 
@@ -393,6 +395,12 @@ export function useBoardInput({
     cancelPick();
   }, [cancelPick, openMenu]);
 
+  // Escape gives up a pick, and otherwise skips what plays.
+  const leavesEscape = useCallback(() => {
+    const { playing, skip } = useCombatUi.getState();
+    return playing && skip !== null && usePickState.getState().pick === null;
+  }, []);
+
   const onContext = useCallback(
     (context: BoardContext) => {
       if (pick || !turn || selected === null) return;
@@ -427,8 +435,13 @@ export function useBoardInput({
       at: menuState.at,
       close: () => {
         openMenu(null);
-        // The menu opened from the board, so the keyboard goes back to it.
-        setTimeout(() => useTacticalUi.getState().board?.canvas.focus(), 30);
+        // The menu opened from the board, so the keyboard goes back to it, on the square that the menu was for.
+        setTimeout(() => {
+          const board = useTacticalUi.getState().board;
+          board?.canvas.focus();
+          const { square, cell } = menuState.place;
+          if (board?.cursor && usePickState.getState().pick === null) board.setCursor(square ?? cell);
+        }, 30);
       },
     };
   }, [menuState, turn, choices, ctx, run, name, openMenu, itemOrder]);
@@ -528,6 +541,7 @@ export function useBoardInput({
     onCursor,
     cursorStart,
     onCancel,
+    leavesEscape,
     describeCursor,
   };
 }

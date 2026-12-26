@@ -46,6 +46,7 @@ import { useMonstersAccount } from './useAccount';
 import { useTacticalUi } from './state';
 import { tacticalTokens } from './tokens';
 import { useBoardInput } from './useBoardInput';
+import { useTurnFocusOnBoard } from './turnFocus';
 import { useTipInput } from './useTipInput';
 import { useTacticalPlayback, type Scene } from './usePlayback';
 import frame from './frame.module.css';
@@ -206,6 +207,7 @@ function BoardView({
             onHover={input.onHover}
             onClick={input.onClick}
             onCancel={input.onCancel}
+            leavesEscape={input.leavesEscape}
             onContext={input.onContext}
             onChoose={input.onChoose}
             onCursor={input.onCursor}
@@ -307,6 +309,7 @@ export function TacticalStage() {
   useKeepOrders();
   useResetFrame();
   useDropEarlyInput();
+  useTurnFocusOnBoard();
   useMonstersAccount(playback.playing, playback.opening);
 
   // When the battle ends and its last round has played, the board stays, and the summary takes the map's place over
