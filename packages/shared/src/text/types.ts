@@ -2,7 +2,7 @@ import type { components } from '../bxapi';
 
 /**
  * Any event that a bxapi command outcome or event page can contain, as the bxvtt server sends it: a player's copy
- * leaves out the numbers behind a monster's roll (see the protocol's `GameEvent`).
+ * leaves out the numbers behind a monster's attack, saving throw, and damage (see the protocol's `GameEvent`).
  */
 export type { GameEvent } from '../protocol/game';
 

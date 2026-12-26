@@ -20,8 +20,7 @@ type Loose = Record<string, unknown>;
 
 /**
  * A player's copy of the tactical events of a battle, as bxvtt sends it, against the copy of the same events that
- * bxapi makes (`GET /v1/sessions/{id}/events?visibility=player`). The two must be equal. The one difference is on
- * purpose: bxvtt also leaves out the numbers behind a monster's initiative roll, as it does for an abstract battle.
+ * bxapi makes (`GET /v1/sessions/{id}/events?visibility=player`). The two must be equal.
  */
 describe("a player's copy of a tactical battle against bxapi's", () => {
   let server: TestServer;
@@ -180,29 +179,7 @@ describe("a player's copy of a tactical battle against bxapi's", () => {
       height: null,
     });
 
-    // Take out of the engine's copy what bxvtt leaves out on purpose, as it does for an abstract battle: the numbers
-    // behind a monster's initiative roll, and the rolls of a party entry that broke a tie with the monsters. bxvtt puts
-    // the winner of the two sides' rolls in their place when the copy lists a monster, and leaves out the entry for the
-    // monsters' side when it lists none.
-    const expected = engine.map((event) => {
-      if (event.event_type !== 'tactical_initiative_rolled') return event;
-      const entries = (event.entries as Array<Loose>).map((entry) => {
-        if (entry.key !== 'party')
-          return String(entry.key).startsWith('character-') ? entry : { key: entry.key };
-        const rolls = entry.rolls as number[];
-        return event.mode === 'side' && rolls.length > 1 ? { ...entry, rolls: rolls.slice(-1) } : entry;
-      });
-      const listed = (event.order as string[]).some((key) => key.startsWith('monster-'));
-      const [party, monsters] = ['party', 'monsters'].map((key) =>
-        Number((event.entries as Array<Loose>).find((entry) => entry.key === key)?.total),
-      );
-      if (event.mode === 'side' && !listed)
-        return { ...event, entries: entries.filter((entry) => entry.key === 'party') };
-      if (event.mode !== 'side' || party === undefined || monsters === undefined)
-        return { ...event, entries };
-      return { ...event, entries, winner: party > monsters ? 'party' : 'monsters' };
-    });
-    expect(received).toEqual(expected);
+    expect(received).toEqual(engine);
     // Nothing a player received is a referee event.
     expect(received.every((event) => (event as unknown as GameEvent).visibility === 'player')).toBe(true);
   }, 60_000);

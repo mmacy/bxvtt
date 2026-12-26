@@ -181,8 +181,8 @@ export function refereeState(view: RefereeView): RefereeState {
 
 /**
  * Splits a command outcome's events and messages into the player projection: the events with player visibility,
- * with the numbers behind each monster's roll left out (see {@link redactForPlayers}). This is the one place the
- * player's copy of a command's events is made.
+ * with the numbers behind each monster's attack, saving throw, and damage left out (see {@link redactForPlayers}). This
+ * is the one place the player's copy of a command's events is made.
  *
  * @param events - Every event, in order.
  * @param messages - One message per event, in the same order.

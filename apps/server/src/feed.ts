@@ -49,8 +49,8 @@ export interface NewFeedEntry {
 }
 
 /**
- * Puts the side that won each side initiative roll into a player's copy that was stored before the server recorded it.
- * The winner comes from the referee's copy of the same roll, and nothing else does. A copy that lists no monster that
+ * Puts the side that won each side initiative roll into a player's copy that was stored without the monsters' total, as
+ * older releases did. The winner comes from the referee's copy of the same roll, and nothing else does. A copy that lists no monster that
  * rolled gets none, so it never says that something the party couldn't see did.
  *
  * @param events - The player's copy of an entry's events.
@@ -65,9 +65,12 @@ function withWinners(events: GameEvent[], refereeJson: string | null, isMember: 
         ? [event]
         : [],
     );
+  const lacksWinner = (event: ReturnType<typeof rolls>[number]) =>
+    event.mode === 'side' &&
+    event.winner === undefined &&
+    event.entries.find((entry) => entry.key === 'monsters')?.total === undefined;
   const ours = rolls(events);
-  if (refereeJson === null || !ours.some((event) => event.mode === 'side' && event.winner === undefined))
-    return events;
+  if (refereeJson === null || !ours.some(lacksWinner)) return events;
   const referee = JSON.parse(refereeJson) as EntryBody;
   if (referee.kind !== 'game') return events;
   const theirs = rolls(referee.events.filter((event) => event.visibility === 'player'));
@@ -76,7 +79,7 @@ function withWinners(events: GameEvent[], refereeJson: string | null, isMember: 
   const found = new Map<GameEvent, GameEvent>();
   ours.forEach((event, index) => {
     const whole = theirs[index];
-    if (event.mode !== 'side' || event.winner !== undefined || whole === undefined) return;
+    if (!lacksWinner(event) || whole === undefined) return;
     const winner = initiativeWin(whole, isMember)?.side;
     const copy = { ...event, ...(winner === undefined ? {} : { winner }) };
     if (initiativeWin(copy, isMember) !== null) found.set(event, copy);

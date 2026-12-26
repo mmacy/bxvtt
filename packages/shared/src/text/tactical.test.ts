@@ -88,7 +88,7 @@ describe("a player's copy of a tactical event", () => {
     expect(redactEvent(walked, isMember)).toBe(walked);
   });
 
-  it("leaves the monsters that were unseen out of the roll, and the numbers behind the monsters' rolls out too", () => {
+  it('leaves the monsters that were unseen out of the roll, and keeps the numbers of those in view', () => {
     const roll = event({
       event_type: 'tactical_initiative_rolled',
       code: 'combat.initiative.rolled',
@@ -104,7 +104,10 @@ describe("a player's copy of a tactical event", () => {
     });
     expect(redactEvent(roll, isMember)).toEqual({
       ...roll,
-      entries: [{ key: 'character-0001', rolls: [4], modifier: 1, total: 5 }, { key: 'monster-0001' }],
+      entries: [
+        { key: 'character-0001', rolls: [4], modifier: 1, total: 5 },
+        { key: 'monster-0001', rolls: [3], modifier: 0, total: 3 },
+      ],
       order: ['character-0001', 'monster-0001'],
       fixed: [],
       unseen: [],

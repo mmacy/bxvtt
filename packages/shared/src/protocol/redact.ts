@@ -1,4 +1,3 @@
-import { initiativeRollers, initiativeWin } from '../text/context';
 import { isKnownEventType } from '../text/events';
 import type { GameEvent } from './game';
 
@@ -73,74 +72,22 @@ function withoutTurningNumbers(event: Extract<GameEvent, { event_type: 'undead_t
 }
 
 /**
- * A player's copy of an initiative roll leaves out `rolls`, `modifier`, and `total` from each monster's entry: the
- * monsters' side under side initiative (`key` `monsters`), and each monster or NPC adventurer under individual
- * initiative. `order` stays.
+ * A player's copy of an initiative roll, with every roll and roll-off, the monsters' included, as osrlib's `player_copy`
+ * has it. In a battle on a grid, the monsters the party couldn't see when it was rolled (`unseen`) leave `entries`,
+ * `order`, and `fixed`, and `unseen` is empty. The roll of the monsters' side stays, even when the party saw none of them.
  *
- * Under side initiative, the copy gains `winner`, the side with the higher total. `order` can't say it, because a slow
- * weapon puts its wielder last whatever the roll. The copy has a winner only when `order` lists a member and a monster
- * that rolled, so it never tells the players that a monster they can't see rolled.
- *
- * The party's entries keep their numbers, apart from the rolls that broke a tie with a monster, because a tie states
- * the monster's number:
- *
- * - Under side initiative, only the party and the monsters roll, so a party entry with more than one roll tied the
- *   monsters. It keeps its last roll, the one its total comes from.
- * - Under individual initiative, a member with more than one roll rolled off with everyone who had its total. It
- *   keeps its first roll, the one its total comes from, when a monster's entry has its total, or when no other
- *   member's entry does, which is how a copy stored without the monsters' totals shows a tie with a monster. A
- *   roll-off among members alone keeps its rolls.
+ * The copy differs from osrlib's in one place. A companion whose sheet the players don't see has an entry without `rolls`,
+ * `modifier`, and `total`, because the modifier is on the sheet. osrlib's copy keeps them, which is a bug there
+ * (mmacy/osrlib-python#935).
  */
-function withoutMonsterInitiative<
-  E extends Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical_initiative_rolled' }>,
->(event: E, isMember: IsMember, rollsOpenly: IsMember): E {
-  type Entry = (typeof event.entries)[number];
-  const monsters = (key: string) => key !== 'party' && !rollsOpenly(key);
-  const tiedTotal = (entry: Entry, others: (key: string) => boolean) =>
-    event.entries.some((other) => other !== entry && others(other.key) && other.total === entry.total);
-  const tiedMonster = (entry: Entry): boolean => {
-    if (monsters(entry.key) || (entry.rolls?.length ?? 0) < 2) return false;
-    if (event.mode === 'side') return true;
-    return tiedTotal(entry, monsters) || !tiedTotal(entry, (key) => !monsters(key));
-  };
-  const outcome = (entry: Entry): Entry => {
-    const { rolls } = entry;
-    if (rolls === undefined || !tiedMonster(entry)) return entry;
-    return { ...entry, rolls: event.mode === 'side' ? rolls.slice(-1) : rolls.slice(0, 1) };
-  };
-  if (
-    !event.entries.some(
-      (entry) => (monsters(entry.key) && ('rolls' in entry || 'total' in entry)) || tiedMonster(entry),
-    )
-  )
-    return event;
-  const winner = event.mode === 'side' ? (event.winner ?? initiativeWin(event, isMember)?.side) : undefined;
-  return {
-    ...event,
-    ...(winner === undefined ? {} : { winner }),
-    entries: event.entries.map((entry) => {
-      if (!monsters(entry.key)) return outcome(entry);
-      const { rolls: _rolls, modifier: _modifier, total: _total, ...rest } = entry;
-      return rest;
-    }),
-  };
-}
-
-/**
- * A player's copy of a tactical battle's initiative roll, as osrlib's `player_copy` makes it: the monsters the party
- * couldn't see when it was rolled (`unseen`) leave `entries`, `order`, and `fixed`, and `unseen` is empty, so the roll
- * never tells the players about a monster they can't see. Then the numbers behind the monsters' rolls leave as in
- * {@link withoutMonsterInitiative}, which the engine's copy keeps. The entry for the monsters' side leaves too when the
- * copy lists no monster that rolled, because it would tell the players that something they can't see did.
- */
-function tacticalInitiative(
-  event: Extract<GameEvent, { event_type: 'tactical_initiative_rolled' }>,
+function shownInitiative(
+  event: Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical_initiative_rolled' }>,
   isMember: IsMember,
-  rollsOpenly: IsMember,
+  isHidden: IsMember,
 ): GameEvent {
-  const listed = event.unseen ?? [];
+  const listed = event.event_type === 'tactical_initiative_rolled' ? (event.unseen ?? []) : [];
   const unseen = new Set(listed);
-  const trimmed =
+  const shown =
     listed.length === 0
       ? event
       : {
@@ -150,12 +97,13 @@ function tacticalInitiative(
           fixed: (event.fixed ?? []).filter((entry) => !unseen.has(entry.key)),
           unseen: [],
         };
-  const sideOfUnseen = (key: string) =>
-    key === 'monsters' && initiativeRollers(trimmed).every((id) => isMember(id));
-  const shown = trimmed.entries.some((entry) => sideOfUnseen(entry.key))
-    ? { ...trimmed, entries: trimmed.entries.filter((entry) => !sideOfUnseen(entry.key)) }
-    : trimmed;
-  return withoutMonsterInitiative(shown, isMember, rollsOpenly);
+  const withheld = (entry: { key: string; total?: number }) =>
+    entry.total !== undefined && isMember(entry.key) && isHidden(entry.key);
+  if (!shown.entries.some(withheld)) return shown;
+  return {
+    ...shown,
+    entries: shown.entries.map((entry) => (withheld(entry) ? { key: entry.key } : entry)),
+  };
 }
 
 /**
@@ -287,7 +235,8 @@ function outcomeMessage(event: GameEvent): string {
       const rolled = event.entries
         .flatMap((entry) => (entry.total === undefined ? [] : [`${entry.key} ${entry.total}`]))
         .join(', ');
-      return `Initiative (${event.mode})${rolled ? `: ${rolled}` : ''}. Order: ${event.order.join(', ')}.`;
+      const fixed = (event.fixed ?? []).map((entry) => ` ${entry.key} always ${entry.place}, no roll.`);
+      return `Initiative (${event.mode}): ${rolled}.${fixed.join('')} Order: ${event.order.join(', ')}.`;
     }
     case 'combatant_moved': {
       // bxapi's line for a move on the grid, which names the squares the copy keeps.
@@ -317,8 +266,9 @@ function outcomeMessage(event: GameEvent): string {
 }
 
 /**
- * A player's copy of one event: the numbers behind a monster's roll are left out, so the player sees only its
- * outcome, as the maintainer decided for mmacy/bxvtt#90. A member's own roll, modifier, and total stay.
+ * A player's copy of one event: the numbers behind a monster's attack, saving throw, and damage are left out, so the player
+ * sees only the outcome, as the maintainer decided for mmacy/bxvtt#90. A member's own roll, modifier, and total stay, and
+ * so does every initiative roll.
  *
  * - An attack by a monster has no `roll`, `modifier`, `total`, `required`, or `natural`.
  * - An attack on a monster has no `defender_ac`, `required`, or `natural`, which would state or bound the monster's
@@ -334,8 +284,6 @@ function outcomeMessage(event: GameEvent): string {
  *   authored IDs. The text reads `area_handle`, `feature_id`, and `finds` in their place.
  * - A monster's defeat has no `xp`, which would state its Hit Dice, and no `template_id`, which would name a
  *   disguised creature. The text reads the monster's name from the player's own names. The party's award, `xp_awarded`, keeps it.
- * - An initiative roll's entries for the monsters' side, or for each monster, have no `rolls`, `modifier`, or
- *   `total`. Under side initiative the roll gains `winner`, the side that won it. A party entry that tied a monster keeps only the roll its total comes from.
  *
  * An automatic hit or save has no roll to hide, and the outcome code, the damage, and the hit or miss stay.
  *
@@ -352,8 +300,8 @@ function outcomeMessage(event: GameEvent): string {
  * - A companion who joins has the class the players see, and a `level` of 0.
  * - `target_sheet_hidden` empties `manual` in a spell, which says whether a *remove curse* lifted anything.
  *
- * bxapi keeps the companion's numbers in an individual initiative roll, whose `modifier` is on the sheet and has no
- * flag. `isHidden` names the companions, and their entries lose the numbers a monster's entry loses.
+ * An individual initiative roll has no flag for a companion, so `isHidden` names the companions (see
+ * {@link shownInitiative}).
  *
  * An event type that bxvtt doesn't know, from an engine newer than this build, keeps only `event_type`, `code`, and
  * `visibility`, as the engine's own copy does for a type it can't read. bxvtt can't tell which of its fields name a
@@ -369,7 +317,6 @@ export function redactEvent(
   isMember: IsMember,
   isHidden: IsMember = () => false,
 ): GameEvent | null {
-  const rollsOpenly: IsMember = (id) => isMember(id) && !isHidden(id);
   if (!isKnownEventType(event.event_type)) {
     const { event_type, code, visibility } = event;
     return { event_type, code, visibility } as GameEvent;
@@ -433,9 +380,8 @@ export function redactEvent(
     case 'monster_defeated':
       return without(event, DEFEAT_FIELDS);
     case 'initiative_rolled':
-      return withoutMonsterInitiative(event, isMember, rollsOpenly);
     case 'tactical_initiative_rolled':
-      return tacticalInitiative(event, isMember, rollsOpenly);
+      return shownInitiative(event, isMember, isHidden);
     case 'combatant_moved': {
       const copy = withPlayerPath(event);
       if (event.sheet_hidden !== true) return copy;

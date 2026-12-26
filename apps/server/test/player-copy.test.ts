@@ -18,7 +18,7 @@ import {
  * numbers that name a creature's kind: a trap's `trap_ref`, a search's `found`, a defeat's `template_id` and `xp`, a
  * turning's `template_id`, `column`, and `threshold`, and a drain's `spawn_consequence`. bxvtt asks for referee
  * events and makes each player's copy itself, so its copy must hold none of what the engine's blanks. It may omit
- * more, because it also removes the numbers behind a monster's roll, which the engine keeps.
+ * more, because it also removes the numbers behind a monster's attack, saving throw, and damage, which the engine keeps.
  */
 describe("a player's copy of an event against the engine's", () => {
   let server: TestServer;
