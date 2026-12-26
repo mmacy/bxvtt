@@ -9,7 +9,7 @@ import type { TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { memberName } from '@bxvtt/shared/text';
 import { useCallback, useMemo, useState } from 'react';
 import { useTextContext } from '@/app';
-import type { MenuEntry } from '@/ui';
+import { pressOn, type MenuEntry, type PointerPress } from '@/ui';
 import {
   aimEnter,
   areaAnswer,
@@ -71,7 +71,7 @@ function placeKey(place: Place): string | null {
 export interface SquareMenuState {
   entries: MenuEntry[];
   at: readonly [number, number];
-  byPress: boolean;
+  press: PointerPress | null;
   close: () => void;
 }
 
@@ -268,7 +268,6 @@ export function useBoardInput({
           setArmed(key);
           return;
         }
-        setArmed(null);
         send(pick, { ...pick.base, targets: [creature] });
         return;
       }
@@ -284,7 +283,6 @@ export function useBoardInput({
       const square = aimSquare(place);
       if (square === null) return;
       if (pick.aimKind === 'line' && !pick.start) {
-        setArmed(null);
         setStart(square);
         return;
       }
@@ -298,7 +296,6 @@ export function useBoardInput({
         return;
       }
       if (armed === key && same) {
-        setArmed(null);
         commit();
         return;
       }
@@ -330,6 +327,8 @@ export function useBoardInput({
     (click: BoardClick) => {
       const place = placeOf(click);
       openMenu(null);
+      // Only a tap that follows the first one directly is the second. `armed` is still the tap before this one here.
+      setArmed(null);
       if (click.touch) setPointer({ place, point: click.point, touch: true });
       if (pick) {
         // A tap chooses the target square too, as the mouse does when it moves, so the view keeps that square in sight.
@@ -344,7 +343,6 @@ export function useBoardInput({
         // Enter at a member the selected member can wake, or give one item to, does it. A click picks the member.
         const handed = click.keyboard && turn && selected !== null ? enterChoice(choices(place)) : undefined;
         if (handed) {
-          setArmed(null);
           run(handed);
           return;
         }
@@ -360,7 +358,6 @@ export function useBoardInput({
         setArmed(key);
         return;
       }
-      setArmed(null);
       run(first);
     },
     [pick, clickInPick, partyIds, selected, pickMember, setAt, turn, choices, armed, run, openMenu],
@@ -420,7 +417,7 @@ export function useBoardInput({
       openMenu({
         place: placeOf(context),
         at: [(box?.left ?? 0) + point[0], (box?.top ?? 0) + point[1]],
-        byPress: !context.keyboard,
+        press: context.keyboard ? null : pressOn(canvas),
       });
     },
     [pick, turn, selected, openMenu],
@@ -452,7 +449,7 @@ export function useBoardInput({
     return {
       entries,
       at: menuState.at,
-      byPress: menuState.byPress,
+      press: menuState.press,
       close: () => {
         openMenu(null);
         // The menu opened from the board, so the keyboard goes back to it, on the square that the menu was for.

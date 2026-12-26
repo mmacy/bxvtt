@@ -155,6 +155,29 @@ describe('a press that ends on an entry of a menu in the bar', () => {
     await waitFor(() => expect(onRest).toHaveBeenCalledOnce());
   });
 
+  it('takes only the release of the pointer that went down on the button, or in the menu', async () => {
+    const { onRest } = show();
+    const finger = { button: 0, ctrlKey: false, pointerType: 'touch', pointerId: 2 };
+    const held = { ...mouse, pointerId: 1 };
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Elsewhere' }), held);
+    // A finger opens the menu while the mouse button is down.
+    const more = screen.getByRole('button', { name: 'More actions' });
+    fireEvent.pointerDown(more, finger);
+    fireEvent.pointerUp(more, finger);
+    fireEvent.click(more);
+    const rest = await screen.findByRole('menuitem', { name: 'Rest' });
+    fireEvent.pointerUp(rest, held);
+    await settled();
+    expect(onRest).not.toHaveBeenCalled();
+    // Nor when the finger is down in the menu.
+    fireEvent.pointerDown(screen.getByRole('menuitem', { name: 'Light' }), finger);
+    fireEvent.pointerUp(rest, held);
+    await settled();
+    expect(onRest).not.toHaveBeenCalled();
+    fireEvent.pointerUp(rest, finger);
+    await waitFor(() => expect(onRest).toHaveBeenCalledOnce());
+  });
+
   it("does the same in a menu of the bar's own", async () => {
     const { user, onTorch } = show(400);
     const light = screen.getByRole('button', { name: 'Light' });

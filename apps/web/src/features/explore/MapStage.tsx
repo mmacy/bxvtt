@@ -67,7 +67,16 @@ import {
   type TargetDescription,
   type ViewInset,
 } from '@/map';
-import { Button, Icon, StageLiveRegion, cx, usePageFits, type MenuEntry } from '@/ui';
+import {
+  Button,
+  Icon,
+  StageLiveRegion,
+  cx,
+  pressOn,
+  usePageFits,
+  type MenuEntry,
+  type PointerPress,
+} from '@/ui';
 import { lightEntries } from './actions';
 import { useShownClock } from '../table/clock';
 import { Darkness } from './Darkness';
@@ -175,7 +184,9 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
   const mapRef = useRef<DungeonMapHandle>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const [follow, setFollow] = useState(true);
-  const [menu, setMenu] = useState<{ at: Point; items: MenuEntry[] } | null>(null);
+  const [menu, setMenu] = useState<{ at: Point; items: MenuEntry[]; press: PointerPress | null } | null>(
+    null,
+  );
   const [newPin, setNewPin] = useState<Point | null>(null);
   const [pinShown, setPinShown] = useState<string | null>(null);
   const [measuring, setMeasuring] = useState(false);
@@ -382,7 +393,7 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
     [lens, map?.layer, can, sendReferee],
   );
   const openMenu = useCallback(
-    (target: MapTarget | null, at: Point, world: Point) => {
+    (target: MapTarget | null, at: Point, world: Point, press: PointerPress | null = null) => {
       if (map === null || actions === null) return;
       holdMap(true);
       const items = mapMenuEntries({
@@ -408,7 +419,7 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
           move,
         },
       });
-      setMenu({ at, items });
+      setMenu({ at, items, press });
     },
     [map, actions, doors, refereeMenu, ping, move, alone, holdMap],
   );
@@ -895,7 +906,9 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
           openMenu(target, info.screen, info.world);
         }}
         onPinClick={(target) => setPinShown(target.pin.id)}
-        onContextMenu={(target, screen, info) => openMenu(target, screen, info.world)}
+        onContextMenu={(target, screen, info) =>
+          openMenu(target, screen, info.world, pressOn(rootRef.current))
+        }
         onMeasure={() => {
           setMeasuring(false);
           setMeasureText(null);
@@ -1112,6 +1125,7 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
       <PointMenu
         at={menu?.at ?? null}
         items={menu?.items ?? []}
+        openedBy={menu?.press ?? null}
         label="Map actions"
         onClose={() => setMenu(null)}
         onAnchorFocus={() => mapRef.current?.focus()}

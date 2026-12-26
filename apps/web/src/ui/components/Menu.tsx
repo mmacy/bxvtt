@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
-import { useMenuPress } from '../lib/menuPress';
+import { useMenuPress, type PointerPress } from '../lib/menuPress';
 import { Kbd, ariaKeyShortcuts } from './Kbd';
 import { Tooltip } from './Popover';
 import styles from './Menu.module.css';
@@ -638,10 +638,10 @@ export interface DropdownMenuProps {
   /** Runs as the menu goes, just before its trigger takes focus back. */
   onClosed?: () => void;
   /**
-   * Whether a press outside the trigger opened the menu, such as a right-click on a map. That press may then end on an
-   * entry and choose it. A press that began on the trigger always may.
+   * The press outside the trigger that opened the menu, such as a right-click on a map, from `pressOn`. That press may
+   * then end on an entry and choose it. A press that began on the trigger always may.
    */
-  openedByPress?: boolean;
+  openedBy?: PointerPress | null;
 }
 
 /**
@@ -683,9 +683,9 @@ export function DropdownMenu({
   open,
   onOpenChange,
   onClosed,
-  openedByPress,
+  openedBy,
 }: DropdownMenuProps) {
-  const press = useMenuPress(openedByPress);
+  const press = useMenuPress(openedBy);
   return (
     <DropdownPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DropdownPrimitive.Trigger asChild disabled={triggerDisabled(trigger)}>

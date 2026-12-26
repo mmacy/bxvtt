@@ -206,7 +206,7 @@ describe('the board in a round', () => {
       usePickState.getState().openMenu({
         place: { square: null, cell: [-1, 3], exitEdge: '0,3:west', tokenId: null },
         at: [0, 0],
-        byPress: false,
+        press: null,
       }),
     );
     const menu = await screen.findByRole('menu');
@@ -987,20 +987,27 @@ describe('a turn that passes while the board plays', () => {
     });
     fireEvent.keyDown(canvas, { key: 'F10', shiftKey: true });
     // The mouse button went down before, on something that is gone.
-    fireEvent.pointerUp(await screen.findByRole('menuitem', { name: /^Move here/ }));
+    const mouse = { button: 2, pointerType: 'mouse', pointerId: 1 };
+    fireEvent.pointerUp(await screen.findByRole('menuitem', { name: /^Move here/ }), mouse);
     await act(() => new Promise((done) => setTimeout(done, 50)));
     expect(api.sendCommand).not.toHaveBeenCalled();
     act(() => usePickState.getState().openMenu(null));
     const [clientX, clientY] = board.pointOf(square) ?? [0, 0];
+    fireEvent.pointerDown(canvas, { ...mouse, clientX, clientY });
     fireEvent.contextMenu(canvas, { clientX, clientY, button: 2 });
-    fireEvent.pointerUp(await screen.findByRole('menuitem', { name: /^Move here/ }));
+    const entry = await screen.findByRole('menuitem', { name: /^Move here/ });
+    // Another pointer lifts over the entry first.
+    fireEvent.pointerUp(entry, { ...mouse, button: 0, pointerId: 2 });
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    fireEvent.pointerUp(entry, mouse);
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
   });
 
   it('closes a menu of the turn before', async () => {
     const { board, land } = await passing('before', () => {
       const place = { square: [17, 23], cell: [17, 23], exitEdge: null, tokenId: null };
-      usePickState.getState().openMenu({ place: place as never, at: [0, 0], byPress: false });
+      usePickState.getState().openMenu({ place: place as never, at: [0, 0], press: null });
     });
     await act(async () => land());
     await waitFor(() => expect(shownTurn()).toMatchObject(wrens));

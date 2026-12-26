@@ -1,3 +1,4 @@
+import type { TacticalMagicOption } from '@bxvtt/shared/bxapi';
 import type { GameState, TacticalState } from '@bxvtt/shared/protocol';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,13 +9,45 @@ import { ActionBar } from '@/ui';
 import { BattleTab } from './BattleTab';
 import { installCanvas } from './board/testSupport';
 import { resetFrame } from './frame';
-import { resetPickState, usePickState, type Pick } from './pick';
+import { resetPickState, usePickState } from './pick';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalActions } from './TacticalActions';
 import { TacticalStage } from './TacticalStage';
 import { HOLD_GRACE_MS } from './usePlayback';
 
 const [BRENNA, WREN, OSRIC] = ['character-0001', 'character-0002', 'character-0003'];
+
+/** A spell that Brenna can cast at a goblin. */
+const MISSILE = {
+  ...fixtureSnapshot('tactical-round', 'player').tactical?.turns[BRENNA]?.magic[0],
+  action: 'cast',
+  spell_id: 'magic_missile',
+  item_id: null,
+  targets: ['monster-0001'],
+  rejection: null,
+} as unknown as TacticalMagicOption;
+
+/** What the acting member aims, or `undefined`. */
+const aimed = () => usePickState.getState().pick?.name;
+
+/** Brenna starts to choose the target of the spell. */
+const aim = () =>
+  act(() =>
+    usePickState.getState().startPick({
+      kind: 'target',
+      memberId: BRENNA,
+      option: MISSILE,
+      name: 'Magic Missile',
+      base: { character_id: BRENNA, action: 'cast', spell_id: 'magic_missile' },
+      candidates: ['monster-0001'],
+      standing: ['monster-0001'],
+      want: null,
+      repeat: false,
+      picks: [],
+      start: null,
+      aimKind: null,
+    }),
+  );
 
 class QuietObserver {
   observe(): void {}
@@ -54,9 +87,17 @@ const viewOf = (game: GameState | null) => {
  * Sam's screen in a round. Sam plays Brenna and Wren, and Osric is a friend's.
  *
  * @param acting - Who acts. One combatant acts at a time unless `side` is set.
+ * @param options.magic - What Brenna can cast, in place of the fixture's.
  * @param options.dock - Whether the dock is beside the stage. A phone has the sheet instead.
  */
-function show(acting: string[], { side = false, dock = true }: { side?: boolean; dock?: boolean } = {}) {
+function show(
+  acting: string[],
+  {
+    side = false,
+    dock = true,
+    magic,
+  }: { side?: boolean; dock?: boolean; magic?: TacticalMagicOption[] } = {},
+) {
   const snapshot: Snapshot = fixtureSnapshot('tactical-round', 'player');
   snapshot.table.settings.ruleset.individual_initiative = !side;
   if (snapshot.game) snapshot.game.ruleset = undefined;
@@ -65,6 +106,7 @@ function show(acting: string[], { side = false, dock = true }: { side?: boolean;
   if (!side) view.order = view.combatants.map(({ id }) => id);
   const turns = { ...snapshot.tactical?.turns };
   for (const id of Object.keys(turns)) if (!acting.includes(id)) delete turns[id];
+  if (magic && turns[BRENNA]) turns[BRENNA] = { ...turns[BRENNA], magic };
   if (snapshot.tactical) snapshot.tactical.turns = turns;
   const api = createFakeApi();
   // A command stays on its way, so nothing follows it.
@@ -81,18 +123,20 @@ function show(acting: string[], { side = false, dock = true }: { side?: boolean;
     { snapshot, api },
   );
   const { store } = rendered;
-  /** Another combatant's turn starts, in this round or the next. */
-  const pass = (next: string, round = view.round) =>
+  /** The battle goes on, with a change to what the party sees of it. */
+  const change = (next: (view: ReturnType<typeof viewOf>) => void) =>
     act(() => {
       const game = structuredClone(store.getState().game as GameState);
       game.revision += 1;
-      Object.assign(viewOf(game), { acting: [next], round });
+      next(viewOf(game));
       store.getState().receiveGame(game);
       store
         .getState()
         .receiveTactical({ ...(store.getState().tactical as TacticalState), revision: game.revision });
     });
-  return { ...rendered, api, pass };
+  /** Another combatant's turn starts. */
+  const pass = (next: string) => change((now) => (now.acting = [next]));
+  return { ...rendered, api, change, pass };
 }
 
 const party = () => within(screen.getByRole('region', { name: 'Party' }));
@@ -103,9 +147,15 @@ const slot = (name: string) => screen.queryByRole('region', { name: `${name}'s t
 
 /** Clicks or taps a figure on the board. */
 function clickFigure(id: string, pointerType = 'mouse') {
+  const square = useTacticalUi.getState().board?.tokens.get(id)?.square;
+  if (!square) throw new Error('The board has no such figure.');
+  return clickSquare([square[0], square[1]], pointerType);
+}
+
+/** Clicks or taps a square of the board. */
+function clickSquare(square: [number, number], pointerType = 'mouse') {
   const { board } = useTacticalUi.getState();
-  const square = board?.tokens.get(id)?.square;
-  if (!board || !square) throw new Error('The board has no such figure.');
+  if (!board) throw new Error('The stage has no board.');
   act(() => {
     board.setFollow(false);
     board.centreOn(square);
@@ -125,21 +175,9 @@ function clickFigure(id: string, pointerType = 'mouse') {
 
 describe("another member's card on your member's turn", () => {
   it('opens under its row and closes with it, and the aim goes on', async () => {
-    const { user } = show([BRENNA]);
-    act(() =>
-      usePickState.setState({
-        pick: {
-          kind: 'target',
-          memberId: BRENNA,
-          name: 'Charm Person',
-          option: {},
-          candidates: [],
-          standing: [],
-          picks: [],
-        } as unknown as Pick,
-      }),
-    );
-    const aiming = usePickState.getState().pick;
+    const { user } = show([BRENNA], { magic: [MISSILE] });
+    aim();
+    expect(aimed()).toBe('Magic Missile');
     expect(row('Osric')).toHaveAttribute('aria-expanded', 'false');
     await user.click(row('Osric'));
     const open = card('Osric');
@@ -152,11 +190,11 @@ describe("another member's card on your member's turn", () => {
     expect(within(open as HTMLElement).queryByText('Osric')).not.toBeInTheDocument();
     expect(within(open as HTMLElement).queryByRole('button')).not.toBeInTheDocument();
     expect(slot('Brenna')).toBeInTheDocument();
-    expect(usePickState.getState().pick).toBe(aiming);
+    expect(aimed()).toBe('Magic Missile');
     await user.click(row('Osric'));
     expect(card('Osric')).not.toBeInTheDocument();
     expect(row('Osric')).toHaveAttribute('aria-expanded', 'false');
-    expect(usePickState.getState().pick).toBe(aiming);
+    expect(aimed()).toBe('Magic Missile');
   });
 
   it.each(['dead', 'living'])(
@@ -233,6 +271,72 @@ describe("another member's card on your member's turn", () => {
     await user.click(sheet.getByRole('button', { name: 'Expand' }));
     expect(card('Osric')).toBeInTheDocument();
     expect(slot('Brenna')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a figure', OSRIC],
+    ['a square with nothing to do on it', null],
+  ])('forgets a first tap on a square after a tap on %s', async (_, figure) => {
+    const { api, store } = show([BRENNA]);
+    const moves = store.getState().tactical?.turns[BRENNA]?.moves ?? [];
+    const [move] = moves;
+    if (!move) throw new Error('The fixture offers no move.');
+    const square: [number, number] = [move.square[0], move.square[1]];
+    await clickSquare(square, 'touch');
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    await (figure === null ? clickSquare([0, 0], 'touch') : clickFigure(figure, 'touch'));
+    // This tap is a first one again.
+    await clickSquare(square, 'touch');
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    await clickSquare(square, 'touch');
+    expect(api.sendCommand).toHaveBeenCalledOnce();
+  });
+
+  it('forgets a first tap on a target after a tap on the floor', async () => {
+    const { api } = show([BRENNA], { magic: [MISSILE] });
+    aim();
+    await clickFigure('monster-0001', 'touch');
+    await clickSquare([0, 0], 'touch');
+    await clickFigure('monster-0001', 'touch');
+    expect(aimed()).toBe('Magic Missile');
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    await clickFigure('monster-0001', 'touch');
+    expect(api.sendCommand).toHaveBeenCalledOnce();
+  });
+
+  it('closes when its member leaves the battle, and opens again for the one who left', async () => {
+    const { user, change } = show([BRENNA], { side: true });
+    await user.click(row('Osric'));
+    expect(card('Osric')).toBeInTheDocument();
+    change((view) => {
+      view.combatants = view.combatants.filter(({ id }) => id !== OSRIC);
+      view.left = [...view.left, OSRIC];
+    });
+    expect(row('Osric')).toHaveAccessibleName('Osric, left the battle');
+    expect(card('Osric')).not.toBeInTheDocument();
+    await user.click(row('Osric'));
+    expect(card('Osric')).toBeInTheDocument();
+  });
+
+  it('closes when its member can take your orders', async () => {
+    const { user, change } = show([BRENNA], { side: true });
+    await user.click(row('Wren'));
+    expect(card('Wren')).toBeInTheDocument();
+    change((view) => (view.acting = [BRENNA, WREN]));
+    await waitFor(() => expect(card('Wren')).not.toBeInTheDocument(), { timeout: HOLD_GRACE_MS + 1000 });
+    expect(row('Wren')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it.each([
+    ["a friend's member acts", [OSRIC]],
+    ['nobody in the party acts', []],
+  ])('closes when none of your members acts and %s', async (_, acting) => {
+    const { user, change } = show([BRENNA], { side: true });
+    await user.click(row('Osric'));
+    expect(card('Osric')).toBeInTheDocument();
+    change((view) => (view.acting = [...acting]));
+    await waitFor(() => expect(card('Osric')).not.toBeInTheDocument(), { timeout: HOLD_GRACE_MS + 1000 });
+    expect(row('Osric')).toHaveAttribute('aria-pressed');
   });
 
   it('gives way to another card, and opens with a number key', async () => {
