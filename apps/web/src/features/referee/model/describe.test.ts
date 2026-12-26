@@ -32,6 +32,19 @@ describe('the adventure parts osrlib 2.19.0 to 2.21.0 add', () => {
   });
 });
 
+describe('a trigger that clears a room', () => {
+  it('names the room', () => {
+    const ctx = { ...emptyContext(), areas: {} };
+    const clear = {
+      command_type: 'resolve_area',
+      dungeon_id: 'priory',
+      level_number: 1,
+      area_id: 'bone_hall',
+    } as unknown as Consequence;
+    expect(consequenceText(clear, ctx, null)).toMatch(/^Clear .*bone hall.* of monsters\.$/i);
+  });
+});
+
 describe('a trigger that spawns creatures', () => {
   const ctx = emptyContext();
 

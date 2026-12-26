@@ -214,8 +214,9 @@ export function transition(spec) {
 }
 
 // A wandering table rolled on `dice` (default `1d20`), such as `2d6` or `1d100`. `rows` lists [lowest total, highest
-// total, name, monster ids or 'npc:basic', count], and each row becomes one row of the table that covers its range of
-// totals. The rows have to cover every total of the dice in order, from the number of dice to the highest total, with
+// total, name, monster ids or 'npc:basic', count, condition], and each row becomes one row of the table that covers its
+// range of totals. The condition is optional. While it doesn't hold, the row brings nothing, so use it for creatures
+// that can be gone for good. The rows have to cover every total of the dice in order, from the number of dice to the highest total, with
 // no gap and no overlap. bxapi decides which dice it accepts.
 export function wanderingTable(id, label, level, rows, { dice = '1d20' } = {}) {
   const parsed = /^(\d*)d(\d+)$/i.exec(dice);
@@ -224,7 +225,7 @@ export function wanderingTable(id, label, level, rows, { dice = '1d20' } = {}) {
   const lowest = count;
   const highest = count * Number(parsed[2]);
   let next = lowest;
-  const out = rows.map(([from, to, name, what, number]) => {
+  const out = rows.map(([from, to, name, what, number, requires]) => {
     if (to < from) {
       throw new Error(`wandering table ${id}: the row for ${from} to ${to} ends before it starts`);
     }
@@ -243,6 +244,7 @@ export function wanderingTable(id, label, level, rows, { dice = '1d20' } = {}) {
       entry,
       count_dice: typeof number === 'number' ? null : number,
       count_fixed: typeof number === 'number' ? number : null,
+      ...(requires === undefined ? {} : { requires }),
     };
   });
   if (next !== highest + 1) {

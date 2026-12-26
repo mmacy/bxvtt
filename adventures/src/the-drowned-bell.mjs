@@ -29,11 +29,14 @@ import { named } from './named-monsters.mjs';
 
 const DUNGEON = 'priory';
 
-// Each of these texts holds in two states: once the creature is beaten, and once a referee clears the room.
+// Whether the creatures that can leave for good are still about.
+const GASHNAK_LEADS = flagEquals('priory.gashnak', 'beaten', { negate: true });
+const PRIOR_WALKS = flagEquals('priory.prior', 'laid_to_rest', { negate: true });
+const SLUICE_SHUT = flagEquals('priory.sluice', 'open', { negate: true });
+
+// This text holds in two states: once Gashnak is beaten, and once his room is clear.
 const GASHNAK_GONE =
   'A cramped room with a real bed and a carved chair. This was the cell of Gashnak One-Ear, the hobgoblin who led the Red Thumbs. An iron-bound chest stands at the foot of the bed.';
-const HOARD_UNGUARDED =
-  'Rotten bags lie in the black water beside the bell, and a round shield shows under the surface.';
 
 // Level 1: the undercroft beneath the ruined cloister.
 const level1 = new LevelBuilder({
@@ -280,7 +283,7 @@ level1
       'A cramped room with a real bed and a carved chair. Gashnak One-Ear, the hobgoblin who leads the Red Thumbs, keeps his best plunder here. An iron-bound chest stands at the foot of the bed.',
     description_when: [
       {
-        condition: flagEquals('priory.gashnak', 'dead'),
+        condition: flagEquals('priory.gashnak', 'beaten'),
         text: GASHNAK_GONE,
       },
       {
@@ -289,7 +292,7 @@ level1
       },
     ],
     referee_notes:
-      "While his goblins can see him, Gashnak offers no terms. Alone and hurt, he bargains: he offers the iron key from his chest, which he can't use, for his life. Osric Penn, a pilgrim, lies roped and gagged under the bed. He joins the party when Gashnak dies. If the party finds him while Gashnak lives, add him to the party yourself.",
+      "While his goblins can see him, Gashnak offers no terms. Alone and hurt, he bargains: he offers the iron key from his chest, which he can't use, for his life. Osric Penn, a pilgrim, lies roped and gagged under the bed. He joins the party when Gashnak is slain or flees. If the party finds him before then, add him to the party yourself.",
     encounter: monsters([
       ['gashnak', 1],
       ['goblin', 2],
@@ -397,10 +400,7 @@ level1
           featureUse({
             id: 'ask_red_thumbs',
             label: 'Ask about the Red Thumbs',
-            shown_when: [
-              keyedGroup(DUNGEON, 1, 'drain_warren', 'calm'),
-              flagEquals('priory.gashnak', 'dead', { negate: true }),
-            ],
+            shown_when: [keyedGroup(DUNGEON, 1, 'drain_warren', 'calm'), GASHNAK_LEADS],
             narrative: {
               success:
                 '"Red Thumbs," the kobolds hiss, and every spear swings south. "Past the long sleeping hall. Chief\'s room." Nobody offers to show you the way.',
@@ -410,10 +410,7 @@ level1
             id: 'trade_food',
             label: 'Trade food for news',
             price: { items: [{ item_id: 'rations_standard', quantity: 3 }] },
-            shown_when: [
-              keyedGroup(DUNGEON, 1, 'drain_warren', 'calm'),
-              flagEquals('priory.sluice', 'open', { negate: true }),
-            ],
+            shown_when: [keyedGroup(DUNGEON, 1, 'drain_warren', 'calm'), SLUICE_SHUT],
             narrative: {
               success:
                 'The food is gone almost before it touches the stone. Then the oldest kobold scratches a wheel in the dirt, and a stair beside it. "Big wheel, in the wet rooms below," she says. "It lets the water out of the deep stair."',
@@ -644,7 +641,7 @@ level2
       },
     ],
     referee_notes:
-      "Opening or forcing either door of the vault can spring its trap, a heavy dart from a hole between the tiles. It strikes the first character in the marching order, or the character who forced the door. Opening the casket can spring its own trap, a jet of scalding steam from the pipe in the shelf. Taking the Hand out brings three skeletons, the vault's last guardians, out of the walls. The door in the south wall isn't locked.",
+      "Opening or forcing either door of the vault can spring its trap, a heavy dart from a hole between the tiles. It strikes the first character in the marching order, or the character who forced the door. Opening the casket can spring its own trap, a jet of scalding steam from the pipe in the shelf. Taking the Hand out brings three skeletons, the vault's last guardians, out of the walls. Once the prior is at rest, only their bones fall out. The door in the south wall isn't locked.",
     trap: trap({ kind: 'room', trigger: 'open', damage_dice: '1d8', save: save('wands') }),
     features: [
       {
@@ -725,7 +722,7 @@ level2
     id: 'sluice_room',
     name: 'Sluice room',
     description:
-      'A great wooden winch fills this room. Its chains run down through a slot in the floor, and you can hear water moving below. The iron pawl that holds the winch is rusted almost through.',
+      'A great wooden winch fills this room. Its chains run down through a slot in the floor, drawn tight, and you can hear water pressing against something below. The iron pawl that holds the winch is rusted almost through.',
     description_when: [
       {
         condition: flagEquals('priory.sluice', 'open'),
@@ -733,7 +730,21 @@ level2
       },
     ],
     referee_notes:
-      "The sluice runs the moment the party walks in: the rotten pawl gives way, the flooded stair drains, and the gate to the cistern opens. The party can't stop it or undo it.",
+      "The winch holds the sluice shut. When the party turns it, the rotten pawl gives way, the flooded stair drains, and the gate to the cistern opens. It works once, and the party can't undo it.",
+    features: [
+      {
+        id: 'winch',
+        kind: 'custom',
+        description: 'The winch stands as tall as a man, with worn wooden bars to turn it by.',
+        description_when: [
+          {
+            condition: flagEquals('priory.sluice', 'open'),
+            text: 'The winch stands as tall as a man. Its drum is bare, and its worn wooden bars spin at a touch.',
+          },
+        ],
+        use: featureUse({ id: 'turn_winch', label: 'Turn the winch', shown_when: [SLUICE_SHUT] }),
+      },
+    ],
   })
   .area('M', {
     id: 'fungus_gallery',
@@ -919,6 +930,22 @@ level3
         text: 'The stair ends in a chamber still ankle-deep in water. Weed and drowned rushes cling to every surface. The bell to the south is silent.',
       },
     ],
+    referee_notes:
+      'The sluice gate holds the water in the stair above. A party that came down through the crack in the tilted crypt finds the gate shut until somebody turns the winch in the sluice room.',
+    features: [
+      {
+        id: 'sluice_gate',
+        kind: 'custom',
+        description:
+          'An iron sluice gate closes the foot of the stair. Black water weeps around its edges, and chains run from it up into the roof.',
+        description_when: [
+          {
+            condition: flagEquals('priory.sluice', 'open'),
+            text: 'An iron sluice gate stands open at the foot of the stair, hung with weed.',
+          },
+        ],
+      },
+    ],
   })
   .area('N', {
     id: 'drowned_nave',
@@ -1003,7 +1030,7 @@ level3
         id: 'key_stone',
         kind: 'construction_trick',
         description:
-          'The ramp of fallen masonry rests on one wedged block. Pull that block out and the whole ramp comes down, sealing the gap to the crypts.',
+          'The ramp of fallen masonry looks ready to slide, but every block is wedged fast against the next. It has settled, and it bears your weight.',
       },
     ],
   })
@@ -1038,13 +1065,9 @@ level3
         condition: keyedGroup(DUNGEON, 3, 'bell_pit', 'gone'),
         text: 'The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age, her tongue still hanging inside her.',
       },
-      {
-        condition: flagEquals('priory.prior', 'laid_to_rest'),
-        text: 'The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age, her tongue still hanging inside her. Robed shapes stand around her in the water.',
-      },
     ],
     referee_notes:
-      'The prior is ready for the party when it comes in. He fights until he is destroyed, and when he falls, the bell stops for good.',
+      'The prior is ready for the party when it comes in. He fights until he is destroyed or turned, and then the bell stops for good. The other two crumble when the fight ends. If he falls while they still stand, they fight on with no referee, and you can end the encounter there.',
     encounter: monsters(
       [
         ['drowned_prior', 1],
@@ -1071,12 +1094,8 @@ level3
         description_emptied: 'Empty bags rot in the black water beside the bell.',
         description_when: [
           {
-            condition: flagEquals('priory.prior', 'laid_to_rest'),
-            text: HOARD_UNGUARDED,
-          },
-          {
             condition: keyedGroup(DUNGEON, 3, 'bell_pit', 'gone'),
-            text: HOARD_UNGUARDED,
+            text: 'Rotten bags lie in the black water beside the bell, and a round shield shows under the surface.',
           },
         ],
         coins: { gp: 600, sp: 1000 },
@@ -1114,6 +1133,9 @@ level3
     to_level_number: 2,
     to_position: [19, 16],
     to_facing: 'north',
+    requires: gate(flagEquals('priory.sluice', 'open'), {
+      refusal: 'An iron sluice gate closes the foot of the stair, and black water weeps around its edges.',
+    }),
   })
   .transition({
     kind: 'passage',
@@ -1126,27 +1148,28 @@ level3
   });
 
 // ---------------------------------------------------------------------------------------------
-// Wandering monsters.
+// Wandering monsters. The goblins stop wandering once Gashnak is beaten, the dead once the prior is at rest, and the
+// kobolds once their warren is empty.
 
 const undercroftTable = wanderingTable('priory_undercroft', 'The Undercroft', 1, [
   [1, 3, 'Giant rats', 'giant_rat', '1d6'],
-  [4, 6, 'Red Thumb goblins', 'goblin', '1d4'],
-  [7, 8, 'Drain Folk kobolds', 'kobold', '1d6'],
+  [4, 6, 'Red Thumb goblins', 'goblin', '1d4', GASHNAK_LEADS],
+  [7, 8, 'Drain Folk kobolds', 'kobold', '1d6', keyedGroup(DUNGEON, 1, 'drain_warren', 'present')],
   [9, 10, 'Fire beetles', 'fire_beetle', '1d2'],
   [11, 12, 'Stirges', 'stirge', '1d4'],
-  [13, 14, 'Skeletons', 'skeleton', '1d3'],
+  [13, 14, 'Skeletons', 'skeleton', '1d3', PRIOR_WALKS],
   [15, 17, 'Giant centipedes', 'centipede_giant', '1d3'],
   [18, 18, 'Rival adventurers', 'npc:basic', 3],
   [19, 20, 'Wreck robbers', 'bandit', '1d4'],
 ]);
 
 const cryptTable = wanderingTable('priory_crypts', 'The Crypts', 2, [
-  [1, 4, 'Skeletons', 'skeleton', '1d4'],
-  [5, 7, 'Zombies', 'zombie', '1d2'],
+  [1, 4, 'Skeletons', 'skeleton', '1d4', PRIOR_WALKS],
+  [5, 7, 'Zombies', 'zombie', '1d2', PRIOR_WALKS],
   [8, 9, 'Giant centipedes', 'centipede_giant', '1d4'],
-  [10, 11, 'Crab spider', 'crab_spider', 1],
+  [10, 11, 'Oil beetle', 'oil_beetle', 1],
   [12, 13, 'Giant rats', 'giant_rat', '2d4'],
-  [14, 15, 'Red Thumb goblins', 'goblin', '1d4'],
+  [14, 15, 'Red Thumb goblins', 'goblin', '1d4', GASHNAK_LEADS],
   [16, 17, 'Fire beetles', 'fire_beetle', '1d3'],
   [18, 18, 'Ghoul', 'ghoul', 1],
   [19, 19, 'Rival adventurers', 'npc:basic', 3],
@@ -1154,10 +1177,10 @@ const cryptTable = wanderingTable('priory_crypts', 'The Crypts', 2, [
 ]);
 
 const belfryTable = wanderingTable('priory_belfry', 'The Drowned Belfry', 3, [
-  [1, 6, 'Drowned brothers', 'zombie', '1d3'],
-  [7, 10, 'Skeletons', 'skeleton', '1d4'],
+  [1, 6, 'Drowned brothers', 'zombie', '1d3', PRIOR_WALKS],
+  [7, 10, 'Skeletons', 'skeleton', '1d4', PRIOR_WALKS],
   [11, 13, 'Giant toads', 'toad_giant', '1d2'],
-  [14, 15, 'Crab spiders', 'crab_spider', '1d2'],
+  [14, 15, 'Oil beetles', 'oil_beetle', '1d2'],
   [16, 17, 'Ghoul', 'ghoul', 1],
   [18, 20, 'Fire beetles', 'fire_beetle', '1d3'],
 ]);
@@ -1270,14 +1293,43 @@ const triggerSpec = (id, when, consequences, beats, extra = {}) => ({
   narrative: narrative(beats),
   ...extra,
 });
-// A trigger that sets a flag when the party takes an item, or a valuable with an id, and tells nobody.
-const takenSpec = (id, item_id, key, value) =>
+const setFlag = (key, value) => ({ command_type: 'set_flag', source: null, key, value });
+// Clears a room of the monsters keyed to it, whether or not the party has met them.
+const clearRoom = (level_number, area_id) => ({
+  command_type: 'resolve_area',
+  source: null,
+  dungeon_id: DUNGEON,
+  level_number,
+  area_id,
+});
+// Opens a door for good. A door that was stuck doesn't stick again if somebody shuts it.
+const openDoor = (level_number, [x, y], direction, state) => ({
+  command_type: 'set_door_state',
+  source: null,
+  dungeon_id: DUNGEON,
+  level_number,
+  x,
+  y,
+  direction,
+  open: true,
+  wedged: null,
+  discovered: null,
+  unlocked: null,
+  ...state,
+});
+// A trigger that opens the stuck doors of a room for good once the party has been inside. A stuck door sticks again
+// each time it swings shut, and these are on the ways that a party goes more than once. It has no
+// text, because the referee reads which door it opens from the trigger, and the players see the door stand open.
+const doorFreed = (id, level_number, area_id, doors) =>
   triggerSpec(
     id,
-    { pattern_type: 'item_acquired', item_id },
-    [{ command_type: 'set_flag', source: null, key, value }],
+    areaEntered(level_number, area_id),
+    doors.map(([cell, direction]) => openDoor(level_number, cell, direction, { unstuck: true })),
     {},
   );
+// A trigger that sets a flag when the party takes an item, or a valuable with an id, and tells nobody.
+const takenSpec = (id, item_id, key, value) =>
+  triggerSpec(id, { pattern_type: 'item_acquired', item_id }, [setFlag(key, value)], {});
 
 const payload = {
   name: 'The Drowned Bell',
@@ -1287,7 +1339,7 @@ const payload = {
     "On still nights, the people of Hollin Ferry hear a bell tolling under the Grey Mere, from the sunken priory on Corvane's Holm. Since it began, the drowned dead have been seen walking on the causeway.",
   hooks: [
     "Mother Aldis of the temple of the Lantern asks you to bring back the drowned bell's tongue, so the temple can melt it down and end the tolling.",
-    'Reeve Tamsin Hale pays 100 gp for the death of Gashnak One-Ear, the hobgoblin whose goblins rob the ferry.',
+    'Reeve Tamsin Hale pays 100 gp to whoever rids the Holm of Gashnak One-Ear, the hobgoblin whose goblins rob the ferry.',
     'The brothers of the priory kept a famous relic, the Hand of Saint Corvane. Nobody found it after the flood.',
   ],
   party: { min_level: 1, max_level: 1, min_size: 3, max_size: 6 },
@@ -1311,10 +1363,10 @@ const payload = {
         [
           'What happens, in the order most parties meet it:',
           "In the Undercroft, the party meets the Red Thumb goblins and the Drain Folk kobolds. If the party talks with the kobolds, they tell where the Hand lies, where the prior's key is, and how to drain the flooded stair.",
-          "Killing Gashnak One-Ear earns the reeve's bounty, and his surviving goblins check morale. They flee the Holm if they fail. His chest holds the prior's iron key.",
-          "In the Crypts, the key opens the prior's study, whose letter names the prior as the one who rings the bell. The Hand lies in the relic vault below the study.",
-          'Entering the sluice room drains the flooded stair. The crack in the tilted crypt is a second way down.',
-          'In the Drowned Belfry, the prior waits in the bell pit. Destroying him silences the bell, and the tongue of the bell is the proof Mother Aldis wants.',
+          "Beating Gashnak One-Ear, whether he dies or flees, earns the reeve's bounty. His surviving goblins check morale, and flee the Holm if they fail. His chest holds the prior's iron key.",
+          "In the Crypts, the key opens the prior's study, whose letter shows that the prior stayed with the bell. The Hand lies in the relic vault below the study.",
+          'Turning the winch in the sluice room drains the flooded stair. The crack in the tilted crypt is a second way down.',
+          'In the Drowned Belfry, the prior waits in the bell pit. Destroying or turning him silences the bell, and the tongue of the bell is the proof Mother Aldis wants.',
         ],
         'Each quest pays when the party comes back to Hollin Ferry with what it promised. The bell quest needs both the prior destroyed and the tongue of Mercy brought home, and completing it ends the adventure.',
       ),
@@ -1331,14 +1383,14 @@ const payload = {
     section(
       'approach',
       '',
-      'The ferryman rows the party from Hollin Ferry to the landing stage on the Holm, and back again whenever it pays him. On the way out he talks about the Hand of Saint Corvane. From the water the party sees the roofless cloister and the stump of the tower, and near the Holm the drowned causeway shows as a line of stones just under the surface.',
+      'The ferryman rows the party from Hollin Ferry to the landing stage on the Holm, and back again whenever it wants to go. He takes no fare. On the way out he talks about the Hand of Saint Corvane. From the water the party sees the roofless cloister and the stump of the tower, and near the Holm the drowned causeway shows as a line of stones just under the surface.',
     ),
     section(
       'aftermath',
       'After the bell',
       prose(
         "With the prior destroyed, the bell is silent, and every skeleton and zombie on the Holm crumbles. Hollin Ferry's temple bell rings again that night.",
-        'If the party brings back the Hand, the temple sets it in a new niche, and the pilgrims begin to come again. If Gashnak lives, the Red Thumbs creep back into the Undercroft within a month and the ferry is robbed again. If the party spared the kobolds, they ask it to speak for them in Hollin Ferry, so that they can sell eels at the market.',
+        'If the party brings back the Hand, the temple sets it in a new niche, and the pilgrims begin to come again. If the party never beat Gashnak, the Red Thumbs creep back into the Undercroft within a month and the ferry is robbed again. If the party spared the kobolds, they ask it to speak for them in Hollin Ferry, so that they can sell eels at the market.',
         "The ledgers in the prior's study show that the priory owned land along the north shore. Whoever carries them to the bishop may start a quarrel over who owns it now.",
       ),
     ),
@@ -1352,7 +1404,7 @@ const payload = {
     npc(
       'tamsin-hale',
       'Reeve Tamsin Hale',
-      'Runs Hollin Ferry and its ferry. Practical, and short of money. She wants Gashnak dead because his goblins rob the ferry, and she cares about the bell only because it keeps travellers away.',
+      'Runs Hollin Ferry and its ferry. Practical, and short of money. She wants Gashnak gone because his goblins rob the ferry, and she cares about the bell only because it keeps travellers away.',
     ),
     npc(
       'the-ferryman',
@@ -1430,7 +1482,7 @@ const payload = {
   town: {
     name: 'Hollin Ferry',
     description:
-      "A huddle of reed-thatched houses and smokehouses on the shore of the Grey Mere. A flat-bottomed ferry crosses to Corvane's Holm when the ferryman can be paid to go. The temple of the Lantern stands at the top of the street, and its own bell has hung silent since the drowned bell began to toll.",
+      "A huddle of reed-thatched houses and smokehouses on the shore of the Grey Mere. A flat-bottomed ferry crosses to Corvane's Holm and back. The temple of the Lantern stands at the top of the street, and its own bell has hung silent since the drowned bell began to toll.",
     // Each place has a card of its own, so there is no line for it.
     services: [],
     offered_services: [
@@ -1471,15 +1523,29 @@ const payload = {
         kind: 'custom',
         description:
           'Wat Tarrow the eel-catcher sits by the fire in the Smoked Eel, turning an empty mug in his hands.',
-        use: featureUse({
-          id: 'buy_drink',
-          label: 'Buy Wat a drink',
-          price: { value_cp: 50 },
-          narrative: {
-            success:
-              'Wat drinks before he talks. "I saw them at dusk, on the old causeway. Two, in robes, up to their knees and in no hurry." He wipes his mouth. "Little scaly folk live in the priory drains. They were there before the flood, and they never robbed a trap of mine. It\'s the goblins that rob us."',
-          },
-        }),
+        // He has another answer once Gashnak is beaten, and the button is the same.
+        uses: [
+          featureUse({
+            id: 'buy_drink',
+            label: 'Buy Wat a drink',
+            price: { value_cp: 50 },
+            shown_when: [GASHNAK_LEADS],
+            narrative: {
+              success:
+                'Wat drinks before he talks. "I saw them at dusk, on the old causeway. Two, in robes, up to their knees and in no hurry." He wipes his mouth. "Little scaly folk live in the priory drains. They were there before the flood, and they never robbed a trap of mine. It\'s the goblins that rob us."',
+            },
+          }),
+          featureUse({
+            id: 'buy_drink_after_gashnak',
+            label: 'Buy Wat a drink',
+            price: { value_cp: 50 },
+            shown_when: [flagEquals('priory.gashnak', 'beaten')],
+            narrative: {
+              success:
+                'Wat drinks before he talks. "I saw them at dusk, on the old causeway. Two, in robes, up to their knees and in no hurry." He wipes his mouth. "Little scaly folk live in the priory drains. They were there before the flood, and they never robbed a trap of mine. One-Ear\'s goblins did that, and now they have no One-Ear."',
+            },
+          }),
+        ],
       }),
     ],
     referee_notes: prose(
@@ -1598,7 +1664,7 @@ const payload = {
             ],
             'This is the lower church of the priory, which sank when the bell tower fell. The prior and his drowned brothers are here, and so is the bell.',
           ),
-          wandering: { chance_in_six: 2, interval_turns: 2, table: belfryTable },
+          wandering: { chance_in_six: 1, interval_turns: 2, table: belfryTable },
           guidance:
             'Everything here is wet, dark, and slow. Water hides the floor, so describe every step as uncertain. The prior is no thinking villain: he is a drowned miser who cannot let go of his bell and his gold. When he falls, the bell stops, and the silence afterward should feel enormous.',
         }),
@@ -1629,24 +1695,35 @@ const payload = {
       journal:
         "The ferry grounds at the landing stage of Corvane's Holm. As you step ashore, a bell tolls once, somewhere beneath your feet.",
     }),
-    triggerSpec('drain_folk_talk', { pattern_type: 'area_entered', ...areaEntered(1, 'drain_warren') }, [], {
-      fired:
-        "The kobolds will talk if the party lets them. They know where the Hand lies, that the prior's key is in Gashnak's chest, and how to drain the flooded stair.",
-      journal:
-        "The kobolds jabber in broken Common: Red Thumbs steal their eels. The big-bell man lives under the water. The brothers' shining hand sleeps under the old prior's room, and his key is in the goblin chief's box.",
-    }),
+    // It fires only for kobolds who are there to talk, and only while the Hand still lies where they say.
+    triggerSpec(
+      'drain_folk_talk',
+      areaEntered(1, 'drain_warren'),
+      [],
+      {
+        fired:
+          "The kobolds will talk if the party lets them. They know where the Hand lies, that the prior's key went into Gashnak's chest, and how to drain the flooded stair.",
+        journal:
+          "The kobolds jabber in broken Common: Red Thumbs steal their eels. The big-bell man lies under the water. The brothers' shining hand sleeps under the old prior's room, and his key went into the goblin chief's box.",
+      },
+      {
+        conditions: [
+          keyedGroup(DUNGEON, 1, 'drain_warren', 'present'),
+          flagEquals('priory.hand', 'taken', { negate: true }),
+        ],
+      },
+    ),
     triggerSpec(
       'gashnak_falls',
       { pattern_type: 'monster_defeated', template_id: 'gashnak' },
       [
-        { command_type: 'set_flag', source: null, key: 'priory.gashnak', value: 'dead' },
+        setFlag('priory.gashnak', 'beaten'),
         { command_type: 'join_party', source: null, character_ref: 'osric-penn' },
       ],
       {
         fired:
-          "Gashnak is dead. The surviving goblins check morale at a penalty and flee the Holm if they fail. Osric Penn, the pilgrim under his bed, joins the party if he hasn't already.",
-        journal:
-          'Gashnak One-Ear is dead. Without him, the Red Thumbs will not hold the undercroft for long.',
+          "Gashnak is dead, or he has fled the Holm for good. The surviving goblins check morale at a penalty. If they fail, they flee too, and you clear their rooms. Osric Penn, the pilgrim under his bed, joins the party if he hasn't already.",
+        journal: 'Gashnak One-Ear is beaten, and the Red Thumbs have no chief.',
       },
     ),
     // His rescue has its own trigger, so the journal is right when the referee adds him by hand too. The flag keeps
@@ -1654,18 +1731,18 @@ const payload = {
     triggerSpec(
       'pilgrim_freed',
       { pattern_type: 'member_joined', character_ref: 'osric-penn', kind: null },
-      [{ command_type: 'set_flag', source: null, key: 'priory.pilgrim', value: 'freed' }],
+      [setFlag('priory.pilgrim', 'freed')],
       {
         fired:
           "Osric Penn is free. He won't fight, and he leaves the party when it gets back to Hollin Ferry.",
         journal:
-          'You cut the ropes from Osric Penn, a pilgrim the Red Thumbs dragged off the ferry nine days ago. He asks you to see him safe to Hollin Ferry, and he flinches when the bell tolls.',
+          'You cut the ropes from Osric Penn, a pilgrim the Red Thumbs dragged off the ferry nine days ago. He has lain listening to the bell ever since, and he asks you to see him safe to Hollin Ferry.',
       },
     ),
     triggerSpec(
       'pilgrim_dies',
       { pattern_type: 'member_died', character_ref: 'osric-penn' },
-      [{ command_type: 'set_flag', source: null, key: 'priory.pilgrim', value: 'dead' }],
+      [setFlag('priory.pilgrim', 'dead')],
       {
         fired: 'Osric Penn is dead. His body stays in the party until you remove it.',
         journal: 'Osric Penn is dead. He wanted only to see Hollin Ferry again.',
@@ -1687,28 +1764,13 @@ const payload = {
     }),
     triggerSpec(
       'sluice_runs',
-      { pattern_type: 'area_entered', ...areaEntered(2, 'sluice_room') },
-      [
-        { command_type: 'set_flag', source: null, key: 'priory.sluice', value: 'open' },
-        {
-          command_type: 'set_door_state',
-          source: null,
-          dungeon_id: DUNGEON,
-          level_number: 2,
-          x: 6,
-          y: 17,
-          direction: 'east',
-          open: true,
-          wedged: null,
-          discovered: null,
-          unlocked: true,
-        },
-      ],
+      { pattern_type: 'feature_used', dungeon_id: DUNGEON, level_number: 2, feature_id: 'winch' },
+      [setFlag('priory.sluice', 'open'), openDoor(2, [6, 17], 'east', { unlocked: true })],
       {
         fired:
           'The sluice has run. The flooded stair is now open, and so is the gate between the sluice room and the cistern.',
         journal:
-          'The rotten pawl snaps under your weight. The winch spins, the chains roar down through the floor, and somewhere to the east a great mass of water drains away with a long, sucking groan. The sluice gate in the east wall swings open.',
+          'The rotten pawl snaps, and the bars tear out of your hands. The winch spins, the chains roar down through the floor, and somewhere to the east a great mass of water drains away with a long, sucking groan. The gate in the east wall stands open.',
       },
     ),
     triggerSpec(
@@ -1724,17 +1786,30 @@ const payload = {
           distance_feet: 20,
         },
         { command_type: 'check_loyalty', source: null, member_id: '@retainers', modifier: 0 },
-        { command_type: 'set_flag', source: null, key: 'priory.hand', value: 'taken' },
+        setFlag('priory.hand', 'taken'),
       ],
       {
         fired:
           'Three skeletons, the last guardians of the relic, climb out of the walls of the vault. Every retainer checks loyalty.',
         journal: 'As the Hand leaves its casket, the blue tiles crack, and bony arms reach out of the walls.',
       },
+      { conditions: [PRIOR_WALKS] },
+    ),
+    triggerSpec(
+      'hand_taken_in_peace',
+      { pattern_type: 'item_acquired', item_id: 'hand_of_saint_corvane' },
+      [setFlag('priory.hand', 'taken')],
+      {
+        fired:
+          'The prior is at rest, so the three guardians of the relic never rise. Their bones fall out of the walls of the vault.',
+        journal:
+          'As the Hand leaves its casket, the blue tiles crack. Old bones slide out of the walls and lie still.',
+      },
+      { conditions: [flagEquals('priory.prior', 'laid_to_rest')] },
     ),
     triggerSpec(
       'choir_toll',
-      { pattern_type: 'area_entered', ...areaEntered(3, 'choir') },
+      areaEntered(3, 'choir'),
       [],
       {
         fired:
@@ -1743,19 +1818,36 @@ const payload = {
           'Beyond the south doors the bell tolls once, close and loud, and the water under the planks shivers.',
       },
       // The bell is silent once the prior is laid to rest.
-      { repeatable: true, conditions: [flagEquals('priory.prior', 'laid_to_rest', { negate: true })] },
+      { repeatable: true, conditions: [PRIOR_WALKS] },
     ),
     triggerSpec(
       'prior_falls',
       { pattern_type: 'monster_defeated', template_id: 'drowned_prior' },
-      [{ command_type: 'set_flag', source: null, key: 'priory.prior', value: 'laid_to_rest' }],
+      // The dead who still stand crumble in every room that holds them, met or not. This fires when the prior's fight
+      // ends, because the game reports no defeat before then, so the room he fought in can be cleared too.
+      [
+        setFlag('priory.prior', 'laid_to_rest'),
+        clearRoom(1, 'bone_hall'),
+        clearRoom(2, 'brothers_crypt'),
+        clearRoom(2, 'founders_tomb'),
+        clearRoom(3, 'drowned_nave'),
+        clearRoom(3, 'bell_pit'),
+      ],
       {
         fired:
-          "The prior is destroyed, and the bell falls silent for good. Every skeleton and zombie on the Holm crumbles where it stands, but they stay in play until you remove them. If only they are left in this fight, end it and clear the room, or the fight starts again the next time the party walks in. Then clear each room where more of them may wait: the bone hall, the brothers' crypt, the founders' tomb, the drowned nave, and the relic vault if its skeletons have come out. Monsters removed this way give no experience. The ghoul is not one of them.",
+          "The prior is destroyed or turned, and the bell falls silent for good. Every skeleton and zombie of the priory crumbles where it stands. The bone hall, the brothers' crypt, the founders' tomb, the drowned nave, and the bell pit are clear, and the dead no longer wander. Monsters removed this way give no experience. The ghoul is not one of them.",
         journal:
-          'The drowned prior sinks into the black water, and for the first time since you landed, the bell is silent.',
+          'The drowned prior sinks into the black water, and for the first time since you landed, the bell is silent. All over the Holm, the dead he called from their graves crumble where they stand.',
       },
     ),
+    doorFreed('bone_hall_door_freed', 1, 'bone_hall', [[[20, 22], 'east']]),
+    doorFreed('wardens_door_freed', 1, 'wardens_cell', [[[26, 15], 'south']]),
+    doorFreed('tomb_doors_freed', 2, 'founders_tomb', [
+      [[19, 3], 'east'],
+      [[22, 5], 'south'],
+    ]),
+    doorFreed('sluice_door_freed', 2, 'sluice_room', [[[5, 15], 'south']]),
+    doorFreed('belfry_door_freed', 3, 'bell_pit', [[[19, 17], 'south']]),
     // Each of these five sets a flag that a room's text reads once the party has taken what the room showed. They
     // have no text, because the players know what they took.
     takenSpec('altar_emptied', 'altar_candlestick', 'priory.altar', 'emptied'),
@@ -1773,17 +1865,17 @@ const payload = {
       activation: null,
       objectives: [
         objective(
-          'kill_gashnak',
-          'Kill Gashnak One-Ear',
+          'beat_gashnak',
+          'Beat Gashnak One-Ear',
           clause({ pattern_type: 'monster_defeated', template_id: 'gashnak' }),
           {
-            narrative: { progress: 'Gashnak One-Ear will rob no more ferries.' },
+            narrative: { progress: 'The Holm is rid of Gashnak One-Ear.' },
           },
         ),
         objective(
           'report_to_reeve',
           'Report to Reeve Tamsin Hale',
-          clause({ pattern_type: 'town_entered' }, [flagEquals('priory.gashnak', 'dead')]),
+          clause({ pattern_type: 'town_entered' }, [flagEquals('priory.gashnak', 'beaten')]),
           {
             narrative: {
               progress: "The reeve hears your story and sends a boy running for the ferry's strongbox.",
@@ -1799,10 +1891,8 @@ const payload = {
       concludes_adventure: false,
       narrative: narrative({
         offer:
-          'Reeve Tamsin Hale has posted a bounty on the ferry house door: 100 gp for the death of Gashnak One-Ear, the hobgoblin whose goblins rob the ferry and the eel traps.',
-        completion:
-          'The reeve counts out the bounty and shakes each of your hands. The ferry will run again.',
-        speaker: 'Reeve Tamsin Hale',
+          'Reeve Tamsin Hale has posted a bounty on the ferry house door: 100 gp to whoever rids the Holm of Gashnak One-Ear, the hobgoblin whose goblins rob the ferry and the eel traps.',
+        completion: 'The reeve counts out the bounty and shakes each of your hands.',
       }),
     },
     {
@@ -1816,9 +1906,12 @@ const payload = {
           clause(areaEntered(2, 'relic_vault')),
           {
             hidden: true,
-            reveal_when: clause(areaEntered(1, 'drain_warren')),
+            reveal_when: clause(areaEntered(1, 'drain_warren'), [
+              keyedGroup(DUNGEON, 1, 'drain_warren', 'present'),
+            ]),
             narrative: {
-              offer: "The kobolds say the shining hand sleeps beneath the old prior's room.",
+              offer:
+                "The kobolds told you that the brothers' shining hand sleeps beneath the old prior's room.",
               progress: 'You have found the relic vault of the priory.',
             },
           },
@@ -1856,7 +1949,6 @@ const payload = {
           "As the ferry grounds, the ferryman tells you about the priory's relic, the Hand of Saint Corvane, lost in the flood. The temple would pay well to have it back.",
         completion:
           'The Hand of Saint Corvane goes back into the temple of the Lantern, and Mother Aldis pays you from the alms box.',
-        speaker: 'the ferryman',
       }),
     },
     {
@@ -1883,7 +1975,7 @@ const payload = {
             reveal_when: clause(areaEntered(2, 'priors_study')),
             narrative: {
               offer:
-                "The prior's unsent letter names the one who rings the bell: Hadric Vole himself, who would not leave his treasure even for the flood.",
+                "The letter on the prior's desk was never sent. In it, Hadric Vole wrote that he would not leave Mercy, his great bell. He never did, and he is the one who rings her.",
               progress: 'Prior Hadric Vole lies still at last.',
             },
           },
@@ -1926,7 +2018,6 @@ const payload = {
           "Mother Aldis asks you to cross to the priory on Corvane's Holm, find the bell that tolls under the water, and bring back its tongue so the temple can melt it down.",
         completion:
           "Mother Aldis lays the iron tongue on the temple anvil and says a long prayer over it. That night the Grey Mere is silent, and the temple's own bell rings for the first time in a month.",
-        speaker: 'Mother Aldis',
       }),
     },
   ],

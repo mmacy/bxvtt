@@ -1188,7 +1188,7 @@ test.describe('the story', () => {
     // Each trigger reads by its title, with what fires it under the title.
     const triggers = storySection(story, 'Triggers');
     const sluice = triggers.getByRole('button', { name: /^Sluice runs/ });
-    await expect(sluice).toContainText('The party enters the sluice room');
+    await expect(sluice).toContainText('The party selects "Turn the winch" in the sluice room');
     await sluice.click();
     await triggers.getByRole('button', { name: 'priory.sluice', exact: true }).click();
     const flagHeader = storySection(story, 'Flags').getByRole('button', { name: /^priory\.sluice/ });
@@ -1210,6 +1210,7 @@ test.describe('the story', () => {
       /^Door to the chapel of Saint Corvane/,
       /^Door to the prior's study/,
       /^Stairs down in the flooded stair/,
+      /^Stairs up in the foot of the flooded stair/,
     ]);
     await gates.getByRole('button', { name: /^Stairs down in the flooded stair/ }).click();
     await expect(gates.getByText('Now: not set.')).toBeVisible();

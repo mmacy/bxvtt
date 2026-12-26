@@ -12,8 +12,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **The Drowned Bell plays with no referee (adventures):** The main events need no referee:
+  - **The winch:** The flooded stair drains when the party selects **Turn the winch** in the sluice room. Before, it drained as the party walked in. A party that comes down the crack in the tilted crypt finds the stair's lower end shut by a sluice gate until then.
+  - **The prior's dead:** When the fight with the drowned prior ends, every skeleton and zombie still standing in the priory crumbles, and the rooms and the journal say so. They give no experience. After that, taking the Hand of Saint Corvane wakes no skeletons.
+  - **Wandering monsters:** The dead stop wandering once the prior is at rest, the Red Thumb goblins once Gashnak is beaten, and the kobolds once their warren is empty. Oil beetles replace the crab spiders, whose bite kills on one failed save. The Drowned Belfry checks at 1 in 6 every 2 turns, as the other levels do, and no longer at 2 in 6.
+  - **Stuck doors:** Five rooms on the ways that a party goes more than once keep their stuck doors open after the first visit.
+
 ### Fixed
 
+- **The sample adventures say only what is true (adventures):** In The Drowned Bell, the bounty, the journal, and Wat Tarrow are right when Gashnak flees as well as when he dies. The lines about the kobolds, the prior's letter, the ferry, the pilgrim, and the ramp in the fallen gallery no longer say something the party can find to be false. In both sample adventures, no quest names a speaker for words that aren't theirs.
+- **The Quests tab says what a trigger waits for and does (`@bxvtt/web`):** A trigger that waits for the party to use something names the act and the room. Before, it read "Something happens in play". A condition that a flag doesn't have a value reads `priory.prior isn't "laid_to_rest"`, where it read as the opposite. A trigger that clears a room names the room.
 - **Rooms in the sample adventures stay true (adventures):** In The Drowned Bell and The Toll at Crookback Bridge, a room no longer describes monsters that have died, fled, or left, treasure the party has taken, or a trap that has sprung. The raised portcullis, the winch, the drained stair, and the silent bell have their own text too. Games that have begun keep the adventure they began with.
 - **Creatures at rest don't surprise the party (adventures):** Where a room's text shows its creatures asleep, dozing, or at rest in plain sight, the party is never surprised by them. The snoring bandits in the bunkroom of The Toll at Crookback Bridge are one example.
 - **The toll collectors leave once Mag Corrie is beaten (adventures):** In The Toll at Crookback Bridge, collectors who had let the party by still sat on their barrels after the journal said that they ran. They now leave the room, as they already did when they were hostile. When they are already gone, the journal no longer says that they throw down their cudgels.

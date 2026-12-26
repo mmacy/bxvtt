@@ -956,7 +956,7 @@ describe('flags in words (referee confirmations)', () => {
     const sluice = describeEvent(flagSet('priory.sluice', 'open'), priory);
     expect(sluice.text).toBe('The flag priory.sluice is now "open".');
     expect(sluice.detail).toBe(
-      'Can be set by the trigger Sluice runs. Checked by the gate Stairs down in the flooded stair.',
+      'Can be set by the trigger Sluice runs. Checked by the gate Stairs down in the flooded stair and the gate Stairs up in the foot of the flooded stair.',
     );
     const toll = extendContextWithReferee(emptyContext(), { adventure: bridge.payload } as never);
     expect(describeEvent(flagSet('bridge.captain', 'beaten'), toll).detail).toMatch(

@@ -114,7 +114,7 @@ The referee map numbers a level's rooms from 1, in the order the level's `areas`
 
 A level's `wandering.table` is either `null` or a table of your own. With `null`, the engine rolls the standard table for the level's `number`. Your own table can use other dice than a d20: set `dice`, and give each row the range of totals it covers, from `roll` to `roll_max`. A row that covers one total has a `roll_max` of `null`. The rows have to cover every total of the dice in order, with no gap and no overlap, and the dice can roll at most 100.
 
-`wanderingTable(id, label, levelNumber, rows, { dice })` writes a table from rows of `[lowest total, highest total, name, monster IDs or 'npc:basic', number appearing]`. It throws an error when the rows leave a gap or overlap:
+`wanderingTable(id, label, levelNumber, rows, { dice })` writes a table from rows of `[lowest total, highest total, name, monster IDs or 'npc:basic', number appearing, condition]`. The condition is optional. While it doesn't hold, the row brings no monsters. Give one to creatures that can be gone for good, so that a band doesn't wander after its chief is beaten. The function throws an error when the rows leave a gap or overlap:
 
 ```js
 const deck = wanderingTable(
@@ -122,9 +122,9 @@ const deck = wanderingTable(
   'The Deck',
   1,
   [
-    [2, 2, 'Crab spider', 'crab_spider', 1],
+    [2, 2, 'Giant crab', 'crab_giant', 1],
     [3, 5, 'Wolves', 'normal_wolf', '1d2'],
-    [6, 8, 'Bandits on their rounds', 'bandit', '1d4'],
+    [6, 8, 'Bandits on their rounds', 'bandit', '1d4', flagEquals('bridge.captain', 'beaten', { negate: true })],
     [9, 12, 'Giant bats', 'giant_bat', '1d3'],
   ],
   { dice: '2d6' },
@@ -152,7 +152,7 @@ level.area('S', {
   id: 'sluice_room',
   name: 'Sluice room',
   description: 'A great wooden winch fills this room.',
-  referee_notes: 'The sluice runs the moment the party walks in, and the flooded stair drains.',
+  referee_notes: 'When the party turns the winch, the sluice runs and the flooded stair drains.',
 });
 
 level.build({

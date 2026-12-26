@@ -258,6 +258,8 @@ export function patternRich(pattern: TriggerPattern, ctx: TextContext, adventure
       return isFlagValue(pattern.value)
         ? [{ flag: pattern.key }, ' is set to ', valuePart(pattern.key, pattern.value, adventure)]
         : [{ flag: pattern.key }, ' is set to any value'];
+    case 'feature_used':
+      return [featureUsedText(pattern, ctx, adventure ?? null)];
     case 'dawn_dusk':
       return [pattern.moment === 'dawn' ? 'At dawn' : 'At dusk'];
     case 'member_joined':
@@ -281,6 +283,30 @@ export function patternRich(pattern: TriggerPattern, ctx: TextContext, adventure
   }
 }
 
+/** The party doing something with a feature: `The party selects "Turn the winch" in the sluice room`. */
+function featureUsedText(
+  pattern: Extract<TriggerPattern, { pattern_type: 'feature_used' }>,
+  ctx: TextContext,
+  adventure: Adventure | null,
+): string {
+  const level = adventure?.dungeons
+    .find((dungeon) => dungeon.id === pattern.dungeon_id)
+    ?.levels.find((entry) => entry.number === pattern.level_number);
+  const isIt = (feature: { id: string }) => feature.id === pattern.feature_id;
+  const area = level?.areas.find((entry) => entry.features?.some(isIt));
+  const inTown = pattern.dungeon_id == null;
+  const features = inTown ? adventure?.town.features : (area?.features ?? level?.features);
+  const feature = features?.find(isIt);
+  const uses = [...(feature?.use ? [feature.use] : []), ...(feature?.uses ?? [])].filter(
+    (use) => pattern.use_id == null || use.id === pattern.use_id,
+  );
+  // A pattern for every use of a feature with several has no one label.
+  const what = uses.length === 1 ? `selects "${uses[0]?.label}"` : `uses ${prettifyId(pattern.feature_id)}`;
+  if (inTown) return `The party ${what} in ${ctx.townName ?? 'town'}`;
+  if (!area) return `The party ${what}`;
+  return `The party ${what} in ${areaInSentence(areaName(area.id, ctx, pattern.dungeon_id, pattern.level_number))}`;
+}
+
 /** {@link patternRich} in plain text. */
 export function patternText(pattern: TriggerPattern, ctx: TextContext, adventure?: Adventure | null): string {
   return plainText(patternRich(pattern, ctx, adventure));
@@ -299,7 +325,11 @@ export function conditionRich(condition: Condition, ctx: TextContext, adventure?
         `a member carries ${itemInSentence(condition.item_id, ctx, adventure ?? null)}${condition.consumes ? ', which is used up' : ''}`,
       ];
     case 'flag_equals':
-      return [{ flag: condition.key }, ' is ', valuePart(condition.key, condition.value, adventure)];
+      return [
+        { flag: condition.key },
+        condition.negate ? " isn't " : ' is ',
+        valuePart(condition.key, condition.value, adventure),
+      ];
     case 'effect_active':
       return [`a member is under the effect ${prettifyId(condition.kind)}`];
     case 'time_of_day': {
@@ -421,6 +451,10 @@ export function consequenceText(
         return `Advance the clock ${formatDice(c.n_dice)} ${timeUnitNoun(unit, 2)}.`;
       const n = Number(c.n ?? 0);
       return `Advance the clock ${n} ${timeUnitNoun(unit, n)}.`;
+    }
+    case 'resolve_area': {
+      const name = areaName(String(c.area_id), ctx, String(c.dungeon_id), Number(c.level_number));
+      return `Clear ${areaInSentence(name)} of monsters.`;
     }
     case 'end_encounter':
       return 'End the encounter.';

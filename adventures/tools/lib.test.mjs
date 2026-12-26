@@ -136,6 +136,13 @@ describe('wanderingTable', () => {
     expect(table.rows[1]).toMatchObject({ count_fixed: 1, count_dice: null });
   });
 
+  it('writes the condition of a row that has one', () => {
+    const alive = { condition_type: 'flag_equals', key: 'king', value: 'dead', negate: true };
+    const table = wanderingTable('crypt', 'The Old Crypt', 1, [[...rats(1, 10), alive], rats(11, 20)]);
+    expect(table.rows[0].requires).toEqual(alive);
+    expect(table.rows[1]).not.toHaveProperty('requires');
+  });
+
   it('covers 2 to 12 on 2d6', () => {
     const table = wanderingTable('gorge', 'Gorge', 1, [rats(2, 2), rats(3, 8), rats(9, 12)], { dice: '2d6' });
     expect(table.dice).toBe('2d6');

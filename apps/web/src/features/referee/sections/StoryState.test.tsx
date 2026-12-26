@@ -127,7 +127,7 @@ describe('the Quests tab', () => {
   });
 
   it('marks a set value that matches no value the adventure uses', async () => {
-    const { panel } = await openStory({ 'priory.prior': 'laid to rest', 'priory.gashnak': 'dead' });
+    const { panel } = await openStory({ 'priory.prior': 'laid to rest', 'priory.gashnak': 'beaten' });
     const flags = section(panel, 'Flags');
     const prior = within(flags).getByRole('button', { name: /^priory\.prior/ });
     expect(prior).toHaveTextContent('laid to rest');
@@ -160,8 +160,14 @@ describe('the Quests tab', () => {
       'Bell louder',
       'Sluice runs',
       'Hand taken',
+      'Hand taken in peace',
       'Choir toll',
       'Prior falls',
+      'Bone hall door freed',
+      'Wardens door freed',
+      'Tomb doors freed',
+      'Sluice door freed',
+      'Belfry door freed',
       'Altar emptied',
       'Coffin opened',
       'Niche emptied',
@@ -291,8 +297,8 @@ describe('the Quests tab', () => {
       'priory.sluice',
     );
     await waitFor(() => expect(within(section(panel, 'Flags')).getByText('1 of 11')).toBeVisible());
-    expect(within(section(panel, 'Triggers')).getByText('1 of 16')).toBeVisible();
-    expect(within(section(panel, 'Gates')).getByText('1 of 3')).toBeVisible();
+    expect(within(section(panel, 'Triggers')).getByText('1 of 22')).toBeVisible();
+    expect(within(section(panel, 'Gates')).getByText('2 of 4')).toBeVisible();
     expect(within(section(panel, 'Quests')).getByText('No matching quests.')).toBeVisible();
     expect(within(section(panel, 'Triggers')).getByRole('button', { name: /^Sluice runs/ })).toBeVisible();
     expect(
@@ -319,6 +325,7 @@ describe('the Quests tab', () => {
       "Door to the chapel of Saint CorvaneThe Undercroft in the priory on Corvane's Holm",
       "Door to the prior's studyThe Crypts in the priory on Corvane's Holm",
       "Stairs down in the flooded stairThe Crypts in the priory on Corvane's Holm",
+      "Stairs up in the foot of the flooded stairThe Drowned Belfry in the priory on Corvane's Holm",
     ]);
     await user.click(within(gates).getByRole('button', { name: /^Stairs down in the flooded stair/ }));
     expect(within(gates).getByText('Now: not set.')).toBeVisible();

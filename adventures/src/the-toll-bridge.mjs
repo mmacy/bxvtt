@@ -901,7 +901,6 @@ const payload = {
           'Reeve Odo Pell wants Crookback Bridge back. Drive off the bandits, beat their captain, and raise the east portcullis so the carts can cross.',
         completion:
           'By evening the first carts are rolling over Crookback Bridge, and the drovers cheer you all the way down to Wethercote. The reeve pays out of his own purse.',
-        speaker: 'Reeve Odo Pell',
       }),
     },
     {
@@ -929,7 +928,6 @@ const payload = {
           'Miller Aske promises 50 gp to whoever brings back the strongbox the bandits took as his toll.',
         completion:
           "Tucked into the strap of the strongbox is a note in the miller's hand: FOR THE FINDER. It is wrapped around fifty gold pieces.",
-        speaker: 'Miller Aske',
       }),
     },
   ],

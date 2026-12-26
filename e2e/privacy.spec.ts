@@ -185,7 +185,7 @@ test('a player receives no referee data through a whole game of The Drowned Bell
   // The control: the same scan finds the referee notes, their field, the referee view's feature handles, and the
   // invite code in what the referee's browser received, so a leak of any of them to the player would fail this
   // test.
-  expect(SAMPLE_REFEREE_NOTES, 'the sample adventures should have referee notes').toHaveLength(78);
+  expect(SAMPLE_REFEREE_NOTES, 'the sample adventures should have referee notes').toHaveLength(79);
   const refereeData = findLeaks(ruth.received, [
     '"referee_notes"',
     '"feature_handles"',
