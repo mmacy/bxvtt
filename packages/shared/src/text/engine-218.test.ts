@@ -166,6 +166,9 @@ describe('osrlib 2.18.0 feed lines', () => {
       expect(
         individual(['group-0002', 'character-0001', 'group-0003'], [{ key: 'group-0002', place: 'first' }]),
       ).toBe('The party wins initiative. The zombie always acts first.');
+      expect(
+        individual(['group-0002', 'group-0003', 'character-0001'], [{ key: 'group-0002', place: 'first' }]),
+      ).toBe('The goblins win initiative. The zombie always acts first.');
     });
 
     it('says a side acts first only when it holds the first place in the order', () => {

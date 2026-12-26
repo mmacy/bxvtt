@@ -29,6 +29,7 @@ import {
   selectRulePatch,
 } from './rules';
 import { startChecks } from './StartGamePanel';
+import { RunningTableForm } from './TableSettingsForm';
 import { resetStartingRulesets } from './startingRulesets';
 
 const bell: AdventureListing = {
@@ -779,6 +780,24 @@ describe('LobbyPage', () => {
     expect(resolve()).toHaveAccessibleDescription(
       /^A battle round resolves as soon as every character who can act has declared.*Applies only to battles without a map\.$/,
     );
+  });
+
+  it('leaves automatic round resolution to the game in play, whatever the next game plays by', () => {
+    const snapshot = fixtureSnapshot('battle', 'referee');
+    const abstract = osrlibDefaultRuleset();
+    const grid: Ruleset = { ...abstract, combat_mode: 'tactical' };
+    const playing = (now: Ruleset, next: Ruleset) => ({
+      ...snapshot,
+      game: snapshot.game === null ? null : { ...snapshot.game, ruleset: now },
+      table: { ...snapshot.table, settings: { ...snapshot.table.settings, ruleset: next } },
+    });
+    const resolve = () => screen.getByRole('switch', { name: 'Resolve rounds automatically' });
+    const { unmount } = renderWithTable(<RunningTableForm />, { snapshot: playing(abstract, grid) });
+    expect(resolve()).toBeEnabled();
+    expect(screen.queryByText('Applies only to battles without a map.')).toBeNull();
+    unmount();
+    renderWithTable(<RunningTableForm />, { snapshot: playing(grid, abstract) });
+    expect(resolve()).toBeDisabled();
   });
 
   it("loads a settings file after the referee confirms, and names what the table won't use", async () => {

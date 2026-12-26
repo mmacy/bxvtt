@@ -135,7 +135,10 @@ When the party meets monsters, anyone in the game can choose what the party does
 - **Flee**, and then **Run**. One choice runs the whole chase (see [Run from a chase](encounters-and-battle.md#run-from-a-chase)).
 - **Part ways** with an indifferent or friendly group. If the group belongs in the room, it stays there, and the party can come back to it (see [Go back to a calm group](encounters-and-battle.md#go-back-to-a-calm-group)).
 
-In a battle, you declare for your own characters, and the round resolves when everyone has declared (see [Declare in a game with no referee](encounters-and-battle.md#declare-in-a-game-with-no-referee)).
+In a battle, you give orders for your own characters:
+
+- **On a grid**, as a new game starts: before each round, you declare only what the round has to know first, such as a spell. Then you move and act on each character's turn (see [Fight a battle on a grid](encounters-and-battle.md#fight-a-battle-on-a-grid)).
+- **Without a map**: you declare an action for each character, and the round resolves when everyone has declared (see [Declare in a game with no referee](encounters-and-battle.md#declare-in-a-game-with-no-referee)).
 
 The game goes on after the last player character falls, as long as a retainer or a companion stands. After the fight, select **Play as** followed by a name to go on as one of them (see [When no player character stands](encounters-and-battle.md#when-no-player-character-stands-in-a-game-with-no-referee)).
 

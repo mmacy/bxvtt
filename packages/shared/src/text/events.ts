@@ -916,7 +916,8 @@ export function sideWinner(event: SideRoll, ctx: TextContext): 'party' | 'monste
 /**
  * The line of an individual initiative roll in a battle without a map. osrlib resolves each side there as one block, and
  * the first combatant in `order` that rolled decides which goes first, so the line names that side and not an order of
- * combatants. A slow weapon puts its member behind everyone, whatever they rolled, so the line doesn't say who won.
+ * combatants. A slow weapon puts its member behind everyone, whatever they rolled, so the line says who won only when a
+ * group with a fixed first place acts ahead of the winners. That group's own sentence says so.
  */
 function blockOrder(
   event: Extract<GameEvent, { event_type: 'initiative_rolled' }>,
@@ -926,12 +927,12 @@ function blockOrder(
   const rolled = event.order.filter((key) => !fixed.has(key));
   const first = rolled[0];
   if (first === undefined) return 'The party rolls initiative.';
-  if (isParty(first, ctx))
-    // A group with a fixed first place acts before the party, and its own sentence says so.
-    return sideActsFirst(event, 'party', ctx) ? 'The party acts first.' : 'The party wins initiative.';
+  const leads = event.order[0] === first;
+  if (isParty(first, ctx)) return leads ? 'The party acts first.' : 'The party wins initiative.';
   const groups = rolled.filter((key) => !isParty(key, ctx));
   const plural = groups.length > 1 || groupIsPlural(first, ctx);
-  return `${capitalizeFirst(joinList(groups.map((key) => entityName(key, ctx))))} ${plural ? 'act' : 'acts'} first.`;
+  const verb = leads ? (plural ? 'act first' : 'acts first') : plural ? 'win initiative' : 'wins initiative';
+  return `${capitalizeFirst(joinList(groups.map((key) => entityName(key, ctx))))} ${verb}.`;
 }
 
 /** Whether the side that won a side initiative roll holds the first place in `order`. */
