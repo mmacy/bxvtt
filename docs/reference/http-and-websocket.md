@@ -615,9 +615,11 @@ The server sends the same list of `{ user_id, activity }` entries in `snapshot` 
 
 **To share a place in town,** call `sendActivity(activity)` on `TableConnection` when the page opens and every 5 seconds while it stays open, because the server drops a notice after 10 seconds without a renewal. Call `sendActivity(null)` when it closes.
 
-**To take a friend's orders,** call `sendActivity({ kind: 'orders', character_ids, game_number, revision })` with the acting member's ID in the array, and the `game_number` and `revision` of the `GameState` that you show. The server ignores a request from before the battle began or before a restore. To take over, pass the current holder's `user_id` as the second argument. The server includes every member the absent friend plays. It skips members you can't stand in for. If someone already has the orders, you can take them only by naming that person.
+**To take a friend's orders,** call `sendActivity({ kind: 'orders', character_ids, game_number, revision })`. Put the acting member's ID in the `character_ids` array. Read `game_number` and `revision` from the latest `GameState`. The server accepts earlier revisions of the same battle. It ignores requests from before a restore or the start of the battle.
 
-Use the latest `activities` list to see whose orders you have. The server sends an update only when the list changes. Every 5 seconds, call `sendActivity` again with all the member IDs in your entry and your latest `game_number` and `revision`. Omit `take_over_from` when you renew. The orders expire 10 seconds after the last renewal. Calling `sendActivity(null)` ends only a visit or walk.
+The server includes every member the absent friend plays. It skips members you can't stand in for. To take over from another player, pass their `user_id` as the second argument to `sendActivity`.
+
+**To renew the orders,** call `sendActivity` every 5 seconds. Send all the member IDs in your entry in the latest `activities` list. Use `game_number` and `revision` from the latest `GameState`. Omit `take_over_from`. The server sends an update only when the list changes. The orders expire 10 seconds after the last renewal. Calling `sendActivity(null)` ends only a visit or walk.
 
 The server still accepts an order from anyone who may stand in, even when someone else has the orders.
 
