@@ -155,7 +155,7 @@ describe('an unknown treasure', () => {
 });
 
 describe('monsters that break, run, and get away', () => {
-  it("says that a group won't fight when it gets away at once, and names a broken morale once", () => {
+  it('names no cause when a group gets away with nothing between, and names a broken morale once', () => {
     const fled = event('monster_fled', 'battle.side.fled', { group_id: 'group-0001' });
     const escaped = event('monster_escaped', 'battle.side.escaped', { group_id: 'group-0001' });
     const check = event('morale_checked', 'combat.morale.broke', {
@@ -167,9 +167,9 @@ describe('monsters that break, run, and get away', () => {
     });
     const texts = (events: LooseEvent[], entry?: LooseEvent[]) =>
       describeEvents(events, ctx, entry ? { entry } : {}).map((line) => line.text);
-    expect(texts([fled, escaped])).toEqual(["The goblins won't fight.", 'The goblins escape.']);
+    expect(texts([fled, escaped])).toEqual(['The goblins flee.', 'The goblins escape.']);
     // The battle board words each beat alone, and knows the rest of the round.
-    expect(texts([fled], [fled, escaped])).toEqual(["The goblins won't fight."]);
+    expect(texts([fled], [fled, escaped])).toEqual(['The goblins flee.']);
     expect(texts([check, fled])).toEqual(["The goblins' morale breaks."]);
   });
 

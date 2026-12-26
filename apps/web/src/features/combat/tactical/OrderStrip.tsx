@@ -50,11 +50,12 @@ function fitPlaces(scroller: HTMLElement): void {
 
 /**
  * Fixes the height of the wrapped places when a round starts, so the board never changes its height while combatants fall.
- * The height changes within a round only with the strip's width, or when the lens adds or removes monsters.
+ * The height changes within a round only with the strip's width. Monsters that the lens adds can take more lines, and the
+ * strip then scrolls.
  *
  * @param host - The strip's scroller.
  * @param wraps - Whether the places wrap. Where they don't, the strip is one line high.
- * @param round - What the height is for: the round, and whether the lens is on.
+ * @param round - What the height is for: the round, and whether its order is known.
  */
 function useRoundHeight(host: React.RefObject<HTMLDivElement | null>, wraps: boolean, round: string): void {
   useLayoutEffect(() => {
@@ -84,13 +85,37 @@ function useRoundHeight(host: React.RefObject<HTMLDivElement | null>, wraps: boo
   }, [host, wraps, round]);
 }
 
+/** Scrolls the strip itself, and nothing around it, so that the acting place is in the middle of what shows. */
+function showActing(element: HTMLElement, wraps: boolean, behavior: ScrollBehavior): void {
+  const steps = element.querySelectorAll<HTMLElement>('[aria-current="step"]');
+  // The innermost step is the phase when a phase is current, otherwise the combatant or the side.
+  const now = steps.item(steps.length - 1);
+  if (!now) return;
+  const at = now.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
+  if (wraps) {
+    if (element.scrollHeight <= element.clientHeight) return;
+    const top = element.scrollTop + at.top - box.top - (element.clientHeight - now.offsetHeight) / 2;
+    element.scrollTo({ top: Math.max(0, top), behavior });
+    return;
+  }
+  if (element.scrollWidth <= element.clientWidth) return;
+  // The round's label stays at the left edge, so the step is centred in the room beside it.
+  const labelWidth = element.querySelector<HTMLElement>('[data-strip-label]')?.offsetWidth ?? 0;
+  const room = element.clientWidth - labelWidth;
+  const left = element.scrollLeft + at.left - box.left - (labelWidth + (room - now.offsetWidth) / 2);
+  element.scrollTo({ left: Math.max(0, left), behavior });
+}
+
 /**
- * Keeps the acting place in view by scrolling the strip itself and nothing around it, and reports where the strip is
- * clipped so the strip can fade those edges. The scroll is smooth unless the person asked for reduced motion.
+ * Keeps the acting place in view when the turn passes and when the places reflow, and reports where the strip is clipped
+ * so the strip can fade those edges. The scroll to the next turn is smooth unless the person asked for reduced motion.
  */
 function useKeepInView(host: React.RefObject<HTMLDivElement | null>, wraps: boolean, key: string): Clip {
   const [clip, setClip] = useState<Clip>(NOT_CLIPPED);
   const reduced = useReducedMotion();
+  /** The size of the strip and its places when they were last measured. */
+  const size = useRef('');
   useEffect(() => {
     const element = host.current;
     if (!element) return;
@@ -109,7 +134,14 @@ function useKeepInView(host: React.RefObject<HTMLDivElement | null>, wraps: bool
       );
     };
     measure();
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => {
+      const { clientWidth, clientHeight, scrollWidth, scrollHeight } = element;
+      const now = [wraps, clientWidth, clientHeight, scrollWidth, scrollHeight].join();
+      // The observer also reports once when it starts, and then nothing has moved.
+      if (size.current !== '' && size.current !== now) showActing(element, wraps, 'auto');
+      size.current = now;
+      measure();
+    });
     observer.observe(element);
     for (const child of Array.from(element.children)) observer.observe(child);
     element.addEventListener('scroll', measure, { passive: true });
@@ -119,26 +151,7 @@ function useKeepInView(host: React.RefObject<HTMLDivElement | null>, wraps: bool
     };
   }, [host, wraps, key]);
   useEffect(() => {
-    const element = host.current;
-    const steps = element?.querySelectorAll<HTMLElement>('[aria-current="step"]');
-    // The innermost step is the phase when a phase is current, otherwise the combatant or the side.
-    const now = steps?.item(steps.length - 1);
-    if (!element || !now) return;
-    const behavior = reduced ? 'auto' : 'smooth';
-    const at = now.getBoundingClientRect();
-    const box = element.getBoundingClientRect();
-    if (wraps) {
-      if (element.scrollHeight <= element.clientHeight) return;
-      const top = element.scrollTop + at.top - box.top - (element.clientHeight - now.offsetHeight) / 2;
-      element.scrollTo({ top: Math.max(0, top), behavior });
-      return;
-    }
-    if (element.scrollWidth <= element.clientWidth) return;
-    // The round's label stays at the left edge, so the step is centred in the room beside it.
-    const labelWidth = element.querySelector<HTMLElement>('[data-strip-label]')?.offsetWidth ?? 0;
-    const room = element.clientWidth - labelWidth;
-    const left = element.scrollLeft + at.left - box.left - (labelWidth + (room - now.offsetWidth) / 2);
-    element.scrollTo({ left: Math.max(0, left), behavior });
+    if (host.current) showActing(host.current, wraps, reduced ? 'auto' : 'smooth');
   }, [host, wraps, key, reduced]);
   return clip;
 }
@@ -272,7 +285,7 @@ export function OrderStrip({ view, referee }: { view: TacticalView; referee: Ref
   const label = view.round_open || !panelHeads ? strip.label : '';
   const freeBadge = free && strip.kind === 'order';
   const wraps = !useCompactBattle();
-  useRoundHeight(host, wraps, `${view.round}:${strip.kind}:${referee !== null}`);
+  useRoundHeight(host, wraps, `${view.round}:${strip.kind}`);
   const clip = useKeepInView(host, wraps, `${strip.label}:${acting ?? ''}:${view.phase ?? ''}:${label}`);
   const empty = label === '' && !freeBadge && strip.kind === 'none';
 

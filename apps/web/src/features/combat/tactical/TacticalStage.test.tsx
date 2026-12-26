@@ -126,6 +126,22 @@ describe('the board in a round', () => {
     });
   });
 
+  it('says again what Enter does under the cursor when another member is selected', async () => {
+    const { api, snapshot } = round();
+    const turns = snapshot.tactical?.turns;
+    const move = turns?.['character-0002']?.moves[0];
+    if (!turns?.['character-0001'] || !move) throw new Error('The fixture offers no move.');
+    turns['character-0001'].moves = [];
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    act(() => useTacticalUi.getState().board?.setCursor([move.square[0], move.square[1]]));
+    const said = screen.getByTestId('board-announcement');
+    await waitFor(() => expect(said).toHaveTextContent(/of Brenna\./));
+    expect(said).not.toHaveTextContent('Enter moves');
+    act(() => useTacticalUi.getState().setSelected('character-0002'));
+    await waitFor(() => expect(said).toHaveTextContent(/Enter moves \w+ here\./));
+    expect(said).not.toHaveTextContent('Brenna');
+  });
+
   it("offers nothing for another person's member", async () => {
     const { api, snapshot } = round();
     useTacticalUi.setState({ selected: 'character-0003' });

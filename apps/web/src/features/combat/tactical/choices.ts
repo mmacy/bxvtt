@@ -231,7 +231,7 @@ export function enterSentence(
   switch (choice.kind) {
     case 'move':
       return choice.option.ends_move
-        ? `Enter moves ${name} here. The move ends next to an enemy.`
+        ? `Enter moves ${name} here. The move ends here.`
         : `Enter moves ${name} here.`;
     case 'attack': {
       const weapon = theWeapon(choice.option.weapon_id, ctx) ?? 'no weapon';

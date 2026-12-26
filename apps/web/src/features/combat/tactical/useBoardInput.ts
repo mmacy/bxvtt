@@ -78,7 +78,7 @@ export interface BoardInput {
   aiming: string | null;
   /** Whom else a spell or an item can reach from the creature under the pointer, for the tip. */
   reach: string | null;
-  /** What the preview said last, which {@link BoardInput.describeCursor} reads. */
+  /** What {@link BoardInput.describeCursor} reads: whose turn it is, the turn's choices, and what the preview said last. */
   previewed: unknown;
   /** Whether a pick is waiting, so a click chooses a target or an aim and the tip says no more than what is there. */
   picking: boolean;
@@ -483,6 +483,11 @@ export function useBoardInput({
       ? reachSentence(pick, under, answer.result, partyIds, ctx)
       : null;
 
+  const previewed = useMemo(
+    () => ({ selected, turn, result: answer.result }),
+    [selected, turn, answer.result],
+  );
+
   return {
     highlights,
     targets,
@@ -490,7 +495,7 @@ export function useBoardInput({
     choices,
     aiming,
     reach,
-    previewed: answer.result,
+    previewed,
     picking: pick !== null,
     menu,
     onHover,

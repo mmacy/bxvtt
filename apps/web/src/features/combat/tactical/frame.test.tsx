@@ -1,6 +1,6 @@
 import type { TacticalView } from '@bxvtt/shared/bxapi';
 import { act, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShortcutLayer, useRefereeState, usePreferences, useTableUi } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
@@ -95,6 +95,30 @@ describe('the order strip', () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     renderWithTable(<OrderStrip view={viewOf(snapshot)} referee={null} />, { snapshot });
     expect(screen.getByText('Round 1')).toBeInTheDocument();
+  });
+
+  it('keeps its height for the round when a place more takes another line', () => {
+    // Two places on a line of 30 pixels, as the browser would lay them out.
+    vi.spyOn(HTMLLIElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const at = Array.from(this.parentElement?.children ?? []).indexOf(this);
+      const top = Math.floor(at / 2) * 30;
+      return { top, bottom: top + 28 } as DOMRect;
+    });
+    const snapshot = individually(fixtureSnapshot('tactical-round', 'player'));
+    const view = viewOf(snapshot);
+    const strip = (order: string[], round = 1) => (
+      <OrderStrip view={{ ...view, round, order, acting: order.slice(0, 1) }} referee={null} />
+    );
+    const { rerender } = renderWithTable(strip(['character-0001', 'character-0002']), { snapshot });
+    const height = () => screen.getByRole('list', { name: /^Turn order/ }).parentElement?.style.height;
+    expect(height()).toBe('28px');
+    const more = ['character-0001', 'character-0002', 'monster-0001'];
+    rerender(strip(more));
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(height()).toBe('28px');
+    rerender(strip(more, 2));
+    expect(height()).toBe('58px');
+    vi.restoreAllMocks();
   });
 
   it('shows the free round badge on the party segment', () => {

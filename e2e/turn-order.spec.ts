@@ -180,6 +180,14 @@ test('the order strip scrolls beyond three lines, and keeps the acting combatant
   }
   await screenshot(page, 'turn-order-20-1100-last');
   expect((await stripOf(page)).height).toBe(height);
+
+  // The places reflow as the window changes, and the acting combatant stays in view in both layouts.
+  const now = order(page).locator('[aria-current="step"]');
+  for (const width of [1440, 1100, 1024, 390, 1100]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(now).toHaveText(last ?? '');
+    await expect(now).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test('a delayed turn comes back as acting, and a member who has moved can only end their turn', async ({

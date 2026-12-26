@@ -203,7 +203,7 @@ export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext)
         if (event.code === 'tactical.turn.started') turn = event;
         break;
       case 'monster_fled':
-        // A group that never fights gets away at once, and the line for its escape says so.
+        // When a group gets away with nothing seen between, the line for its escape says it all.
         if (!escapesAtOnce(event, events[index + 1])) left.push(fleeingLine(event, turn, ctx));
         break;
       case 'monster_escaped':

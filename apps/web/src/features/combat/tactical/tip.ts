@@ -63,7 +63,7 @@ const HAZARDS: Record<string, string> = {
 /** What a move to a square does, and what the way there crosses. */
 function moveLines(option: TacticalMoveOption, touch: boolean): string[] {
   const lines = [touch ? 'Tap again to move here' : 'Move here'];
-  if (option.ends_move) lines.push('The move ends here, next to an enemy.');
+  if (option.ends_move) lines.push('The move ends here.');
   for (const hazard of option.hazards) {
     const text = HAZARDS[hazard];
     if (text) lines.push(text);

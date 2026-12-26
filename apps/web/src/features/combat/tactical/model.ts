@@ -53,8 +53,8 @@ export const STATUS_LABELS: Record<Exclude<MemberStatus, null>, string> = {
 };
 
 /**
- * A member's status. A member off the field or gone from it is that and nothing else, and a member whose spell was
- * disrupted shows that. A member whose turn the session plays (`session_played`) takes no
+ * A member's status. A member off the field or gone from it is that and nothing else. A member who acts shows that,
+ * also when their spell was disrupted or their turn was delayed. A member whose turn the session plays (`session_played`) takes no
  * orders until that turn is over. Between rounds, a member who is on the field has no status here, and the declare step
  * gives a confused one theirs.
  *
@@ -68,8 +68,8 @@ export function memberStatus(view: TacticalView, id: string): MemberStatus {
   const combatant = view.combatants.find((entry) => entry.id === id);
   // A member who can't act, such as one asleep, has no turn for the session to play either.
   if (view.session_played.includes(id) && combatant?.able && !combatant.turn_over) return 'played';
-  if (view.disrupted.includes(id)) return 'disrupted';
   if (view.acting.includes(id)) return 'acting';
+  if (view.disrupted.includes(id)) return 'disrupted';
   if (combatant?.turn_over) return 'done';
   // The view lists a member who delayed until the round ends, also once their turn has come back and is over.
   if (view.delayed.includes(id)) return 'delayed';
@@ -81,11 +81,14 @@ export function memberStatus(view: TacticalView, id: string): MemberStatus {
  * or Waiting alike, so the list shows only Done and the statuses that single a member out. Under individual
  * initiative, or when the party's members take turns one at a time, Acting singles one member out and stays.
  *
- * @param status - The member's {@link MemberStatus}.
+ * @param view - The tactical view.
+ * @param id - The member.
  * @param inPhases - Whether the party's members act together, in the phases of the party's turn.
  */
-export function listedStatus(status: MemberStatus, inPhases: boolean): MemberStatus {
-  return inPhases && (status === 'acting' || status === 'waiting') ? null : status;
+export function listedStatus(view: TacticalView, id: string, inPhases: boolean): MemberStatus {
+  const status = memberStatus(view, id);
+  if (!inPhases || (status !== 'acting' && status !== 'waiting')) return status;
+  return view.disrupted.includes(id) ? 'disrupted' : null;
 }
 
 /** The party members on the field, in the order the view lists the combatants. */
@@ -225,9 +228,12 @@ export function moveHighlights(preview: TacticalTurnPreview): NonNullable<BoardH
   return new Map(preview.moves.map((move) => [keyOfSquare(move.square), { endsMove: move.ends_move }]));
 }
 
-/** Whether any square the member can move to ends the move. */
+/**
+ * Whether an enemy ends a move to any square the member can reach. A web ends a move too, and bxapi lists it among the
+ * hazards on the way.
+ */
 export function anyMoveEnds(preview: TacticalTurnPreview): boolean {
-  return preview.moves.some((move) => move.ends_move);
+  return preview.moves.some((move) => move.ends_move && !move.hazards.includes('web'));
 }
 
 /**

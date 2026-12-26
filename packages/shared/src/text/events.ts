@@ -3382,9 +3382,9 @@ export function splitSubject(label: string, plural: string | null | undefined, c
 }
 
 /**
- * Whether a group that flees gets away at once. A group with a morale of 2 never fights, so it leaves as the battle
- * starts, as it joins, or as a referee's ruling gives it that morale, and its escape is the next event. A group whose
- * morale breaks moves before it gets away.
+ * Whether a group that flees gets away with nothing seen between the two. A group with a morale of 2 never fights and
+ * leaves at once. A group whose morale breaks moves before it gets away, but when the party can't see it, the players
+ * get no event of the move. So the events don't tell the two causes apart, and a sentence can't name one.
  *
  * @param event - The `monster_fled` event.
  * @param next - The event after it.
@@ -3940,9 +3940,10 @@ export function describeEvents(
         other.event_type === 'morale_checked' && other.subject === event.group_id && !other.held;
       if (dropRedundant && !event.source_group_id && list.slice(0, index).some(check)) continue;
       if (escapesAtOnce(event, entry[entry.indexOf(event) + 1])) {
+        const fled = String(event.group_id);
         lines.push({
           ...describeEvent(event, learned, messageOption(index)),
-          text: `${capitalizeFirst(groupName(String(event.group_id), learned))} won't fight.`,
+          text: `${capitalizeFirst(groupName(fled, learned))} ${groupIsPlural(fled, learned) ? 'flee' : 'flees'}.`,
         });
         continue;
       }

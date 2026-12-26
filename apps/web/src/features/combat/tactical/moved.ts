@@ -10,10 +10,11 @@ import type { FeedEntry } from '@bxvtt/shared/protocol';
 const NOBODY: ReadonlySet<string> = new Set();
 
 /**
- * The IDs of the members who have spent movement in the open round. It is empty when the feed here doesn't go back to the
- * event that opened the round, because then nobody knows: the page of the feed starts later, or the game was restored from
- * a save made in the middle of the round. A restored game is a session of its own, so the entries of the game before it
- * never count.
+ * The IDs of the members who are known to have spent movement in the open round. Every event since the round opened
+ * counts. When the feed here doesn't go back that far, the events after its start still belong to the open round, as no
+ * event of another round follows them, but a member who moved earlier in the round is missing. That happens when the page
+ * of the feed starts later, and when the game was restored from a save made in the middle of the round. A restored game is
+ * a session of its own, so the entries of the game before it never count.
  *
  * @param feed - The feed entries, oldest first.
  * @param sessionId - The session of the game on screen, or `null` when there is none.
@@ -28,7 +29,7 @@ export function movedThisRound(
   const moved = new Set<string>();
   for (const entry of feed.toReversed()) {
     if (entry.kind !== 'game') continue;
-    if (entry.session_id !== sessionId) return NOBODY;
+    if (entry.session_id !== sessionId) return moved;
     for (const event of entry.events.toReversed()) {
       if (event.event_type === 'tactical_round')
         return event.code === 'tactical.round.opened' && event.round === round ? moved : NOBODY;
@@ -40,5 +41,5 @@ export function movedThisRound(
         moved.add(event.combatant_id);
     }
   }
-  return NOBODY;
+  return moved;
 }

@@ -30,10 +30,11 @@ describe('who has moved in the open round', () => {
     expect(moved([entry([opened(2)]), entry([walk(WREN)])], null)).toEqual([]);
   });
 
-  it('counts nothing when the feed lacks the start of the round, as after a save is restored', () => {
-    expect(moved([entry([walk(WREN)])])).toEqual([]);
+  it('counts what follows when the feed lacks the start of the round, and nothing from before a restored save', () => {
+    expect(moved([entry([walk(WREN)])])).toEqual([WREN]);
     const before = [entry([opened(2)], 'session-1'), entry([walk(WREN)], 'session-1')];
     expect(moved(before)).toEqual([]);
-    expect(moved([...before, entry([walk('character-0003')])])).toEqual([]);
+    expect(moved([...before, entry([walk('character-0003')])])).toEqual(['character-0003']);
+    expect(moved([entry([walk(WREN), ended(1)])])).toEqual([]);
   });
 });

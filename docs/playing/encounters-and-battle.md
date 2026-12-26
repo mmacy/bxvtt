@@ -113,7 +113,7 @@ The caller or the referee starts the round with **Start round** and its number i
 
 In a game with no referee, a round in which nobody has anything to declare starts by itself. A guard against a gaze doesn't hold it up: the character keeps the guard from the round before, and you change it with **Guard against a gaze** under **More** in the turn panel.
 
-When the round starts, the game rolls initiative, and the first turn begins. A spell is lost if its caster is hit, or fails a saving throw, before the caster's turn. The character shows **Spell disrupted**, and the story says so.
+When the round starts, the game rolls initiative, and the first turn begins. A spell is lost if its caster is hit, or fails a saving throw, before the caster's turn. The character shows **Spell disrupted**, and the story says so. With individual initiative, the turn card shows it during the character's own turn.
 
 When more than 6 people are on the field, everyone you don't give orders to has one line, and so does a person of yours who has nothing to choose or only the guard against a gaze. When a line has an arrow at its end, select it to open the fields.
 
