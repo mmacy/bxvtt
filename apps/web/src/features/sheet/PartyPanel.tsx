@@ -93,6 +93,11 @@ export function moveTo<T>(ids: readonly T[], from: number, to: number): T[] {
   return next;
 }
 
+/** The living in the order they have, and then the dead, who have no place in the marching order. */
+function livingFirst(people: readonly CompanyEntry[]): CompanyEntry[] {
+  return [...people].sort((a, b) => Number(a.dead) - Number(b.dead));
+}
+
 /** With more people than this, every row is compact and each one's place is a list to choose from. */
 const FULL_ROWS = 8;
 
@@ -100,8 +105,8 @@ const FULL_ROWS = 8;
 const TIRED_KINDS = ['exhausted', 'fatigue'];
 
 /**
- * The party tab of the dock: everyone in the party at a glance, in marching order, companions included. Select a person
- * to open their sheet.
+ * The party tab of the dock: everyone in the party at a glance, companions included. The living have their places in the
+ * marching order, and the dead follow with none. Select a person to open their sheet.
  */
 export function PartyPanel() {
   const shownMode = useShownMode();
@@ -165,14 +170,18 @@ export function PartyPanel() {
   const editing = editingChoice && canReorder;
 
   const ordered = useMemo(() => {
-    if (order === null) return company;
+    if (order === null) return livingFirst(company);
     const byId = new Map(company.map((m) => [m.id, m]));
-    return order.flatMap((id) => {
-      const m = byId.get(id);
-      return m ? [m] : [];
-    });
+    return livingFirst(order.flatMap((id) => byId.get(id) ?? []));
   }, [company, order]);
+  // The dead come after the living, so a living person's index is their place in the marching order.
+  const places = ordered.filter((person) => !person.dead).length;
   const crowded = company.length > FULL_ROWS;
+  // Someone who dies or leaves while a person drags their row has no place to take, so the drag is over.
+  if (dragging !== null && !ordered.slice(0, places).some((person) => person.id === dragging)) {
+    setDragging(null);
+    setDropIndex(null);
+  }
 
   // An arrow that takes someone to the first or the last place has nothing left to do, so focus goes to the other one.
   const list = useRef<HTMLOListElement>(null);
@@ -194,15 +203,19 @@ export function PartyPanel() {
   const commit = async (ids: string[], movedId: string, to: number) => {
     setOrder({ base: partyKey, ids });
     const name = company.find((m) => m.id === movedId)?.name ?? 'The character';
-    setAnnouncement(`${name} moves to place ${to + 1} in the marching order.`);
-    await send({ command_type: 'reorder_party', order: ids });
+    // A screen reader hears the same words again only when they come back.
+    setAnnouncement('');
+    const sent = await send({ command_type: 'reorder_party', order: ids });
+    // When someone else's order came first, or the game refused this one, nobody moved.
+    if (sent.status === 'accepted')
+      setAnnouncement(`${name} moves to place ${to + 1} in the marching order.`);
     // An accepted order is in the game by now, and a refused one never will be.
     setOrder((current) => (current?.ids === ids ? null : current));
   };
 
   const move = (from: number, to: number) => {
     const member = ordered[from];
-    if (!member || from === to || to < 0 || to >= ordered.length || pending) return;
+    if (!member || from === to || to < 0 || to >= places || pending) return;
     void commit(
       moveTo(
         ordered.map((m) => m.id),
@@ -221,7 +234,7 @@ export function PartyPanel() {
     if (member === undefined || pending) return;
     if (event.currentTarget === document.activeElement) {
       if (to === 0) nextArrow.current = `${member.id} back`;
-      else if (to === ordered.length - 1) nextArrow.current = `${member.id} forward`;
+      else if (to === places - 1) nextArrow.current = `${member.id} forward`;
     }
     move(index, to);
   };
@@ -235,7 +248,7 @@ export function PartyPanel() {
       move(index, index + 1);
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
-      move(index, event.key === 'Home' ? 0 : ordered.length - 1);
+      move(index, event.key === 'Home' ? 0 : places - 1);
     }
   };
 
@@ -310,11 +323,13 @@ export function PartyPanel() {
               size="sm"
               variant={editing ? 'secondary' : 'ghost'}
               icon={editing ? 'check' : 'sort'}
-              disabled={!reorderPermission.allowed || (ordered.length < 2 && !editing)}
+              disabled={!reorderPermission.allowed || (places < 2 && !editing)}
               disabledReason={
-                reorderPermission.allowed
-                  ? `${ordered[0]?.name ?? 'This character'} is the only one in the marching order.`
-                  : reorderPermission.reason
+                !reorderPermission.allowed
+                  ? reorderPermission.reason
+                  : places === 0
+                    ? 'Everyone in the party is dead.'
+                    : `${ordered[0]?.name ?? 'This character'} is the only one in the marching order.`
               }
               onClick={() => setEditing((e) => !e)}
             >
@@ -337,7 +352,7 @@ export function PartyPanel() {
               <button
                 type="button"
                 className={styles.handle}
-                aria-label={`${person.name}, place ${index + 1} of ${ordered.length}. Press the up or down arrow to move.`}
+                aria-label={`${person.name}, place ${index + 1} of ${places}. Press the up or down arrow to move.`}
                 onKeyDown={(event) => onHandleKey(event, index)}
               >
                 <Icon name="grip" size={16} />
@@ -364,11 +379,9 @@ export function PartyPanel() {
                 size="sm"
                 variant="ghost"
                 data-arrow={`${person.id} back`}
-                disabled={index === ordered.length - 1}
+                disabled={index === places - 1}
                 disabledReason={
-                  index === ordered.length - 1
-                    ? `${person.name} is already last in the marching order.`
-                    : undefined
+                  index === places - 1 ? `${person.name} is already last in the marching order.` : undefined
                 }
                 onClick={(event) => step(event, index, 1)}
               />
@@ -382,10 +395,10 @@ export function PartyPanel() {
                 dragging === person.id && styles.dragging,
                 dropIndex === index && dragging !== person.id && styles.dropTarget,
               )}
-              draggable={editing}
+              draggable={editing && !person.dead}
               onDragStart={(event) => onDragStart(event, person.id)}
               onDragOver={(event) => {
-                if (dragging === null) return;
+                if (dragging === null || person.dead) return;
                 event.preventDefault();
                 setDropIndex(index);
               }}
@@ -398,20 +411,20 @@ export function PartyPanel() {
             >
               {editing && !crowded && (
                 <div className={styles.reorder}>
-                  {handle}
-                  {arrows}
+                  {!person.dead && handle}
+                  {!person.dead && arrows}
                 </div>
               )}
               <div className={styles.rowStack}>
                 <PersonRow
                   person={person}
-                  rank={index + 1}
+                  place={person.dead ? null : index + 1}
                   ordering={
                     editing && crowded
                       ? {
-                          handle,
-                          arrows,
-                          places: ordered.length,
+                          handle: person.dead ? null : handle,
+                          arrows: person.dead ? null : arrows,
+                          places,
                           moving: pending,
                           onPlace: (place) => move(index, place - 1),
                         }
@@ -556,8 +569,9 @@ function WakeMarker({ member, waking }: { member: MemberView; waking: Waking }) 
 
 interface PersonRowProps {
   person: CompanyEntry;
-  rank: number;
-  /** The controls that move someone in a crowded party, on the row's own line, or `null` to show the rank alone. */
+  /** The person's place in the marching order, or `null` for the dead, who have none. */
+  place: number | null;
+  /** The controls that move someone in a crowded party, on the row's own line, or `null` to show the place alone. */
   ordering: {
     handle: ReactNode;
     arrows: ReactNode;
@@ -609,7 +623,7 @@ function wholeLine(person: CompanyEntry): string {
 
 function PersonRow({
   person,
-  rank,
+  place,
   ordering,
   compact,
   secretHp,
@@ -679,14 +693,16 @@ function PersonRow({
         {ordering?.handle}
         {ordering === null ? (
           <span className={styles.rank} aria-hidden="true">
-            {rank}
+            {place}
           </span>
+        ) : place === null ? (
+          <span className={styles.noPlace} />
         ) : (
           <Select
             size="sm"
             className={styles.place}
             aria-label={`${possessive(person.name)} place in the marching order`}
-            value={String(rank)}
+            value={String(place)}
             loading={ordering.moving}
             onValueChange={(value) => ordering.onPlace(Number(value))}
             options={Array.from({ length: ordering.places }, (_, i) => ({

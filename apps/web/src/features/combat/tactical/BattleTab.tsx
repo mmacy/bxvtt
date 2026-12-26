@@ -23,18 +23,19 @@ import { TurnPanel } from './TurnPanel';
 import styles from './tactical.module.css';
 
 /**
- * The whole party in marching order, each on a line of their own with the status that says where they stand in the
- * round. Conditions show on the turn card, in the pointer tip, and on the character sheet instead.
+ * The whole party, the living in marching order and then the dead, each on a line of their own with the status that says
+ * where they stand in the round. Conditions show on the turn card, in the pointer tip, and on the character sheet instead.
  */
 function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
   const view = useTacticalView();
   const inPhases = usePartyInPhases();
+  const listed = [...fighters].sort((a, b) => Number(a.person.dead) - Number(b.person.dead));
   if (view === null) return null;
   return (
     <section className={styles.section} aria-label="Party">
       <SectionLabel>Party</SectionLabel>
       <ul className={styles.members}>
-        {fighters.map((fighter) => {
+        {listed.map((fighter) => {
           const status = listedStatus(view, fighter.person.id, inPhases);
           return (
             <li key={fighter.person.id}>
@@ -102,13 +103,14 @@ export function BattleBody() {
 
   const fighter = fighters.find((entry) => entry.person.id === selected);
   const member = fighter?.person;
-  const spectator = mine.length === 0;
+  // Someone whose characters are all dead has no orders to give, and their rows below say why.
+  const spectator = mine.length === 0 && !fighters.some(({ person }) => person.yours);
   return (
     <>
       <MonstersAccount />
       {spectator && <p className={styles.hint}>You don&apos;t have a character in this battle.</p>}
       {view.round_open ? (
-        !spectator && fighter && <TurnPanel fighter={fighter} />
+        fighter && <TurnPanel fighter={fighter} />
       ) : nothing ? null : (
         <>
           {member !== undefined && memberStatus(view, member.id) === 'entering' && (
