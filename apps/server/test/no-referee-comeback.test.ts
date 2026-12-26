@@ -808,7 +808,7 @@ describe('a place that moves in the middle of something', () => {
     const second = await letIn(game);
     await waitFor(() => shown()?.length === 0);
     expect(await outcome(step())).toMatch(NOT_IN);
-    expect(server.server.ctx.activities.others(game.id, second.id)).toEqual([]);
+    expect(server.server.ctx.activities.seenBy(game.id, second.id)).toEqual([]);
     // The walk is over for good, also when its owner is back.
     await ben.client.takePlaceBack(game.id);
     expect(await outcome(step())).toMatch(/^walk_stopped:/);

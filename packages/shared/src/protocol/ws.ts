@@ -168,7 +168,7 @@ export const SnapshotMessage = z.object({
    * older fixtures still compile.
    */
   rejoin_requests: z.array(RejoinRequestSummary).optional(),
-  /** What the others are in the middle of. Only a game with no referee has it. */
+  /** What the others are in the middle of, and the orders that the user gives for others. Only a game with no referee has it. */
   activities: z.array(PersonActivity).optional(),
   /** The open question about restoring a save, or `null` for none. Only a `no_referee` game has it. */
   restore_question: RestoreQuestion.nullable().optional(),

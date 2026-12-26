@@ -107,6 +107,12 @@ export const usePickState = create<PickState>()((set) => ({
   setArea: (area) => set({ area }),
 }));
 
+/**
+ * The action bar's button for the turn: **End**, **Give orders**, or **Take over**. A question gives focus to it when the
+ * button that opened the question has left the bar.
+ */
+export const turnButton: { current: HTMLButtonElement | null } = { current: null };
+
 /** Clears the pick, the menu, and the confirmation, when the battle ends and in tests. */
 export function resetPickState(): void {
   usePickState.setState({ pick: null, aim: null, at: null, menu: null, confirmation: null, area: null });

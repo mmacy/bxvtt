@@ -7,6 +7,7 @@ import { audienceClause, capitalizeFirst, memberName, joinList } from '@bxvtt/sh
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useTextContext } from '@/app';
 import { centreOnSelected, toggleFollow } from './camera';
+import { useUndirectedTurn } from './frameHooks';
 import {
   useDeclareCommands,
   useMyCombatants,
@@ -21,6 +22,7 @@ import { attackTargetIds, declarationState, hasSomethingToDeclare, partyOnField 
 import { usePickState } from './pick';
 import { nextMember } from './tactics';
 import { useTacticalUi } from './state';
+import { useWaitingForOthers } from './statusSentence';
 import { useBattleShortcut } from '../useBattleShortcut';
 
 const GROUP = 'Battle';
@@ -60,6 +62,14 @@ function useTurnAnnouncements(): void {
     last.current = key;
     if (text !== '') announce(text, false, revision);
   }, [key, text, revision, announce]);
+  // Whom the round waits for, as the action bar says it. The game plays a turn that it takes itself, so nobody waits then.
+  const undirected = useUndirectedTurn();
+  const waiting = useWaitingForOthers();
+  const waitsFor = undirected ? null : waiting;
+  const announceWait = useEffectEvent((sentence: string) => announce(sentence, false, revision));
+  useEffect(() => {
+    if (waitsFor !== null) announceWait(waitsFor);
+  }, [waitsFor]);
   // Announced once when the other side starts acting, with the names the context has then.
   const announceActing = useEffectEvent(() =>
     announce(`${capitalizeFirst(audienceClause(ctx, 'are acting', 'is acting'))}.`, false, revision),

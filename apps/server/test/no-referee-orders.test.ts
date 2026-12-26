@@ -1,0 +1,362 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Command } from '@bxvtt/shared/protocol';
+import type { TestServer, TestUser } from './helpers';
+import {
+  BXAPI_URL,
+  createCharacter,
+  createFromRoll,
+  createTable,
+  createUser,
+  startServer,
+  viewHere,
+} from './helpers';
+import { ACTIVITY_MS } from '../src/activities';
+import { markedAdventure } from './no-referee-adventure';
+import { clock, pass, Tab, tabs } from './tabs';
+
+const ADVENTURE_ID = 'sample:mill';
+const SEED = 715_202_612_239;
+/** Alice's fighter. */
+const WREN = 'character-0001';
+/** Bob's fighters. */
+const ODO = 'character-0002';
+const PIP = 'character-0003';
+const MINUTE = 60_000;
+
+let server: TestServer;
+let alice: TestUser;
+let bob: TestUser;
+/** Is in the game with no character. */
+let cass: TestUser;
+let id: string;
+let open: { alice: Tab; bob: Tab; cass: Tab };
+
+beforeAll(async () => {
+  const goblin = (await (await fetch(`${BXAPI_URL}/v1/rules/monsters/goblin`)).json()) as Record<
+    string,
+    unknown
+  >;
+  server = await startServer({ clock }, { 'mill.json': markedAdventure(goblin) });
+}, 60_000);
+
+afterEach(() => {
+  for (const tab of tabs) tab.drop();
+});
+
+afterAll(async () => {
+  await server.close();
+}, 60_000);
+
+/** Takes a party to the goblin and opens the battle on a grid. */
+const toBattle = async (user: TestUser, tableId: string): Promise<void> => {
+  const send = async (command: Record<string, unknown>) => {
+    const { game, rejections } = await user.client.sendCommand(tableId, command as never);
+    expect(rejections, JSON.stringify(command)).toEqual([]);
+    return game;
+  };
+  await send({ command_type: 'enter_dungeon', dungeon_id: 'mill' });
+  await send({ command_type: 'move_party', direction: 'east' });
+  const beside = await send({ command_type: 'move_party', direction: 'east' });
+  await send({ command_type: 'use_feature', feature_id: viewHere(beside)?.features[0]?.id });
+  await send({ command_type: 'move_party', direction: 'east' });
+  expect((await send({ command_type: 'engage_battle' })).mode).toBe('tactical');
+};
+
+const RULES = { ruleset: { combat_mode: 'tactical', individual_initiative: true } } as const;
+
+beforeEach(async () => {
+  alice = await createUser(server, 'Alice');
+  bob = await createUser(server, 'Bob');
+  cass = await createUser(server, 'Cass');
+  const table = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+  id = table.id;
+  await bob.client.joinTable(table.invite_code);
+  await cass.client.joinTable(table.invite_code);
+  for (const [user, name, seed] of [
+    [alice, 'Wren', 21],
+    [bob, 'Odo', 24],
+    [bob, 'Pip', 27],
+  ] as const) {
+    const character = await createCharacter(user, name, 'fighter', seed, id);
+    await user.client.addToRoster(id, character.id);
+  }
+  await alice.client.updateTable(id, { settings: RULES });
+  await alice.client.startGame(id, { adventure_id: ADVENTURE_ID, seed: SEED });
+  open = {
+    alice: await Tab.open(server, alice, id),
+    bob: await Tab.open(server, bob, id),
+    cass: await Tab.open(server, cass, id),
+  };
+  await toBattle(alice, id);
+}, 60_000);
+
+/** The game that a tab shows, as a request for orders names it. */
+const madeFor = (tab: Tab) => {
+  const { game_number = -1, revision = -1 } = tab.game ?? {};
+  return { game_number, revision };
+};
+
+/** Asks for orders from a tab, for the battle that the tab shows or for another. */
+const ask = (tab: Tab, character_ids: string[], take_over_from?: string, made = madeFor(tab)): void =>
+  tab.say({
+    type: 'activity',
+    activity: { kind: 'orders', character_ids, ...made },
+    ...(take_over_from === undefined ? {} : { take_over_from }),
+  });
+
+/** Who has whose orders in every open tab, which all say the same. */
+const orders = async (): Promise<Record<string, string[]>> => {
+  for (const tab of tabs) await tab.beat();
+  // Every answer of the first round came after what the server sent for the messages before it.
+  for (const tab of tabs) await tab.beat();
+  const [first, ...others] = [...tabs].map((tab) =>
+    Object.fromEntries(
+      tab.activities.map(({ user_id, activity }) => [
+        user_id,
+        activity.kind === 'orders' ? activity.character_ids : [],
+      ]),
+    ),
+  );
+  for (const other of others) expect(other).toEqual(first);
+  return first ?? {};
+};
+
+/** Ends turns until one of some members acts, and returns that member. */
+const toTurnOf = async (memberIds: string[]): Promise<string> => {
+  const acting = async () => (await alice.client.getGame(id)).view.encounter?.tactical?.acting[0] ?? '';
+  for (let turn = 0; turn < 4 && !memberIds.includes(await acting()); turn += 1)
+    await alice.client.sendCommand(id, { command_type: 'end_tactical_turn', character_id: WREN });
+  const member = await acting();
+  expect(memberIds).toContain(member);
+  return member;
+};
+
+/** Moves time on while a tab renews the orders of Bob's members, as a browser does. */
+const renew = async (tab: Tab, ms: number): Promise<void> => {
+  for (let left = ms; left > 0; left -= 5000) {
+    clock.move(5000);
+    ask(tab, [ODO, PIP]);
+    for (const each of tabs) await each.beat();
+    clock.run();
+  }
+};
+
+describe('the orders of a friend who is away, in a battle on a grid', () => {
+  it('go to one person, for each of the friend’s members, and everyone hears who that is', async () => {
+    await bob.client.setAway(id, true);
+    ask(open.alice, [ODO]);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    // Someone who opens the game later hears it too, as does another tab of the person who has them.
+    await Tab.open(server, alice, id);
+    await Tab.open(server, cass, id);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+  });
+
+  it('go to the first of two who ask together, and to the first of two who take them over', async () => {
+    await bob.client.setAway(id, true);
+    ask(open.cass, [ODO]);
+    await open.cass.beat();
+    ask(open.alice, [PIP]);
+    expect(await orders()).toEqual({ [cass.id]: [ODO, PIP] });
+
+    const dora = await createUser(server, 'Dora');
+    await dora.client.joinTable((await alice.client.getTable(id)).invite_code ?? '');
+    const doras = await Tab.open(server, dora, id);
+    ask(open.alice, [PIP], cass.id);
+    await open.alice.beat();
+    ask(doras, [PIP], cass.id);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    // The browser of the person who had them may renew them before it hears that they're gone.
+    ask(open.cass, [ODO, PIP]);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+  });
+
+  it('stay while a tab renews them, and through a connection that comes back', async () => {
+    await bob.client.setAway(id, true);
+    ask(open.alice, [ODO]);
+    await open.alice.beat();
+    clock.move(ACTIVITY_MS - 1000);
+    ask(open.alice, [ODO, PIP]);
+    await open.alice.close(server, alice, id);
+    clock.move(ACTIVITY_MS - 1000);
+    clock.run();
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    open.alice = await Tab.open(server, alice, id);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({});
+  });
+
+  it('can be taken over while the person who has them reloads the page', async () => {
+    await bob.client.setAway(id, true);
+    ask(open.alice, [ODO]);
+    await open.alice.beat();
+    await open.alice.close(server, alice, id);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    ask(open.cass, [ODO], alice.id);
+    expect(await orders()).toEqual({ [cass.id]: [ODO, PIP] });
+    open.alice = await Tab.open(server, alice, id);
+    expect(await orders()).toEqual({ [cass.id]: [ODO, PIP] });
+  });
+
+  it('end when the friend is back, when the person goes away, and when they leave the game', async () => {
+    await bob.client.setAway(id, true);
+    ask(open.alice, [ODO]);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    await bob.client.setAway(id, false);
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({});
+
+    await bob.client.setAway(id, true);
+    ask(open.alice, [ODO]);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    await alice.client.setAway(id, true);
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({});
+    ask(open.alice, [ODO]);
+    expect(await orders()).toEqual({});
+
+    ask(open.cass, [ODO]);
+    expect(await orders()).toEqual({ [cass.id]: [ODO, PIP] });
+    await cass.client.leaveTable(id);
+    tabs.delete(open.cass);
+    expect(await orders()).toEqual({});
+  });
+
+  it('end with the battle', async () => {
+    await bob.client.setAway(id, true);
+    ask(open.alice, [ODO]);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    const me = await alice.client.me();
+    for (const character_id of [WREN, ODO, PIP]) {
+      const command: Command = { command_type: 'damage_member', character_id, amount: 1000 };
+      const hurt = await server.server.ctx.game.command(id, me, 'referee', { command }, 'req_force');
+      expect(hurt.rejections).toEqual([]);
+    }
+    expect((await alice.client.getGame(id)).mode).not.toBe('tactical');
+    expect(await orders()).toEqual({});
+    ask(open.alice, [ODO]);
+    expect(await orders()).toEqual({});
+  });
+
+  it('stay with their battle when the game goes back to a save', async () => {
+    const save = await alice.client.createSave(id, 'In the battle');
+    await bob.client.setAway(id, true);
+    const before = madeFor(open.alice);
+    ask(open.alice, [ODO]);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    const { question } = await alice.client.askToRestore(id, save.id);
+    await cass.client.answerRestore(id, question?.id ?? '', 'agree');
+    expect((await alice.client.getGame(id)).mode).toBe('tactical');
+    expect(await orders()).toEqual({});
+    // A renewal that the browser sent before it heard of the restore.
+    ask(open.alice, [ODO, PIP], undefined, before);
+    expect(await orders()).toEqual({});
+    ask(open.alice, [ODO]);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+  });
+
+  it('are nobody’s when the request is from before the battle', async () => {
+    await bob.client.setAway(id, true);
+    const { game_number, revision } = madeFor(open.alice);
+    ask(open.alice, [ODO], undefined, { game_number, revision: revision - 1 });
+    expect(await orders()).toEqual({});
+    ask(open.alice, [ODO], undefined, { game_number, revision });
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+  });
+
+  it('end when the person who has them does nothing on the friend’s turn, and the time starts again with another', async () => {
+    await alice.client.openTacticalRound(id);
+    await toTurnOf([ODO, PIP]);
+    await bob.client.setAway(id, true);
+    open.alice.busy = false;
+    ask(open.alice, [ODO]);
+    await renew(open.alice, 50_000);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    open.alice.busy = true;
+    open.cass.busy = false;
+    ask(open.cass, [ODO], alice.id);
+    await renew(open.cass, 50_000);
+    expect(await orders()).toEqual({ [cass.id]: [ODO, PIP] });
+    expect(open.alice.presence?.away?.map((person) => person.user_id)).toEqual([bob.id]);
+    await renew(open.cass, 20_000);
+    expect(open.alice.presence?.away?.map((person) => person.user_id).sort()).toEqual(
+      [bob.id, cass.id].sort(),
+    );
+    expect(await orders()).toEqual({});
+  });
+
+  it('are nobody’s to take while the friend is here, and no member of one’s own or of nobody', async () => {
+    ask(open.alice, [ODO, WREN, 'character-0099']);
+    expect(await orders()).toEqual({});
+    await bob.client.setAway(id, true);
+    ask(open.alice, [WREN, PIP, 'character-0099']);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    // Closing a place in town ends no orders.
+    open.alice.say({ type: 'activity', activity: null });
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+  });
+});
+
+describe('the orders of one member', () => {
+  it('without a player go to one person at a time, each member apart', async () => {
+    await bob.client.leaveTable(id);
+    tabs.delete(open.bob);
+    ask(open.alice, [ODO]);
+    await open.alice.beat();
+    ask(open.cass, [ODO, PIP]);
+    expect(await orders()).toEqual({ [alice.id]: [ODO], [cass.id]: [PIP] });
+    ask(open.cass, [ODO], alice.id);
+    expect(await orders()).toEqual({ [cass.id]: [PIP, ODO] });
+  });
+
+  it('whom the round has waited long for are for that member', async () => {
+    await alice.client.openTacticalRound(id);
+    // Everyone moves the pointer, and Bob's member does nothing.
+    const waited = await toTurnOf([ODO, PIP]);
+    await pass(6 * MINUTE);
+    expect(open.alice.presence?.long_waits).toEqual([waited]);
+    ask(open.alice, [ODO, PIP]);
+    expect(await orders()).toEqual({ [alice.id]: [waited] });
+    // The friend is here, and does it at last.
+    await bob.client.sendCommand(id, { command_type: 'end_tactical_turn', character_id: waited });
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({});
+  });
+});
+
+it('keep the guard of a friend who is away when their slow weapon carries into the next round', async () => {
+  const { id: tableId } = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+  const sword = { purchases: [{ item_id: 'two_handed_sword' }], equip_item_ids: ['two_handed_sword'] };
+  const brenna = { name: 'Brenna', class_id: 'fighter', alignment: 'lawful', ...sword } as const;
+  await alice.client.addToRoster(tableId, (await createFromRoll(alice, brenna, 51, tableId)).id);
+  await alice.client.updateTable(tableId, { settings: RULES });
+  await alice.client.startGame(tableId, { adventure_id: ADVENTURE_ID, seed: SEED });
+  await toBattle(alice, tableId);
+  const declared = { weapon_id: 'two_handed_sword', gaze_defense: 'avert_eyes' } as const;
+  await alice.client.declareTactical(tableId, WREN, declared);
+  await alice.client.openTacticalRound(tableId);
+  await alice.client.sendCommand(tableId, { command_type: 'end_tactical_turn' });
+  const next = await alice.client.getTactical(tableId);
+  expect(next).toMatchObject({ round: 1, round_open: false });
+  expect(next?.declarations[WREN]).toMatchObject(declared);
+});
+
+it('ignores orders at a table with a referee', async () => {
+  const table = await createTable(alice, [cass]);
+  await alice.client.updateTable(table.id, { settings: RULES });
+  // Nobody plays the member, so in a game with no referee anyone could take their orders.
+  const wren = await createCharacter(alice, 'Wren', 'fighter', 21, table.id);
+  await alice.client.addToRoster(table.id, wren.id);
+  await alice.client.startGame(table.id, { adventure_id: ADVENTURE_ID, seed: SEED });
+  await alice.client.setSeat(table.id, WREN, null);
+  await toBattle(alice, table.id);
+  const theirs = await Tab.open(server, cass, table.id);
+  ask(theirs, [WREN]);
+  await theirs.beat();
+  expect(theirs.messages.some((message) => message.type === 'activities')).toBe(false);
+});

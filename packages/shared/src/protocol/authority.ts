@@ -317,6 +317,24 @@ export function rulingOnOrder(question: OrdersQuestion, memberId: string, declar
 }
 
 /**
+ * The members whom a person has when they take the orders of one: every member of a player who is away, or that member
+ * alone when nobody plays them or the round has waited long for them. It's empty when the member is the person's own, isn't
+ * in the party, or isn't theirs to stand in for.
+ *
+ * @param question - The game and the person, in a battle on a grid.
+ * @param memberId - The member.
+ */
+export function membersTakenWith(question: OrdersQuestion, memberId: string): string[] {
+  const { view, seats, userId } = question;
+  const playerId = orderedBy(view, seats, memberId);
+  if (playerId === userId || !view.party.some((member) => member.id === memberId)) return [];
+  if (!rulingOnOrder(question, memberId, false).allowed) return [];
+  return playerId !== null && question.isAway(playerId)
+    ? membersOrderedBy(view, seats, playerId)
+    : [memberId];
+}
+
+/**
  * Decides whether a person may settle something about a member that lasts, such as letting a retainer go. They may when
  * they give the member's orders or nobody plays the member. Standing in for a player isn't enough.
  *

@@ -26,7 +26,6 @@ import {
 import { describeRejections, memberName } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
-  canStandIn,
   describeProblem,
   getApi,
   isDeserting,
@@ -53,6 +52,7 @@ import {
 } from '../people';
 import type { Square } from './board';
 import { movedThisRound } from './moved';
+import { useFriendOrders } from './friendOrders';
 import { heldGame, useFrame, type GameMoment } from './frame';
 import { useTacticalUi } from './state';
 import { asPhase, nextMember, work, type Phase, type Work } from './tactics';
@@ -157,8 +157,10 @@ export function useTacticalSlice(): TacticalSlice {
 
 /**
  * The party members in the battle that the person may command: the ones they give the orders of, and for a referee every
- * member. The companions whom the referee controls count while the lens is on. The members on the field come first, in the combatants' order in the view, then those waiting to enter and those who
- * left.
+ * member. The companions whom the referee controls count while the lens is on. In a game with no referee, a member whom
+ * nobody here plays counts for the one person who has their orders. Between rounds such a member counts for everyone who may
+ * stand in, whoever has the orders, so anyone can correct a declaration that won't work. The members on the field come first, in the combatants' order in
+ * the view, then those waiting to enter and those who left.
  */
 export function useMyCombatants(): readonly string[] {
   const view = useTacticalView();
@@ -166,19 +168,21 @@ export function useMyCombatants(): readonly string[] {
   const companions = useShownGame()?.view.companions;
   const lens = useRefereeLens();
   const referee = useIsReferee();
-  const permissions = usePermissionContext();
+  const { game } = usePermissionContext();
+  const orders = useFriendOrders();
   return useMemo(() => {
     const hidden = referee && lens ? (companions ?? []).map((companion) => companion.id) : [];
-    // In a game with no referee, a friend's member is anyone's to order while the friend is away.
-    const lent = (permissions.game?.view.party ?? [])
+    const free = (id: string) => view?.round_open === false && orders.mayTake(id);
+    const lent = (game?.view.party ?? [])
       .map((member) => member.id)
-      .filter((id) => canStandIn(permissions, id));
-    const mine = new Set([...controllable, ...hidden, ...lent]);
+      .filter((id) => orders.has(id) || free(id));
+    const own = controllable.filter((id) => !orders.mayTake(id));
+    const mine = new Set([...own, ...hidden, ...lent]);
     const onField = (view?.combatants ?? [])
       .filter((combatant) => combatant.side === 'party' && mine.has(combatant.id))
       .map((combatant) => combatant.id);
     return [...onField, ...[...(view?.waiting ?? []), ...(view?.left ?? [])].filter((id) => mine.has(id))];
-  }, [view, controllable, companions, referee, lens, permissions]);
+  }, [view, controllable, companions, referee, lens, game, orders]);
 }
 
 /** What each acting member can still do, from the turn previews. */
@@ -217,12 +221,14 @@ export function useIndividualInitiative(): boolean {
  * when nothing valid is selected, and after an accepted command it waits for the new turn previews and then selects
  * the person's next member with something to do, as {@link nextMember} says. Anyone in the party can be selected to read
  * their card, also someone who is dead or left the battle. Only a person selects someone like that: when the selected
- * member falls or leaves, the selection moves on.
+ * member falls or leaves, the selection moves on. When someone else takes over the orders of the selected member, it goes
+ * back to one of the person's own.
  */
 export function useTacticalSelection(): void {
   const view = useTacticalView();
   const { state, fresh } = useTacticalSlice();
   const mine = useMyCombatants();
+  const orders = useFriendOrders();
   const fighters = useShownFighters();
   const workOf = useWorkOf();
   const phase = usePhase();
@@ -233,6 +239,7 @@ export function useTacticalSelection(): void {
   const setReselect = useTacticalUi((s) => s.setReselect);
   const announce = useTacticalUi((s) => s.announce);
   const acted = useRef<readonly string[] | null>(null);
+  const had = useRef<readonly string[]>([]);
   const fielded = useRef<ReadonlySet<string> | null>(null);
 
   useEffect(() => {
@@ -245,6 +252,9 @@ export function useTacticalSelection(): void {
     fielded.current = onField;
     const mineActing = view.acting.filter((id) => mine.includes(id));
     const before = acted.current;
+    const own = mine.find((id) => !orders.mayTake(id));
+    const lost = selected !== null && had.current.includes(selected) && !mine.includes(selected);
+    had.current = mine;
     // A member who starts acting, after someone else's command or in a new round, takes the selection from one who isn't.
     const started = mineActing.filter((id) => acted.current !== null && !acted.current.includes(id));
     acted.current = mineActing;
@@ -269,6 +279,10 @@ export function useTacticalSelection(): void {
         return;
       }
     }
+    if (lost && own !== undefined) {
+      setSelected(mineActing[0] ?? own);
+      return;
+    }
     if (reselect) {
       setReselect(false);
       const next = nextMember({ acting: mineActing, selected, phase, workOf });
@@ -286,13 +300,15 @@ export function useTacticalSelection(): void {
       !fieldedBefore.has(selected) &&
       fighters.some(({ person }) => person.id === selected);
     if (reading) return;
-    const first = mineActing[0] ?? mine[0] ?? view.combatants.find((c) => c.side === 'party')?.id ?? null;
+    const first =
+      mineActing[0] ?? own ?? mine[0] ?? view.combatants.find((c) => c.side === 'party')?.id ?? null;
     if (first !== selected) setSelected(first);
   }, [
     view,
     state,
     fresh,
     mine,
+    orders,
     fighters,
     workOf,
     phase,

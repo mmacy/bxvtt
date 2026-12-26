@@ -17,6 +17,11 @@ export interface Draft {
 /** A question that waits for an answer. */
 export interface Confirmation {
   /**
+   * The members whose turns it is about. The question is over when none of them still acts with the user giving their
+   * orders.
+   */
+  memberIds?: readonly string[];
+  /**
    * What the dialog shows in the battle as it is now, or `null` when the question is over: its action is no longer
    * offered, or nobody loses anything by it. The dialog asks again each time the battle changes.
    */

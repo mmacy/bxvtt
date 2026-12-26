@@ -159,6 +159,57 @@ describe('useAutoRound', () => {
     }
   });
 
+  describe('for a friend who is away', () => {
+    const FRIEND = 'user-friend';
+    const THIRD = 'user-third';
+
+    /** What the reader's browser stores for Wren, whose player is away while a third person is here. */
+    async function stored(holder: string | null, declared?: 'mirror') {
+      const snapshot = fixtureSnapshot('tactical-declare', 'player');
+      const { table, user, game } = snapshot;
+      const mine = table?.members.find((member) => member.user_id === user.id);
+      const seat = game?.seats.find((each) => each.member_id === WREN);
+      if (!table || !mine || !seat) throw new Error('The fixture has no member or seat.');
+      table.kind = 'no_referee';
+      table.members = [mine, ...[FRIEND, THIRD].map((id) => ({ ...mine, user_id: id, name: id }))];
+      seat.user_id = FRIEND;
+      const wrens = { character_id: WREN, gaze_defense: declared };
+      snapshot.tactical = {
+        ...step('avert'),
+        refusals: [],
+        declarations: (declared === undefined ? {} : { [WREN]: wrens }) as never,
+      };
+      const api = storing();
+      const activity = { kind: 'orders', character_ids: [WREN] };
+      renderWithTable(
+        createElement(() => String(useAutoRound())),
+        {
+          snapshot,
+          api,
+          data: {
+            online: [user.id, THIRD],
+            away: [{ user_id: FRIEND, since: '2026-12-23T08:00:00Z', stepped_away: true }],
+            activities:
+              holder === null ? [] : [{ user_id: holder === 'reader' ? user.id : holder, activity } as never],
+          },
+        },
+      );
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      return api.declareTactical.mock.calls.map((call) => call[1]);
+    }
+
+    it('keeps up the guard while nobody has their orders, and otherwise only for the person who does', async () => {
+      expect(await stored(null)).toEqual([WREN]);
+      expect(await stored('reader')).toEqual([WREN]);
+      expect(await stored(THIRD)).toEqual([]);
+    });
+
+    it('leaves the guard that someone else chose for them', async () => {
+      expect(await stored(THIRD, 'mirror')).toEqual([]);
+      expect(await stored(null, 'mirror')).toEqual([]);
+    });
+  });
+
   it('leaves the start to a person when a guard could not be stored', async () => {
     const api = createFakeApi();
     api.declareTactical.mockRejectedValue(new Error('down'));

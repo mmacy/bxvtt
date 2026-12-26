@@ -9,6 +9,7 @@
 import type { TacticalView } from '@bxvtt/shared/bxapi';
 import { orderSeat, turnsEndedTogether } from '@bxvtt/shared/protocol';
 import { describeRejection, entityName, memberName } from '@bxvtt/shared/text';
+import { useEffect, useRef, type Ref } from 'react';
 import {
   formatShortcut,
   toParamMap,
@@ -36,9 +37,10 @@ import { lossOf, useBattleNow, type BattleNow } from './battleNow';
 import { useCompactBattle } from './BattleSheet';
 import * as confirm from './confirm';
 import { useFrame } from './frame';
+import { useFriendOrders, useTakeOrders } from './friendOrders';
 import { useUndirectedTurn } from './frameHooks';
 import { roundToShow } from './model';
-import { usePickState } from './pick';
+import { turnButton, usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useStatusSentence, useWaitingForOthers, waitingToStart } from './statusSentence';
 import { useAutoRound } from './autoRound';
@@ -56,33 +58,39 @@ function BarButton({
   keys,
   icon,
   primary = false,
+  secondary = false,
   disabled = false,
   reason = null,
   loading = false,
   keepLabel = false,
+  ref,
   onClick,
 }: {
   label: string;
   /** Whether the bar hides this label only after every other one, for an action whose icon doesn't say it. */
   keepLabel?: boolean;
-  keys: string;
+  /** The action's key, if it has one. */
+  keys?: string;
   icon: IconName;
   primary?: boolean;
+  secondary?: boolean;
   disabled?: boolean;
   reason?: string | null;
   loading?: boolean;
+  ref?: Ref<HTMLButtonElement>;
   onClick: () => void;
 }) {
   return (
     <ActionBarItem keepLabel={keepLabel}>
       <Button
+        ref={ref}
         size="sm"
-        variant={primary ? 'primary' : 'ghost'}
+        variant={primary ? 'primary' : secondary ? 'secondary' : 'ghost'}
         icon={icon}
         disabled={disabled}
         disabledReason={reason}
         loading={loading}
-        shortcut={formatShortcut(keys)}
+        shortcut={keys === undefined ? undefined : formatShortcut(keys)}
         aria-keyshortcuts={keys}
         onClick={onClick}
       >
@@ -90,6 +98,26 @@ function BarButton({
       </Button>
     </ActionBarItem>
   );
+}
+
+/**
+ * Keeps focus with a member's turn when the user takes their orders or loses them. The button they pressed, or were on,
+ * leaves the bar, and focus moves to the one that takes its place. Focus that is anywhere else on the page stays there.
+ *
+ * @param control - The bar's button for the turn: which one, and whose turn it is. `null` when there is none.
+ */
+function useTurnFocus(control: { kind: 'end' | 'take' | 'takeover'; memberId: string } | null) {
+  const last = useRef(control);
+  const kind = control?.kind ?? null;
+  const memberId = control?.memberId ?? null;
+  useEffect(() => {
+    if (kind === null || memberId === null) return;
+    const before = last.current;
+    last.current = { kind, memberId };
+    if (before?.memberId !== memberId || before.kind === kind) return;
+    const { activeElement } = document;
+    if (activeElement === null || activeElement === document.body) turnButton.current?.focus();
+  }, [kind, memberId]);
 }
 
 /** The combatant on the field whose place in the order is directly before a member's, or `null` when there is none. */
@@ -130,6 +158,8 @@ export function TacticalActions() {
   const moved = useMoved();
   const store = useTableStoreApi();
   const announceResult = useTacticalUi((s) => s.announceResult);
+  const orders = useFriendOrders();
+  const takeOrders = useTakeOrders();
 
   const round = view ? roundToShow(view) : 0;
   const between = view !== null && !view.round_open;
@@ -149,9 +179,13 @@ export function TacticalActions() {
   const startReason = state && state.refusals.length > 0 ? DECLARATION_REFUSED : null;
   const unavailable = state?.unavailable === true;
   /** Asks a question that the battle now calls for, and otherwise acts. */
-  const askOrRun = (words: (at: BattleNow) => confirm.Draft | null, run: () => void) => {
+  const askOrRun = (
+    words: (at: BattleNow) => confirm.Draft | null,
+    run: () => void,
+    memberIds?: readonly string[],
+  ) => {
     if (now === null || words(now) === null) run();
-    else ask({ words, run });
+    else ask({ words, run, ...(memberIds === undefined ? {} : { memberIds }) });
   };
   const startRound = () => {
     if (!between || !ready || unavailable || startReason !== null || busy) return;
@@ -174,6 +208,7 @@ export function TacticalActions() {
           : null;
       },
       () => void commands.endTurn(current),
+      [current],
     );
   };
   const endParty = () => {
@@ -184,6 +219,7 @@ export function TacticalActions() {
         return left.length === 0 ? null : confirm.endPartyTurn(left.map((id) => memberName(id, at.ctx)));
       },
       () => void commands.endPartyTurn(byName ? ending : null),
+      ending,
     );
   };
   // Why bxapi would refuse to delay the turn, as the refusal's own code.
@@ -213,9 +249,28 @@ export function TacticalActions() {
   };
   const doSkip = () => skip?.();
 
+  // The member whose orders the user could take: the selected one, and otherwise the first to act while none of the user's
+  // own members acts. One whom nobody gives orders comes before one whose orders someone else has.
+  const free = acting.filter((id) => orders.mayTake(id) && !mine.includes(id));
+  const toTake =
+    selected !== null && free.includes(selected)
+      ? selected
+      : myActing.length > 0
+        ? null
+        : (free.find((id) => orders.holderOf(id) === null) ?? free[0] ?? null);
+  const holder = toTake === null ? null : orders.holderOf(toTake);
+
   const showStart = between && actForParty.allowed && !undirected && !startsItself;
   const showEnd = view?.round_open === true && current !== null && !undirected;
   const showParty = view?.round_open === true && ending.length > 1 && myActing.length > 0 && !undirected;
+  const showTake = view?.round_open === true && toTake !== null && !showEnd && !undirected;
+  useTurnFocus(
+    showEnd && current !== null
+      ? { kind: 'end', memberId: current }
+      : showTake
+        ? { kind: holder === null ? 'take' : 'takeover', memberId: toTake }
+        : null,
+  );
   const nobodyWorks = acting.every((id) => !hasWork(workOf(id)));
 
   useBattleShortcut({
@@ -295,6 +350,7 @@ export function TacticalActions() {
       {showEnd && current !== null && (
         <>
           <BarButton
+            ref={turnButton}
             label={`End ${memberName(current, ctx)}'s turn`}
             keys="e"
             icon="step-forward"
@@ -315,6 +371,17 @@ export function TacticalActions() {
             />
           )}
         </>
+      )}
+      {showTake && (
+        <BarButton
+          key={holder === null ? 'take' : 'takeover'}
+          ref={turnButton}
+          label={holder === null ? 'Give orders' : 'Take over'}
+          keepLabel
+          icon="user"
+          secondary={holder === null}
+          onClick={() => takeOrders(toTake, holder)}
+        />
       )}
       {showParty && (
         <>
