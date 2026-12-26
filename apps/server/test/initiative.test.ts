@@ -115,49 +115,15 @@ describe('individual initiative', () => {
     expect(line?.detail).toMatch(/in the roll-off/);
   });
 
-  it("leaves the monsters' rolls out of a player's initiative, and words it from the party's rolls alone (D-12)", async () => {
+  it('gives a player every roll and roll-off, the monsters’ included, in the referee’s words', async () => {
     const { table, initiative, playerInitiative } = await roundWithSixFighters(1);
-    if (
-      initiative?.event_type !== 'initiative_rolled' ||
-      playerInitiative?.event_type !== 'initiative_rolled'
-    )
-      throw new Error('no initiative');
-    const isMonster = (key: string) => !key.startsWith('character-');
-    // The referee's copy keeps every number, the goblins' included.
-    const refereeMonsters = initiative.entries.filter((entry) => isMonster(entry.key));
-    expect(refereeMonsters.length).toBeGreaterThan(0);
-    for (const entry of refereeMonsters)
-      expect(Object.keys(entry).sort()).toEqual(['key', 'modifier', 'rolls', 'total']);
-    // The player's copy keeps who acts first, and the party's numbers, but no number for a goblin. Seed 1 has a
-    // roll-off between two fighters, which stays, and one between a fighter and the goblins, which would state the
-    // goblins' total, so that fighter keeps only the roll its total comes from.
-    expect(playerInitiative.order).toEqual(initiative.order);
-    const monsterTotals = new Set(refereeMonsters.map(totalOf));
-    const tiedMonster = initiative.entries.filter(
-      (entry) => !isMonster(entry.key) && (entry.rolls ?? []).length > 1 && monsterTotals.has(totalOf(entry)),
-    );
-    expect(tiedMonster.length).toBeGreaterThan(0);
-    expect(
-      initiative.entries.some(
-        (entry) =>
-          !isMonster(entry.key) && (entry.rolls ?? []).length > 1 && !monsterTotals.has(totalOf(entry)),
-      ),
-    ).toBe(true);
-    for (const entry of playerInitiative.entries) {
-      const referee = initiative.entries.find((other) => other.key === entry.key);
-      if (isMonster(entry.key)) expect(Object.keys(entry)).toEqual(['key']);
-      else if (referee !== undefined && tiedMonster.includes(referee))
-        expect(entry).toEqual({ ...referee, rolls: (referee.rolls ?? []).slice(0, 1) });
-      else expect(entry).toEqual(referee);
-    }
-    const view = (await alice.client.getGame(table.id)).view;
-    const [line] = describeEvents([playerInitiative as GameEvent], contextFromPlayerView(view));
-    const [refereeLine] = describeEvents([initiative as GameEvent], contextFromPlayerView(view));
-    // The order reads the same, and the detail lists the six fighters' rolls and nobody else's.
-    expect(line?.text).toBe(refereeLine?.text);
-    expect(line?.detail?.match(/rolled/g)).toHaveLength(6);
-    expect(line?.detail).not.toMatch(/goblin/i);
-    expect(refereeLine?.detail).toMatch(/goblin/i);
+    if (initiative === undefined || playerInitiative === undefined) throw new Error('no initiative');
+    // Seed 1 has a roll-off between a fighter and the goblins.
+    expect(playerInitiative).toEqual(initiative);
+    const ctx = contextFromPlayerView((await alice.client.getGame(table.id)).view);
+    const [line] = describeEvents([playerInitiative as GameEvent], ctx);
+    expect(line).toEqual(describeEvents([initiative as GameEvent], ctx)[0]);
+    expect(line?.detail).toMatch(/goblins rolled \d.* in the roll-off/i);
   });
 });
 
@@ -245,8 +211,7 @@ describe('the winner of side initiative in what a player receives', () => {
         return {
           event: event as Extract<GameEvent, { event_type: 'initiative_rolled' }>,
           // The names that the entry recorded, as after a reload when the battle is over.
-          line: describeEvents([event], nameless(entry), { groupCounts: entryGroupCounts(entry.names) })[0]
-            ?.text,
+          line: describeEvents([event], nameless(entry), { groupCounts: entryGroupCounts(entry.names) })[0],
         };
       }
       throw new Error('The feed has no initiative roll.');
@@ -266,12 +231,12 @@ describe('the winner of side initiative in what a player receives', () => {
         winners.add(winner);
         // The slow sword puts Brenna last, whoever won.
         expect(ours.event.order.at(-1)).toBe('character-0001');
-        expect(ours.event.winner).toBe(winner);
-        expect(ours.event.entries.find((entry) => entry.key === 'monsters')).toEqual({ key: 'monsters' });
-        expect(ours.line).toBe(theirs.line);
-        expect(ours.line).toMatch(
+        expect(ours.event).toEqual(theirs.event);
+        expect(ours.line).toEqual(theirs.line);
+        expect(ours.line?.text).toMatch(
           winner === 'party' ? /^The party wins initiative\./ : /^The goblins win initiative\./,
         );
+        expect(ours.line?.detail).toMatch(/^Party rolled .* The goblins rolled /);
       }
       expect(winners.size).toBe(2);
     },

@@ -641,8 +641,6 @@ const REMOVES_OWN_NUMBERS = new Set([
   'saving_throw_rolled',
   'level_drained',
   'damage_dealt',
-  'initiative_rolled',
-  'tactical_initiative_rolled',
 ]);
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -702,11 +700,28 @@ function walkCopies(
 }
 
 /**
+ * The engine's copy of an event without the initiative numbers of the companions in `hidden`, which bxvtt leaves out and
+ * the engine still keeps (mmacy/osrlib-python#935).
+ */
+function withoutHiddenInitiative(
+  event: Record<string, unknown> | undefined,
+  hidden: readonly string[],
+): Record<string, unknown> | undefined {
+  if (event?.event_type !== 'initiative_rolled' && event?.event_type !== 'tactical_initiative_rolled')
+    return event;
+  const entries = event.entries as Array<{ key: string }>;
+  return {
+    ...event,
+    entries: entries.map((entry) => (hidden.includes(entry.key) ? { key: entry.key } : entry)),
+  };
+}
+
+/**
  * Compares a game's player events as bxvtt makes them with the copies the engine makes of the same events. It reads
  * the session's events from bxapi at referee visibility and at player visibility, makes bxvtt's copy of each
  * player-visible event with `redactEvent`, and reports every field where bxvtt's copy keeps what the engine's copy
  * blanks, and every field the engine's copy keeps that bxvtt's copy lacks, apart from the numbers bxvtt removes
- * itself (a monster's roll).
+ * itself (a monster's attack, saving throw, and damage).
  *
  * @param server - The test server.
  * @param sessionId - The game's bxapi session ID.
@@ -739,7 +754,7 @@ export async function comparePlayerCopies(
     const type = String(event.event_type);
     types.add(type);
     const mine = redactEvent(event as unknown as GameEvent, isMember, (id) => hidden.includes(id));
-    walkCopies(type, type, event, engine[index], mine, problems);
+    walkCopies(type, type, event, withoutHiddenInitiative(engine[index], hidden), mine, problems);
   });
   return { checked: referee.length, types: [...types].sort(), problems };
 }

@@ -1,6 +1,6 @@
 /**
  * The engine's dice rolls in a game entry, one row each, for the feed's Rolls view: what was rolled for whom,
- * how it came out, and the dice behind it. A player's copy of a monster's roll has no numbers, so its row states
+ * how it came out, and the dice behind it. A player's copy of a monster's attack or saving throw has no numbers, so its row states
  * only the outcome.
  */
 
@@ -140,7 +140,6 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
         ? null
         : initiativeWin(event, (id) => id in ctx.members || idKind(id) === 'character');
       return row({
-        // A player's copy has no numbers for the monsters, so only the label can name the groups that rolled.
         label: win === null ? 'Initiative' : `Initiative against ${rollersAudience(win.monsters, ctx).text}`,
         ...(win === null ? {} : { badge: win.side === 'party' ? 'Party won' : 'Enemy won' }),
         owner: { kind: 'initiative' },

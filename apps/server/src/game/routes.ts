@@ -109,7 +109,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
       }),
     );
     if (role === 'referee') return page;
-    // A player sees only the outcome of a monster's roll, as in the feed.
+    // A player sees only the outcome of a monster's attack or saving throw, as in the feed.
     const redacted = redactForPlayers(
       page.events as unknown as GameEvent[],
       page.messages,

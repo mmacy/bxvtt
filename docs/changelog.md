@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Party initials on the grid (`@bxvtt/web`):** Each party member's initials appear in the corner of their square, such as **JR** for Jo Reed. Initials and monster numbers use larger text and appear on squares as small as 24 pixels wide.
 - **Turn changes on the grid (`@bxvtt/web`):** With individual initiative, the order strip, yellow figure, **Acting** badge, and controls change together when the board reaches your next character or you select **Skip**. The game ignores early orders.
 - **Between rounds on the grid (`@bxvtt/web`):** The order strip clears the names and shows the next round, such as **Before round 2**.
+- **Everyone sees the monsters' initiative rolls (`@bxvtt/server`, `@bxvtt/shared`):** The story and **Rolls** show players the same initiative dice, roll-offs, and totals as the referee. If the party can't see the monsters that rolled, the story calls them "the monsters". Players still see a monster's attacks and saving throws only by their outcome. In `initiative_rolled` and `tactical_initiative_rolled`, a player's copy now has `rolls`, `modifier`, and `total` for the monsters.
 
 ### Added
 

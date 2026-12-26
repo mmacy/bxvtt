@@ -892,8 +892,12 @@ function withEventGroup(typed: GameEvent | LooseEvent, ctx: TextContext): TextCo
 
 type InitiativeEvent = Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical_initiative_rolled' }>;
 
-/** The groups that rolled initiative for the monsters. On a grid the event lists creatures, which count for their groups. */
+/**
+ * The groups that rolled initiative for the monsters. On a grid the event lists creatures, which count for their groups.
+ * With no roller the party can see, the name is "the monsters", because a group in view may be one that didn't roll.
+ */
 export function rollersAudience(rollers: readonly string[], ctx: TextContext): Audience {
+  if (rollers.length === 0) return { text: 'the monsters', plural: true };
   return groupsAudience(
     rollers.flatMap((key) => (idKind(key) === 'group' ? key : (ctx.monsters[key]?.groupId ?? []))),
     ctx,
@@ -932,7 +936,7 @@ function initiativeText(event: InitiativeEvent, ctx: TextContext): string {
     const { text, plural } = rollersAudience(win.monsters, ctx);
     return [`${capitalizeFirst(text)} ${plural ? 'win' : 'wins'} initiative.`, ...places].join(' ');
   }
-  // On a grid, a player's copy leaves out the monsters the party can't see, so it can hold the party's roll alone.
+  // A player's copy that was stored without the monsters' total can hold the party's roll alone.
   const alone =
     places.length === 0 &&
     event.event_type === 'tactical_initiative_rolled' &&
@@ -949,7 +953,7 @@ function describeKnown(
     // Combat ----------------------------------------------------------------------------------------------------
     case 'initiative_rolled':
     case 'tactical_initiative_rolled': {
-      // A player's copy has no numbers for the monsters' entries, so their detail lists only the party's rolls.
+      // A companion whose sheet the players don't see has no numbers, nor have the monsters in an older player's copy.
       const monsters = initiativeRollers(event).filter((id) => !isParty(id, ctx));
       const detail = event.entries
         .flatMap(({ rolls, modifier = 0, total, ...entry }) =>
