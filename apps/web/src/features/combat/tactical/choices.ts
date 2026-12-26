@@ -65,8 +65,9 @@ export function exitAtPlace(preview: TacticalTurnPreview, place: Place): Tactica
 }
 
 /**
- * Every choice at a place, in the order a click takes the first. A figure of the party takes a gift or a wake,
- * a monster takes an attack, a body takes a blow, and an empty square takes a move or an exit.
+ * Every choice at a place, in the order a click takes the first. A figure of the party takes a gift or a wake, and a
+ * monster takes an attack. A square takes a move, then a blow at a body on it, or an exit when no move ends there. The
+ * move comes before the blow, because a person who points at a highlighted square wants to walk there.
  */
 export function choicesAt(
   preview: TacticalTurnPreview,
@@ -89,14 +90,14 @@ export function choicesAt(
     }
     return choices;
   }
+  const move = place.square ? preview.moves.find((entry) => same(entry.square, place.square)) : undefined;
+  if (move) choices.push({ kind: 'move', option: move });
   const body = bodyAt(place, bodies);
   if (body) {
     for (const option of preview.body_attacks)
       if (option.target_id === body.id) choices.push({ kind: 'body', option });
     return choices;
   }
-  const move = place.square ? preview.moves.find((entry) => same(entry.square, place.square)) : undefined;
-  if (move) choices.push({ kind: 'move', option: move });
   const exit = move ? undefined : exitAtPlace(preview, place);
   if (exit) choices.push({ kind: 'exit', option: exit, end: ends?.get(exit.exit) ?? null });
   return choices;
@@ -229,9 +230,7 @@ export function enterSentence(
   if (choice === undefined) return null;
   switch (choice.kind) {
     case 'move':
-      return choice.option.ends_move
-        ? `Enter moves ${name} here. The move ends next to an enemy.`
-        : `Enter moves ${name} here.`;
+      return choice.option.ends_move ? `Enter ends ${name}'s move here.` : `Enter moves ${name} here.`;
     case 'attack': {
       const weapon = theWeapon(choice.option.weapon_id, ctx) ?? 'no weapon';
       if (choice.option.back_stab != null) return `Enter back-stabs with ${weapon}.`;

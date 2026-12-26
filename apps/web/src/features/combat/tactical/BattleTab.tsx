@@ -36,7 +36,7 @@ function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
       <SectionLabel>Party</SectionLabel>
       <ul className={styles.members}>
         {listed.map((fighter) => {
-          const status = listedStatus(memberStatus(view, fighter.person.id), inPhases);
+          const status = listedStatus(view, fighter.person.id, inPhases);
           return (
             <li key={fighter.person.id}>
               <MemberLine fighter={fighter} status={status}>

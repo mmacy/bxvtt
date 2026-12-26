@@ -59,6 +59,13 @@ describe('the confirmations', () => {
     expect(many.confirm).toBe('Throw');
   });
 
+  it('says that a member who has moved loses the rest of the movement', () => {
+    const c = endPhases([{ phase: 'movement', names: ['Brenna'], moved: ['Gus', 'Wren'] }], 'Attack');
+    expect(c.body).toBe("Brenna won't get to move. Gus and Wren will lose their remaining movement.");
+    const only = endPhases([{ phase: 'movement', names: [], moved: ['Gus'] }], 'Attack');
+    expect(only.body).toBe('Gus will lose their remaining movement.');
+  });
+
   it('says the party flees only when the last member who can move leaves', () => {
     expect(leaveBattle('Wren', true).body).toBe('The party flees when Wren leaves.');
     expect(leaveBattle('Wren', false).body).toBe('Wren takes no further part in this battle.');

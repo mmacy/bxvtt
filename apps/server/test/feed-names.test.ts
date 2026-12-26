@@ -197,7 +197,7 @@ describe('names on feed entries', () => {
       describeGameEntry(entry, emptyContext(), { only: 'player' }).map((line) => line.text),
     );
     // One goblin dies, and the other runs away alone until it gets away (strings F-18).
-    expect(lines).toContain('The goblin breaks and runs.');
+    expect(lines).toContain("The goblin's morale breaks.");
     expect(lines).toContain('A goblin gets away.');
     // An initiative roll names both goblins while both stand.
     expect(lines.filter((line) => /^The goblins /.test(line) && !/ win initiative/.test(line))).toEqual([]);

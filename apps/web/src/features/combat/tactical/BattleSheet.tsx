@@ -19,7 +19,7 @@ import {
   useTacticalSlice,
   useTacticalView,
 } from './hooks';
-import { hasSomethingToDeclare, listedStatus, memberStatus, STATUS_LABELS } from './model';
+import { hasSomethingToDeclare, listedStatus, STATUS_LABELS } from './model';
 import { useStatusSentence } from './statusSentence';
 import { useTacticalUi } from './state';
 import styles from './frame.module.css';
@@ -40,7 +40,7 @@ function Peek() {
   if (view === null || undirected) return null;
   const person = fighters.find((entry) => entry.person.id === selected)?.person;
   const member = person?.member ?? person?.companion;
-  const status = member ? listedStatus(memberStatus(view, member.id), inPhases) : null;
+  const status = member ? listedStatus(view, member.id, inPhases) : null;
   const condition = member?.conditions.find((entry) => entry !== 'dead' && entry !== CONFUSED);
   // Between rounds every confused member shows it. During a round, one whose turn the game plays takes no orders, and
   // any other may still act as usual.
