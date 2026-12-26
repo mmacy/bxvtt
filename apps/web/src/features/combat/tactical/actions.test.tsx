@@ -663,24 +663,28 @@ describe('the other actions', () => {
       expect(entries).toEqual(['Wren', 'Destroy undead']);
     });
 
-    /** Another caster brings Wren back. */
-    const raise = (store: ReturnType<typeof cleric>['store']) =>
+    /** Gives a member conditions in the game, as when someone dies or another caster brings Wren back. */
+    const change = (store: ReturnType<typeof cleric>['store'], id: string, conditions: string[]) =>
       act(() =>
         store.setState((was) => {
           const game = structuredClone(was.game);
-          const wren = game?.view.party.find((member) => member.id === 'character-0002');
-          if (wren) wren.conditions = [];
+          const member = game?.view.party.find((one) => one.id === id);
+          if (member) member.conditions = conditions;
           return { game };
         }),
       );
 
     it('closes the menu when its choices change, and gives focus back to the button', async () => {
-      const { user, store } = cleric(both, ['dead']);
+      const three = [usage('restore_life', ['character-0002', 'character-0003']), both[1]];
+      const { user, store } = cleric(three, ['dead']);
       await user.click(screen.getByRole('button', { name: /^Cast Raise Dead/i }));
-      expect(await screen.findByRole('menuitem', { name: 'Wren' })).toBeInTheDocument();
-      raise(store);
+      expect(await screen.findAllByRole('menuitem')).toHaveLength(2);
+      change(store, 'character-0003', ['dead']);
       await waitFor(() => expect(screen.queryByRole('menuitem')).not.toBeInTheDocument());
-      await waitFor(() => expect(screen.getByRole('button', { name: /^Cast Raise Dead/i })).toHaveFocus());
+      const button = screen.getByRole('button', { name: /^Cast Raise Dead/i });
+      await waitFor(() => expect(button).toHaveFocus());
+      await user.click(button);
+      expect(await screen.findAllByRole('menuitem')).toHaveLength(3);
     });
 
     it('sends nothing for a member who came back while the question about the phase waits', async () => {
@@ -688,7 +692,7 @@ describe('the other actions', () => {
       await user.click(screen.getByRole('button', { name: /^Cast Raise Dead/i }));
       await user.click(await screen.findByRole('menuitem', { name: 'Wren' }));
       const dialog = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
-      raise(store);
+      change(store, 'character-0002', []);
       await user.click(within(dialog).getByRole('button', { name: 'Cast' }));
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(api.sendCommand).not.toHaveBeenCalled();
