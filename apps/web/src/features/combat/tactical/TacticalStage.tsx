@@ -184,6 +184,7 @@ function BoardView({
             onContext={input.onContext}
             onChoose={input.onChoose}
             onCursor={input.onCursor}
+            cursorStart={input.cursorStart}
           />
           {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
           <SquareMenu menu={input.menu} />
