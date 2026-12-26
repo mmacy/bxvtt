@@ -725,6 +725,39 @@ describe("the cursor of a spell's pick", () => {
     expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ action: { targets: ['monster-0001'] } });
   });
 
+  it('has one target for the pointer and the keyboard, on the frame, in the tip, in the sentence, and for Enter', async () => {
+    sizeCanvas();
+    const { api, enter, cursor } = await casting({ kind: 'condition', condition: 'asleep' }, [
+      ...PARTY,
+      ...FOES,
+    ]);
+    const board = useTacticalUi.getState().board;
+    if (!board) throw new Error('The stage has no board.');
+    act(() => {
+      board.setSpeed(0);
+      board.setFollow(false);
+      board.centreOn([16, 20]);
+      board.setCursor([17, 24]);
+    });
+    const said = () => screen.getByTestId('board-announcement');
+    await waitFor(() => expect(said()).toHaveTextContent(/Enter casts spell on Wren/));
+    const [clientX, clientY] = board.pointOf([16, 18]) ?? [0, 0];
+    const move = new MouseEvent('pointermove', { bubbles: true, clientX, clientY });
+    Object.defineProperty(move, 'pointerId', { value: 1 });
+    act(() => void screen.getByRole('application').dispatchEvent(move));
+    expect(cursor()).toEqual([16, 18]);
+    expect(screen.getByTestId('pointer-tip')).toHaveTextContent(/^Goblin 1/);
+    expect(usePickState.getState().pick?.picks).toEqual(['monster-0001']);
+    await waitFor(() => expect(said()).toHaveTextContent(/Enter casts spell on Goblin 1/));
+    // The map moves, and the mouse doesn't.
+    act(() => board.centreOn([16, 24]));
+    expect(cursor()).toEqual([16, 18]);
+    expect(screen.getByTestId('pointer-tip')).toHaveTextContent(/^Goblin 1/);
+    enter();
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ action: { targets: ['monster-0001'] } });
+  });
+
   it('starts a healing spell on a friend', async () => {
     const { cursor } = await casting({ kind: 'heal' }, [...PARTY, ...FOES]);
     expect(cursor()).toEqual([16, 24]);

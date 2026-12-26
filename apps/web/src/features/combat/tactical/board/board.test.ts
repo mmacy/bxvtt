@@ -231,13 +231,64 @@ describe('the keyboard cursor', () => {
     expect(board.cursor).toBeNull();
   });
 
-  it('shows again on an arrow key after the pointer was used', () => {
-    const { board, canvas, cursors } = setup();
+  it('goes to the square that the pointer moves to, and Enter chooses that one', () => {
+    const { board, canvas, clicks, cursors, handlers } = setup();
     canvas.focus();
-    pointer(canvas, 'pointerdown', [200, 200]);
-    expect(board.cursor).toBeNull();
-    expect(cursors.at(-1)).toBeNull();
+    pointer(canvas, 'pointermove', board.pointOf([5, 3]) ?? [0, 0]);
+    expect(board.cursor).toEqual([5, 3]);
+    expect(cursors.at(-1)?.cell).toEqual([5, 3]);
+    expect(handlers.onHover).toHaveBeenLastCalledWith(expect.objectContaining({ cell: [5, 3] }));
+    press(canvas, 'Enter');
+    expect(clicks.at(-1)).toMatchObject({ cell: [5, 3], keyboard: true });
     press(canvas, 'ArrowRight');
+    expect(board.cursor).toEqual([6, 3]);
+  });
+
+  it('stays where an arrow key put it while the mouse rests or trembles', () => {
+    const { board, canvas } = setup();
+    canvas.focus();
+    const [x, y] = board.pointOf([5, 3]) ?? [0, 0];
+    pointer(canvas, 'pointermove', [x, y]);
+    press(canvas, 'ArrowRight');
+    // The browser reports the pointer again where it was when something under it changes.
+    pointer(canvas, 'pointermove', [x, y]);
+    pointer(canvas, 'pointermove', [x + 1, y]);
+    expect(board.cursor).toEqual([6, 3]);
+    pointer(canvas, 'pointermove', [x + 5, y]);
+    expect(board.cursor).toEqual([5, 3]);
+  });
+
+  it('stays where it is when a menu closes over a mouse at rest', () => {
+    const { board, canvas } = setup();
+    canvas.focus();
+    pointer(canvas, 'pointermove', board.pointOf([5, 3]) ?? [0, 0]);
+    const [x, y] = board.pointOf([6, 4]) ?? [0, 0];
+    const move = new MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true });
+    document.body.dispatchEvent(move);
+    pointer(canvas, 'pointermove', [x, y]);
+    expect(board.cursor).toEqual([5, 3]);
+  });
+
+  it('goes away while the pointer is off the battlefield, and comes back with it', () => {
+    const { board, canvas } = setup();
+    canvas.focus();
+    pointer(canvas, 'pointermove', board.pointOf([-3, 3]) ?? [0, 0]);
+    expect(board.cursor).toBeNull();
+    pointer(canvas, 'pointermove', board.pointOf([4, 3]) ?? [0, 0]);
+    expect(board.cursor).toEqual([4, 3]);
+    pointer(canvas, 'pointerleave', [0, 0]);
+    expect(board.cursor).toEqual([4, 3]);
+  });
+
+  it('goes with a click to the figure whose head was clicked', () => {
+    const { board, canvas, clicks } = setup();
+    canvas.focus();
+    press(canvas, 'ArrowRight');
+    const [x, y] = board.pointOf('wren') ?? [0, 0];
+    pointer(canvas, 'pointermove', [x, y + 1]);
+    pointer(canvas, 'pointerdown', [x, y + 1]);
+    pointer(canvas, 'pointerup', [x, y + 1]);
+    expect(clicks.at(-1)).toMatchObject({ tokenId: 'wren', square: [2, 2], cell: [2, 2] });
     expect(board.cursor).toEqual([2, 2]);
   });
 
@@ -1046,14 +1097,25 @@ describe('following the fight', () => {
     else expect(board.camera).toBe(before);
   });
 
-  it('reports the square under a resting mouse again after the view moves', () => {
+  it('leaves the square alone when the view moves under a resting mouse, and a click there only points first', () => {
     const { board, canvas, onHover } = battle();
+    const clicks = vi.fn();
+    board.setHandlers({ onHover, onClick: clicks });
     board.startTurn('orc', 2);
     pointer(canvas, 'pointermove', [400, 300]);
-    const under = onHover.mock.lastCall?.[0].cell;
+    const square = onHover.mock.lastCall?.[0].cell;
     board.startTurn('wren', 4);
-    expect(onHover.mock.lastCall?.[0].cell).not.toEqual(under);
-    expect(onHover.mock.lastCall?.[0].point).toEqual([400, 300]);
+    expect(onHover.mock.lastCall?.[0]).toMatchObject({ cell: square, point: board.pointOf(square) });
+    const click = () => {
+      pointer(canvas, 'pointerdown', [400, 300]);
+      pointer(canvas, 'pointerup', [400, 300]);
+    };
+    click();
+    expect(clicks).not.toHaveBeenCalled();
+    const next = onHover.mock.lastCall?.[0].cell;
+    expect(next).not.toEqual(square);
+    click();
+    expect(clicks).toHaveBeenCalledWith(expect.objectContaining({ cell: next }));
   });
 });
 

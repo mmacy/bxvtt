@@ -125,7 +125,6 @@ export function useBoardInput({
   const openMenu = usePickState((s) => s.openMenu);
   const answer = useAreaAnswer();
   const [pointer, setPointer] = useState<Pointer | null>(null);
-  const [cursor, setCursorPlace] = useState<Place | null>(null);
   // A touch needs two taps: the first shows what the second will do.
   const [armed, setArmed] = useState<string | null>(null);
   // The first tap is for one character and one spell or item, so another choice of either needs a first tap of its own.
@@ -171,10 +170,10 @@ export function useBoardInput({
     const moves = moveHighlights(turn);
     // A control that names a square, such as an exit's button, shows it, and the path to it.
     if (previewSquare) return { moves, path: pathTo(turn, previewSquare), hover: previewSquare };
-    const focus = pointer?.place.square ?? cursor?.square ?? null;
+    const focus = pointer?.place.square ?? null;
     const shown = focus && moves.has(keyOfSquare(focus)) ? focus : null;
     return { moves, ...(shown ? { path: pathTo(turn, shown), hover: shown } : {}) };
-  }, [pick, aim, answer.result, turn, pointer, cursor, previewSquare]);
+  }, [pick, aim, answer.result, turn, pointer, previewSquare]);
 
   const targets = useMemo<ReadonlySet<string>>(() => {
     if (!pick) return attackTargets;
@@ -308,9 +307,12 @@ export function useBoardInput({
       if (pick?.kind === 'aim') {
         const square = aimSquare(place);
         if (square) setAim(square);
+      } else if (pick && place.cell && useTacticalUi.getState().board?.takesCursor(place.cell) === true) {
+        // The cursor comes to this square when the board takes focus.
+        setAt(place.cell);
       }
     },
-    [pick, aimSquare, pointAt, setAim],
+    [pick, aimSquare, pointAt, setAim, setAt],
   );
 
   const onClick = useCallback(
@@ -365,7 +367,6 @@ export function useBoardInput({
 
   const onCursor = useCallback(
     (next: BoardCursor | null) => {
-      setCursorPlace(next === null ? null : placeOf(next));
       // The cursor's square shows the tip the pointer would show there.
       if (next) setPointer({ place: placeOf(next), point: next.point, touch: false, fromCursor: true });
       else setPointer((was) => (was?.fromCursor ? null : was));
