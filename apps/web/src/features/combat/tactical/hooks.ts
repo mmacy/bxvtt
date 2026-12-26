@@ -192,17 +192,23 @@ export function useWorkOf(): (id: string) => Work {
   );
 }
 
-/** The bodies of the party's dead whose square this browser knows (see {@link fallenMembers}). */
+/**
+ * The bodies of the party's dead whose square this browser knows (see {@link fallenMembers}). The list stays the same
+ * object until a body changes, so a line of chat in the feed never redraws the scene.
+ */
 export function useFallen(): BodyAt[] {
   const feed = useFeed();
   const game = useTableStore((s) => s.game);
-  return useMemo(
+  const found = useMemo(
     () =>
-      game === null
-        ? []
-        : fallenMembers(feed, game.session_id, [...game.view.party, ...(game.view.companions ?? [])]),
+      JSON.stringify(
+        game === null
+          ? []
+          : fallenMembers(feed, game.session_id, [...game.view.party, ...(game.view.companions ?? [])]),
+      ),
     [feed, game],
   );
+  return useMemo(() => JSON.parse(found) as BodyAt[], [found]);
 }
 
 /** The phase of the party's turn, or `null` when it has no phases. */
