@@ -204,14 +204,13 @@ describe('declaring on the grid', () => {
     const { api, user, store } = screenOf(snapshot, null);
     expect(choicesOf('Hild')).toEqual(['Retreat']);
     await user.click(within(declareRow('Hild')).getByRole('button', { name: 'Retreat' }));
-    await waitFor(
-      () =>
-        expect(api.declareTactical).toHaveBeenCalledWith(
-          store.getState().tableId,
-          HILD,
-          expect.objectContaining({ move: 'retreat' }),
-        ),
-      expect.any(Number),
+    await waitFor(() =>
+      expect(api.declareTactical).toHaveBeenCalledWith(
+        store.getState().tableId,
+        HILD,
+        expect.objectContaining({ move: 'retreat' }),
+        snapshot.tactical?.revision,
+      ),
     );
   });
 
