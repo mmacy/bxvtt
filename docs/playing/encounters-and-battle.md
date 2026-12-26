@@ -225,6 +225,21 @@ Your screen reader names the combatant your character follows in the new order. 
 
 If you restore a game you saved after a move in the same round, **Act last** may still appear available. If you choose it, the game refuses and tells you why.
 
+### Move the view
+
+A battle opens with the whole battlefield in view. With **Follow the fight** on, the board zooms in to 48 pixels per square at the start of the first turn. A battlefield that already fits at that size or larger stays in full view. If you join during a turn, **Follow the fight** opens the view on the character or monster whose turn it is.
+
+In the close view, the board pans only as far as it needs to show the figure whose turn starts, the end of a move, or the target of an attack. It leaves more room around a character you command at the start of their turn. On a phone, the board can pan to show the figure above the **Battle** sheet. The view jumps if you use reduced motion or select **Skip**. It stays still while you choose a target or an aim for a spell or an item.
+
+The two **Board view** switches work independently.
+
+- **Follow the fight** (`F`) is on by default. Turn it off and the board pans only when you move it or the keyboard cursor. Your browser remembers your choice across battles.
+- **Show the whole battlefield** (`0`) stops the board from following the action while you look over the battlefield. Press `0` again to return to the figure whose turn it is. Between rounds, you return to the selected character.
+
+Zoom to set the size of the squares for the rest of the battle. Press `C` to centre the view on the selected character. Both controls return you to the close view. Neither changes **Follow the fight**. You can also drag the board with either switch on or off.
+
+On squares at least 24 pixels wide, the corner shows a monster's number or a party member's initials, such as **JR** for Jo Reed. If two members share initials, you see the first two letters of each name. If those match too, the board adds numbers in marching order. If Wren marches ahead of Wrath, you see **Wr1** for Wren and **Wr2** for Wrath.
+
 ### Watch the round
 
 The board plays each move and action, whoever takes it. You don't have to wait for the party's own moves and actions: the **Battle** tab and the action bar are ready for the next one while the board still plays.

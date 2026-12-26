@@ -38,9 +38,9 @@ interface TacticalUiState {
   /** The board on the stage, for the keys and the buttons that move its camera, or `null` while none is mounted. */
   board: Board | null;
   setBoard: (board: Board | null) => void;
-  /** Whether the camera follows the fight, as the view controls show. */
-  follow: boolean;
-  setFollow: (follow: boolean) => void;
+  /** Whether the board shows the whole battlefield, as the view controls show. */
+  whole: boolean;
+  setWhole: (whole: boolean) => void;
   /**
    * Where the end of the battle stands. The stage keeps the board once the last round has played (`waiting`, for
    * the shell to move on to the mode that follows), and under the summary (`summary`) until it closes, and then
@@ -127,9 +127,10 @@ export const useTacticalUi = create<TacticalUiState>()((set) => ({
   guardChoices: {},
   setGuardChoices: (guardChoices) => set({ guardChoices }),
   board: null,
-  setBoard: (board) => set({ board }),
-  follow: false,
-  setFollow: (follow) => set({ follow }),
+  // Each battle has a board of its own, which decides what its switch shows.
+  setBoard: (board) => set({ board, whole: board?.whole ?? true }),
+  whole: true,
+  setWhole: (whole) => set({ whole }),
   ended: false,
   setEnded: (ended) => set({ ended }),
   previewSquare: null,
@@ -165,7 +166,7 @@ export function resetTacticalUi(): void {
     editing: [],
     guards: {},
     guardChoices: {},
-    follow: false,
+    whole: true,
     ended: false,
     previewSquare: null,
     announcement: null,

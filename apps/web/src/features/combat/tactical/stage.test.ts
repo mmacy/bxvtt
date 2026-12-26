@@ -6,16 +6,15 @@ import { stageEvents, type StageHelpers } from './stage';
 /** A board that records what playback asks of it, with each animation finishing at once. */
 function recordingBoard(tokens: Record<string, BoardToken['square']> = {}) {
   const calls: string[] = [];
+  /** What playback asks of the camera. */
+  const views: string[] = [];
   const present = new Map(
     Object.entries(tokens).map(([id, square]) => [id, { id, square, hp: { current: 5, max: 5 } }]),
   );
   const board = {
     tokens: present,
-    follow: false,
-    followed: null,
-    sees: () => true,
-    reveal: () => undefined,
-    frameOn: () => undefined,
+    show: (square: BoardToken['square'], margin: number) => views.push(`show ${square.join(',')} ${margin}`),
+    startTurn: (id: string, margin: number) => views.push(`turn ${id} ${margin}`),
     hasToken: (id: string) => present.has(id),
     addToken: (token: { id: string; square: BoardToken['square'] }) => {
       calls.push(`add ${token.id}`);
@@ -36,7 +35,7 @@ function recordingBoard(tokens: Record<string, BoardToken['square']> = {}) {
     flare: () => undefined,
     pause: async () => undefined,
   };
-  return { board: board as unknown as Board, calls };
+  return { board: board as unknown as Board, calls, views };
 }
 
 /**
@@ -51,10 +50,8 @@ function hitPointBoard(start: Record<string, { current: number; max: number }>) 
   const shown: Record<string, number[]> = {};
   const board = {
     tokens: present,
-    follow: false,
-    followed: null,
-    sees: () => true,
-    reveal: () => undefined,
+    show: () => undefined,
+    startTurn: () => undefined,
     hasToken: (id: string) => present.has(id),
     addBody: () => undefined,
     patchToken: (id: string, changes: { hp?: { current: number; max: number } }) => {
@@ -79,6 +76,7 @@ const helpers: StageHelpers = {
   spellName: () => 'Sleep',
   conditionWord: (condition) => condition,
   nameOf: () => undefined,
+  turnMargin: (id) => (id.startsWith('character-') ? 4 : 2),
 };
 
 function event(fields: Record<string, unknown>): GameEvent {
@@ -86,6 +84,49 @@ function event(fields: Record<string, unknown>): GameEvent {
 }
 
 describe('stageEvents', () => {
+  it('shows whose turn starts, where a figure walks, and who is attacked', async () => {
+    const { board, views } = recordingBoard({ 'character-0001': [0, 0], 'monster-0001': [9, 9] });
+    const turn = (id: string, code = 'tactical.turn.started') =>
+      event({ event_type: 'tactical_turn', code, combatant_id: id });
+    await stageEvents(
+      board,
+      [
+        turn('monster-0001'),
+        event({
+          event_type: 'combatant_moved',
+          combatant_id: 'monster-0001',
+          path: [
+            [9, 9],
+            [1, 1],
+          ],
+          facing: null,
+        }),
+        event({ event_type: 'attack_rolled', attacker_id: 'monster-0001', defender_id: 'character-0001' }),
+        turn('monster-0001', 'tactical.turn.ended'),
+        turn('character-0001'),
+        // A side that acts together starts its turns together, and the view goes to one of them.
+        turn('character-0002'),
+      ],
+      helpers,
+    );
+    expect(views).toEqual(['turn monster-0001 2', 'show 1,1 2', 'show 0,0 2', 'turn character-0001 4']);
+  });
+
+  it.each([1, 3])('shows whom the spell of an unseen caster hurts, with %d hurt', async (count) => {
+    const hurt = ['character-0001', 'character-0002', 'character-0003'].slice(0, count);
+    const { board, views } = recordingBoard(Object.fromEntries(hurt.map((id, x) => [id, [x, 0]])));
+    await stageEvents(
+      board,
+      [
+        event({ event_type: 'spell_cast', caster_id: null, spell_id: 'magic_missile', reversed: false }),
+        ...hurt.map((id) => event({ event_type: 'damage_dealt', target_id: id, amount: 2 })),
+        event({ event_type: 'damage_dealt', target_id: 'monster-0009', amount: 2 }),
+      ],
+      helpers,
+    );
+    expect(views).toEqual(hurt.map((_, x) => `show ${x},0 2`));
+  });
+
   it('walks a move along its path and turns the figure', async () => {
     const { board, calls } = recordingBoard({ 'character-0001': [0, 0] });
     await stageEvents(

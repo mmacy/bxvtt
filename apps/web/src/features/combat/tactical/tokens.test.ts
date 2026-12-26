@@ -3,7 +3,7 @@ import type { RefereeState } from '@bxvtt/shared/protocol';
 import { creatureNames } from '@bxvtt/shared/text';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { installCanvas } from './board/testSupport';
-import { tacticalTokens } from './tokens';
+import { partyMarks, tacticalTokens } from './tokens';
 
 let restore: () => void;
 beforeEach(() => {
@@ -92,5 +92,36 @@ describe('the number on a monster token', () => {
     const unseen = tokens.find((token) => token.id === hidden);
     expect(unseen?.unseen).toBe(true);
     expect([unseen?.name, unseen?.badge]).toEqual(['Wolf 4', '4']);
+  });
+});
+
+describe('the mark on a member of the party', () => {
+  const marks = (names: string[], order?: string[]) => [
+    ...partyMarks(
+      names.map((name) => ({ id: name, name })),
+      order,
+    ).entries(),
+  ];
+
+  it('is their initials', () => {
+    expect(marks(['Wren', 'Jo Reed'])).toEqual([
+      ['Wren', 'W'],
+      ['Jo Reed', 'JR'],
+    ]);
+  });
+
+  it('is the first two letters of the name when two have the same initials', () => {
+    expect(marks(['Wren', 'Walt', 'Pim'])).toEqual([
+      ['Wren', 'Wr'],
+      ['Walt', 'Wa'],
+      ['Pim', 'P'],
+    ]);
+  });
+
+  it('adds a number in marching order when those match too', () => {
+    expect(marks(['Wren', 'Wrath'], ['Wrath', 'Wren'])).toEqual([
+      ['Wrath', 'Wr1'],
+      ['Wren', 'Wr2'],
+    ]);
   });
 });

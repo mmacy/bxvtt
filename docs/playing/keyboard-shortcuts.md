@@ -98,9 +98,9 @@ With the board focused:
 | `Space` | Choose or unchoose a target when a spell or item takes several. |
 | `Shift+Arrow keys` | Pan the board. |
 | `+`, `-` | Zoom in, zoom out. |
-| `0` | Show the whole battlefield. |
+| `0` | Switch between the whole battlefield and the close view. |
 | `C` | Centre on the selected character. |
-| `F` | Follow the fight. |
+| `F` | Turn **Follow the fight** on or off. |
 
 The board announces what is at the cursor, where it is relative to the selected character, and what `Enter` does, such as "Goblin 1, 2 squares north and 1 east of Wren. Enter attacks with the sword." The cursor's square also shows the tip that the pointer shows there.
 

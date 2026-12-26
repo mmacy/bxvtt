@@ -749,6 +749,7 @@
           "thief_skills": {}
         }
       ],
+      "marching_order": ["character-0001", "character-0002", "character-0003", "character-0004"],
       "party_columns": null,
       "party_columns_rejections": {
         "1": [
