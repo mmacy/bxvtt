@@ -6,6 +6,7 @@
 import type { GameEvent } from '@bxvtt/shared/protocol';
 import type { ConfusedTurn } from '@bxvtt/shared/text';
 import type { Board, BoardToken, Square } from './board';
+import { FIGHT_MARGIN } from './camera';
 import { asFacing } from './tokens';
 
 /** Colours of the floating texts. They are art, as the board's palette is. */
@@ -38,6 +39,8 @@ export interface StageHelpers {
   conditionWord: (condition: string) => string;
   /** The name of a creature, for the body it leaves. */
   nameOf: (id: string) => string | undefined;
+  /** How many squares to keep in view around the combatant whose turn starts. */
+  turnMargin: (id: string) => number;
 }
 
 /** A pause between beats, in milliseconds at normal speed. */
@@ -52,13 +55,6 @@ const BEAT = {
   disrupted: 260,
   end: 300,
 };
-
-/** Brings a square into view without taking the rest of the fight out of it. */
-function showSquare(board: Board, square: Square): void {
-  if (board.sees([square], 1)) return;
-  if (board.follow && board.followed) board.frameOn([...board.followed, square]);
-  else board.reveal(square);
-}
 
 /** Takes a fallen figure off the board and leaves its body where it stood. */
 async function fall(board: Board, id: string, nameOf: StageHelpers['nameOf']): Promise<void> {
@@ -108,13 +104,15 @@ function reportAfter(events: readonly GameEvent[], index: number, id: string): R
  * go down by the damage.
  */
 function wound(board: Board, id: string, amount: number, after: Report | undefined): void {
+  const hurt = board.tokens.get(id);
+  // An attack has shown its target already. A spell can come from a caster whom nobody sees.
+  if (hurt) board.show(hurt.square, FIGHT_MARGIN);
   board.floater(id, `-${amount}`, HARM);
   if (after !== undefined) {
     report(board, after);
     return;
   }
-  const token = board.tokens.get(id);
-  if (token?.hp) board.patchToken(id, { hp: { ...token.hp, current: token.hp.current - amount } });
+  if (hurt?.hp) board.patchToken(id, { hp: { ...hurt.hp, current: hurt.hp.current - amount } });
 }
 
 /** Shows everything one spell did to many creatures in a single beat. */
@@ -170,7 +168,8 @@ export async function stageEvent(
         board.patchToken(event.combatant_id, { square: first });
       }
       const last = path[path.length - 1];
-      if (last) showSquare(board, last);
+      // The view goes along with the walk, so the walk doesn't wait for it.
+      if (last && event.event_type === 'combatant_moved') board.show(last, FIGHT_MARGIN);
       await board.walk(event.combatant_id, path.slice(1));
       const facing = asFacing(event.facing);
       if (facing) board.patchToken(event.combatant_id, { facing });
@@ -191,6 +190,8 @@ export async function stageEvent(
     case 'attack_rolled': {
       // A blow at a helpless creature needs no roll, and its code is `combat.attack.auto_hit`.
       const missed = event.code === 'combat.attack.missed';
+      const defender = board.tokens.get(event.defender_id);
+      if (defender) board.show(defender.square, FIGHT_MARGIN);
       await board.strike(event.attacker_id, event.defender_id, Boolean(event.missile));
       if (missed) board.floater(event.defender_id, 'Miss', MUTED);
       await board.pause(missed ? BEAT.miss : BEAT.hit);
@@ -259,6 +260,13 @@ export interface StageListeners {
   onShown?: (count: number) => void;
 }
 
+/** The combatant whose turn starts at an event, or `null`. The turns of a side that acts together start as one. */
+function turnStart(event: GameEvent | undefined): string | null {
+  return event?.event_type === 'tactical_turn' && event.code === 'tactical.turn.started'
+    ? event.combatant_id
+    : null;
+}
+
 /**
  * Shows the events of one feed entry in order. What a spell or a turning does to many creatures at once shows all
  * at once.
@@ -280,6 +288,9 @@ export async function stageEvents(
     const event = events[index];
     if (!event) continue;
     onEvent?.(event);
+    const starts = turnStart(event);
+    if (starts !== null && turnStart(events[index - 1]) === null)
+      board.startTurn(starts, helpers.turnMargin(starts));
     for (const turn of confused) {
       if (turn.at !== index) continue;
       onConfusedTurn?.(turn);

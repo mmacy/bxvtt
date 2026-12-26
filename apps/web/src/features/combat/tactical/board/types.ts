@@ -67,7 +67,7 @@ export interface BoardToken {
   side: Side;
   /** Shown over the figure that the pointer or the cursor is on. */
   name?: string;
-  /** A short mark in the corner of the square, such as the number of a monster in its group. */
+  /** A short mark in the corner of the square, such as the number of a monster in its group or a member's initials. */
   badge?: string;
   sprite: Sprite;
   /** How large the figure is drawn, 1 for a creature of ordinary size. */
@@ -169,8 +169,8 @@ export interface BoardHandlers {
   onHover?: (hit: BoardHit) => void;
   /** A click, a tap, or Enter on the keyboard cursor's square. */
   onClick?: (click: BoardClick) => void;
-  /** The user moved the camera. */
-  onCamera?: () => void;
+  /** The camera began to show the whole battlefield, or stopped. */
+  onCamera?: (whole: boolean) => void;
   /** The keyboard cursor appeared or moved, or went away (`null`). */
   onCursor?: (cursor: BoardCursor | null) => void;
   /** Escape, with the keyboard cursor showing. */

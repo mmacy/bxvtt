@@ -206,14 +206,7 @@ export function Harness() {
           <Button size="sm" disabled={!ready} onClick={() => run((b) => b.fit())}>
             Show all
           </Button>
-          <Button
-            size="sm"
-            disabled={!ready || follow}
-            onClick={() => {
-              setFollow(true);
-              run((b) => b.frameOn(scene.tokens.map((token) => token.square)));
-            }}
-          >
+          <Button size="sm" disabled={!ready} aria-pressed={follow} onClick={() => setFollow(!follow)}>
             Follow the fight
           </Button>
         </div>
@@ -248,7 +241,7 @@ export function Harness() {
           onHover={(hit: BoardHit) => setHover(hit.square)}
           onClick={setClick}
           onCursor={setCursor}
-          onCamera={() => setFollow(false)}
+          follow={follow}
         />
       </div>
       <div className={styles.status} aria-live="off">

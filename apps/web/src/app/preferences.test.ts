@@ -63,3 +63,16 @@ describe('the adventure module preferences', () => {
     expect(state).toMatchObject({ bookWidth: 520, lobbyBookWidth: 520, bookCovered: false });
   });
 });
+
+describe('following the fight', () => {
+  it('is on until the person turns it off, and stays off after a reload', async () => {
+    localStorage.clear();
+    vi.resetModules();
+    const { usePreferences: first } = await import('./preferences');
+    expect(first.getState().followFight).toBe(true);
+    first.getState().set('followFight', false);
+    vi.resetModules();
+    const { usePreferences: reloaded } = await import('./preferences');
+    expect(reloaded.getState().followFight).toBe(false);
+  });
+});

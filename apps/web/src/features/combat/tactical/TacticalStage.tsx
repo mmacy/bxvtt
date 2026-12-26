@@ -4,10 +4,20 @@
  * the person does on the board (hover, click, tap, Enter) into the commands that the previews offer.
  */
 import { entityName, memberName } from '@bxvtt/shared/text';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+  type RefObject,
+} from 'react';
 import {
   useGame,
   useMonsterCatalog,
+  usePreferences,
   useRefereeState,
   useShownMode,
   useTableStoreApi,
@@ -17,7 +27,7 @@ import { breakpoints, IconButton, StageLiveRegion, useMediaQuery } from '@/ui';
 import { closeEncounter, gameGaveWay, openEncounter } from '../encounterEnd';
 import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
-import { centreOnSelected, toggleFollow } from './camera';
+import { centreOnParty, centreOnSelected, toggleFollow, useTurnCamera } from './camera';
 import { boardField } from './field';
 import { useKeepOrders } from './friendOrders';
 import { useLatestTacticalView, useMyCombatants, useTacticalSelection, useTacticalSlice } from './hooks';
@@ -27,8 +37,8 @@ import { BattleSheet, useCompactBattle } from './BattleSheet';
 import { ConfirmHost } from './ConfirmHost';
 import { useResetFrame, useUndirectedTurn } from './frameHooks';
 import { useLensFraming } from './lensFraming';
-import { centreOnParty } from './camera';
 import { OrderStrip } from './OrderStrip';
+import { usePickState } from './pick';
 import { PickKeys } from './PickKeys';
 import { PointerTip } from './PointerTip';
 import { SquareMenu } from './SquareMenu';
@@ -53,9 +63,13 @@ function useLatestScene(): Scene | null {
   const party = game?.view.party;
   const companions = game?.view.companions;
   const groups = game?.view.encounter?.groups;
+  const marchingOrder = game?.view.marching_order;
   return useMemo(
-    () => (view === null || party === undefined ? null : { view, party, companions, groups, referee }),
-    [view, party, companions, groups, referee],
+    () =>
+      view === null || party === undefined
+        ? null
+        : { view, party, companions, groups, marchingOrder, referee },
+    [view, party, companions, groups, marchingOrder, referee],
   );
 }
 
@@ -70,6 +84,31 @@ function useHitDice(): (family: string | undefined) => number | undefined {
     },
     [catalog],
   );
+}
+
+/** How much of the board's foot the battle sheet covers while it is open, in CSS pixels. */
+function useSheetCover(
+  compact: boolean,
+  board: RefObject<HTMLDivElement | null>,
+  sheet: RefObject<HTMLElement | null>,
+): number {
+  const [cover, setCover] = useState(0);
+  useLayoutEffect(() => {
+    if (!compact || sheet.current === null || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const [area, over] = [board.current, sheet.current];
+      if (area === null || over === null) return;
+      const covered = area.getBoundingClientRect().bottom - over.getBoundingClientRect().top;
+      setCover(Math.max(0, Math.round(covered)));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(sheet.current);
+    return () => {
+      observer.disconnect();
+      setCover(0);
+    };
+  }, [compact, board, sheet]);
+  return cover;
 }
 
 /** The board and the controls around it, for the scene given. */
@@ -105,6 +144,13 @@ function BoardView({
     setCovered(phone && node?.parentElement ? node.parentElement.clientWidth - node.offsetLeft : 0);
   }, [phone]);
 
+  const boardArea = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLElement>(null);
+  const coveredBottom = useSheetCover(compact, boardArea, sheet);
+  const follow = usePreferences((s) => s.followFight);
+  const setWhole = useTacticalUi((s) => s.setWhole);
+  const picking = usePickState((s) => s.pick !== null);
+
   const turn = useMemo(() => {
     if (!interactive || !fresh || !state || selected === null) return undefined;
     if (!mine.includes(selected) || !scene.view.acting.includes(selected)) return undefined;
@@ -133,6 +179,7 @@ function BoardView({
         companions: scene.companions,
         groups: scene.groups,
         referee: scene.referee,
+        marchingOrder: scene.marchingOrder,
         hitDiceOf,
         selected: marks.selected,
         targets: marks.targets,
@@ -140,6 +187,7 @@ function BoardView({
     [scene, hitDiceOf, marks],
   );
   useLensFraming(scene.referee?.battle?.grid != null, tokens);
+  useTurnCamera(scene.view, settled, mine);
   const bodies = useMemo(
     () => scene.view.bodies.map((body) => ({ square: body.square, name: entityName(body.id, ctx) })),
     [scene.view.bodies, ctx],
@@ -164,7 +212,7 @@ function BoardView({
   return (
     <div className={frame.stage} data-tactical-stage="">
       {shownMode === 'tactical' && <OrderStrip view={scene.view} referee={scene.referee} />}
-      <div className={frame.boardArea} data-sheet={compact || undefined}>
+      <div ref={boardArea} className={frame.boardArea} data-sheet={compact || undefined}>
         <div className={styles.stage}>
           <TacticalBoard
             ref={boardRef}
@@ -175,6 +223,10 @@ function BoardView({
             highlights={input.highlights}
             speed={speed}
             covered={covered}
+            coveredBottom={coveredBottom}
+            follow={follow}
+            still={picking}
+            onCamera={setWhole}
             ariaLabel={undefined}
             describeCursor={input.describeCursor}
             described={input.previewed}
@@ -191,7 +243,7 @@ function BoardView({
           <ViewControls ref={controls} selectedName={selectedName} />
         </div>
       </div>
-      <BattleSheet />
+      <BattleSheet ref={sheet} />
     </div>
   );
 }
@@ -199,7 +251,8 @@ function BoardView({
 /** Zoom, fit, centre, and follow, at the board's bottom right. */
 function ViewControls({ selectedName, ref }: { selectedName: string | null; ref: Ref<HTMLDivElement> }) {
   const board = useTacticalUi((s) => s.board);
-  const follow = useTacticalUi((s) => s.follow);
+  const follow = usePreferences((s) => s.followFight);
+  const whole = useTacticalUi((s) => s.whole);
   const centre = selectedName === null ? 'Centre on the party' : `Centre on ${selectedName}`;
   return (
     <div ref={ref} className={styles.controls} role="group" aria-label="Board view">
@@ -225,7 +278,8 @@ function ViewControls({ selectedName, ref }: { selectedName: string | null; ref:
         size="sm"
         shortcut="0"
         tooltipSide="left"
-        onClick={() => board?.fit()}
+        pressed={whole}
+        onClick={() => board?.toggleWhole()}
       />
       <span className={styles.divider} aria-hidden="true" />
       <IconButton

@@ -1,6 +1,6 @@
 /**
  * Display preferences, kept in `localStorage` for this browser: the map theme, the dock, the adventure module's pane,
- * the referee lens, sound, motion, combat playback, and battle suggestions. They change only how this browser shows
+ * the referee lens, sound, motion, combat playback, battle suggestions, and the camera of a battle on a grid. They change only how this browser shows
  * the table, never what the server sends.
  */
 import { create } from 'zustand';
@@ -56,6 +56,8 @@ export interface Preferences {
    * Off until the user turns it on.
    */
   suggestActions: boolean;
+  /** Whether the board of a battle on a grid follows the fight. */
+  followFight: boolean;
   /**
    * The referee lens of each game that started on an unread dungeon, by session ID, newest last. Such a game keeps
    * its own lens, which starts off, so turning it on or off there changes no other table's lens. See
@@ -83,6 +85,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   playbackSpeed: 'normal',
   startPaused: false,
   suggestActions: false,
+  followFight: true,
   gameLens: {},
 };
 
@@ -102,6 +105,7 @@ const VALIDATORS: { [K in keyof Preferences]: (value: unknown) => value is Prefe
   playbackSpeed: (v): v is PlaybackSpeed => PLAYBACK_SPEEDS.some((speed) => speed === v),
   startPaused: (v): v is boolean => typeof v === 'boolean',
   suggestActions: (v): v is boolean => typeof v === 'boolean',
+  followFight: (v): v is boolean => typeof v === 'boolean',
   gameLens: (v): v is Record<string, boolean> =>
     typeof v === 'object' &&
     v !== null &&

@@ -50,7 +50,9 @@ import type { Board } from './board';
 import { wholeBeats, type AnyEvent } from '../playback';
 import { stageEvents, type StageHelpers } from './stage';
 import { monsterActed } from './account';
+import { turnMargin } from './camera';
 import { trackTurn, useFrame, type GameMoment } from './frame';
+import { useMyCombatants } from './hooks';
 import { useTacticalUi } from './state';
 import { monsterBadges, monsterLook, type TokenInput } from './tokens';
 import {
@@ -69,6 +71,8 @@ export interface Scene {
   /** The companions whom the referee controls, as the players see them. */
   companions?: readonly CompanionView[];
   groups: readonly EncounterGroupView[] | undefined;
+  /** The IDs of the party in marching order, which tells apart the marks of people with the same initials. */
+  marchingOrder?: readonly string[];
   referee: RefereeState | null;
 }
 
@@ -236,9 +240,10 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   }, [game, tactical]);
 
   // The newest things the playback reads, which change while it runs.
-  const live = useRef({ latest, ctx, lens, hitDiceOf, revision, partyIds });
+  const mine = useMyCombatants();
+  const live = useRef({ latest, ctx, lens, hitDiceOf, revision, partyIds, mine });
   useEffect(() => {
-    live.current = { latest, ctx, lens, hitDiceOf, revision, partyIds };
+    live.current = { latest, ctx, lens, hitDiceOf, revision, partyIds, mine };
   });
 
   const queue = useRef<QueuedEntry[]>([]);
@@ -284,6 +289,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
       spellName: (spellId, reversed) => spellFormName(spellId, reversed, names),
       conditionWord: (condition) => conditionLabel(condition),
       nameOf: (id) => entityName(id, names),
+      turnMargin: (id) => turnMargin(id, live.current.mine),
     };
   }, []);
 
