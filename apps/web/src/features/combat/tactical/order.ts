@@ -71,7 +71,25 @@ export interface StripInput {
 /** A combatant that isn't a party member is on the monsters' side, as an NPC adventurer is. */
 const sideOf = (id: string): 'party' | 'monsters' => (id.startsWith('character-') ? 'party' : 'monsters');
 
-/** How the strip is clipped: whether it scrolls, which edges hide places, and how wide the sticky label is. */
+/** The most lines of places that the strip shows where it wraps. It scrolls beyond them. */
+export const STRIP_LINES = 3;
+
+/**
+ * How tall the wrapped places may be: as tall as all of them, or as the first {@link STRIP_LINES} lines.
+ *
+ * @param places - The top and the bottom of each place, in the order they show.
+ */
+export function placesHeight(places: readonly { top: number; bottom: number }[]): number {
+  const first = places[0]?.top ?? 0;
+  const lines = [...new Set(places.map(({ top }) => top))].sort((a, b) => a - b).slice(0, STRIP_LINES);
+  const last = lines.at(-1);
+  return Math.max(0, ...places.filter(({ top }) => top === last).map(({ bottom }) => bottom - first));
+}
+
+/**
+ * How the strip is clipped: whether it scrolls, which edges hide places, and how wide the sticky label is. The start and
+ * the end are the left and the right edge, or the top and the bottom where the places wrap.
+ */
 export interface Clip {
   scrolls: boolean;
   start: boolean;
@@ -82,18 +100,13 @@ export interface Clip {
 export const NOT_CLIPPED: Clip = { scrolls: false, start: false, end: false, labelWidth: 0 };
 
 /** Where the strip is clipped, from its scroll position and size. Places under the sticky label count as clipped. */
-export function clipOf(
-  scrollLeft: number,
-  clientWidth: number,
-  scrollWidth: number,
-  labelWidth: number,
-): Clip {
-  const scrolls = scrollWidth > clientWidth + 1;
+export function clipOf(scrolled: number, room: number, content: number, labelWidth: number): Clip {
+  const scrolls = content > room + 1;
   if (!scrolls) return NOT_CLIPPED;
   return {
     scrolls,
-    start: scrollLeft > 1,
-    end: scrollLeft + clientWidth < scrollWidth - 1,
+    start: scrolled > 1,
+    end: scrolled + room < content - 1,
     labelWidth,
   };
 }

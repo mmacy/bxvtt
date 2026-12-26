@@ -1,0 +1,196 @@
+/**
+ * A battle on a grid with individual initiative, where each combatant takes a whole turn in the order the dice set: the
+ * order strip shows everyone on up to three lines and keeps its height while a round goes on, and a turn that comes back
+ * after a delay, a turn after a move, and a click on a body do what the screen says.
+ */
+import type { Page } from '@playwright/test';
+import { meetGoblinsUpTheCorridor } from './support/combat';
+import { expect, test, type Actor, type Crew } from './support/fixtures';
+import { screenshot } from './support/referee';
+import { ADVENTURES, enterDungeon, openTable, placeParty, send, setupTable } from './support/table';
+
+test.describe.configure({ mode: 'parallel' });
+
+const NAMES = ['Flarg', 'Tinks', 'Clarence', 'Mazpar'] as const;
+
+/** A table with a referee, where Sam plays a party of four in the corridor of the priory. */
+async function corridorTable(crew: Crew, seed: number) {
+  const ruth = await crew.person('Ruth');
+  const sam = await crew.person('Sam');
+  const setup = await setupTable({
+    name: 'Turn night',
+    referee: ruth,
+    players: [sam],
+    party: [
+      {
+        owner: sam,
+        name: 'Flarg',
+        classId: 'fighter',
+        buy: ['leather', 'sword', 'torch', 'tinder_box'],
+        equip: ['leather', 'sword'],
+      },
+      { owner: sam, name: 'Tinks', classId: 'thief' },
+      { owner: sam, name: 'Clarence', classId: 'cleric' },
+      { owner: sam, name: 'Mazpar', classId: 'magic_user' },
+    ],
+    adventure: ADVENTURES.bell,
+    seed,
+    settings: { ruleset: { combat_mode: 'tactical' as const, individual_initiative: true } },
+  });
+  const tableId = setup.table.id;
+  await enterDungeon(sam.client, tableId, 'priory');
+  const game = await sam.client.getGame(tableId);
+  const memberId = (name: string) => game.seats.find((seat) => seat.name === name)?.member_id ?? '';
+  await send(sam.client, tableId, {
+    command_type: 'light_source',
+    character_id: memberId('Flarg'),
+    item_id: 'torch',
+    until_lit: true,
+  });
+  return { ruth, sam, tableId, path: setup.path, memberId };
+}
+
+type TurnTable = Awaited<ReturnType<typeof corridorTable>>;
+
+/** The referee brings in goblins up the corridor, and Sam starts the battle and its first round. */
+async function startRound(table: TurnTable, goblins: number) {
+  const { ruth, sam, tableId, path } = table;
+  if (goblins === 2) await meetGoblinsUpTheCorridor({ ruth, tableId });
+  else {
+    await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, x: 8, y: 12, facing: 'north' });
+    await send(ruth.client, tableId, {
+      command_type: 'spawn_monsters',
+      template_id: 'goblin',
+      count_fixed: goblins,
+      distance_feet: 60,
+    });
+  }
+  await openTable(sam.page, path);
+  const mode = (await sam.client.getGame(tableId)).mode;
+  if (mode === 'encounter')
+    await sam.page
+      .getByRole('region', { name: 'Encounter' })
+      .getByRole('button', { name: /^Fight/ })
+      .click();
+  await sam.page.getByRole('button', { name: 'Start round 1' }).click();
+  await expect(order(sam.page)).toBeVisible({ timeout: 20_000 });
+}
+
+const order = (page: Page) => page.getByRole('list', { name: 'Turn order, round 1' });
+const place = (page: Page, name: string) =>
+  order(page).getByRole('listitem', { name: new RegExp(`^${name},`) });
+
+/** The member of Sam's whose turn it is, once nothing plays on the board. */
+async function whoActs(sam: Actor): Promise<string> {
+  await expect(sam.page.getByRole('button', { name: /^End .+'s turn$/ })).toBeEnabled({ timeout: 30_000 });
+  const label = await sam.page.getByRole('button', { name: /^End .+'s turn$/ }).innerText();
+  return /^End (.+)'s turn/.exec(label)?.[1] ?? '';
+}
+
+/** The strip's height, how many lines its places take, and how many places show whole inside it. */
+const stripOf = (page: Page) =>
+  order(page).evaluate((list) => {
+    const box = (list.parentElement as HTMLElement).getBoundingClientRect();
+    const places = Array.from(list.children, (entry) => entry.getBoundingClientRect());
+    const shown = places.filter(
+      (at) =>
+        at.top >= box.top - 1 &&
+        at.bottom <= box.bottom + 1 &&
+        at.left >= box.left - 1 &&
+        at.right <= box.right + 1,
+    );
+    return {
+      height: box.height,
+      lines: new Set(places.map((at) => Math.round(at.top))).size,
+      places: places.length,
+      shown: shown.length,
+    };
+  });
+
+for (const combatants of [8, 12, 20]) {
+  test(`the order strip shows ${combatants} combatants, and stays as high for the whole round`, async ({
+    crew,
+  }) => {
+    const table = await corridorTable(crew, 5);
+    const { ruth, sam, tableId, memberId } = table;
+    await startRound(table, combatants - NAMES.length);
+    const { page } = sam;
+    await whoActs(sam);
+    const before = await stripOf(page);
+    await screenshot(page, `turn-order-${combatants}-1440`);
+    expect(before.places).toBe(combatants);
+    expect(before.lines).toBeGreaterThan(1);
+    if (before.lines <= 3) expect(before.shown).toBe(combatants);
+    await expect(order(page).locator('[aria-current="step"]')).toBeInViewport({ ratio: 1 });
+
+    // The compact layout has one line, which scrolls to the acting combatant.
+    for (const [width, height] of [
+      [1024, 768],
+      [390, 844],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(async () => (await stripOf(page)).lines).toBe(1);
+      await expect(order(page).locator('[aria-current="step"]')).toBeInViewport({ ratio: 1 });
+      await screenshot(page, `turn-order-${combatants}-${width}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(async () => (await stripOf(page)).height).toBe(before.height);
+
+    // Two of the party fall, and the board keeps its place.
+    const acting = await whoActs(sam);
+    const falling = NAMES.filter((name) => name !== acting).slice(0, 2);
+    for (const name of falling)
+      await send(ruth.client, tableId, {
+        command_type: 'damage_member',
+        character_id: memberId(name),
+        amount: 50,
+      });
+    await expect.poll(async () => (await stripOf(page)).places).toBe(combatants - falling.length);
+    expect((await stripOf(page)).height).toBe(before.height);
+    await screenshot(page, `turn-order-${combatants}-fallen`);
+  });
+}
+
+test('a delayed turn comes back as acting, and a member who has moved can only end their turn', async ({
+  crew,
+}) => {
+  const table = await corridorTable(crew, 5);
+  const { sam, tableId, memberId } = table;
+  await startRound(table, 2);
+  const { page } = sam;
+  const row = (name: string) =>
+    page.getByRole('region', { name: 'Party' }).getByRole('button', { name: new RegExp(`^${name}(,|$)`) });
+  const delay = page.getByRole('button', { name: /^Delay/ });
+
+  const first = await whoActs(sam);
+  await delay.click();
+  await expect(row(first)).toHaveAccessibleName(`${first}, delayed`);
+  for (let turn = 0; turn < 6; turn += 1) {
+    const acting = await whoActs(sam);
+    if (acting === first) break;
+    await send(sam.client, tableId, { command_type: 'end_tactical_turn', character_id: memberId(acting) });
+    await expect(page.getByRole('button', { name: `End ${acting}'s turn` })).toHaveCount(0);
+  }
+  await expect(row(first)).toHaveAccessibleName(`${first}, acting`);
+  await expect(place(page, first)).toHaveAccessibleName(`${first}, acting`);
+  await expect(delay).toHaveAccessibleDescription(`${first} has already delayed this round.`);
+
+  // In the next round, the member who acts first moves one square and has movement left.
+  await page.getByRole('button', { name: `End ${first}'s turn` }).click();
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toContainText(`${first} won't get to move`);
+  await confirm.getByRole('button', { name: 'End turn' }).click();
+  await page.getByRole('button', { name: 'Start round 2' }).click({ timeout: 30_000 });
+  const mover = await whoActs(sam);
+  await expect(delay).toBeEnabled();
+  const state = await sam.client.getTactical(tableId);
+  const step = state?.turns[memberId(mover)]?.moves.find((move) => !move.ends_move && move.movement_left > 4);
+  expect(step).toBeDefined();
+  await send(sam.client, tableId, {
+    command_type: 'move_combatant',
+    character_id: memberId(mover),
+    path: [step?.via ?? [0, 0], step?.square ?? [0, 0]],
+  });
+  await expect(delay).toHaveAttribute('aria-disabled', 'true');
+  await expect(delay).toHaveAccessibleDescription(`${mover} has already spent movement this turn.`);
+});
