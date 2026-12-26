@@ -49,7 +49,7 @@ export function BattleKeys() {
       <Key id="space" keys="space" label="Choose or unchoose a target" />
       <Key id="end" keys="e" label="End the selected character's turn" />
       <Key id="end-party" keys="shift+e" label="End the party's turn" />
-      <Key id="delay" keys="d" label="Delay the selected character's turn" />
+      <Key id="delay" keys="d" label="Act last with the selected character" />
       <Key id="nothing" keys="n" label="Nothing this round for the selected character" />
       <Key id="start" keys="mod+enter" label="Start the round" />
       <Key id="escape" keys="escape" label="Cancel, or skip ahead" />

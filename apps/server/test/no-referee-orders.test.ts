@@ -150,6 +150,18 @@ describe('the orders of a friend who is away, in a battle on a grid', () => {
     expect(await orders()).toEqual({});
   });
 
+  it('can be taken over while the person who has them reloads the page', async () => {
+    await bob.client.setAway(id, true);
+    ask(open.alice, [ODO]);
+    await open.alice.beat();
+    await open.alice.close(server, alice, id);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    ask(open.cass, [ODO], alice.id);
+    expect(await orders()).toEqual({ [cass.id]: [ODO, PIP] });
+    open.alice = await Tab.open(server, alice, id);
+    expect(await orders()).toEqual({ [cass.id]: [ODO, PIP] });
+  });
+
   it('end when the friend is back, when the person goes away, and when they leave the game', async () => {
     await bob.client.setAway(id, true);
     ask(open.alice, [ODO]);

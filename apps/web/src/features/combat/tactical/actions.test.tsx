@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { ActionBar } from '@/ui';
+import { endsTurn } from './actions';
 import { BattleTab } from './BattleTab';
 import { ConfirmHost, NEW_WORDS_MS } from './ConfirmHost';
 import { usePickState, resetPickState } from './pick';
@@ -527,7 +528,7 @@ describe('the other actions', () => {
 
   it('back-stabs when the attack the preview lists is a back-stab', async () => {
     const { user, api } = turnOf({
-      attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger', back_stab: 'x2' }],
+      attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger', back_stab: 'hiding' }],
     });
     await user.click(screen.getByRole('button', { name: /^Back-stab / }));
     await confirmNext(user, /^End the .* phases?\?$/);
@@ -816,6 +817,87 @@ describe('the attack buttons', () => {
     await user.click(screen.getByRole('button', { name: /^Attack / }));
     const dialog = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
     expect(within(dialog).getByRole('button', { name: 'Throw' })).toBeInTheDocument();
+  });
+});
+
+describe('what ends the turn', () => {
+  const group = () => screen.queryByRole('group', { name: 'Ends the turn' });
+
+  it('puts the attacks and the other actions in one labelled group, below the move hint', () => {
+    turnOf({
+      moves: [{ square: [1, 1], via: null, cost: 2, ends_move: false, hazards: [] }],
+      attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword', back_stab: null }],
+      magic: [option({ action: 'give_item', item_id: 'torch', targets: ['character-0002'] })],
+    });
+    const actions = within(group() as HTMLElement);
+    expect(actions.getByRole('button', { name: /^Attack / })).toBeInTheDocument();
+    expect(actions.getByRole('button', { name: 'Give an item' })).toBeInTheDocument();
+    expect(actions.queryByText(/highlighted square/)).not.toBeInTheDocument();
+    expect(screen.getByText(/highlighted square/)).toBeInTheDocument();
+  });
+
+  it('is there for an exit alone, and gone when only a move is left', () => {
+    const { unmount } = turnOf({
+      exits: [{ square: [1, 1], exit: '1,1:north', cost: 2 }],
+    });
+    expect(within(group() as HTMLElement).getAllByRole('button')).toHaveLength(1);
+    unmount();
+    turnOf({ moves: [{ square: [1, 1], via: null, cost: 2, ends_move: false, hazards: [] }] });
+    expect(group()).not.toBeInTheDocument();
+  });
+
+  it('is absent over a menu of refused items, which still gives the reason', async () => {
+    const spear = option({
+      action: 'ready_item',
+      item_id: 'spear',
+      rejection: {
+        code: 'items.equip.weapon_not_allowed',
+        params: { class: 'magic_user', item: 'spear' },
+      } as never,
+    });
+    const { user, unmount } = turnOf({ attacks: [], exits: [], doors: [], can_hide: false, magic: [spear] });
+    expect(screen.queryByText('Ends the turn')).not.toBeInTheDocument();
+    expect(group()).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Ready an item/ }));
+    const entry = await screen.findByRole('menuitem', { name: /spear/i });
+    expect(entry).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getAllByText(/Magic-users can't wield a spear\./).length).toBeGreaterThan(0);
+    unmount();
+    const torch = option({ action: 'ready_item', item_id: 'torch', accepted_untargeted: true });
+    turnOf({ attacks: [], exits: [], doors: [], can_hide: false, magic: [spear, torch] });
+    expect(group()).toBeInTheDocument();
+  });
+
+  it('is absent when the one action the preview lists is a readying that is free', () => {
+    const turn = { magic: [option({ action: 'ready_item', item_id: 'short_bow' })] } as never;
+    const preview = { attacks: [], body_attacks: [], doors: [], exits: [], can_hide: false, ...turn };
+    expect(endsTurn(preview as never, false)).toBe(true);
+    expect(endsTurn(preview as never, true)).toBe(false);
+  });
+});
+
+describe('what makes a back-stab legal', () => {
+  const stab = { target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger' };
+
+  it.each([
+    ['surprise', 'Dagger, by surprise'],
+    ['hiding', 'Dagger, from hiding'],
+    ['engaged', 'Dagger, from behind'],
+  ])('follows the weapon, for %s', (reason, detail) => {
+    turnOf({ attacks: [{ ...stab, back_stab: reason }] });
+    const button = screen.getByRole('button', { name: new RegExp(`^Back-stab .+, ${detail}$`) });
+    expect(within(button).getByText(detail)).toBeVisible();
+  });
+
+  it('is on each line of a menu', async () => {
+    const { user } = turnOf({
+      attacks: ['dagger', 'sword'].map((weapon_id) => ({ ...stab, weapon_id, back_stab: 'hiding' })),
+    });
+    await user.click(screen.getByRole('button', { name: /^Back-stab / }));
+    expect((await screen.findAllByRole('menuitem')).map((line) => line.textContent)).toEqual([
+      'Dagger, from hiding',
+      'Sword, from hiding',
+    ]);
   });
 });
 

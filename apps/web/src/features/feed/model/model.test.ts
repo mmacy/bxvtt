@@ -1166,7 +1166,7 @@ describe('a battle on a grid', () => {
     const delayed = game(SAM, 'end_tactical_turn', [turn('tactical.turn.delayed', 'character-0001')], {
       actor_id: 'character-0001',
     });
-    expect(commandLabel(delayed, ctx, true)).toBe("Delay Brenna's turn");
+    expect(commandLabel(delayed, ctx, true)).toBe('Have Brenna act last');
   });
 
   it('gives the ends of different turns headings of their own, so each heading names its own turn', () => {

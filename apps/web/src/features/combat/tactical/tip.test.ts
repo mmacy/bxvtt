@@ -43,6 +43,19 @@ describe('the pointer tip', () => {
     ]);
   });
 
+  it("says under a monster's name that it can't fight, and leaves a member to their conditions", () => {
+    const beetle = { name: 'Fire beetle 1', side: 'monsters', able: false } as const;
+    expect(tipLines(input({ token: beetle, choices: [attack] }))).toEqual([
+      'Fire beetle 1',
+      'Helpless',
+      'Attack with the sword',
+    ]);
+    expect(tipLines(input({ token: { ...beetle, able: true } }))).toEqual(['Fire beetle 1']);
+    const wren = { name: 'Wren', side: 'party', able: false } as const;
+    const member = { class_id: 'fighter', class_name: 'Fighter', conditions: ['asleep'] } as never;
+    expect(tipLines(input({ token: wren, member }))).not.toContain('Helpless');
+  });
+
   it("never gives a player a monster's hit points, because the board gives a player none", () => {
     const lines = tipLines(
       input({ token: { name: 'Goblin 1', side: 'monsters', hp: null }, choices: [attack] }),

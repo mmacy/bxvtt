@@ -22,6 +22,7 @@ const items = buildSearchItems({
     { command_type: 'search', kind: 'play', allowed_modes: ['exploring'], summary: '' },
     { command_type: 'grant_coins', kind: 'referee', allowed_modes: ['town'], summary: '' },
   ] as CommandSummary[],
+  fullClasses: [rules.classDetails.thief] as never,
   fullSpells: [rules.spellDetails.sleep, rules.spellDetails.cure_light_wounds] as never,
   fullMonsters: [
     { ...rules.monsterDetails.goblin, categories: ['person'] },
@@ -156,6 +157,30 @@ describe('the rules pages', () => {
     expect(names('grid', 'rules')).toEqual(['Battles on a grid']);
     // "withdrawal" appears only in the text of the page.
     expect(names('withdrawal', 'rules')).toEqual(['Battles on a grid']);
+  });
+
+  it('finds back-stab by one word, on the grid page and in the abilities of the thief', () => {
+    expect(names('backstab', 'rules')).toEqual(['Battles on a grid']);
+    expect(names('backstab', 'classes')).toEqual(['Thief']);
+    const [page] = items.filter((entry) => entry.kind === 'rules');
+    if (page === undefined) throw new Error('No rules page.');
+    const snippet = bodySnippet(page, 'backstab') ?? '';
+    expect(highlight(snippet, 'backstab').filter((segment) => segment.match)).toEqual([
+      { text: 'back-stab', match: true },
+    ]);
+  });
+
+  it('joins no words that the text writes apart', () => {
+    const [page] = items.filter((entry) => entry.kind === 'rules');
+    // The page says "in sight", and a vampire's text has "form. At will".
+    expect(page?.bodyText).toMatch(/\bin sight\b/i);
+    expect(names('insight', 'rules')).toEqual([]);
+    const thief = rules.classDetails.thief;
+    const apart = { ...thief, abilities: [{ ...thief.abilities[0], prose: 'Gaseous form. At will.' }] };
+    const found = buildSearchItems({ classes: rules.classes, fullClasses: [apart] } as never);
+    expect(search(found, 'gaseous')).toHaveLength(1);
+    expect(search(found, 'format')).toEqual([]);
+    expect(highlight('Gaseous form. At will.', 'format').some((segment) => segment.match)).toBe(false);
   });
 
   it('shows the matching sentence for a word that only the text holds', () => {

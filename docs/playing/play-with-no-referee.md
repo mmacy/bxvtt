@@ -124,7 +124,7 @@ When you play with friends, the game also marks you as away if it loses contact 
 
 If your friends have to wait for you, the usual limit is 2 minutes without input before the game marks you as away. On a grid, the limit depends on initiative.
 
-- With **individual initiative**, you have **1 minute** without input on your turn. Time you spend waiting for your turn doesn't count. If you delay, the minute starts again when your turn comes back.
+- With **individual initiative**, the limit is **1 minute** without input on your turn. Time you spend waiting for your turn doesn't count. If you choose **Act last**, you get a full minute when your turn comes around again.
 - With **side initiative**, you have **2 minutes** without input. If the party acts in phases, the wait doesn't start while someone can still act in an earlier phase.
 
 In a battle on a grid, one friend at a time gives the orders for someone who is away. On the character's turn, select **Give orders**. You then give the orders for all of that person's characters until the battle ends or the person comes back. Your friends see your name in the action bar, and can select **Take over**. When nobody else is present, the choices are yours without a button.

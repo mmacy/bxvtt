@@ -51,6 +51,7 @@ export function useTipInput({
             side: found.side,
             hp: found.hp ?? null,
             unseen: found.unseen ?? false,
+            able: found.able ?? true,
             played: found.played ?? false,
             invisible:
               scene.referee?.monsters

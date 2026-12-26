@@ -132,6 +132,7 @@ test('a person comes back through a friend, and the first browser takes the plac
   await expect(page.getByText('A friend in the game has to let you in.')).toBeVisible();
   const card = ana.page.getByRole('region', { name: 'People asking to come back' });
   await expect(card).toContainText('Someone wants to come back as Ben.');
+  await expect(card).toContainText("They take over Ben's place in this game.");
   await expectAccessible(ana.page, 'come-back-card');
   await card.getByRole('button', { name: 'Let Ben in' }).click();
   await expect(page).toHaveURL(new RegExp(`${game.path}$`), { timeout: 15_000 });

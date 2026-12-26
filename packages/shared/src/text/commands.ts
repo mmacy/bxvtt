@@ -303,7 +303,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'End a turn',
     'End turn',
     'end a turn',
-    "End a party member's turn, or the turn of every member who can act now. A member can delay instead, to act at the end of the round.",
+    "End a party member's turn, or the turn of every member who can act now. A member can act last instead, after everyone else in the order.",
   ),
   set_battlefield: referee(
     'Set the battlefield',
@@ -1034,7 +1034,10 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
       'Member',
       'Whose turn ends. Leave it blank to end the turn of every member who can act now.',
     ),
-    delay: field('Delay', "Move this member to the end of the round's order instead of ending their turn."),
+    delay: field(
+      'Act last',
+      "Move this member to the end of the round's order instead of ending their turn.",
+    ),
   },
   set_battlefield: {
     battlefield: field('Battlefield', 'The map to fight on.'),

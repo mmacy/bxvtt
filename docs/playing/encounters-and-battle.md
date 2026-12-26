@@ -62,7 +62,12 @@ While monsters chase the party, the heading names them, such as "The goblins giv
 
 Before the party commits, each player can **Use an item**, **Ready an item**, **Give items**, or **Drop items** from the action bar under the map. During a chase, **Drop items** is **Drop bait**.
 
-**Ready an item** lists the items in a character's pack that the character can take in hand, such as a short bow or a torch. Each row says what goes back in the pack, such as "Puts away the shield." A row the game refuses is unavailable with the reason, such as "Magic-users can't wield a sword." Readying takes the round, and then the monsters act. At a table where **Readying takes an action** is off, readying takes no time, and the monsters don't act.
+**Ready an item** lists items from your character's pack, such as a short bow or a torch. Each row shows what your character puts away, such as "Puts away the shield." If you can't choose an item, the row shows why, such as "Magic-users can't wield a sword."
+
+The line under the list shows how long readying takes.
+
+- **Readying takes a round.** The monsters act that round. During a chase, the party keeps running.
+- **Readying takes no time.** The monsters don't act. You see this when **Readying takes an action** is off.
 
 **Wake** appears on the action bar while a character who a *sleep* spell put to sleep can be woken. Waking takes the round. With several sleepers or wakers, **Wake** opens a menu of each pair, such as "Tinks wakes Flarg". A sleep that only the referee can end shows no button.
 
@@ -89,7 +94,7 @@ The compendium has the rules in full. Open it with `B` and choose **Battles on a
 - **Board:** The map fills the stage. It shows the ground the party has seen, the party, and every monster that isn't invisible. Ground the party hasn't seen is dark. A creature with no picture stands as a counter with its initials, such as **G** for a goblin. Walls, closed doors, and solid rock block movement and sight. An exit is an edge of the map that a combatant crosses to leave the battle. The tip over a figure of the party gives the person's name, class, and hit points, and says whose retainer someone is or that they're a companion. Drag to pan, scroll the wheel or pinch to zoom, and use the **Board view** buttons at the bottom right to zoom, show the whole battlefield, centre on the selected character, or follow the fight.
 - **Order strip:** The strip above the board shows the round number. After **Round 1**, it shows **Before round 2** unless the **Battle** tab beside the board already names the next round. With individual initiative, the strip lists the combatants you can see in turn order. The strip shows up to three lines of names. Scroll up or down to see more. On narrow screens, scroll sideways through a single line. A faded edge marks more names beyond it. The board stays in place as combatants fall. With side initiative, the strip shows **Party** and **Enemy**. A **Free round** badge appears when the party surprises the enemy. If the party acts in phases, the strip lists **Movement**, **Missile fire**, **Spells**, and **Melee** under **Party**. Past phases appear in grey. The strip highlights the current combatant, side, or phase and scrolls to keep it in view.
 - **Battle tab:** The **Battle** tab replaces **Party** in the dock and uses the same key, `Alt+1`. Between rounds, you declare under a heading such as **Declare round 1**. During a round, the heading shows the round number or names the groups taking their turns, as in **The goblins are acting**. The **Party** list below the turn panel shows the living in marching order, then the dead. Each row shows at most one status, such as **Done**, **Delayed**, **Dead**, **Takes no orders**, **Waiting to enter**, **Left the battle**, or **Spell disrupted**. You see **Acting** and **Waiting** only when characters take individual turns. During a round, select a row to read that character's card, whoever plays them, and also when they're dead or left the battle. You can do so when all your characters are dead too. For someone on the board, you can select their figure instead. The row and the card show hit points. Only a referee with the lens on sees the hit points of a companion the referee controls. The card, the tip over a figure, and the character sheet show other conditions. The book button at the end of each row opens the sheet.
-- **Action bar:** It holds the round's buttons: **Start round**, **End turn**, **End the party's turn**, **Delay**, and **Skip**. When you can't act, it says who the table is waiting for.
+- **Action bar:** The buttons for the round include **Start round**, **End turn**, **End the party's turn**, **Act last**, and **Skip**. When you can't act, the bar shows who the table is waiting for.
 - **Tool rail:** The map tools are hidden, because the board replaces the dungeon map.
 
 A character who waits off the battlefield to enter later shows **Waiting to enter** and has no figure on the board. A character who left the battle by an exit shows **Left the battle**, greyed.
@@ -133,6 +138,8 @@ The turn panel shows, from top to bottom:
 4. **Magic and items:** One button for each spell, scroll, wand, potion, flask, or other item use the game accepts, and **Turn undead** and **Wake** where they apply.
 5. **Other actions:** **Hide in shadows**, a door, an exit, **Strike a body**, **Give an item**, and **Ready an item**, where they apply. **Ready an item** opens a menu of the items in the character's pack that the character can take in hand. Each entry says what goes back in the pack, such as "Puts away the shield.", and an entry the game refuses gives the reason first. Choosing an entry ends the turn.
 
+The turn panel groups your actions and exits under **Ends the turn**, below the move hint. If you can only move, the label doesn't appear, even when **Ready an item** still lists the items the game refuses. Crossing an exit ends your turn. If an invisible monster blocks the way, you stop short and your turn continues.
+
 At a table where **Readying takes an action** is off, **Ready an item** sits on the character's card instead of under **Other actions**. Readying from the card takes no time, so the character keeps their move and their action, and the character stays selected. It's there until the character acts or ends the turn.
 
 Everything you can do on the board you can also do from this panel.
@@ -166,6 +173,14 @@ The tip's lines say why a square doesn't work, such as "Out of Wren's reach this
 A melee attack reaches the eight squares around the attacker, but not through a wall or around a corner. A missile attack needs a target farther than 5 feet away, within the weapon's range, and in the attacker's line of sight. A thrown flask and a spell need the same line of sight. The board shows every monster that isn't invisible, so it can show a monster that the selected character can't see from where they stand, such as one around a corner. The turn panel offers no attack on that monster.
 
 In the turn panel, each target has an **Attack** button, such as **Attack Goblin 2**. When a character holds a bow or a sling with no ammunition for it, the panel says so, such as "Poppy has nothing to shoot from the sling." A target that more than one weapon can reach has a menu of weapons, and a missile weapon shows its range band, such as "Sling, short range". When two different weapons would read the same, such as two daggers that aren't the same item, the buttons and menus number them in the order the character sheet lists the items: **First dagger**, **Second dagger**. **Back-stab** appears for a thief when the game allows it. **Strike a body** opens a menu of weapons and bodies. If you can strike a body but can't move to its square, click the body or press `Enter` to strike it. On the board, click a monster to attack with the first weapon the game lists. Right-click a square, press and hold on a touch screen, or press `Shift+F10` to see every choice there, such as **Attack with the sword**, **Shoot with the sling**, or **Throw the dagger**. The tip over a missile choice adds the range band, such as "Shoot with the sling, short range".
+
+When your thief can try a back-stab, the reason follows the weapon's name on the **Back-stab** button or in the menu.
+
+- **By surprise** means the party has a free round because it surprised the monsters.
+- **From hiding** means your thief has tried to hide. The button doesn't reveal whether the attempt succeeded.
+- **From behind** means your thief stands behind a monster that someone else has attacked in melee since the start of its last turn. This option requires **Back-stab in melee**.
+
+Point at a monster that's asleep, paralysed, or turned to stone to see **Helpless** under its name. When you move the keyboard cursor to its square, your screen reader announces the monster's name followed by "helpless".
 
 ### Cast spells and use items
 
@@ -202,11 +217,13 @@ The board plays the character's turn with the monsters' turns. **Confused** appe
 
 The card shows **Confused** while the condition lasts, also in a round when the saving throw succeeded.
 
-### Delay
+### Act last
 
-With individual initiative, select **Delay** (`D`) to move your character's turn to the end of the order. You can delay once per round, before the character spends any movement or takes an action. Even a blocked step counts if it costs movement. When your character's turn comes up again, the **Party** list changes from **Delayed** to **Acting**.
+With individual initiative, choose **Act last** (`D`) to move your character's turn to the end of the order. You can do this once per round, before your character spends movement or takes an action. Even a blocked step counts if it costs movement.
 
-If you restore a save from the middle of a round, **Delay** can still appear available after a move. The game refuses the delay and tells you why.
+Your screen reader names the combatant your character follows in the new order. The **Party** list shows **Delayed** until your character's turn comes around again, then **Acting**.
+
+If you restore a game you saved after a move in the same round, **Act last** may still appear available. If you choose it, the game refuses and tells you why.
 
 ### Watch the round
 

@@ -276,7 +276,7 @@ export function useTacticalSelection(): void {
       const next = nextMember({ acting: mineActing, selected: null, phase, workOf });
       if (next !== null && next !== selected) {
         setSelected(next);
-        announce(`${memberName(next, ctx)} selected.`);
+        announce(`${memberName(next, ctx)} selected.`, false, state.revision);
         return;
       }
     }
@@ -289,7 +289,7 @@ export function useTacticalSelection(): void {
       const next = nextMember({ acting: mineActing, selected, phase, workOf });
       if (next !== null && next !== selected) {
         setSelected(next);
-        announce(`${memberName(next, ctx)} selected.`);
+        announce(`${memberName(next, ctx)} selected.`, false, state.revision);
       }
       return;
     }

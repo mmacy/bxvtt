@@ -12,6 +12,7 @@ import {
   useDeclareCommands,
   useMyCombatants,
   usePhase,
+  useShownGame,
   useShownPeople,
   useTacticalSlice,
   useTacticalView,
@@ -48,6 +49,7 @@ function useTurnAnnouncements(): void {
   const ctx = useTextContext();
   const announce = useTacticalUi((s) => s.announce);
   const monstersActing = useTacticalUi((s) => s.monstersActing);
+  const revision = useShownGame()?.revision ?? null;
   const last = useRef('');
   const acting = view?.acting ?? [];
   const yours = acting.filter((id) => mine.includes(id));
@@ -58,18 +60,19 @@ function useTurnAnnouncements(): void {
   useEffect(() => {
     if (key === last.current) return;
     last.current = key;
-    if (text !== '') announce(text);
-  }, [key, text, announce]);
+    if (text !== '') announce(text, false, revision);
+  }, [key, text, revision, announce]);
   // Whom the round waits for, as the action bar says it. The game plays a turn that it takes itself, so nobody waits then.
   const undirected = useUndirectedTurn();
   const waiting = useWaitingForOthers();
   const waitsFor = undirected ? null : waiting;
+  const announceWait = useEffectEvent((sentence: string) => announce(sentence, false, revision));
   useEffect(() => {
-    if (waitsFor !== null) announce(waitsFor);
-  }, [waitsFor, announce]);
+    if (waitsFor !== null) announceWait(waitsFor);
+  }, [waitsFor]);
   // Announced once when the other side starts acting, with the names the context has then.
   const announceActing = useEffectEvent(() =>
-    announce(`${capitalizeFirst(audienceClause(ctx, 'are acting', 'is acting'))}.`),
+    announce(`${capitalizeFirst(audienceClause(ctx, 'are acting', 'is acting'))}.`, false, revision),
   );
   useEffect(() => {
     if (monstersActing) announceActing();

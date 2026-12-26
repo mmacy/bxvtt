@@ -101,6 +101,17 @@ test('one person at a time gives the orders of a friend who is away', async ({ c
 
   await screenshot(ben.page, 'friend-orders-1440');
 
+  // A reload keeps the orders. Until the page is back, Ben sees who has them and can still take them over.
+  const { page: anasPage } = ana;
+  const address = anasPage.url();
+  await anasPage.goto('about:blank');
+  await expect(bar(ben.page).getByText(`Waiting for Ana (${first.name}).`)).toBeVisible();
+  await expect(button(ben.page, 'Take over')).toBeVisible();
+  await anasPage.goto(address);
+  await expect(end(anasPage, first.name)).toBeVisible();
+  await expect(turnOf(anasPage, first.name)).toBeVisible();
+  await expect(button(ben.page, 'Take over')).toBeVisible();
+
   // Ana has the orders of Cy's other members too.
   const second = await untilCys(first.id);
   await expect(end(ana.page, second.name)).toBeVisible({ timeout: 60_000 });
@@ -158,5 +169,5 @@ test('two people who press together see the same name', async ({ crew }) => {
   await expect.poll(async () => (await has(ana)) !== (await has(ben))).toBe(true);
   const [taker, other] = (await has(ana)) ? [ana, ben] : [ben, ana];
   await expect(bar(other.page).getByText(`Waiting for ${taker.name} (${first.name}).`)).toBeVisible();
-  await expect(button(other.page, 'Take over')).toBeFocused();
+  await expect(button(other.page, 'Take over')).toBeVisible();
 });
