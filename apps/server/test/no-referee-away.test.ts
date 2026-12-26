@@ -59,7 +59,7 @@ const joinedNow = (id: string) =>
     id,
   );
 
-const begin = async (mode: Mode = 'battle', seed = SEED): Promise<Game> => {
+const begin = async (mode: Mode = 'battle', seed = SEED, individual = false): Promise<Game> => {
   const table = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
   const { id, invite_code: invite } = table;
   await bob.client.joinTable(invite);
@@ -68,7 +68,9 @@ const begin = async (mode: Mode = 'battle', seed = SEED): Promise<Game> => {
   await alice.client.addToRoster(id, wrenId);
   await bob.client.addToRoster(id, odoId);
   if (mode === 'tactical')
-    await alice.client.updateTable(id, { settings: { ruleset: { combat_mode: 'tactical' } } });
+    await alice.client.updateTable(id, {
+      settings: { ruleset: { combat_mode: 'tactical', individual_initiative: individual } },
+    });
   await alice.client.startGame(id, { adventure_id: ADVENTURE_ID, seed });
   const opened = {
     alice: await Tab.open(server, alice, id),
@@ -95,8 +97,12 @@ const force = async (id: string, command: Command): Promise<void> => {
 };
 
 /** Takes the party into the dungeon, and on to the goblin for an encounter. */
-const walk = async (to: 'exploring' | 'encounter', mode: Mode = 'battle'): Promise<Game> => {
-  const game = await begin(mode);
+const walk = async (
+  to: 'exploring' | 'encounter',
+  mode: Mode = 'battle',
+  individual = false,
+): Promise<Game> => {
+  const game = await begin(mode, SEED, individual);
   await must(alice, game.id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
   if (to === 'exploring') return game;
   await must(alice, game.id, { command_type: 'move_party', direction: 'east' });
@@ -107,8 +113,8 @@ const walk = async (to: 'exploring' | 'encounter', mode: Mode = 'battle'): Promi
 };
 
 /** Takes the party to the goblin and opens the battle. */
-const fight = async (mode: Mode = 'battle'): Promise<Game> => {
-  const game = await walk('encounter', mode);
+const fight = async (mode: Mode = 'battle', individual = false): Promise<Game> => {
+  const game = await walk('encounter', mode, individual);
   expect((await must(alice, game.id, { command_type: 'engage_battle' })).mode).toBe(mode);
   return game;
 };
@@ -367,6 +373,26 @@ describe('a person is away', () => {
     expect(awayIds(open.alice)).toEqual([]);
     await pass(20 * SECOND);
     expect(awayIds(open.alice)).toEqual([bob.id]);
+  });
+
+  it('on a grid with individual initiative, once 1 minute of their own turn has gone by', async () => {
+    const { id, tabs: open } = await fight('tactical', true);
+    open.bob.busy = false;
+    await pass(3 * MINUTE);
+    let { game } = await alice.client.openTacticalRound(id);
+    const acting = () => game.view.encounter?.tactical?.acting;
+    // The dice give Wren the first turn, and Odo's wait for her doesn't count.
+    expect(acting()).toEqual([WREN]);
+    await pass(3 * MINUTE);
+    expect(awayIds(open.alice)).toEqual([]);
+    game = await must(alice, id, { command_type: 'end_tactical_turn', character_id: WREN });
+    expect(acting()).toEqual([ODO]);
+    await pass(50 * SECOND);
+    expect(awayIds(open.alice)).toEqual([]);
+    await pass(20 * SECOND);
+    expect(awayIds(open.alice)).toEqual([bob.id]);
+    await open.bob.touch();
+    expect(awayIds(open.alice)).toEqual([]);
   });
 
   it('on a grid, not while someone else has something to do in an earlier phase', async () => {

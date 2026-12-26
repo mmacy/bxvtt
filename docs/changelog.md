@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A page on designing adventures for play with no referee (docs):** [Design an adventure for play with no referee](adventures/designing-for-no-referee.md) covers choices, people, room texts, danger, and endings.
 - **`by_itself` in the request that opens a round on a grid (`@bxvtt/server`, `@bxvtt/shared`):** A client that opens a round without the user asking sends `by_itself: true` to `POST /api/tables/{t}/game/tactical/round`, or passes `byItself` to `openTacticalRound`. If the round is already open, the server doesn't send the user a `table_changed` notice.
 
+### Changed
+
+- **An absent player holds up a battle on a grid for less time (`@bxvtt/server`):** With individual initiative in a game with no referee, a player who does nothing for 1 minute of their own turn is away, and anyone can give their characters' orders. Before, it took 2 minutes. Every other wait still takes 2 minutes.
+
 ### Fixed
 
 - **Giving an item and waking a sleeper ask before they end a phase (`@bxvtt/web`):** In a battle on a grid, both count as acts of the spells phase. Before, they ended the movement and missile fire phases for the whole party without asking.

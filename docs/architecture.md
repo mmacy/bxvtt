@@ -271,7 +271,7 @@ A game with no referee continues when someone leaves the screen. While a person 
 | --- | --- | --- |
 | They stepped away | When they send `PUT /api/tables/{table_id}/away` with `away: true` | When they send it with `away: false` |
 | Their browser is gone | 30 seconds after the server last heard from any of their browsers | When a browser of theirs connects or answers, or they send an order |
-| They do nothing while the game waits for them | 2 minutes after their last input in any tab. In a battle, the time starts no earlier than the round's wait for them | When a tab reports new input, or they send an order |
+| They do nothing while the game waits for them | 2 minutes after their last input in any tab, or 1 minute when a battle on a grid with individual initiative waits for their own turn. In a battle, the time starts no earlier than the round's wait for them | When a tab reports new input, or they send an order |
 
 A tab reports the time since the last input in each heartbeat, and the server pings each socket every 10 seconds, so it also notices a network that fails without closing the socket. The game waits for a person when one of these is true and another member of the game is present:
 
