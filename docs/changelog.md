@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **A page on designing adventures for play with no referee (docs):** [Design an adventure for play with no referee](adventures/designing-for-no-referee.md) covers choices, people, room texts, danger, and endings.
+
 ## [0.27.0] - 2026-12-25
 
 This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later, as version 0.26.0 did. The file `.bxapi-version` still names the release `v0.25.1`, and `SCHEMA_VERSION`, the database layout version, stays at 25. A game that has begun keeps the adventure it began with, so the changes to the sample adventures reach games that begin on this version. The other changes below apply to earlier games too, unless an entry says otherwise.
