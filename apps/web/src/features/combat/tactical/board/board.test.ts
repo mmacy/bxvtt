@@ -733,13 +733,54 @@ describe('following the fight', () => {
     expect(y).toBeLessThan(200 - 24);
   });
 
-  it('leaves the view where the user dragged it when a sheet opens', () => {
+  it('keeps the view where the user dragged it when a sheet opens with Follow off', () => {
     const { board } = battle();
     board.startTurn('orc', 2);
-    board.pan(0, 40);
-    const before = board.camera;
+    board.setFollow(false);
+    board.pan(90, 0);
+    const dragged = board.camera;
     board.setCovered(0, 400);
-    expect(board.camera).toBe(before);
+    expect(board.camera).toBe(dragged);
+  });
+
+  it('fits the whole battlefield above a sheet, each time the sheet changes its height', () => {
+    const { board } = battle();
+    const corners: [number, number][] = [
+      [0, 0],
+      [39, 29],
+    ];
+    const above = (height: number) =>
+      corners.every((corner) => shows(board, corner) && (board.pointOf(corner)?.[1] ?? NaN) < height);
+    const scale = board.camera.scale;
+    board.setCovered(0, 400);
+    expect(above(200)).toBe(true);
+    board.setCovered(0, 300);
+    expect(above(300)).toBe(true);
+    // A drag moves the view only until the sheet opens or closes, while the camera follows the fight.
+    board.pan(500, 500);
+    board.setCovered(0, 0);
+    expect(above(600)).toBe(true);
+    expect(board.camera.scale).toBe(scale);
+  });
+
+  it('shows a small battlefield whole again when the sheet that made the view close in goes', () => {
+    const { board } = battle({ width: 10, height: 8 });
+    board.setCovered(0, 400);
+    board.startTurn('orc', 2);
+    expect(board.whole).toBe(false);
+    board.setCovered(0, 0);
+    expect(board.whole).toBe(true);
+  });
+
+  it('shows the target of a pick above a sheet that opens over it', () => {
+    const { board } = battle();
+    board.startTurn('orc', 2);
+    board.setStill(true);
+    board.setCursor([33, 20]);
+    board.setCovered(0, 400);
+    expect(shows(board, [33, 20])).toBe(true);
+    expect(board.pointOf([33, 20])?.[1]).toBeLessThan(200 - 24);
+    expect(board.camera.scale).toBe(2);
   });
 
   it('starts a glide from where the view is when a frame began before it', () => {

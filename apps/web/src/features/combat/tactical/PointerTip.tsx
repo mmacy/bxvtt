@@ -42,7 +42,9 @@ export function PointerTip({
     let left = point[0] + gap;
     let top = point[1] + gap;
     if (left + element.offsetWidth > stage.clientWidth - edge) left = point[0] - element.offsetWidth - flip;
-    if (top + element.offsetHeight > stage.clientHeight - edge) top = point[1] - element.offsetHeight - flip;
+    // The battle sheet covers the stage's foot on a narrow screen.
+    const foot = stage.clientHeight - measure(css, '--covered-bottom');
+    if (top + element.offsetHeight > foot - edge) top = point[1] - element.offsetHeight - flip;
     setPlace({ left: Math.max(edge, left), top: Math.max(edge, top) });
   }, [point, touch, text]);
   if (lines.length === 0) return null;

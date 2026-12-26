@@ -4,16 +4,7 @@
  * the person does on the board (hover, click, tap, Enter) into the commands that the previews offer.
  */
 import { entityName, memberName } from '@bxvtt/shared/text';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type Ref,
-  type RefObject,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import {
   useGame,
   useMonsterCatalog,
@@ -27,6 +18,7 @@ import { breakpoints, IconButton, StageLiveRegion, useMediaQuery } from '@/ui';
 import { closeEncounter, gameGaveWay, openEncounter } from '../encounterEnd';
 import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
+import { useBoardRoom } from './boardRoom';
 import { centreOnParty, centreOnSelected, toggleFollow, useTurnCamera } from './camera';
 import { boardField } from './field';
 import { useDropEarlyInput } from './earlyInput';
@@ -93,31 +85,6 @@ function useHitDice(): (family: string | undefined) => number | undefined {
   );
 }
 
-/** How much of the board's foot the battle sheet covers while it is open, in CSS pixels. */
-function useSheetCover(
-  compact: boolean,
-  board: RefObject<HTMLDivElement | null>,
-  sheet: RefObject<HTMLElement | null>,
-): number {
-  const [cover, setCover] = useState(0);
-  useLayoutEffect(() => {
-    if (!compact || sheet.current === null || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const [area, over] = [board.current, sheet.current];
-      if (area === null || over === null) return;
-      const covered = area.getBoundingClientRect().bottom - over.getBoundingClientRect().top;
-      setCover(Math.max(0, Math.round(covered)));
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(sheet.current);
-    return () => {
-      observer.disconnect();
-      setCover(0);
-    };
-  }, [compact, board, sheet]);
-  return cover;
-}
-
 /** The board and the controls around it, for the scene given. */
 function BoardView({
   scene,
@@ -146,15 +113,9 @@ function BoardView({
   // On a phone the view controls would cover the end of a rank, so the battlefield fits beside them.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const controls = useRef<HTMLDivElement>(null);
-  const [covered, setCovered] = useState(0);
-  useLayoutEffect(() => {
-    const node = controls.current;
-    setCovered(phone && node?.parentElement ? node.parentElement.clientWidth - node.offsetLeft : 0);
-  }, [phone]);
-
   const boardArea = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLElement>(null);
-  const coveredBottom = useSheetCover(compact, boardArea, sheet);
+  const { covered, coveredBottom } = useBoardRoom({ compact, phone, board: boardArea, sheet, controls });
   const follow = usePreferences((s) => s.followFight);
   const setWhole = useTacticalUi((s) => s.setWhole);
   const picking = usePickState((s) => s.pick !== null);
@@ -222,7 +183,10 @@ function BoardView({
       {/* The strip shows the same game as the panel, so the two name the same turn. */}
       {shownMode === 'tactical' && <OrderStrip view={shownView ?? scene.view} referee={scene.referee} />}
       <div ref={boardArea} className={frame.boardArea} data-sheet={compact || undefined}>
-        <div className={styles.stage}>
+        <div
+          className={styles.stage}
+          style={{ '--covered-bottom': `${coveredBottom}px` } as React.CSSProperties}
+        >
           <TacticalBoard
             ref={boardRef}
             field={field}

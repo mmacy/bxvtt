@@ -803,19 +803,29 @@ export class Board {
   }
 
   /**
-   * Say how much of the canvas's right edge and of its bottom the screen covers, in CSS pixels. The whole battlefield fits
-   * beside what covers the right edge, and the close view shows a square clear of both. When what covers the bottom
-   * changes, the close view shows the acting figure again, unless the user has moved it.
+   * Say how much of the canvas's right edge and of its bottom the screen covers, in CSS pixels. What the camera shows fits
+   * clear of both, and it fits again each time that they change. The close view keeps its scale and shows the target of a
+   * pick, or the acting figure. As with a new size of the canvas, a view that the user has moved stays with Follow off.
    */
   setCovered(right: number, bottom = 0): void {
-    const resized = this.coveredBottom !== bottom;
+    if (this.covered === right && this.coveredBottom === bottom) return;
+    const opened = this.coveredBottom !== bottom;
+    this.covered = right;
     this.coveredBottom = bottom;
-    if (this.covered !== right) {
-      this.covered = right;
-      this.#refit();
-      this.redraw();
-    }
-    if (resized && this.view.kind === 'close' && !this.strayed) this.#showSubject(true);
+    if (opened && this.following) this.strayed = false;
+    this.#refit();
+    this.redraw();
+    if (!opened || this.strayed || this.view.kind !== 'close') return;
+    // A sheet that covered part of the view can be why it closed in on a battlefield that fits.
+    if (this.following && !this.scaled && this.#fits()) this.fit();
+    else if (this.still && this.cursorSquare) this.#showNow(this.cursorSquare, CURSOR_MARGIN);
+    else this.#showSubject(true);
+  }
+
+  /** Show a square of a pick at once, though the pick holds the view. The user moved what covers the square. */
+  #showNow(square: Square, margin: number): void {
+    if (!this.field || !this.following) return;
+    this.#moveTo(showCamera(this.cam, this.field, this.#viewport(), square, margin), false);
   }
 
   /**
