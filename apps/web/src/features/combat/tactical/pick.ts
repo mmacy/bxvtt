@@ -41,6 +41,8 @@ export interface Pick {
   start: Square | null;
   /** How an aim is placed, from the option. */
   aimKind: 'point' | 'line' | 'direction' | null;
+  /** The side that an item with no spell is meant for, when it isn't the monsters: the party for a staff of healing. */
+  itemSide?: SpellSide;
 }
 
 /** The menu of every choice at a place, anchored at a point of the window. */
@@ -259,7 +261,8 @@ export function targetEnterSentence(
 /**
  * The side a pick starts on: the side its spell is meant for. When the catalog doesn't tell or hasn't loaded, an area
  * that the player view says covers allies only starts on the party, and any other pick on the monsters, because one
- * press of Enter casts.
+ * press of Enter casts. An item with no spell starts on its
+ * {@link Pick.itemSide}, and on the monsters when it has none.
  *
  * @param pick - The pick.
  * @param stated - The usage in the player view.
@@ -271,7 +274,7 @@ export function pickSide(
   usage: CatalogUsage | undefined,
 ): SpellSide {
   const alliesOnly = pick.kind === 'aim' && stated?.targeting === 'area' && stated.target_group === 'none';
-  return spellSide(usage) ?? (alliesOnly ? 'party' : 'monsters');
+  return spellSide(usage) ?? pick.itemSide ?? (alliesOnly ? 'party' : 'monsters');
 }
 
 /**

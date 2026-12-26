@@ -79,7 +79,11 @@ export function PickKeys() {
         usageOf(option, facts.current.playerView),
         catalogUsage(facts.current.spell, option.spell_mode, option.reversed),
       );
-      board.setCursor(pickStartSquare(current, combatants.current, side));
+      const start = pickStartSquare(current, combatants.current, side);
+      board.setCursor(start);
+      // As the board took focus, its cursor could put the aim on the member's own square. With no start, that aim goes
+      // too, or the Cast button would cast there.
+      if (start === null) usePickState.getState().setAim(null);
     };
     timer = window.setTimeout(take, 60);
     return () => window.clearTimeout(timer);

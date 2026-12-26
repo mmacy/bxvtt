@@ -305,6 +305,7 @@ describe("the cursor of a spell's pick", () => {
     targets: string[],
     aim: { kind: 'point'; range_feet: number } | null = null,
     pointed: [number, number] | null = null,
+    change: ((snapshot: Snapshot) => void) | null = null,
   ) {
     // Someone who plays by keyboard: the board shows its cursor as soon as it takes focus.
     vi.spyOn(HTMLCanvasElement.prototype, 'matches').mockReturnValue(true);
@@ -330,6 +331,7 @@ describe("the cursor of a spell's pick", () => {
         puts_away: [],
       },
     ];
+    change?.(snapshot);
     api.fullCatalog.mockResolvedValue({
       catalog: 'spells',
       total: 1,
@@ -356,7 +358,9 @@ describe("the cursor of a spell's pick", () => {
     await user.click(screen.getByRole('button', { name: /^Cast / }));
     await waitFor(() => expect(usePickState.getState().pick).not.toBeNull());
     if (pointed) act(() => usePickState.getState().setAim(pointed));
-    await waitFor(() => expect(screen.getByTestId('board-announcement')).not.toBeEmptyDOMElement());
+    // A cursor with nowhere to start says nothing.
+    if (!change)
+      await waitFor(() => expect(screen.getByTestId('board-announcement')).not.toBeEmptyDOMElement());
     const enter = () =>
       act(() => {
         screen
@@ -395,6 +399,69 @@ describe("the cursor of a spell's pick", () => {
     const { cursor } = await casting({ kind: 'damage' }, [], { kind: 'point', range_feet: 240 }, [16, 21]);
     expect(usePickState.getState().aim).toEqual([16, 21]);
     expect(cursor() ?? [16, 21]).toEqual([16, 21]);
+  });
+
+  it('leaves no aim on the caster when no monster is in sight', async () => {
+    const { cursor } = await casting(
+      { kind: 'damage' },
+      [],
+      { kind: 'point', range_feet: 240 },
+      null,
+      (snapshot) => {
+        const tactical = snapshot.game?.view.encounter?.tactical;
+        if (tactical) tactical.combatants = tactical.combatants.filter(({ side }) => side === 'party');
+      },
+    );
+    await waitFor(() => expect(screen.getByRole('application')).toHaveFocus());
+    expect(cursor()).toBeNull();
+    expect(usePickState.getState().aim).toBeNull();
+    expect(screen.getByRole('button', { name: /^Cast/ })).toBeDisabled();
+  });
+
+  it.each([
+    ['of healing on a friend', [...PARTY, ...FOES], [16, 24]],
+    ['of striking on a monster', FOES, [16, 18]],
+  ])('starts a staff %s', async (_, targets, square) => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'matches').mockReturnValue(true);
+    const { api, snapshot } = round();
+    const turn = snapshot.tactical?.turns['character-0001'];
+    const view = snapshot.game?.view;
+    if (!turn || !view?.encounter?.tactical) throw new Error('The fixture has no turn for Brenna.');
+    view.encounter.tactical.acting = ['character-0001'];
+    turn.moves = [];
+    turn.attacks = [];
+    turn.magic = [
+      {
+        action: 'use_item',
+        spell_id: null,
+        spell_mode: null,
+        reversed: false,
+        item_id: 'magic-item-0002',
+        accepted_untargeted: false,
+        targets,
+        aim: null,
+        rejection: null,
+        puts_away: [],
+      },
+    ];
+    const brenna = view.party.find((member) => member.id === 'character-0001');
+    (brenna?.inventory.items as unknown[]).push({
+      instance_type: 'magic_item',
+      instance_id: 'magic-item-0002',
+      template_id: 'staff',
+      name: 'staff',
+      quantity: 1,
+    });
+    const { user } = renderWithTable(
+      <>
+        <TacticalStage />
+        <PickKeys />
+        <BattleTab />
+      </>,
+      { snapshot, api },
+    );
+    await user.click(screen.getByRole('button', { name: /^Use / }));
+    await waitFor(() => expect(useTacticalUi.getState().board?.cursor).toEqual(square));
   });
 
   it('promises no cast, and Enter sends nothing, on a monster the spell does not reach', async () => {
