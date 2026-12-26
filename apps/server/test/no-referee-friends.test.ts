@@ -569,6 +569,8 @@ describe('what the people in a game with no referee see of each other', () => {
       for (let i = 0; i < 2; i += 1) await alice.client.sendCommand(id, TOO_WIDE);
       await waitFor(() => refusals(bobs).length === 1);
       await restore(id, save.id);
+      // The start of the game set the width, and a restored save counts from 0 again.
+      await alice.client.sendCommand(id, { command_type: 'set_party_columns', columns: 2 });
       expect((await alice.client.getGame(id)).revision).toBe(revision);
       for (let i = 0; i < 2; i += 1) await alice.client.sendCommand(id, TOO_WIDE);
       await settled(bobs);

@@ -2,6 +2,7 @@ import type { FeedEntry, GameEvent } from '@bxvtt/shared/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   emptyLore,
+  forgetHeardAtOpenDoors,
   learnFromEvents,
   learnFromFeed,
   learnFromRefusal,
@@ -85,11 +86,57 @@ describe('learnFromEvents', () => {
       ],
       at(7, 7),
     );
-    // Who listened isn't kept: bxapi's `listen_rejections` says who it would refuse.
+    // Who heard it isn't kept: bxapi's `listen_rejections` says who it would refuse.
     expect(lore.doors['priory:1:7,7:north']).toEqual({ heard: 'noise' });
   });
 
-  it('keeps no list of who listened from a refusal, or from a stored lore that has one', () => {
+  describe('what was heard at a door', () => {
+    const KEY = 'priory:1:7,7:north';
+    const listen = (member: string, code: 'heard' | 'silent') =>
+      event({
+        event_type: 'listened',
+        code: `exploration.listen.${code}`,
+        character_id: member,
+        direction: 'north',
+      });
+    const door = (code: string) =>
+      event({ event_type: 'door', code: `exploration.door.${code}`, x: 7, y: 7, direction: 'north' });
+    const learn = (...events: GameEvent[]) => learnFromEvents(emptyLore('s'), events, at(7, 7)).doors[KEY];
+
+    it('names each listener who heard nothing, until someone hears a noise', () => {
+      const silent = [listen('character-0001', 'silent'), listen('character-0003', 'silent')];
+      expect(learn(...silent)).toEqual({ heardNothing: ['character-0001', 'character-0003'] });
+      expect(learn(...silent, listen('character-0002', 'heard'))).toEqual({ heard: 'noise' });
+    });
+
+    it('keeps a noise when a later listener hears nothing', () => {
+      expect(learn(listen('character-0002', 'heard'), listen('character-0001', 'silent'))).toEqual({
+        heard: 'noise',
+      });
+    });
+
+    it.each(['opened', 'forced', 'knocked', 'hold_broken'])('goes when the door is %s', (code) => {
+      const heard = listen('character-0002', 'heard');
+      expect(learn(heard, door(code))).not.toHaveProperty('heard');
+      expect(learn(listen('character-0001', 'silent'), door(code))).not.toHaveProperty('heardNothing');
+      expect(learn(heard, door('stuck'))).toEqual({ heard: 'noise', stuck: true });
+    });
+
+    it('goes when the player view shows the door open', () => {
+      const lore = learnFromEvents(emptyLore('s'), [listen('character-0002', 'heard')], at(7, 7));
+      const view = (level_number: number, door_open: boolean) =>
+        ({
+          explored: [
+            { dungeon_id: 'priory', level_number, edges: { '7,7:north': { kind: 'door', door_open } } },
+          ],
+        }) as unknown as Parameters<typeof forgetHeardAtOpenDoors>[1];
+      expect(forgetHeardAtOpenDoors(lore, view(1, false))).toBe(lore);
+      expect(forgetHeardAtOpenDoors(lore, view(2, true))).toBe(lore);
+      expect(forgetHeardAtOpenDoors(lore, view(1, true)).doors[KEY]).toEqual({});
+    });
+  });
+
+  it('learns nothing of who listened from a refusal, and reads only what it knows from a stored lore', () => {
     const refused = learnFromRefusal(
       emptyLore('s'),
       { command_type: 'listen_at_door', direction: 'north', character_id: 'character-0001' },
@@ -97,9 +144,13 @@ describe('learnFromEvents', () => {
       at(7, 7),
     );
     expect(refused.doors['priory:1:7,7:north']).toBeUndefined();
-    const stored = { doors: { 'priory:1:7,7:north': { heard: 'silence', listened: ['character-0001'] } } };
+    const stored = {
+      doors: { 'priory:1:7,7:north': { heard: 'silence', heardNothing: ['character-0001', 2] } },
+    };
     window.sessionStorage.setItem('bxvtt.explore.lore.t.s', JSON.stringify(stored));
-    expect(readStoredLore('t', 's').doors['priory:1:7,7:north']).toEqual({ heard: 'silence' });
+    expect(readStoredLore('t', 's').doors['priory:1:7,7:north']).toEqual({
+      heardNothing: ['character-0001'],
+    });
   });
 
   it('remembers a failed pick when bxapi accepts it and nothing unlocks', () => {

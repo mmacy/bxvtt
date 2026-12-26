@@ -229,7 +229,12 @@ test('a friend who is away leaves a deserter, and the round still resolves', asy
   const wren = await crew.person('Wren');
   const ana = await crew.person('Ana');
   const { client, page } = wren;
-  const { tableId } = await startGameWithNoReferee({ starter: wren, friends: [ana], seed: DESERTER_SEED });
+  const { tableId } = await startGameWithNoReferee({
+    starter: wren,
+    friends: [ana],
+    seed: DESERTER_SEED,
+    wide: true,
+  });
   const retainer = await hireRetainer(client, tableId);
   if (retainer === undefined) throw new Error('Nobody took the offer.');
   await enterDungeon(client, tableId, 'priory');
@@ -294,7 +299,7 @@ test('a round on a grid with nothing to declare starts by itself', async ({ crew
 test('the last player character falls, and the game goes on with a loyal retainer', async ({ crew }) => {
   const wren = await crew.person('Wren');
   const { client, page } = wren;
-  const { tableId } = await startGameWithNoReferee({ starter: wren, seed: LOYAL_SEED });
+  const { tableId } = await startGameWithNoReferee({ starter: wren, seed: LOYAL_SEED, wide: true });
   const retainer = await hireRetainer(client, tableId);
   if (retainer === undefined) throw new Error('Nobody took the offer.');
   const { id, name } = retainer;

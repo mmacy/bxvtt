@@ -72,13 +72,16 @@ import {
   turningRejections,
   memberGap,
   spellRangeText,
+  startingWeapon,
   stealthLists,
   launcherOf,
   putAwayNote,
   readyOptions,
   readyTitle,
   usableItems,
+  weaponAttacks,
   withAmmunition,
+  withOtherWeapons,
   withClass,
   type ActingMember,
   type AmmunitionKind,
@@ -204,7 +207,7 @@ function giveBody(itemId: string): DeclarationBody {
 
 /**
  * Every candidate on a member's menu, for bxapi to judge at each target the view lists when the composer opens:
- * each attack with each weapon choice and each kind of ammunition it fires, with and without a back-stab when the member
+ * each attack with each weapon and each kind of ammunition it fires, with and without a back-stab when the member
  * may back-stab, each close in, each targeted usage of each memorized spell, each use or hand-over of an item at the
  * groups or allies it can aim at, and each sleeper to wake.
  *
@@ -328,6 +331,8 @@ export interface ComposerProps {
   current: DeclarationBody | null;
   /** The row's suggested action, to start on its tab when the member hasn't declared. */
   suggested?: DeclarationBody | null;
+  /** Whether the row's suggested action can still arrive. */
+  suggestionPending?: boolean;
   /** bxapi's reasons for refusing this member's declaration in the last attempt. */
   refusals: readonly string[];
   /** Called after a declaration is saved. */
@@ -345,6 +350,7 @@ export function Composer({
   gear,
   current,
   suggested = null,
+  suggestionPending = false,
   refusals,
   onDeclared,
   onClose,
@@ -421,6 +427,33 @@ export function Composer({
   const [tab, setTab] = useState<ComposerTab>(
     usableTabs.includes(initial) ? initial : (usableTabs[0] ?? 'hold'),
   );
+  // A member with no attack that bxapi accepts opens on Hold, unless a saved or a suggested action says otherwise. The
+  // composer decides once, on the first answer, and leaves the tab alone after the player has touched anything.
+  const [touched, setTouched] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const blocked = current === null && suggested === null && attacksRefused(candidates, judged);
+  const waits = judged.pending || (blocked && suggestionPending);
+  if (!opened && !waits) {
+    setOpened(true);
+    if (!touched && current === null && attacksRefused(candidates, judged)) {
+      const next = tabFor(suggested?.action) ?? 'hold';
+      setTab(usableTabs.includes(next) ? next : 'hold');
+    }
+  }
+  useEffect(() => {
+    if (opened || touched) return;
+    const touch = () => setTouched(true);
+    // Enter does nothing until a choice has focus, and a held key repeats without a new press.
+    const press = (event: KeyboardEvent) => {
+      if (!event.repeat && !IDLE_KEYS.has(event.key)) touch();
+    };
+    document.addEventListener('pointerdown', touch, true);
+    document.addEventListener('keydown', press, true);
+    return () => {
+      document.removeEventListener('pointerdown', touch, true);
+      document.removeEventListener('keydown', press, true);
+    };
+  }, [opened, touched]);
   const hasMirror = carries(gear, 'mirror');
   const [chosenGaze, setGaze] = useState<GazeChoice>(current?.gaze_defense ?? 'none');
   // A saved mirror guard reads as no guard once the member no longer carries a mirror, since the list has no
@@ -433,7 +466,6 @@ export function Composer({
   // The composer comes into view when it opens. The board scrolls so that the member's row, with its name, stays in
   // view between the header and the footer, and the composer follows it (D-8). Where they fit, the rows after it that wait
   // for a declaration come into view too. The choices can grow once bxapi has judged them, so it looks again then.
-  const waits = judged.pending;
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
     const node = section.current;
@@ -462,8 +494,10 @@ export function Composer({
   }, [waits]);
 
   // The person acts next on the first choice, so focus goes there once bxapi has said which choices are open. Until then
-  // it rests on the composer, where Enter does nothing. Someone who writes in a field elsewhere keeps their place.
+  // it rests on the composer, where Enter does nothing. Someone who writes in a field elsewhere, or who has moved to
+  // another control since the composer opened, keeps their place. A stray click or key doesn't hold focus back.
   const placed = useRef(false);
+  const rested = useRef(false);
   useEffect(() => {
     if (placed.current) return;
     const node = section.current;
@@ -472,10 +506,13 @@ export function Composer({
       active instanceof HTMLElement &&
       active.matches('input, textarea, select, [contenteditable="true"]') &&
       active.closest('[data-battle-board]') === null;
-    if (node === null || writing || (active !== node && node.contains(active))) {
+    // The control that opened the composer still has focus on the first run, and nobody has moved to it since.
+    const moved = rested.current && active !== node && isControl(active);
+    if (node === null || writing || moved) {
       placed.current = true;
       return;
     }
+    rested.current = true;
     placed.current = !waits;
     (waits ? node : (firstChoice(node) ?? node)).focus({ preventScroll: true });
   }, [waits]);
@@ -710,6 +747,44 @@ export function Composer({
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * The keys that don't say the player is doing something else while the composer waits for bxapi's answer. A opens the next
+ * member's actions, and does nothing while a member's actions are open.
+ */
+const IDLE_KEYS: ReadonlySet<string> = new Set([
+  'Enter',
+  'a',
+  'A',
+  'Shift',
+  'Control',
+  'Alt',
+  'Meta',
+  'CapsLock',
+]);
+
+/** Whether an element is one that a person moves to: a stop of the Tab key, or part of an open dialog, menu, or list. */
+function isControl(element: Element | null): boolean {
+  return (
+    element instanceof HTMLElement &&
+    (element.tabIndex >= 0 ||
+      element.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]') !== null)
+  );
+}
+
+/** Whether bxapi refuses every attack of the member, at every target. An attack it hasn't judged isn't refused. */
+function attacksRefused(candidates: readonly PreviewCandidate[], judged: JudgementLookup): boolean {
+  const attacks = candidates.filter((each) => each.declaration.action === 'attack');
+  return (
+    attacks.length > 0 &&
+    attacks.every((each) =>
+      each.target_ids.every((id) => {
+        const answer = judged.rejections(each.member_id, each.declaration, each.target_field, id);
+        return answer !== null && answer.length > 0;
+      }),
+    )
   );
 }
 
@@ -1147,7 +1222,6 @@ function AttackChoices({
   judged: JudgementLookup;
   ctx: TextContext;
 }) {
-  const [weaponId, setWeaponId] = useState<string>('auto');
   // bxapi lists who can back-stab this round. A saved back-stab stays visible so the player can change it, and the
   // row shows bxapi's reason when it won't work.
   const savedAttack = current?.action === 'attack' ? current : null;
@@ -1155,37 +1229,62 @@ function AttackChoices({
   // A saved attack keeps its choice. Otherwise a member in the list starts on a back-stab, the reason they're in it.
   const [stab, setStab] = useState(savedAttack ? savedAttack.back_stab === true : canBackStab);
   const stabbing = stab && canStab;
-  const chosen = weaponId !== 'auto' ? weaponId : null;
   // The ammunition a shot fires: a saved shot's kind, and otherwise the plain kind. A kind the member no longer
   // carries, such as a stack fired off, reads as the plain kind.
   const [ammunitionChoice, setAmmunition] = useState<string | null>(savedAttack?.ammunition_id ?? null);
-  const launcher = launcherOf(gear, chosen, ammunition);
-  const kinds = ammunitionKinds(gear, launcher, ammunition);
-  const ammunitionId = kinds.some((kind) => kind.id === ammunitionChoice) ? ammunitionChoice : null;
-  const options = withAmmunition(
-    attackOptions(member, encounter, gear, chosen, stabbing),
-    launcher,
-    ammunitionId,
-  );
+  const shotWith = (weapon: string | null) => {
+    const launcher = launcherOf(gear, weapon, ammunition);
+    const kinds = ammunitionKinds(gear, launcher, ammunition);
+    const ammunitionId = kinds.some((kind) => kind.id === ammunitionChoice) ? ammunitionChoice : null;
+    const attacks = weaponAttacks(member, encounter, gear, weapon, stabbing);
+    return { kinds, ammunitionId, options: withAmmunition(attacks, launcher, ammunitionId) };
+  };
+  const groups = liveGroups(encounter);
+  // The list names the weapon it starts on. The start holds while bxapi judges the plan again, so another member's
+  // action never changes the weapon under the player's hand. It is chosen again when the round or the weapons in hand change.
+  const hand = `${encounter.battle_round} ${stabbing} ${gear.wielded.map((weapon) => weapon.id).join(' ')}`;
+  const [picked, setPicked] = useState<string | null>(null);
+  const [started, setStarted] = useState<{ hand: string; weapon: string | null } | null>(null);
+  const settled = started?.hand === hand ? started : null;
+  const start =
+    settled?.weapon ??
+    startingWeapon(
+      gear,
+      savedAttack?.weapon_id ?? null,
+      (id) => shotWith(id).options,
+      (option) =>
+        groups.some(
+          (group) => judged.rejections(member.id, option.body, 'target_group_id', group.id)?.length === 0,
+        ),
+    );
+  if (settled === null && !judged.pending && !judged.unavailable) setStarted({ hand, weapon: start });
+  const ownPick = gear.wielded.some((weapon) => weapon.id === picked) ? picked : null;
+  const chosen = ownPick ?? start;
+  const { kinds, ammunitionId, options: listed } = shotWith(chosen);
+  // Until the player picks a weapon, a group that the listed one can't attack takes another weapon in hand.
+  const options =
+    chosen === null || ownPick !== null
+      ? listed
+      : withOtherWeapons(
+          listed,
+          gear.wielded.filter(({ id }) => id !== chosen).flatMap(({ id }) => shotWith(id).options),
+        );
   const [onlyKind] = kinds;
   return (
     <div className={styles.choiceStack}>
       {(gear.wielded.length > 1 || canStab || kinds.length > 0) && (
         <div className={cx(styles.optionRow, styles.attackOptions)}>
-          {gear.wielded.length > 1 && (
+          {chosen !== null && (
             <Select
               size="sm"
               className={styles.compactSelect}
               aria-label="Weapon"
-              value={weaponId}
-              onValueChange={setWeaponId}
-              options={[
-                { value: 'auto', label: 'The weapon that suits the distance' },
-                ...gear.wielded.map((w) => ({
-                  value: w.id,
-                  label: capitalize(w.name.replace(/^(a|an) /, '')),
-                })),
-              ]}
+              value={chosen}
+              onValueChange={setPicked}
+              options={gear.wielded.map((w) => ({
+                value: w.id,
+                label: capitalize(w.name.replace(/^(a|an) /, '')),
+              }))}
             />
           )}
           {kinds.length > 1 ? (
@@ -1214,7 +1313,7 @@ function AttackChoices({
         </div>
       )}
       <div className={styles.tiles}>
-        {liveGroups(encounter).map((group) => {
+        {groups.map((group) => {
           // One row per group: the first attack bxapi's preview accepts there. With no answer, the row offers the
           // first attack, and bxapi's refusal shows once it's declared.
           const answers = options.map((option) =>

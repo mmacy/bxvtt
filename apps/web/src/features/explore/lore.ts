@@ -1,6 +1,6 @@
 /**
  * What the table has learned this session that the player view doesn't state: whether a door turned out to be
- * locked or stuck, what a listener heard at it, who failed to pick a lock, and what each member's light is. It
+ * locked or stuck, what the listeners heard at it, who failed to pick a lock, and what each member's light is. It
  * words the lines a door's menu shows, and never decides who a menu offers, because bxapi's rejection maps say who
  * it would refuse (`refusals.ts`). It comes from bxapi's events in the feed and from the refusals of this user's
  * own commands. This browser keeps it in session storage, so a reload keeps it for as long as the tab is open.
@@ -18,8 +18,10 @@ export interface DoorLore {
   /** Set once the party unlocked the door. */
   unlocked?: boolean;
   stuck?: boolean;
-  /** What the last listener heard beyond it. */
-  heard?: 'noise' | 'silence';
+  /** Set once anyone heard a noise beyond it. A later listener who hears nothing doesn't change it. */
+  heard?: 'noise';
+  /** The members who listened and heard nothing, while nobody has heard a noise. It never says that nothing is there. */
+  heardNothing?: string[];
   /** The members whose lock pick failed, for the line that says so. It never decides who a menu offers. */
   pickFailed?: string[];
 }
@@ -70,6 +72,33 @@ function addUnique(list: string[] | undefined, value: string): string[] {
 
 function updateDoor(lore: Lore, key: string, change: (door: DoorLore) => DoorLore): Lore {
   return { ...lore, doors: { ...lore.doors, [key]: change(lore.doors[key] ?? {}) } };
+}
+
+/** The events of a door that opened. */
+const OPENED: ReadonlySet<string> = new Set([
+  'exploration.door.opened',
+  'exploration.door.forced',
+  'exploration.door.knocked',
+  'exploration.door.hold_broken',
+]);
+
+/** A door without what was heard at it, which says nothing once the door has opened. */
+function withoutHearing({ heard: _heard, heardNothing: _heardNothing, ...door }: DoorLore): DoorLore {
+  return door;
+}
+
+/** Forgets what was heard at each door that the player view shows open, whoever or whatever opened it. */
+export function forgetHeardAtOpenDoors(lore: Lore, view: Pick<PlayerView, 'explored'>): Lore {
+  let next = lore;
+  for (const { dungeon_id, level_number, edges } of view.explored) {
+    const level = levelKey(dungeon_id, level_number);
+    for (const [key, door] of Object.entries(next.doors)) {
+      if (door.heard === undefined && door.heardNothing === undefined) continue;
+      if (!key.startsWith(`${level}:`) || edges[key.slice(level.length + 1)]?.door_open !== true) continue;
+      next = updateDoor(next, key, withoutHearing);
+    }
+  }
+  return next;
 }
 
 /** The door lore key of the side `direction` of the party's cell at `location`. */
@@ -132,6 +161,8 @@ export function learnFromEvents(
         const direction = str(event, 'direction');
         if (level === null || x === null || y === null || !isDirection(direction)) break;
         const key = `${level}:${edgeKey(x, y, direction)}`;
+        if (OPENED.has(event.code) && next.doors[key] !== undefined)
+          next = updateDoor(next, key, withoutHearing);
         switch (event.code) {
           case 'exploration.door.stuck':
             next = updateDoor(next, key, (door) => ({ ...door, stuck: true }));
@@ -154,9 +185,15 @@ export function learnFromEvents(
         const direction = str(event, 'direction');
         const key = isDirection(direction) ? doorKeyAt(before, direction) : null;
         if (key === null) break;
+        if (event.code === 'exploration.listen.heard') {
+          next = updateDoor(next, key, (door) => ({ ...withoutHearing(door), heard: 'noise' }));
+          break;
+        }
+        const listener = str(event, 'character_id');
+        if (listener === null || next.doors[key]?.heard === 'noise') break;
         next = updateDoor(next, key, (door) => ({
           ...door,
-          heard: event.code === 'exploration.listen.heard' ? 'noise' : 'silence',
+          heardNothing: addUnique(door.heardNothing, listener),
         }));
         break;
       }
@@ -285,10 +322,12 @@ function readDoor(value: unknown): DoorLore | null {
   for (const flag of ['locked', 'unlocked', 'stuck'] as const) {
     if (typeof record[flag] === 'boolean') door[flag] = record[flag];
   }
-  if (record['heard'] === 'noise' || record['heard'] === 'silence') door.heard = record['heard'];
-  const failed = record['pickFailed'];
-  if (Array.isArray(failed))
-    door.pickFailed = failed.filter((item): item is string => typeof item === 'string');
+  if (record['heard'] === 'noise') door.heard = 'noise';
+  for (const list of ['heardNothing', 'pickFailed'] as const) {
+    const members = record[list];
+    if (Array.isArray(members))
+      door[list] = members.filter((item): item is string => typeof item === 'string');
+  }
   return door;
 }
 

@@ -1,7 +1,7 @@
 export { AwayBar } from './AwayBar';
 export { AwayNews } from './AwayNews';
 export { FriendsControl } from './FriendsControl';
-export { FriendsWithoutCharacters, PlayThisMarker, PlayerActions } from './GiveCharacter';
+export { FriendsWithoutCharacters, GiveDialog, PlayThisMarker, PlayerActions } from './GiveCharacter';
 export { Invite, InviteDialog } from './Invite';
 export { RemovePersonDialog, removeItem } from './RemovePerson';
 export { OrderCard } from './OrderCard';

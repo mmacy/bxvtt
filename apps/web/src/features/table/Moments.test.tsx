@@ -239,6 +239,27 @@ describe('the top of the stage', () => {
     expect(within(party).getByText('New level')).toBeInTheDocument();
   });
 
+  it.each(['encounter', 'battle'] as const)('closes the level card when the party meets an %s', (mode) => {
+    const { store } = renderFolded({ snapshot: fixtureSnapshot('exploring', 'player') });
+    const party = () => screen.getByRole('list', { name: 'Marching order' });
+    raise(store, 'character-0002', 2);
+    arrive(store, 'award_xp', [wrenLevels]);
+    expect(screen.getByRole('region', { name: 'Level gained' })).toBeInTheDocument();
+    const { game } = fixtureSnapshot(mode, 'player');
+    if (game === null) throw new Error('No game.');
+    const view = {
+      ...game.view,
+      party: game.view.party.map((member) =>
+        member.id === 'character-0002' ? { ...member, level: 2 } : member,
+      ),
+    };
+    act(() =>
+      store.setState({ game: { ...game, view, session_id: store.getState().game?.session_id ?? '' } }),
+    );
+    expect(screen.queryByRole('region', { name: 'Level gained' })).not.toBeInTheDocument();
+    expect(within(party()).getByText('New level')).toBeInTheDocument();
+  });
+
   it('marks a level regained after a level lost', async () => {
     const { store, user } = renderFolded({
       snapshot: fixtureSnapshot('exploring', 'player'),

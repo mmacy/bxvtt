@@ -25,6 +25,11 @@ export interface GameSetup {
   seed?: number;
   /** Whether battles in dungeons are on a grid. */
   grid?: boolean;
+  /**
+   * Whether the party stands as wide as the space allows, for a test that needs everyone in the front rank, or a seed
+   * chosen with them there. A game starts at 2 abreast.
+   */
+  wide?: boolean;
 }
 
 /** A started game with no referee. */
@@ -43,15 +48,21 @@ export async function startGameWithNoReferee({
   partySeed = 41,
   seed = 7,
   grid = false,
+  wide = false,
 }: GameSetup): Promise<StartedGame> {
   const table = await starter.client.createTable({ kind: 'no_referee', adventure_id: adventure });
   for (const friend of friends) await friend.client.joinTable(table.invite_code);
   if (grid)
     await starter.client.updateTable(table.id, { settings: { ruleset: { combat_mode: 'tactical' } } });
   await starter.client.rollParty(table.id, { seed: partySeed });
-  const game = await starter.client.startGame(table.id, { adventure_id: adventure, seed });
+  let game = await starter.client.startGame(table.id, { adventure_id: adventure, seed });
+  if (wide) game = await widenParty(starter.client, table.id);
   return { table, tableId: table.id, inviteCode: table.invite_code, game };
 }
+
+/** Lets the party stand as wide as the space allows. */
+export const widenParty = (client: BxvttClient, tableId: string) =>
+  send(client, tableId, { command_type: 'set_party_columns', columns: null });
 
 /** Starts a game with no referee and takes the party into the priory of The Drowned Bell. */
 export async function gameInThePriory(setup: Omit<GameSetup, 'adventure'>): Promise<StartedGame> {
