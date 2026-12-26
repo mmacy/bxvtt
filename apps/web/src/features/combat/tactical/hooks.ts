@@ -417,8 +417,11 @@ export interface DeclareCommands {
   pending: boolean;
   /** Stores what a member declares. `{}` stores "nothing this round". */
   store: (memberId: string, declaration: TacticalDeclarationBody) => Promise<DeclareResult>;
-  /** Chooses the guard against a gaze that a member keeps, or `null` for none, in a game with no referee. */
-  chooseGuard: (memberId: string, guard: GazeGuard | null) => Promise<DeclareResult>;
+  /**
+   * Chooses the guard against a gaze that a member keeps, or `null` for none, in a game with no referee. `shown` is the
+   * state on the screen, which the choice counts for.
+   */
+  chooseGuard: (memberId: string, guard: GazeGuard | null, shown: TacticalState) => Promise<DeclareResult>;
   /** Clears a member's declaration, so the member has decided nothing. */
   clear: (memberId: string) => Promise<DeclareResult>;
   /**
@@ -488,10 +491,10 @@ export function useDeclareCommands(): DeclareCommands {
           take(await getApi().declareTactical(tableId, memberId, declaration), before);
           return { status: 'done' };
         }),
-      chooseGuard: (memberId, guard) =>
+      chooseGuard: (memberId, guard, shown) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();
-          take(await getApi().chooseGuard(tableId, memberId, guard), before);
+          take(await getApi().chooseGuard(tableId, memberId, guard, shown), before);
           return { status: 'done' };
         }),
       clear: (memberId) =>

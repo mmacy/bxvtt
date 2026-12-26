@@ -64,10 +64,16 @@ export type GazeGuard = NonNullable<TacticalDeclarationBody['gaze_defense']>;
 /**
  * Body of `PUT /api/tables/{table_id}/game/tactical/guards/{member_id}`, in a game with no referee: the guard against a
  * gaze that a member keeps from round to round, or `null` for none. Whoever gives the member's orders may send it, during
- * a round and between rounds.
+ * a round and between rounds. Pass the `revision` and the `round` of the {@link TacticalState} that the player's screen
+ * shows. The server refuses a choice made in another battle or another round with `revision_conflict`, and a change of the
+ * revision within the round is no conflict.
  */
 export const ChooseGuardRequest = z.strictObject({
   guard: TACTICAL_DECLARATION_FIELDS.gaze_defense.unwrap(),
+  /** The revision of the state that the choice was made from. */
+  revision: z.number().int(),
+  /** The round of the state that the choice was made from. */
+  round: z.number().int(),
   /** The game that the order is for (see {@link GameNumber}). */
   game_number: GameNumber.optional(),
 });

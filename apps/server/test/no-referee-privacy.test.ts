@@ -716,7 +716,10 @@ describe.each([
     await bob.client.getTactical(tableId);
     await bob.client.clearTacticalDeclaration(tableId, 'character-0002');
     game = (await alice.client.openTacticalRound(tableId)).game;
-    await bob.client.chooseGuard(tableId, 'character-0002', null);
+    await bob.client.chooseGuard(tableId, 'character-0002', null, {
+      revision: game.revision,
+      round: game.view.encounter?.tactical?.round ?? null,
+    });
     for (let turn = 0; turn < 4 && game.mode === 'tactical'; turn += 1) {
       if ((game.view.encounter?.tactical?.acting.length ?? 0) === 0) break;
       const acting = game.view.encounter?.tactical?.acting[0];

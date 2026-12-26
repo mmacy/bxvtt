@@ -8,14 +8,17 @@ import { NEXT_STARTER_MS, nothingToDeclare, useAutoRound } from './autoRound';
 
 const WREN = 'character-0002';
 
-/** A declare step of the fixture in which Wren can guard against a gaze, and nobody has anything else to declare. */
+/**
+ * A declare step of the fixture in which Wren can guard against a gaze, as they did last round, and nobody has anything
+ * else to declare.
+ */
 function step(): TacticalState {
   const state = fixtureSnapshot('tactical-declare', 'player').tactical;
   if (!state?.options) throw new Error('The fixture has no declare step.');
   return {
     ...state,
     declarations: {},
-    previous: {},
+    previous: { [WREN]: { character_id: WREN, reversed: false, gaze_defense: 'avert_eyes' } },
     options: {
       ...state.options,
       members: state.options.members.map((member) => ({
@@ -119,6 +122,7 @@ describe('useAutoRound', () => {
       await act(() => vi.advanceTimersByTimeAsync(10));
       expect(api.openTacticalRound).toHaveBeenCalledTimes(1);
       expect(api.declareTactical).not.toHaveBeenCalled();
+      expect(api.chooseGuard).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

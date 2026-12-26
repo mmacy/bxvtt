@@ -93,9 +93,15 @@ describe('the guard against a gaze in the turn panel, in a game with no referee'
   it('is the one the member has this round, and a choice goes to the server at once', async () => {
     const { api, user, store, select } = await openGuard();
     expect(select()).toHaveTextContent('Avert eyes');
+    const shown = store.getState().tactical;
     await user.click(select());
     await user.click(screen.getByRole('option', { name: 'No guard' }));
-    expect(api.chooseGuard).toHaveBeenCalledWith(store.getState().tableId, WREN, null);
+    expect(api.chooseGuard).toHaveBeenCalledWith(
+      store.getState().tableId,
+      WREN,
+      null,
+      expect.objectContaining({ revision: shown?.revision, round: shown?.round }),
+    );
     await waitFor(() => expect(select()).toHaveTextContent('No guard'));
   });
 

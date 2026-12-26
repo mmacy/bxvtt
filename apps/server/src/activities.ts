@@ -246,8 +246,18 @@ export class ActivityService {
 
   /** Whether a browser made a request for the battle that is on, and not for one before it. */
   private isForBattle(live: LiveGame, { game_number, revision }: OrdersRequest): boolean {
+    return game_number === live.number && this.sawBattle(live, revision);
+  }
+
+  /**
+   * Whether a screen of this game shows the battle that is on, and not one before it.
+   *
+   * @param live - The game.
+   * @param revision - The revision that the screen shows.
+   */
+  sawBattle(live: LiveGame, revision: number): boolean {
     const battle = this.battleOf(live);
-    return battle !== null && game_number === battle.number && revision >= battle.revision;
+    return battle !== null && revision >= battle.revision;
   }
 
   /**

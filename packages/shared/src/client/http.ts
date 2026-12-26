@@ -1519,10 +1519,17 @@ export class BxvttClient {
    * @param tableId - The table ID.
    * @param memberId - The party member ID.
    * @param guard - The guard, or `null` for none.
+   * @param shown - The state that the player chose from. The server refuses a choice from another battle or round with
+   *   `revision_conflict`.
    */
-  chooseGuard(tableId: string, memberId: string, guard: GazeGuard | null): Promise<TacticalState> {
+  chooseGuard(
+    tableId: string,
+    memberId: string,
+    guard: GazeGuard | null,
+    { revision, round }: Pick<TacticalState, 'revision' | 'round'>,
+  ): Promise<TacticalState> {
     return this.request('PUT', `/api/tables/${enc(tableId)}/game/tactical/guards/${enc(memberId)}`, {
-      body: { guard, ...this.orderFor(tableId) },
+      body: { guard, revision, round, ...this.orderFor(tableId) },
     });
   }
 

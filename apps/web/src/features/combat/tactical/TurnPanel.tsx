@@ -273,7 +273,7 @@ function CardReady({
  * someone chooses another. A choice counts from the next round on, and it lasts until the next choice.
  */
 function KeptGuard({ memberId, name }: { memberId: string; name: string }) {
-  const { state } = useTacticalSlice();
+  const { state, fresh } = useTacticalSlice();
   const view = useTacticalView();
   const { pending, chooseGuard } = useDeclareCommands();
   const choices = useTacticalUi((s) => s.guardChoices[memberId]);
@@ -293,8 +293,8 @@ function KeptGuard({ memberId, name }: { memberId: string; name: string }) {
                 name={name}
                 guards={choices}
                 value={chosen === undefined ? active : chosen}
-                onChange={(guard) => void chooseGuard(memberId, guard)}
-                disabled={pending}
+                onChange={(guard) => void chooseGuard(memberId, guard, state)}
+                disabled={pending || !fresh}
               />
             </Field>
           ),
