@@ -37,6 +37,7 @@ import { ConfirmHost } from './ConfirmHost';
 import { useResetFrame, useUndirectedTurn } from './frameHooks';
 import { useLensFraming } from './lensFraming';
 import { OrderStrip } from './OrderStrip';
+import { usePickState } from './pick';
 import { PickKeys } from './PickKeys';
 import { PointerTip } from './PointerTip';
 import { SquareMenu } from './SquareMenu';
@@ -61,9 +62,13 @@ function useLatestScene(): Scene | null {
   const party = game?.view.party;
   const companions = game?.view.companions;
   const groups = game?.view.encounter?.groups;
+  const marchingOrder = game?.view.marching_order;
   return useMemo(
-    () => (view === null || party === undefined ? null : { view, party, companions, groups, referee }),
-    [view, party, companions, groups, referee],
+    () =>
+      view === null || party === undefined
+        ? null
+        : { view, party, companions, groups, marchingOrder, referee },
+    [view, party, companions, groups, marchingOrder, referee],
   );
 }
 
@@ -143,6 +148,7 @@ function BoardView({
   const coveredBottom = useSheetCover(compact, boardArea, sheet);
   const follow = usePreferences((s) => s.followFight);
   const setWhole = useTacticalUi((s) => s.setWhole);
+  const picking = usePickState((s) => s.pick !== null);
 
   const turn = useMemo(() => {
     if (!interactive || !fresh || !state || selected === null) return undefined;
@@ -164,7 +170,6 @@ function BoardView({
     () => boardField(scene.view, scene.referee?.battle?.grid ?? null),
     [scene.view, scene.referee],
   );
-  const marchingOrder = useGame()?.view.marching_order;
   const tokens = useMemo(
     () =>
       tacticalTokens({
@@ -173,12 +178,12 @@ function BoardView({
         companions: scene.companions,
         groups: scene.groups,
         referee: scene.referee,
-        marchingOrder,
+        marchingOrder: scene.marchingOrder,
         hitDiceOf,
         selected: marks.selected,
         targets: marks.targets,
       }),
-    [scene, marchingOrder, hitDiceOf, marks],
+    [scene, hitDiceOf, marks],
   );
   useLensFraming(scene.referee?.battle?.grid != null, tokens);
   useTurnCamera(scene.view, settled, mine);
@@ -219,6 +224,7 @@ function BoardView({
             covered={covered}
             coveredBottom={coveredBottom}
             follow={follow}
+            still={picking}
             onCamera={setWhole}
             ariaLabel={undefined}
             describeCursor={input.describeCursor}

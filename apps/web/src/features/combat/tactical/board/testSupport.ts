@@ -46,8 +46,8 @@ export function installCanvas(): () => void {
 /** A canvas in the page with a size, as the layout would give it. */
 export function sizedCanvas(width = 800, height = 600): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  Object.defineProperty(canvas, 'clientWidth', { value: width });
-  Object.defineProperty(canvas, 'clientHeight', { value: height });
+  Object.defineProperty(canvas, 'clientWidth', { value: width, configurable: true });
+  Object.defineProperty(canvas, 'clientHeight', { value: height, configurable: true });
   canvas.tabIndex = 0;
   document.body.appendChild(canvas);
   return canvas;

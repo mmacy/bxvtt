@@ -100,7 +100,8 @@ export const useTacticalUi = create<TacticalUiState>()((set) => ({
   guardChoices: {},
   setGuardChoices: (guardChoices) => set({ guardChoices }),
   board: null,
-  setBoard: (board) => set({ board }),
+  // Each battle has a board of its own, which decides what its switch shows.
+  setBoard: (board) => set({ board, whole: board?.whole ?? true }),
   whole: true,
   setWhole: (whole) => set({ whole }),
   ended: false,

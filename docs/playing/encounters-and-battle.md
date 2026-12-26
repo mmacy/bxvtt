@@ -212,7 +212,7 @@ If you restore a save from the middle of a round, **Delay** can still appear ava
 
 A battle opens with the whole battlefield in view. With **Follow the fight** on, the board zooms in to 48 pixels per square at the start of the first turn. A battlefield that already fits at that size or larger stays in full view. If you join during a turn, **Follow the fight** opens the view on the character or monster whose turn it is.
 
-In the close view, the board pans only as far as it needs to show the figure whose turn starts, the end of a move, or the target of an attack. It leaves more room around a character you command at the start of their turn. On a phone, the board can pan to show the figure above the **Battle** sheet. The view jumps if you use reduced motion or select **Skip**.
+In the close view, the board pans only as far as it needs to show the figure whose turn starts, the end of a move, or the target of an attack. It leaves more room around a character you command at the start of their turn. On a phone, the board can pan to show the figure above the **Battle** sheet. The view jumps if you use reduced motion or select **Skip**. It stays still while you choose a target or an aim for a spell or an item.
 
 The two **Board view** switches work independently.
 

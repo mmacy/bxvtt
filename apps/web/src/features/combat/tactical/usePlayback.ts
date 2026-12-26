@@ -71,6 +71,8 @@ export interface Scene {
   /** The companions whom the referee controls, as the players see them. */
   companions?: readonly CompanionView[];
   groups: readonly EncounterGroupView[] | undefined;
+  /** The IDs of the party in marching order, which tells apart the marks of people with the same initials. */
+  marchingOrder?: readonly string[];
   referee: RefereeState | null;
 }
 

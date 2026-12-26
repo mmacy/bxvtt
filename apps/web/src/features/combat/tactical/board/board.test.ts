@@ -3,11 +3,11 @@ import { Board } from './board';
 import { fakeContext, hall, installCanvas, sizedCanvas, token } from './testSupport';
 import type { BoardClick, BoardCursor } from './types';
 
-const observers: { disconnect: ReturnType<typeof vi.fn> }[] = [];
+const observers: { disconnect: ReturnType<typeof vi.fn>; resized: () => void }[] = [];
 
 class SpyObserver {
   disconnect = vi.fn();
-  constructor() {
+  constructor(readonly resized: () => void) {
     observers.push(this);
   }
   observe(): void {}
@@ -821,6 +821,141 @@ describe('following the fight', () => {
     expect(onClick).toHaveBeenCalledWith(expect.objectContaining({ cell: [34, 15] }));
     board.rush();
     expect(shows(board, [5, 15])).toBe(true);
+  });
+
+  it('holds a jump under a press too, as with reduced motion', () => {
+    const { board, canvas, onClick } = battle();
+    board.startTurn('orc', 2);
+    const before = board.camera;
+    const at = board.pointOf([34, 15]) ?? [0, 0];
+    pointer(canvas, 'pointerdown', at);
+    board.startTurn('wren', 4);
+    board.setCovered(0, 300);
+    expect(board.camera).toBe(before);
+    pointer(canvas, 'pointerup', at);
+    expect(onClick).toHaveBeenCalledWith(expect.objectContaining({ cell: [34, 15] }));
+    expect(shows(board, [5, 15])).toBe(true);
+  });
+
+  it('holds the whole battlefield still under a press, and fits it again afterwards', () => {
+    const { board, canvas } = battle();
+    const before = board.camera;
+    pointer(canvas, 'pointerdown', [400, 300]);
+    board.setCovered(200);
+    expect(board.camera).toBe(before);
+    pointer(canvas, 'pointerup', [400, 300]);
+    expect(board.camera.scale).toBeLessThan(before.scale);
+  });
+
+  it.each([0, 1])('waits for a pick to end, at speed %d', (speed) => {
+    const { board, canvas, onHover } = battle();
+    board.startTurn('orc', 2);
+    board.setSpeed(speed);
+    pointer(canvas, 'pointermove', [400, 300]);
+    onHover.mockClear();
+    const before = board.camera;
+    board.setStill(true);
+    board.startTurn('wren', 4);
+    board.show([5, 28], 2);
+    vi.advanceTimersByTime(600);
+    expect(board.camera).toBe(before);
+    expect(onHover).not.toHaveBeenCalled();
+    board.setStill(false);
+    board.rush();
+    expect(shows(board, [5, 28])).toBe(true);
+  });
+
+  it('stops on its way when a pick opens, and goes on when it ends', () => {
+    const { board } = battle();
+    board.startTurn('orc', 2);
+    board.setSpeed(1);
+    board.startTurn('wren', 4);
+    vi.advanceTimersByTime(100);
+    const partway = board.camera;
+    board.setStill(true);
+    vi.advanceTimersByTime(600);
+    expect(board.camera).toBe(partway);
+    board.setStill(false);
+    vi.advanceTimersByTime(600);
+    expect(shows(board, [5, 15])).toBe(true);
+  });
+
+  it('goes where the user sends it while a pick is open', () => {
+    const { board } = battle();
+    board.startTurn('orc', 2);
+    board.setStill(true);
+    board.startTurn('wren', 4);
+    const { x, y } = board.camera;
+    board.pan(10, 0);
+    expect(board.camera).toMatchObject({ x: x + 10, y });
+    board.toggleWhole();
+    expect(board.whole).toBe(true);
+    expect(board.camera.scale).toBeLessThan(2);
+  });
+
+  it('stops where it is when Follow goes off on the way, and stays there', () => {
+    const { board, canvas } = battle();
+    board.startTurn('orc', 2);
+    board.setSpeed(1);
+    board.startTurn('wren', 4);
+    vi.advanceTimersByTime(100);
+    const partway = board.camera;
+    expect(shows(board, [5, 15])).toBe(false);
+    board.setFollow(false);
+    vi.advanceTimersByTime(600);
+    pointer(canvas, 'pointerdown', [400, 300]);
+    pointer(canvas, 'pointerup', [400, 300]);
+    vi.advanceTimersByTime(600);
+    expect(board.camera).toBe(partway);
+  });
+
+  it('closes in all the way when Follow goes off and on during the first turn', () => {
+    const { board } = battle();
+    board.setSpeed(1);
+    board.startTurn('orc', 2);
+    vi.advanceTimersByTime(100);
+    board.setFollow(false);
+    expect(board.camera.scale).toBeLessThan(2);
+    board.setFollow(true);
+    board.rush();
+    expect(board.camera.scale).toBe(2);
+    expect(shows(board, [35, 15])).toBe(true);
+  });
+
+  it('keeps the framing of the referee lens when a turn starts', () => {
+    const { board } = battle();
+    board.frameOn([
+      [5, 15],
+      [35, 15],
+    ]);
+    const framed = board.camera;
+    board.startTurn('orc', 2, false);
+    board.startTurn('wren', 4);
+    board.show([35, 15], 2);
+    expect(board.camera).toBe(framed);
+  });
+
+  it('moves nothing for the turn of a creature that the party cannot see', () => {
+    const { board } = battle();
+    board.startTurn('ghost', 2);
+    expect(board.whole).toBe(true);
+    board.startTurn('orc', 2);
+    const before = board.camera;
+    board.startTurn('ghost', 2);
+    board.setCovered(0, 100);
+    expect(board.camera).toBe(before);
+  });
+
+  it.each([true, false])('takes a new size of the canvas, with Follow %s', (follow) => {
+    const { board, canvas } = battle({ follow: false });
+    board.centreOn([35, 15]);
+    board.setFollow(follow);
+    board.startTurn('orc', 2);
+    const before = board.camera;
+    Object.defineProperty(canvas, 'clientWidth', { value: 300 });
+    observers[observers.length - 1]?.resized();
+    if (follow) expect((board.pointOf([35, 15]) ?? [NaN])[0]).toBeLessThan(300);
+    else expect(board.camera).toBe(before);
   });
 
   it('reports the square under a resting mouse again after the view moves', () => {

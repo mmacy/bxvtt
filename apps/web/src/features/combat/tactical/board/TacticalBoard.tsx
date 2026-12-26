@@ -45,6 +45,8 @@ export interface TacticalBoardProps {
   coveredBottom?: number;
   /** Whether the camera follows the fight. Defaults to false. */
   follow?: boolean;
+  /** Whether to hold the view still, because a pick is open. Defaults to false. */
+  still?: boolean;
   /** The canvas's accessible name. Defaults to the instructions for the keys of the battle screen. */
   ariaLabel?: string;
   /**
@@ -178,6 +180,7 @@ export function TacticalBoard(props: TacticalBoardProps) {
     if (props.described != null) sayAgain.current?.();
   }, [props.described, selected]);
   useEffect(() => board?.setHighlights(highlights), [board, highlights]);
+  useEffect(() => board?.setStill(props.still ?? false), [board, props.still]);
   useEffect(() => board?.setFollow(props.follow ?? false), [board, props.follow]);
 
   return (

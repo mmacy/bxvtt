@@ -101,6 +101,14 @@ describe('the board view', () => {
     expect(control('Follow the fight')).toHaveAttribute('aria-pressed', 'false');
     expect(usePreferences.getState().followFight).toBe(false);
   });
+
+  it('shows the switch as the board is when the next battle opens', () => {
+    act(() => useTacticalUi.getState().setWhole(false));
+    const declare = fixtureSnapshot('tactical-declare', 'player');
+    renderWithTable(<TacticalStage />, { snapshot: declare });
+    expect(useTacticalUi.getState().board?.whole).toBe(true);
+    expect(control('Show the whole battlefield')).toHaveAttribute('aria-pressed', 'true');
+  });
 });
 
 /** The stage with the story folded away, as the play screen has it. */
@@ -242,6 +250,50 @@ describe('an area aimed on the board', () => {
     rejection: null,
   };
 
+  it('keeps the aim of a spell when a turn starts out of view', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    const { api, snapshot } = round();
+    const preview = snapshot.tactical?.turns['character-0001'];
+    if (!preview) throw new Error('The fixture has no preview.');
+    preview.magic = [bolt] as never;
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    const board = useTacticalUi.getState().board;
+    if (!board) throw new Error('The stage has no board.');
+    act(() => {
+      board.setSpeed(0);
+      board.centreOn([16, 20]);
+    });
+    act(() =>
+      usePickState.getState().startPick({
+        kind: 'aim',
+        memberId: 'character-0001',
+        option: bolt as never,
+        name: 'wand of fire balls',
+        base: { character_id: 'character-0001', action: 'use_item', item_id: 'wand_of_fire_balls' },
+        candidates: [],
+        standing: [],
+        want: null,
+        repeat: false,
+        picks: [],
+        start: null,
+        aimKind: 'point',
+      }),
+    );
+    const [clientX, clientY] = board.pointOf([16, 20]) ?? [0, 0];
+    const move = new MouseEvent('pointermove', { bubbles: true, clientX, clientY });
+    Object.defineProperty(move, 'pointerId', { value: 1 });
+    act(() => void screen.getByRole('application').dispatchEvent(move));
+    expect(usePickState.getState().aim).toEqual([16, 20]);
+    const before = board.camera;
+    act(() => {
+      board.patchToken('character-0002', { square: [16, 26] });
+      board.startTurn('character-0002', 4);
+    });
+    expect(board.camera).toBe(before);
+    expect(usePickState.getState().aim).toEqual([16, 20]);
+  });
+
   it('sets the aim with the cursor, and sends it with Enter only once the answer for that aim is in', async () => {
     const { api, snapshot } = round();
     const preview = snapshot.tactical?.turns['character-0001'];
@@ -324,6 +376,55 @@ function letGo(game: GameState, seq: number) {
     ],
   } as unknown as FeedEntry;
 }
+
+describe('a game update while the board plays', () => {
+  it('leaves a figure that has walked where it is', async () => {
+    const { api, snapshot } = round();
+    const { store } = renderWithTable(<TacticalStage />, { snapshot, api });
+    const board = useTacticalUi.getState().board;
+    const from = board?.tokens.get('character-0001')?.square;
+    if (!board || !from) throw new Error('The stage has no figure for Brenna.');
+    vi.spyOn(board, 'strike').mockReturnValue(new Promise(() => undefined));
+    const to: [number, number] = [from[0], from[1] - 1];
+    const game = store.getState().game as GameState;
+    const update = (revision: number): GameState => ({
+      ...game,
+      revision,
+      view: { ...game.view, marching_order: [...game.view.marching_order] },
+    });
+    act(() => {
+      store.getState().receive({
+        type: 'feed',
+        entry: {
+          ...letGo({ ...game, revision: game.revision + 1 }, (snapshot.feed.entries.at(-1)?.seq ?? 0) + 1),
+          command_type: 'take_tactical_action',
+          events: [
+            {
+              event_type: 'combatant_moved',
+              code: 'tactical.combatant.moved',
+              visibility: 'player',
+              combatant_id: 'character-0001',
+              path: [from, to],
+              facing: 'north',
+            },
+            {
+              event_type: 'attack_rolled',
+              code: 'combat.attack.hit',
+              visibility: 'player',
+              attacker_id: 'character-0001',
+              defender_id: 'monster-0001',
+            },
+          ],
+        } as unknown as FeedEntry,
+      });
+      store.getState().receiveGame(update(game.revision + 1));
+    });
+    await waitFor(() => expect(board.strike).toHaveBeenCalled(), { timeout: 3000 });
+    expect(board.tokens.get('character-0001')?.square).toEqual(to);
+    act(() => store.getState().receiveGame(update(game.revision + 2)));
+    expect(board.tokens.get('character-0001')?.square).toEqual(to);
+  });
+});
 
 describe('the end of the battle', () => {
   it('closes with no summary when the referee breaks the battle off before a round resolves', async () => {
