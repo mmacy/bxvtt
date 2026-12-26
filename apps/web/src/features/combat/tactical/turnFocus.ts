@@ -55,6 +55,8 @@ export function useTurnFocusOnBoard(): void {
     /** Whether the person's keys have started a round that the board hasn't taken focus for. */
     let forRound = false;
     let timer = 0;
+    /** Whether a menu or a dialog was open at the last look. It gives focus back a moment after it leaves the page. */
+    let layer = false;
 
     const squareOf = (id: string | null): Square | null =>
       now.current.view?.combatants.find((one) => one.id === id)?.square ?? null;
@@ -85,8 +87,10 @@ export function useTurnFocusOnBoard(): void {
       timer = window.setTimeout(() => {
         const { board, selected: member } = useTacticalUi.getState();
         if (!byKeys || board === null || now.current.view === null) return;
-        if (document.querySelector(LAYER) !== null) {
-          if (tries < RETRIES) takeFocus(tries + 1);
+        const closing = layer;
+        layer = document.querySelector(LAYER) !== null;
+        if (layer || closing) {
+          if (tries < RETRIES || !layer) takeFocus(tries + 1);
           return;
         }
         const round = forRound;

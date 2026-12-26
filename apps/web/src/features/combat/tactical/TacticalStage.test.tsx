@@ -1155,6 +1155,27 @@ describe('the keyboard in a battle', () => {
     expect(board?.cursor).toEqual(board?.tokens.get(selected ?? '')?.square);
   });
 
+  it('takes the focus after a dialog that gives it back once it has closed', async () => {
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('role', 'dialog');
+    await starting();
+    expect(screen.getByRole('application')).not.toHaveFocus();
+    const opener = within(screen.getByRole('toolbar')).getAllByRole('button')[0];
+    // The page is busy until the board looks for the dialog again, and the dialog gives focus back a moment later.
+    const until = performance.now() + 60;
+    while (performance.now() < until);
+    dialog.remove();
+    const returned = new Promise<void>((done) =>
+      setTimeout(() => {
+        act(() => opener?.focus());
+        done();
+      }, 0),
+    );
+    await act(() => returned);
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+    expect(screen.getByRole('application')).toHaveFocus();
+  });
+
   it('leaves the focus with the story when it starts the round', async () => {
     await starting(() => screen.getByRole('log').focus());
     expect(screen.getByRole('log')).toHaveFocus();
