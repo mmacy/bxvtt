@@ -267,7 +267,7 @@ function DeclareRow({
   const clear = () => {
     // Without the declaration, a confused member's card would close under the person who uses it.
     if (confused) onOpen();
-    if (noReferee) setGuard(member.id, null);
+    if (noReferee) setGuard(member.id, { guard: null, round: state.round });
     void declare.clear(member.id);
   };
   const nothing = async () => {

@@ -1488,14 +1488,17 @@ export class BxvttClient {
    * @param tableId - The table ID.
    * @param memberId - The party member ID.
    * @param declaration - The declaration, without `character_id`.
+   * @param byItself - Whether the browser stores it with nobody asking. The server then keeps what is stored already.
+   *   The request doesn't show that its sender is here, and a conflict sends no `table_changed` notice.
    */
   declareTactical(
     tableId: string,
     memberId: string,
     declaration: TacticalDeclarationBody,
+    byItself = false,
   ): Promise<TacticalState> {
     return this.request('PUT', `/api/tables/${enc(tableId)}/game/tactical/declarations/${enc(memberId)}`, {
-      body: { declaration, ...this.orderFor(tableId) },
+      body: { declaration, ...(byItself ? { by_itself: true } : {}), ...this.orderFor(tableId) },
     });
   }
 

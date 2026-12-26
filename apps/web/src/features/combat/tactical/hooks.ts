@@ -414,8 +414,16 @@ export type DeclareResult = { status: 'done' } | { status: 'failed' };
 export interface DeclareCommands {
   /** Whether a request is on its way. */
   pending: boolean;
-  /** Stores what a member declares. `{}` stores "nothing this round". */
-  store: (memberId: string, declaration: TacticalDeclarationBody) => Promise<DeclareResult>;
+  /**
+   * Stores what a member declares. `{}` stores "nothing this round".
+   *
+   * @param byItself - Whether the browser stores it with nobody asking. It then replaces nothing.
+   */
+  store: (
+    memberId: string,
+    declaration: TacticalDeclarationBody,
+    byItself?: boolean,
+  ) => Promise<DeclareResult>;
   /** Clears a member's declaration, so the member has decided nothing. */
   clear: (memberId: string) => Promise<DeclareResult>;
   /**
@@ -479,12 +487,12 @@ export function useDeclareCommands(): DeclareCommands {
   return useMemo(
     () => ({
       pending,
-      store: (memberId, declaration) =>
+      store: (memberId, declaration, byItself = false) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();
-          take(await getApi().declareTactical(tableId, memberId, declaration), before);
+          take(await getApi().declareTactical(tableId, memberId, declaration, byItself), before);
           return { status: 'done' };
-        }),
+        }, byItself),
       clear: (memberId) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();

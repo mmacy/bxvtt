@@ -288,7 +288,7 @@ function KeptGuard({ memberId, name }: { memberId: string; name: string }) {
                 name={name}
                 guards={choices}
                 value={keptGuard(memberId, state, guards)}
-                onChange={(guard) => setGuard(memberId, guard)}
+                onChange={(guard) => setGuard(memberId, { guard, round: state.round })}
               />
             </Field>
           ),

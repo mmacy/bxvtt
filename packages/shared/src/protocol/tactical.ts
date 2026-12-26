@@ -54,6 +54,13 @@ export const SaveTacticalDeclarationRequest = z.strictObject({
   declaration: TacticalDeclarationBody,
   /** The game that the order is for (see {@link GameNumber}). */
   game_number: GameNumber.optional(),
+  /**
+   * Whether the browser stores the declaration with nobody asking, as it does to keep up a guard against a gaze in a game
+   * with no referee. The server stores it only for a member who has nothing stored, so it never replaces what a person
+   * chose in another tab. Such a request doesn't show that its sender is here, and a conflict sends no `table_changed`
+   * notice.
+   */
+  by_itself: z.boolean().optional(),
 });
 /** Body of `PUT /api/tables/{table_id}/game/tactical/declarations/{member_id}`. */
 export type SaveTacticalDeclarationRequest = z.infer<typeof SaveTacticalDeclarationRequest>;

@@ -918,7 +918,7 @@ function fixedPlaces(event: InitiativeEvent, ctx: TextContext): string[] {
 /**
  * The text of an initiative roll. It says who won, and never who acts first, because surprised monsters that win lose
  * their turns. When a side has nobody who rolled, there is nothing to win, and only the fixed places are left to say.
- * The text is empty when there are none of those either.
+ * The text is empty when there are none of those either. A copy that doesn't say who won says only that the party rolled.
  */
 function initiativeText(event: InitiativeEvent, ctx: TextContext): string {
   const places = fixedPlaces(event, ctx);
@@ -933,11 +933,13 @@ function initiativeText(event: InitiativeEvent, ctx: TextContext): string {
     return [`${capitalizeFirst(text)} ${plural ? 'win' : 'wins'} initiative.`, ...places].join(' ');
   }
   // On a grid, a player's copy leaves out the monsters the party can't see, so it can hold the party's roll alone.
-  const alone =
-    places.length === 0 &&
-    event.event_type === 'tactical_initiative_rolled' &&
-    initiativeRollers(event).some((id) => isParty(id, ctx));
-  return alone ? 'The party rolls initiative.' : places.join(' ');
+  const rollers = initiativeRollers(event);
+  const rolled =
+    rollers.some((id) => isParty(id, ctx)) &&
+    (event.event_type === 'tactical_initiative_rolled'
+      ? places.length === 0
+      : rollers.some((id) => !isParty(id, ctx)));
+  return [...(rolled ? ['The party rolls initiative.'] : []), ...places].join(' ');
 }
 
 function describeKnown(

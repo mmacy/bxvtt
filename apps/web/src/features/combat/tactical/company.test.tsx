@@ -209,6 +209,7 @@ describe('declaring on the grid', () => {
         store.getState().tableId,
         HILD,
         expect.objectContaining({ move: 'retreat' }),
+        false,
       ),
     );
   });

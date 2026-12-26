@@ -609,12 +609,17 @@ export class TacticalService {
    * declaration is stored even when bxapi would refuse it, because the owner can change it. An empty declaration
    * is valid: it stores that the owner decided to declare nothing.
    *
+   * One that a browser stores by itself replaces nothing. A person can have the game open in several tabs, and each keeps
+   * up the last round's guard, whether or not the person chose another in one of them.
+   *
    * @param tableId - The table ID.
    * @param user - The user in the member's seat, or a referee.
    * @param role - The user's role.
    * @param memberId - The member.
    * @param declaration - The declaration, parsed, so it holds only the fields bxapi defines.
    * @param madeFor - The number of the game that the sender acted on, if they said.
+   * @param byItself - Whether the sender's browser stores it with nobody asking. It says nothing of whether the sender is
+   *   here, and a conflict sends no notice.
    */
   async save(
     tableId: string,
@@ -623,19 +628,23 @@ export class TacticalService {
     memberId: string,
     declaration: TacticalDeclarationBody,
     madeFor: number | undefined,
+    byItself = false,
   ): Promise<TacticalState> {
-    this.ctx.away.ordered(tableId, user.id);
-    return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
+    if (!byItself) this.ctx.away.ordered(tableId, user.id);
+    const run = async (): Promise<TacticalState> => {
       const live = await this.game.require(tableId);
       this.requireTactical(live);
       if (tacticalOf(live)?.round_open === true) {
         throw new ApiError('not_a_declarer', 'The round is open, so nobody can declare for it.');
       }
       const forUserId = this.checkMember(live, user, role, memberId);
-      this.write(live, 'stored', memberId, { ...declaration, character_id: memberId }, user.id, forUserId);
-      await this.pushLocked(tableId);
+      if (!byItself || this.read(live, 'stored').declarations[memberId] === undefined) {
+        this.write(live, 'stored', memberId, { ...declaration, character_id: memberId }, user.id, forUserId);
+        await this.pushLocked(tableId);
+      }
       return this.stateOrInactive(live, role);
-    });
+    };
+    return this.game.lockedOrder(tableId, user.id, madeFor, run, !byItself);
   }
 
   /**
@@ -878,7 +887,7 @@ export function registerTacticalRoutes(app: FastifyInstance, ctx: Context): void
         },
       );
     }
-    return tactical.save(tableId, user, role, memberId, body.declaration, body.game_number);
+    return tactical.save(tableId, user, role, memberId, body.declaration, body.game_number, body.by_itself);
   });
 
   app.delete('/api/tables/:tableId/game/tactical/declarations/:memberId', async (request) => {

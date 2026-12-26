@@ -126,6 +126,7 @@ describe('osrlib 2.18.0 feed lines', () => {
       order: ['character-0001', 'character-0002', 'group-0001'],
       entries: [{ key: 'party', rolls: [4], modifier: 0, total: 4 }],
       fixed: [{ key: 'group-0001', place: 'last' }],
+      winner: 'party',
       ...fields,
     });
 
@@ -165,7 +166,15 @@ describe('osrlib 2.18.0 feed lines', () => {
     it('names only the groups that rolled as the winners', () => {
       for (const mode of ['side', 'individual']) {
         const won = (order: string[], fixed: { key: string; place: string }[] = []) =>
-          line(initiative({ mode, order, fixed, entries: [] }));
+          line(
+            initiative({
+              mode,
+              order,
+              fixed,
+              entries: [],
+              winner: mode === 'side' ? 'monsters' : undefined,
+            }),
+          );
         expect(won(['group-0003', ...MEMBERS])).toBe('The goblins win initiative.');
         expect(won(['group-0002', 'character-0001'])).toBe('The zombie wins initiative.');
         expect(won(['group-0002', 'character-0001', 'group-0003'])).toBe(
@@ -229,6 +238,7 @@ describe('osrlib 2.18.0 feed lines', () => {
         ).text;
       expect(
         grid({
+          winner: 'monsters',
           order: ['monster-0013', 'character-0001', 'monster-0011', 'monster-0012'],
           fixed: [zombie('monster-0011'), zombie('monster-0012')],
         }),

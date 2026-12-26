@@ -251,7 +251,7 @@ describe('the winner of side initiative in what a player receives', () => {
       }
       throw new Error('The feed has no initiative roll.');
     };
-    return { theirs: await read(referee), ours: await read(alice) };
+    return { id, theirs: await read(referee), ours: await read(alice) };
   };
 
   it.each(['abstract', 'tactical'] as const)(
@@ -277,4 +277,32 @@ describe('the winner of side initiative in what a player receives', () => {
     },
     120_000,
   );
+
+  it("comes from the referee's copy in an entry stored without it, and is left out when there is no such copy", async () => {
+    // A roll that the party wins, although the slow sword puts Brenna after the goblins.
+    let round = await roundOf('abstract', 1);
+    for (let seed = 2; seed <= 20 && round.ours.event.winner !== 'party'; seed += 1)
+      round = await roundOf('abstract', seed);
+    expect(round.ours.event.winner).toBe('party');
+    const { db } = server.server.ctx;
+    const history = () => alice.client.getFeed(round.id, { limit: 100 });
+    const before = await history();
+    for (const row of db.all(
+      `SELECT seq, data_json FROM feed WHERE table_id = ? AND kind = 'game'`,
+      round.id,
+    )) {
+      const body = JSON.parse(String(row.data_json)) as { events: Record<string, unknown>[] };
+      for (const event of body.events) delete event.winner;
+      db.run('UPDATE feed SET data_json = ? WHERE seq = ?', JSON.stringify(body), Number(row.seq));
+    }
+    // Only the winner comes from the referee's copy.
+    expect(await history()).toEqual(before);
+
+    db.run('UPDATE feed SET referee_json = NULL WHERE table_id = ?', round.id);
+    const events = (await history()).entries.flatMap((entry) => (entry.kind === 'game' ? entry.events : []));
+    const rolled = events.filter((event) => event.event_type === 'initiative_rolled');
+    expect(rolled).toHaveLength(1);
+    expect(rolled[0]).not.toHaveProperty('winner');
+    expect(describeEvents(rolled, emptyContext())[0]?.text).toMatch(/^The party rolls initiative\./);
+  }, 120_000);
 });

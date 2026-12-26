@@ -270,6 +270,23 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       }
     });
 
+    it('names no winner in a player’s copy that was stored without one, because the order can’t say it', () => {
+      const stored = {
+        ...side,
+        entries: [{ key: 'party', rolls: [5], modifier: 0, total: 5 }, { key: 'monsters' }],
+      } as unknown as GameEvent;
+      const [player] = redactForPlayers([stored], [''], memberTest([])).events;
+      if (player === undefined) throw new Error('The copy has no roll.');
+      expect(player).not.toHaveProperty('winner');
+      expect(describeEvents([player], ctx())[0]).toMatchObject({
+        text: 'The party rolls initiative.',
+        detail: 'Party rolled 5.',
+      });
+      const row = describeRoll(player, ctx());
+      expect(row?.label).toBe('Initiative');
+      expect(row?.badge).toBeUndefined();
+    });
+
     it('never says that monsters the party can’t see won or lost', () => {
       const grid = {
         ...side,
@@ -351,7 +368,8 @@ describe('a player sees only the outcome of a monster’s roll', () => {
         ...tied,
         entries: [{ key: 'party', rolls: [3, 5], modifier: 0, total: 5 }, { key: 'monsters' }],
       } as unknown as GameEvent;
-      expect(redactForPlayers([stored], [''], memberTest([])).events[0]).toEqual(player.events[0]);
+      const { winner: _winner, ...kept } = player.events[0] as { winner?: string };
+      expect(redactForPlayers([stored], [''], memberTest([])).events[0]).toEqual(kept);
     });
 
     it('keeps a roll-off among members alone in a player’s individual initiative', () => {

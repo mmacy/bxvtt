@@ -1,15 +1,16 @@
 import type { TacticalState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { FRIENDS_GUARD_MS, guardToStore, NEXT_STARTER_MS, nothingToDeclare, useAutoRound } from './autoRound';
+import { resetTacticalUi, useTacticalUi, type GazeGuard } from './state';
 
 const WREN = 'character-0002';
 
 /** A declare step of the fixture in which Wren can guard against a gaze, and nobody has anything else to declare. */
-function step(guard?: 'avert' | 'mirror'): TacticalState {
+function step(guard?: 'avert_eyes' | 'mirror'): TacticalState {
   const state = fixtureSnapshot('tactical-declare', 'player').tactical;
   if (!state?.options) throw new Error('The fixture has no declare step.');
   return {
@@ -27,45 +28,91 @@ function step(guard?: 'avert' | 'mirror'): TacticalState {
         scrolls: [],
         slow_weapons: [],
         moves: [],
-        gaze_defenses: member.character_id === WREN ? ['avert', 'mirror'] : [],
+        gaze_defenses: member.character_id === WREN ? ['avert_eyes', 'mirror'] : [],
       })) as never,
     },
   };
 }
 
+/** A choice for Wren in the turn panel, during the round before the declare step or an earlier one. */
+const chose = (guard: GazeGuard | null, round = step().round ?? 0) => ({ [WREN]: { guard, round } });
+
+/** A declare step in which something is stored for Wren. */
+const withStored = (state: TacticalState, declaration: object): TacticalState => ({
+  ...state,
+  declarations: { [WREN]: { character_id: WREN, ...declaration } } as never,
+});
+
+afterEach(() => resetTacticalUi());
+
 describe('guardToStore', () => {
   it("keeps up the last round's guard", () => {
-    expect(guardToStore(step('avert'), [WREN], {})).toEqual({
+    expect(guardToStore(step('avert_eyes'), [WREN], {}, [])).toEqual({
       memberId: WREN,
-      body: { gaze_defense: 'avert' },
+      body: { gaze_defense: 'avert_eyes' },
+      byItself: true,
     });
   });
 
   it('lets the choice of the turn panel win, and takes a guard back', () => {
-    expect(guardToStore(step('avert'), [WREN], { [WREN]: 'mirror' })?.body).toEqual({
-      gaze_defense: 'mirror',
+    expect(guardToStore(step('avert_eyes'), [WREN], chose('mirror'), [])).toEqual({
+      memberId: WREN,
+      body: { gaze_defense: 'mirror' },
+      byItself: false,
     });
-    const stored = {
-      ...step('avert'),
-      declarations: { [WREN]: { character_id: WREN, gaze_defense: 'avert' } } as never,
-    };
-    expect(guardToStore(stored, [WREN], {})).toBeNull();
-    expect(guardToStore(stored, [WREN], { [WREN]: null })).toEqual({ memberId: WREN, body: {} });
+    const stored = withStored(step('avert_eyes'), { gaze_defense: 'avert_eyes' });
+    expect(guardToStore(stored, [WREN], {}, [])).toBeNull();
+    expect(guardToStore(stored, [WREN], chose(null), [])).toEqual({
+      memberId: WREN,
+      body: {},
+      byItself: false,
+    });
+  });
+
+  it('leaves alone what is stored, unless the reader chose otherwise here in the round just played', () => {
+    const stored = withStored(step('avert_eyes'), { gaze_defense: 'mirror' });
+    expect(guardToStore(stored, [WREN], {}, [])).toBeNull();
+    expect(guardToStore(withStored(step('avert_eyes'), {}), [WREN], {}, [])).toBeNull();
+    expect(guardToStore(stored, [WREN], chose('avert_eyes', (stored.round ?? 0) - 1), [])).toBeNull();
+    expect(guardToStore(stored, [WREN], chose('avert_eyes'), [])?.body).toEqual({
+      gaze_defense: 'avert_eyes',
+    });
+  });
+
+  it('leaves a member alone who is settled in this step', () => {
+    expect(guardToStore(step('avert_eyes'), [WREN], {}, [WREN])).toBeNull();
+    expect(guardToStore(step('avert_eyes'), [WREN], chose('mirror'), [WREN])).toBeNull();
+  });
+
+  it('says that the reader wants no guard before another tab stores the last one, when that decides nothing else', () => {
+    expect(guardToStore(step('avert_eyes'), [WREN], chose(null), [])?.body).toEqual({});
+    const state = step('avert_eyes');
+    const members = state.options?.members.map((member) => ({ ...member, slow_weapons: ['item-0001'] }));
+    const options = { ...state.options, members } as unknown as TacticalState['options'];
+    expect(guardToStore({ ...state, options }, [WREN], chose(null), [])).toBeNull();
+    // The other tab stored it, and Wren still has to choose whether to use the slow weapon.
+    const stored = withStored({ ...state, options }, { gaze_defense: 'avert_eyes' });
+    expect(guardToStore(stored, [WREN], chose(null), [])).toEqual({
+      memberId: WREN,
+      body: null,
+      byItself: false,
+    });
   });
 
   it("leaves a friend's member and an open round alone", () => {
-    expect(guardToStore(step('avert'), [], {})).toBeNull();
-    expect(guardToStore({ ...step('avert'), round_open: true }, [WREN], {})).toBeNull();
+    expect(guardToStore(step('avert_eyes'), [], {}, [])).toBeNull();
+    expect(guardToStore({ ...step('avert_eyes'), round_open: true }, [WREN], {}, [])).toBeNull();
   });
 
   it('stores no guard that the battle no longer offers', () => {
-    const state = step('avert');
+    const state = step('avert_eyes');
     const members = state.options?.members.map((member) => ({ ...member, gaze_defenses: [] })) ?? [];
     expect(
       guardToStore(
         { ...state, options: state.options === null ? null : { ...state.options, members } },
         [WREN],
         {},
+        [],
       ),
     ).toBeNull();
   });
@@ -90,21 +137,30 @@ describe('useAutoRound', () => {
   /** A server that stores every guard. */
   const storing = () => {
     const api = createFakeApi();
-    api.declareTactical.mockResolvedValue({ ...step('avert'), refusals: [] });
+    api.declareTactical.mockResolvedValue({ ...step('avert_eyes'), refusals: [] });
     return api;
   };
 
+  /** The store of the game that {@link mount} rendered last. */
+  let mounted: ReturnType<typeof renderWithTable>['store'] | null = null;
+
   /** A game with no referee whose round has nothing to declare, with the reader away or here. */
-  function mount(away: boolean, friend?: 'online' | 'away' | 'gone', api = storing()) {
+  function mount(
+    away: boolean,
+    friend?: 'online' | 'away' | 'gone' | 'none',
+    api = storing(),
+    tactical = step('avert_eyes'),
+  ) {
     const snapshot = fixtureSnapshot('tactical-declare', 'player');
     const { table, user } = snapshot;
     if (!table || !user) throw new Error('The fixture has no table.');
     table.kind = 'no_referee';
     table.settings.party_control = 'anyone';
-    snapshot.tactical = { ...step('avert'), refusals: [] };
+    snapshot.tactical = { ...tactical, refusals: [] };
     // A friend who joined first, with a character of their own.
     const FRIEND = 'user-friend';
-    if (friend !== undefined) {
+    if (friend === 'none') table.members = table.members.filter((member) => member.user_id === user.id);
+    else if (friend !== undefined) {
       const mine = table.members.find((member) => member.user_id === user.id);
       const seat = snapshot.game?.seats.find((each) => each.user_id !== user.id);
       if (!mine || !seat) throw new Error('The fixture has no member or seat to copy.');
@@ -115,13 +171,14 @@ describe('useAutoRound', () => {
     api.openTacticalRound.mockRejectedValue(new Error('stop here'));
     const Auto = () => (useAutoRound() ? 'starts by itself' : 'waits for a person');
     const { store } = renderWithTable(createElement(Auto), { snapshot, api });
+    mounted = store;
     if (away)
       act(() =>
         store.setState({
           away: [{ user_id: user.id, since: '2026-12-23T08:00:00Z', stepped_away: false }],
         }),
       );
-    if (friend !== undefined)
+    if (friend !== undefined && friend !== 'none')
       act(() =>
         store.setState({
           online: friend === 'gone' ? [user.id] : [FRIEND, user.id],
@@ -159,6 +216,70 @@ describe('useAutoRound', () => {
     }
   });
 
+  describe('with the game open in another tab too', () => {
+    /** A server that answers nothing, so a test says what each tab hears. */
+    const silent = () => {
+      const api = createFakeApi();
+      api.declareTactical.mockReturnValue(new Promise(() => undefined));
+      return api;
+    };
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    it('says that last round’s guard comes from no choice, so it never replaces one', async () => {
+      const api = mount(false, 'none', silent());
+      await settle();
+      expect(api.declareTactical.mock.calls.map((call) => call.slice(1))).toEqual([
+        [WREN, { gaze_defense: 'avert_eyes' }, true],
+      ]);
+    });
+
+    it('stores a guard that was chosen here over the one that the other tab stored', async () => {
+      const api = createFakeApi();
+      api.declareTactical.mockImplementation((_table, _member, declaration) =>
+        Promise.resolve({ ...withStored(step('avert_eyes'), declaration), refusals: [] }),
+      );
+      useTacticalUi.setState({ guards: chose('mirror') });
+      mount(false, 'none', api, withStored(step('avert_eyes'), { gaze_defense: 'avert_eyes' }));
+      await settle();
+      expect(api.declareTactical.mock.calls.map((call) => call.slice(1))).toEqual([
+        [WREN, { gaze_defense: 'mirror' }, false],
+      ]);
+    });
+
+    it.each(['a choice', 'no choice'])(
+      'stores nothing after the other tab clears it, with %s here',
+      async (what) => {
+        if (what === 'a choice') useTacticalUi.setState({ guards: chose('avert_eyes') });
+        const api = mount(
+          false,
+          'none',
+          silent(),
+          withStored(step('avert_eyes'), { gaze_defense: 'avert_eyes' }),
+        );
+        await settle();
+        act(() => mounted?.setState({ tactical: { ...step('avert_eyes'), refusals: [] } }));
+        await settle();
+        expect(api.declareTactical).not.toHaveBeenCalled();
+      },
+    );
+
+    it('leaves the start to the tab that shows, and starts the round when none does', async () => {
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      vi.useFakeTimers();
+      try {
+        const stored = withStored(step('avert_eyes'), { gaze_defense: 'avert_eyes' });
+        const api = mount(false, 'none', silent(), stored);
+        await act(() => vi.advanceTimersByTimeAsync(FRIENDS_GUARD_MS - 50));
+        expect(api.openTacticalRound).not.toHaveBeenCalled();
+        await act(() => vi.advanceTimersByTimeAsync(100));
+        expect(api.openTacticalRound).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+        visibility.mockRestore();
+      }
+    });
+  });
+
   describe('for a friend who is away', () => {
     const FRIEND = 'user-friend';
     const THIRD = 'user-third';
@@ -175,7 +296,7 @@ describe('useAutoRound', () => {
       seat.user_id = FRIEND;
       const wrens = { character_id: WREN, gaze_defense: declared };
       snapshot.tactical = {
-        ...step('avert'),
+        ...step('avert_eyes'),
         refusals: [],
         declarations: (declared === undefined ? {} : { [WREN]: wrens }) as never,
       };

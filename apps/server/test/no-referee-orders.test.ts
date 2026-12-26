@@ -346,6 +346,18 @@ it('keep the guard of a friend who is away when their slow weapon carries into t
   expect(next?.declarations[WREN]).toMatchObject(declared);
 });
 
+it('keeps what is stored when a browser stores last round’s guard by itself', async () => {
+  const guard = async () => (await alice.client.getTactical(id))?.declarations[WREN];
+  // With nothing stored, the browser's guard counts.
+  await alice.client.declareTactical(id, WREN, { gaze_defense: 'avert_eyes' }, true);
+  expect(await guard()).toMatchObject({ gaze_defense: 'avert_eyes' });
+  // Alice chooses in one tab, and the other tab's guard arrives after it.
+  await alice.client.declareTactical(id, WREN, {});
+  const answer = await alice.client.declareTactical(id, WREN, { gaze_defense: 'avert_eyes' }, true);
+  expect(answer.declarations[WREN]).toEqual({ character_id: WREN });
+  expect(await guard()).toEqual({ character_id: WREN });
+});
+
 it('ignores orders at a table with a referee', async () => {
   const table = await createTable(alice, [cass]);
   await alice.client.updateTable(table.id, { settings: RULES });
