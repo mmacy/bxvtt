@@ -3,7 +3,7 @@
  * order strip shows everyone on up to three lines and keeps its height while a round goes on, and a turn that comes back
  * after a delay, a turn after a move, and a click on a body do what the screen says.
  */
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { meetGoblinsUpTheCorridor } from './support/combat';
 import { expect, test, type Actor, type Crew } from './support/fixtures';
 import { screenshot } from './support/referee';
@@ -193,7 +193,7 @@ test('the order strip scrolls beyond three lines, and keeps the acting combatant
 test('a delayed turn comes back as acting, and a member who has moved can only end their turn', async ({
   crew,
 }) => {
-  const table = await corridorTable(crew, 5, ' of the Drowned Bell');
+  const table = await corridorTable(crew, 5, ' Underhill of the Drowned Bell');
   const { sam, tableId, memberId } = table;
   await startRound(table, 2);
   const { page } = sam;
@@ -203,16 +203,19 @@ test('a delayed turn comes back as acting, and a member who has moved can only e
 
   const first = await whoActs(sam);
   // The label is the one place that says where the turn goes, so it stays on a phone too.
-  const cutOff = () =>
-    delay.locator('[data-button-label]').evaluate((label) => {
+  const cutOff = (button: Locator) =>
+    button.locator('[data-button-label]').evaluate((label) => {
       const words = document.createRange();
       words.selectNodeContents(label);
       return words.getBoundingClientRect().width - label.getBoundingClientRect().width;
     });
-  expect(await cutOff()).toBeLessThan(1);
+  expect(await cutOff(delay)).toBeLessThan(1);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole('button', { name: `End ${first}'s turn` })).toBeVisible();
-  await expect.poll(cutOff).toBeLessThan(1);
+  // The name is too long for the bar, which hides the label of the button that ends the turn.
+  await expect
+    .poll(() => cutOff(page.getByRole('button', { name: `End ${first}'s turn` })))
+    .toBeGreaterThan(20);
+  expect(await cutOff(delay)).toBeLessThan(1);
   await screenshot(page, 'act-last-phone');
   await page.setViewportSize({ width: 1440, height: 900 });
   await delay.click();
