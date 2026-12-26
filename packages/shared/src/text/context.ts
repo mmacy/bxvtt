@@ -1363,10 +1363,10 @@ function sideTotal(event: object, side: 'party' | 'monsters'): number | undefine
  * Who won an `initiative_rolled` or `tactical_initiative_rolled` event's roll, or `null` when a side has nobody who
  * rolled, or when the reader's copy doesn't say.
  *
- * Under side initiative, a player's copy states the `winner`, and the totals of the two sides say it in a referee's,
- * even when a slow weapon puts the monsters first in `order`. Otherwise the first combatant in `order` that rolled
- * decides. A player's copy of a roll on a grid leaves out the monsters the party couldn't see, so it names a winner
- * only when it lists a monster that rolled.
+ * Under side initiative, a player's copy states the `winner`, and the totals of the two sides say it in a referee's.
+ * `order` can't say it, because a slow weapon puts the monsters first whoever won, so a copy with neither names no
+ * winner. Under individual initiative, the first combatant in `order` that rolled decides. A player's copy of a roll on
+ * a grid leaves out the monsters the party couldn't see, so it names a winner only when it lists a monster that rolled.
  *
  * Winning isn't acting first: a group with a fixed place can act before the winners, and surprised monsters that win
  * don't act.
@@ -1385,10 +1385,12 @@ export function initiativeWin(
   if (first === undefined || monsters.length === 0 || monsters.length === rolled.length) return null;
   if ('winner' in event && (event.winner === 'party' || event.winner === 'monsters'))
     return { side: event.winner, monsters };
+  if (!('mode' in event && event.mode === 'side'))
+    return { side: party(first) ? 'party' : 'monsters', monsters };
   const ours = sideTotal(event, 'party');
   const theirs = sideTotal(event, 'monsters');
-  const won = ours !== undefined && theirs !== undefined && ours !== theirs ? ours > theirs : party(first);
-  return { side: won ? 'party' : 'monsters', monsters };
+  if (ours === undefined || theirs === undefined || ours === theirs) return null;
+  return { side: ours > theirs ? 'party' : 'monsters', monsters };
 }
 
 /** True when a string has the form of an ID that osrlib allocates, such as `character-0003`. */

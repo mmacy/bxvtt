@@ -38,6 +38,7 @@ const round: AnyEvent[] = [
     code: 'combat.initiative.rolled',
     mode: 'side',
     entries: [],
+    winner: 'party',
     order: ['character-0001', 'group-0001'],
   }),
   p({
@@ -1092,6 +1093,7 @@ describe('who won initiative', () => {
       event_type: 'initiative_rolled',
       mode: 'side',
       entries: [],
+      winner: 'monsters',
       order: ['monster-0001', 'character-0001'],
     });
     const individual = p({
@@ -1282,6 +1284,7 @@ describe('the playback on osrlib 2.18.0 (spec 218, section 2)', () => {
       code: 'combat.initiative.rolled',
       mode: 'side',
       entries: [{ key: 'party', rolls: [4], modifier: 0, total: 4 }],
+      winner: 'party',
       order: ['character-0001', 'group-0001'],
       fixed: [{ key: 'group-0001', place: 'last' }],
     });
@@ -1301,20 +1304,22 @@ describe('the playback on osrlib 2.18.0 (spec 218, section 2)', () => {
 
   it('gives the round to the side that won the roll when a group leads the order without one (F-2)', () => {
     // The player's copy from bxapi 0.10.0, seeds 3 and 1: a pit viper, Brenna, and two goblins.
-    const viper = (order: string[]) =>
+    const viper = (winner: string, order: string[]) =>
       p({
         event_type: 'initiative_rolled',
         code: 'combat.initiative.rolled',
         mode: 'side',
         entries: [{ key: 'party', rolls: [5], modifier: 0, total: 5 }, { key: 'monsters' }],
+        winner,
         order,
         fixed: [{ key: 'group-0001', place: 'first' }],
       });
     expect(
-      digestRound([viper(['group-0001', 'character-0001', 'group-0002'])], () => null).wonInitiative,
+      digestRound([viper('party', ['group-0001', 'character-0001', 'group-0002'])], () => null).wonInitiative,
     ).toBe('party');
     expect(
-      digestRound([viper(['group-0001', 'group-0002', 'character-0001'])], () => null).wonInitiative,
+      digestRound([viper('monsters', ['group-0001', 'group-0002', 'character-0001'])], () => null)
+        .wonInitiative,
     ).toBe('monsters');
   });
 
@@ -1327,6 +1332,7 @@ describe('the playback on osrlib 2.18.0 (spec 218, section 2)', () => {
             code: 'combat.initiative.rolled',
             mode: 'side',
             entries: [],
+            winner: 'monsters',
             order,
             fixed: fixed.map((key) => ({ key, place: 'last' })),
           }),

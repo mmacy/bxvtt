@@ -6,7 +6,7 @@ import type {
   TacticalDeclarationPreview,
   TacticalTurnPreview,
 } from '../bxapi';
-import { GameNumber, MemberId, UserId } from './common';
+import { GameNumber, MemberId, OrderQuery, UserId } from './common';
 import { DeclarationRefusal } from './battle';
 import { GameState } from './game';
 
@@ -48,15 +48,49 @@ export type TacticalDeclarationBody = z.infer<typeof TacticalDeclarationBody>;
 
 /**
  * Body of `PUT /api/tables/{table_id}/game/tactical/declarations/{member_id}`. The user in the member's seat or a
- * referee may send it.
+ * referee may send it. Pass the `revision` of the state that the player acted on as `expected_revision`, so a declaration
+ * that arrives late, such as after the round has opened, gets `revision_conflict` and changes nothing.
  */
 export const SaveTacticalDeclarationRequest = z.strictObject({
   declaration: TacticalDeclarationBody,
+  expected_revision: z.number().int().optional(),
   /** The game that the order is for (see {@link GameNumber}). */
   game_number: GameNumber.optional(),
 });
 /** Body of `PUT /api/tables/{table_id}/game/tactical/declarations/{member_id}`. */
 export type SaveTacticalDeclarationRequest = z.infer<typeof SaveTacticalDeclarationRequest>;
+
+/**
+ * Query of `DELETE /api/tables/{table_id}/game/tactical/declarations/{member_id}`. `expected_revision` is the same as in
+ * {@link SaveTacticalDeclarationRequest}.
+ */
+export const ClearTacticalDeclarationQuery = OrderQuery.extend({
+  expected_revision: z.coerce.number().int().optional(),
+});
+/** Query of `DELETE /api/tables/{table_id}/game/tactical/declarations/{member_id}`. */
+export type ClearTacticalDeclarationQuery = z.infer<typeof ClearTacticalDeclarationQuery>;
+
+/** A guard against a gaze, as a declaration names it. */
+export type GazeGuard = NonNullable<TacticalDeclarationBody['gaze_defense']>;
+
+/**
+ * Body of `PUT /api/tables/{table_id}/game/tactical/guards/{member_id}`, in a game with no referee: the guard against a
+ * gaze that a member keeps from round to round, or `null` for none. Whoever gives the member's orders may send it, during
+ * a round and between rounds. Pass the `revision` and the `round` of the {@link TacticalState} that the player's screen
+ * shows. The server refuses a choice made in another battle or another round with `revision_conflict`, and a change of the
+ * revision within the round is no conflict.
+ */
+export const ChooseGuardRequest = z.strictObject({
+  guard: TACTICAL_DECLARATION_FIELDS.gaze_defense.unwrap(),
+  /** The revision of the state that the choice was made from. */
+  revision: z.number().int(),
+  /** The round of the state that the choice was made from. */
+  round: z.number().int(),
+  /** The game that the order is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
+});
+/** Body of `PUT /api/tables/{table_id}/game/tactical/guards/{member_id}`. */
+export type ChooseGuardRequest = z.infer<typeof ChooseGuardRequest>;
 
 /**
  * Body of `POST /api/tables/{table_id}/game/tactical/round`: opens the next round with the stored declarations. The
@@ -172,6 +206,9 @@ export const TacticalState = z.object({
    * weapon in the round just played and the new `options` still list it in the member's `slow_weapons`, or `options`
    * list exactly one weapon for the member and it is in `slow_weapons`. The owner can change or clear it like any
    * stored declaration.
+   *
+   * In a game with no referee, that declaration also has `gaze_defense`, the guard that the member keeps in the battle,
+   * while `options` still list it. A member with a guard and no slow weapon gets a declaration with only the guard.
    */
   declarations: z.record(z.string(), z.custom<TacticalDeclaration>()),
   /** Who stored each declaration, by member ID. */
@@ -181,6 +218,12 @@ export const TacticalState = z.object({
    * no referee. Missing when nobody stood in for anyone.
    */
   declared_for: z.record(z.string(), UserId).optional(),
+  /**
+   * While a round is open in a game with no referee, the guard against a gaze that each member takes up in the next round,
+   * by member ID, for the members whose guard someone chose since this round opened. `null` is no guard. The guards of
+   * this round are in the player view, in `encounter.tactical.declarations`. Missing when nobody chose one.
+   */
+  guards: z.record(z.string(), z.custom<GazeGuard | null>()).optional(),
   /**
    * Between rounds, why bxapi would refuse the stored declarations, from its command preview of
    * `declare_tactical_round` built from them. Empty when it would accept them, when none is stored, and when the

@@ -38,6 +38,7 @@ import { emptyLauncher, memberGear, type ActingMember } from '../model';
 import type { BattlePerson } from '../people';
 import { useAmmunitionCatalog } from '../useAmmunitionCatalog';
 import {
+  useDeclareCommands,
   useMyCombatants,
   useShownEncounter,
   useShownPeople,
@@ -61,7 +62,6 @@ import {
 import { usePartyInPhases } from './frameHooks';
 import { ENDS_THE_TURN, endsTurn } from './actions';
 import { ActionSections } from './ActionSections';
-import { keptGuard } from './autoRound';
 import { GuardSelect } from './GuardSelect';
 import { PickPanel } from './PickPanel';
 import { usePickState } from './pick';
@@ -301,13 +301,18 @@ function CardReady({
   );
 }
 
-/** The guard against a gaze, under **More**, in a game with no referee. It stays on until the member turns it off. */
+/**
+ * The guard against a gaze, under **More**, in a game with no referee: the one that the member has this round, until
+ * someone chooses another. A choice counts from the next round on, and it lasts until the next choice.
+ */
 function KeptGuard({ memberId, name }: { memberId: string; name: string }) {
-  const { state } = useTacticalSlice();
-  const guards = useTacticalUi((s) => s.guards);
+  const { state, fresh } = useTacticalSlice();
+  const view = useTacticalView();
+  const { pending, chooseGuard } = useDeclareCommands();
   const choices = useTacticalUi((s) => s.guardChoices[memberId]);
-  const setGuard = useTacticalUi((s) => s.setGuard);
   if (state === null || choices === undefined || choices.length === 0) return null;
+  const chosen = state.guards?.[memberId];
+  const active = view?.declarations[memberId]?.gaze_defense ?? null;
   return (
     <Accordion
       size="compact"
@@ -320,8 +325,9 @@ function KeptGuard({ memberId, name }: { memberId: string; name: string }) {
               <GuardSelect
                 name={name}
                 guards={choices}
-                value={keptGuard(memberId, state, guards)}
-                onChange={(guard) => setGuard(memberId, guard)}
+                value={chosen === undefined ? active : chosen}
+                onChange={(guard) => void chooseGuard(memberId, guard, state)}
+                disabled={pending || !fresh}
               />
             </Field>
           ),
