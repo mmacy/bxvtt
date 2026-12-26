@@ -294,6 +294,71 @@ describe('osrlib 2.18.0 feed lines', () => {
       expect(describeRoll(grid, ctx)?.label).toBe('Initiative against the goblin');
     });
 
+    describe('with two groups that read alike', () => {
+      const pair = (first: { count: number; size: number }, second = first) => {
+        const ctx = context();
+        ctx.groups = {
+          'group-0004': { label: 'goblin', labelPlural: 'goblins', ...first },
+          'group-0005': { label: 'goblin', labelPlural: 'goblins', ...second },
+        };
+        ctx.monsters = {
+          'monster-0021': { label: 'goblin', tableName: 'Goblin 1', groupId: 'group-0004' },
+          'monster-0022': { label: 'goblin', tableName: 'Goblin 2', groupId: 'group-0004' },
+          'monster-0023': { label: 'goblin', tableName: 'Goblin 3', groupId: 'group-0005' },
+        };
+        return ctx;
+      };
+      const roll = event(
+        initiative({
+          mode: 'individual',
+          winner: undefined,
+          order: ['group-0005', 'group-0004', 'character-0001'],
+          fixed: [],
+          entries: [
+            { key: 'group-0004', rolls: [3], modifier: 0, total: 3 },
+            { key: 'group-0005', rolls: [4], modifier: 0, total: 4 },
+          ],
+        }),
+      );
+
+      it.each([
+        ['groups of several', { count: 2, size: 2 }, { count: 2, size: 2 }],
+        ['a survivor and a lone goblin', { count: 1, size: 2 }, { count: 1, size: 1 }],
+      ])('numbers the groups in the order of the entries (%s)', (_name, first, second) => {
+        const ctx = pair(first, second);
+        expect(describeEvent(roll, ctx)).toMatchObject({
+          text: 'The second group of goblins and the first group of goblins win initiative.',
+          detail: 'The first group of goblins rolled 3. The second group of goblins rolled 4.',
+        });
+        expect(describeRoll(roll, ctx)?.label).toBe(
+          'Initiative against the second group of goblins and the first group of goblins',
+        );
+      });
+
+      it('leaves a group of several and a lone goblin as they read', () => {
+        expect(describeEvent(roll, pair({ count: 2, size: 2 }, { count: 1, size: 1 })).detail).toBe(
+          'The goblins rolled 3. The goblin rolled 4.',
+        );
+      });
+
+      it('numbers the groups that don’t roll', () => {
+        const fixed = (places: string[]) =>
+          line(
+            initiative({
+              order: [...MEMBERS, 'group-0004', 'group-0005'],
+              fixed: places.map((place, index) => ({ key: `group-000${index + 4}`, place })),
+            }),
+            pair({ count: 2, size: 2 }),
+          );
+        expect(fixed(['last', 'last'])).toBe(
+          "The first group of goblins and the second group of goblins don't roll for initiative.",
+        );
+        expect(fixed(['first', 'last'])).toBe(
+          "The first group of goblins comes first in the order without rolling. The second group of goblins doesn't roll for initiative.",
+        );
+      });
+    });
+
     it('reads an event stored before osrlib 2.18.0', () => {
       expect(line(initiative({ fixed: undefined }))).toBe('The party wins initiative.');
     });

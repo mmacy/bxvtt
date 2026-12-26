@@ -83,6 +83,8 @@ export interface MonsterInfo {
   tableName?: string;
   /** The group the creature belongs to in the player view's encounter, such as `group-0001`. */
   groupId?: string;
+  /** Whether the creature is down at the event the text describes. Missing when nothing says. */
+  down?: boolean;
 }
 
 export interface TextContext {

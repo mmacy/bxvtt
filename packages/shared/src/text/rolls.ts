@@ -140,7 +140,10 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
         ? null
         : initiativeWin(event, (id) => id in ctx.members || idKind(id) === 'character');
       return row({
-        label: win === null ? 'Initiative' : `Initiative against ${rollersAudience(win.monsters, ctx).text}`,
+        label:
+          win === null
+            ? 'Initiative'
+            : `Initiative against ${rollersAudience(event, win.monsters, ctx).text}`,
         ...(win === null ? {} : { badge: win.side === 'party' ? 'Party won' : 'Enemy won' }),
         owner: { kind: 'initiative' },
       });
