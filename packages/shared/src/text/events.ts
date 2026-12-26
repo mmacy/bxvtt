@@ -893,29 +893,59 @@ function withEventGroup(typed: GameEvent | LooseEvent, ctx: TextContext): TextCo
 type InitiativeEvent = Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical_initiative_rolled' }>;
 
 /**
+ * Names the combatants of an initiative roll. Two groups of one creature each can share a name, such as "the goblin", so
+ * each then goes by its creature's own, such as "Goblin 2".
+ *
+ * @param keys - The combatants, by ID.
+ */
+function initiativeNames(keys: readonly string[], ctx: TextContext): Map<string, string> {
+  const names = keys.map((key): [string, string] => [key, entityName(key, ctx)]);
+  return new Map(
+    names.map(([key, name]) => {
+      if (idKind(key) !== 'group' || names.every(([other, same]) => other === key || same !== name))
+        return [key, name];
+      const [creature, ...more] = Object.keys(ctx.monsters).filter((id) => ctx.monsters[id]?.groupId === key);
+      return [key, creature === undefined || more.length > 0 ? name : entityName(creature, ctx)];
+    }),
+  );
+}
+
+/**
  * The groups that rolled initiative for the monsters. On a grid the event lists creatures, which count for their groups.
  * With no roller the party can see, the name is "the monsters", because a group in view may be one that didn't roll.
  */
 export function rollersAudience(rollers: readonly string[], ctx: TextContext): Audience {
   if (rollers.length === 0) return { text: 'the monsters', plural: true };
-  return groupsAudience(
-    rollers.flatMap((key) => (idKind(key) === 'group' ? key : (ctx.monsters[key]?.groupId ?? []))),
-    ctx,
-  );
+  const groups = [
+    ...new Set(
+      rollers.flatMap((key) => (idKind(key) === 'group' ? key : (ctx.monsters[key]?.groupId ?? []))),
+    ),
+  ].filter((id) => ctx.groups[id] !== undefined);
+  const audience = groupsAudience(groups, ctx);
+  return groups.length < 2
+    ? audience
+    : { ...audience, text: joinList([...initiativeNames(groups, ctx).values()]) };
 }
 
 /**
  * A sentence for each fixed place in the order, with the groups or, on a grid, the creatures that have it. It doesn't
- * say that they act, because surprised monsters lose their turns.
+ * say that they act, because surprised monsters lose their turns. For the place `last`, it says only that they
+ * don't roll, because a member with a slow weapon comes after them.
  */
 function fixedPlaces(event: InitiativeEvent, ctx: TextContext): string[] {
+  const named = initiativeNames(
+    (event.fixed ?? []).map((entry) => entry.key),
+    ctx,
+  );
   return (['first', 'last'] as const).flatMap((place) => {
     const keys = (event.fixed ?? []).flatMap((entry) => (entry.place === place ? [entry.key] : []));
     const [first] = keys;
     if (first === undefined) return [];
     const plural = keys.length > 1 || (idKind(first) === 'group' && groupIsPlural(first, ctx));
-    const names = joinList(keys.map((key) => entityName(key, ctx)));
-    return `${capitalizeFirst(names)} ${plural ? 'come' : 'comes'} ${place} in the order without rolling.`;
+    const names = capitalizeFirst(joinList(keys.map((key) => named.get(key) ?? entityName(key, ctx))));
+    return place === 'first'
+      ? `${names} ${plural ? 'come' : 'comes'} first in the order without rolling.`
+      : `${names} ${plural ? "don't" : "doesn't"} roll for initiative.`;
   });
 }
 
@@ -955,6 +985,7 @@ function describeKnown(
     case 'tactical_initiative_rolled': {
       // A companion whose sheet the players don't see has no numbers, nor have the monsters in an older player's copy.
       const monsters = initiativeRollers(event).filter((id) => !isParty(id, ctx));
+      const named = initiativeNames(monsters, ctx);
       const detail = event.entries
         .flatMap(({ rolls, modifier = 0, total, ...entry }) =>
           rolls === undefined || total === undefined ? [] : [{ ...entry, rolls, modifier, total }],
@@ -965,7 +996,7 @@ function describeKnown(
               ? 'Party'
               : entry.key === 'monsters'
                 ? capitalizeFirst(rollersAudience(monsters, ctx).text)
-                : capitalizeFirst(entityName(entry.key, ctx));
+                : capitalizeFirst(named.get(entry.key) ?? entityName(entry.key, ctx));
           // Under side initiative, a tied side rolls again and its last roll counts. Under individual initiative the
           // first roll plus the modifier is the total, and any later rolls broke a tie with the combatants who had the
           // same total, which only `order` shows the result of (osrlib 2.17.0).

@@ -294,7 +294,7 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       );
       // The visible goblin has a fixed place, so it never stands for the monster that rolled.
       expect(lineOf(copy)).toMatchObject({
-        text: 'The monsters win initiative. A goblin comes last in the order without rolling.',
+        text: "The monsters win initiative. A goblin doesn't roll for initiative.",
         detail: 'Party rolled 2. The monsters rolled 4.',
       });
       expect(describeRoll(copy, ctx())).toMatchObject({

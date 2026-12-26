@@ -239,9 +239,7 @@ describe('group counts through a round', () => {
       unseen: [],
     });
     const entry: GameEntryLike = { command_type: 'declare_tactical_round', events: [roll], names };
-    expect(texts(entry)).toEqual([
-      'The goblins win initiative. A zombie comes last in the order without rolling.',
-    ]);
+    expect(texts(entry)).toEqual(["The goblins win initiative. A zombie doesn't roll for initiative."]);
     const named = extendContextWithEntryNames(emptyContext(), names);
     expect(named.monsters['monster-0002']?.groupId).toBe('group-0001');
     const counts = entryGroupCounts(names);

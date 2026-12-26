@@ -134,9 +134,7 @@ describe('osrlib 2.18.0 feed lines', () => {
         event(initiative({ order: [...MEMBERS, 'group-0003', 'group-0001'] })),
         context(),
       );
-      expect(described.text).toBe(
-        'The party wins initiative. The zombies come last in the order without rolling.',
-      );
+      expect(described.text).toBe("The party wins initiative. The zombies don't roll for initiative.");
       expect(described.detail).toBe('Party rolled 4.');
       // The zombie leads the order without a roll, and the party still won.
       expect(
@@ -158,7 +156,7 @@ describe('osrlib 2.18.0 feed lines', () => {
           }),
         ),
       ).toBe(
-        'The party wins initiative. The zombie comes first in the order without rolling. The zombies come last in the order without rolling.',
+        "The party wins initiative. The zombie comes first in the order without rolling. The zombies don't roll for initiative.",
       );
     });
 
@@ -173,7 +171,7 @@ describe('osrlib 2.18.0 feed lines', () => {
         );
         expect(
           won(['group-0003', 'character-0001', 'group-0001'], [{ key: 'group-0001', place: 'last' }]),
-        ).toBe('The goblins win initiative. The zombies come last in the order without rolling.');
+        ).toBe("The goblins win initiative. The zombies don't roll for initiative.");
         expect(
           won(['group-0002', 'group-0003', 'character-0001'], [{ key: 'group-0002', place: 'first' }]),
         ).toBe('The goblins win initiative. The zombie comes first in the order without rolling.');
@@ -199,9 +197,7 @@ describe('osrlib 2.18.0 feed lines', () => {
       for (const mode of ['side', 'individual']) {
         // Zombies alone: the party's roll beats nobody.
         const zombies = event(initiative({ mode }));
-        expect(describeEvent(zombies, context()).text).toBe(
-          'The zombies come last in the order without rolling.',
-        );
+        expect(describeEvent(zombies, context()).text).toBe("The zombies don't roll for initiative.");
         expect(describeRoll(zombies, context())?.badge).toBeUndefined();
         // Nobody in the party could act, so the goblins rolled alone, and there is nothing to say.
         const goblins = event(initiative({ mode, order: ['group-0003'], entries: [], fixed: [] }));
@@ -209,9 +205,7 @@ describe('osrlib 2.18.0 feed lines', () => {
         expect(describeRoll(goblins, context())?.badge).toBeUndefined();
         // Nobody rolled at all.
         const nobody = event(initiative({ mode, order: ['group-0001'], entries: [] }));
-        expect(describeEvent(nobody, context()).text).toBe(
-          'The zombies come last in the order without rolling.',
-        );
+        expect(describeEvent(nobody, context()).text).toBe("The zombies don't roll for initiative.");
         expect(describeRoll(nobody, context())).toBeNull();
       }
     });
@@ -232,16 +226,57 @@ describe('osrlib 2.18.0 feed lines', () => {
           order: ['monster-0013', 'character-0001', 'monster-0011', 'monster-0012'],
           fixed: [zombie('monster-0011'), zombie('monster-0012')],
         }),
-      ).toBe('The goblins win initiative. Zombie 1 and Zombie 2 come last in the order without rolling.');
+      ).toBe("The goblins win initiative. Zombie 1 and Zombie 2 don't roll for initiative.");
       expect(
         grid({
           order: ['character-0001', 'monster-0013', 'monster-0011'],
           fixed: [zombie('monster-0011')],
         }),
-      ).toBe('The party wins initiative. Zombie 1 comes last in the order without rolling.');
+      ).toBe("The party wins initiative. Zombie 1 doesn't roll for initiative.");
       expect(grid({ order: ['character-0001', 'monster-0011'], fixed: [zombie('monster-0011')] })).toBe(
-        'Zombie 1 comes last in the order without rolling.',
+        "Zombie 1 doesn't roll for initiative.",
       );
+    });
+
+    it('tells two groups of one creature each apart by the creatures’ names', () => {
+      const ctx = context();
+      ctx.groups = {
+        'group-0004': { label: 'goblin', labelPlural: 'goblins', count: 1, size: 1 },
+        'group-0005': { label: 'goblin', labelPlural: 'goblins', count: 1, size: 1 },
+      };
+      ctx.monsters = {
+        'monster-0021': { label: 'goblin', tableName: 'Goblin 1', groupId: 'group-0004' },
+        'monster-0022': { label: 'goblin', tableName: 'Goblin 2', groupId: 'group-0005' },
+      };
+      const roll = event(
+        initiative({
+          mode: 'individual',
+          order: ['group-0005', 'group-0004', 'character-0001'],
+          fixed: [],
+          entries: [
+            { key: 'group-0004', rolls: [3], modifier: 0, total: 3 },
+            { key: 'group-0005', rolls: [4], modifier: 0, total: 4 },
+          ],
+        }),
+      );
+      expect(describeEvent(roll, ctx)).toMatchObject({
+        text: 'Goblin 2 and Goblin 1 win initiative.',
+        detail: 'Goblin 1 rolled 3. Goblin 2 rolled 4.',
+      });
+      expect(describeRoll(roll, ctx)?.label).toBe('Initiative against Goblin 2 and Goblin 1');
+      // On a grid, the event lists the creatures.
+      const grid = event(
+        initiative({
+          event_type: 'tactical_initiative_rolled',
+          order: ['character-0001', 'monster-0021', 'monster-0022'],
+          fixed: [],
+          unseen: [],
+        }),
+      );
+      expect(describeRoll(grid, ctx)?.label).toBe('Initiative against Goblin 1 and Goblin 2');
+      // One goblin alone needs no number.
+      delete ctx.groups['group-0005'];
+      expect(describeRoll(grid, ctx)?.label).toBe('Initiative against the goblin');
     });
 
     it('reads an event stored before osrlib 2.18.0', () => {
