@@ -1,26 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import { endPartyTurn, endPhases, endTurn, leaveBattle, startRound, turnUndead, useUnknown } from './confirm';
 
-/** Undecided members with a spell to cast, unless the test says otherwise. */
-const undecided = (name: string, spells = true, scrolls = false) => ({ name, spells, scrolls });
-
 describe('the confirmations', () => {
-  it('names each person who has not decided and the members they decide for, and what the members lose', () => {
-    const c = startRound(2, [
-      { owner: 'Sam', members: [undecided('Brenna'), undecided('Wren', false)] },
-      { owner: 'Ann', members: [undecided('Osric'), undecided('Mirel', false, true)] },
-    ]);
+  it('names who is undecided, and then each kind of loss with the members who have it', () => {
+    const c = startRound(2, {
+      people: ['Ben', 'Cy'],
+      members: [
+        { name: 'Petra', losses: ['spell'] },
+        { name: 'Aldith', losses: ['moves'] },
+        { name: 'Nessa', losses: ['moves'] },
+      ],
+    });
     expect(c.title).toBe('Start round 2?');
     expect(c.body).toBe(
-      "Sam hasn't decided for Brenna and Wren. Ann hasn't decided for Osric and Mirel. Brenna and Osric won't get to cast a spell this round. Mirel won't get to read a scroll this round.",
+      "Ben and Cy haven't finished giving orders. Petra won't get to cast a spell this round. Aldith and Nessa won't get to make a fighting withdrawal or retreat this round.",
     );
     expect(c.confirm).toBe('Start round 2');
   });
 
-  it('addresses a referee who has a companion to decide for', () => {
-    expect(startRound(2, [{ owner: 'You', members: [undecided('Mirel', true, true)] }]).body).toBe(
-      "You haven't decided for Mirel. Mirel won't get to cast a spell or read a scroll this round.",
+  it('says each kind of loss once, in one order, however many members have it', () => {
+    const { body } = startRound(2, {
+      people: ['Ben'],
+      members: [
+        { name: 'Aldith', losses: ['slow', 'moves'] },
+        { name: 'Hob', losses: ['retreat'] },
+        { name: 'Petra', losses: ['spell', 'scroll', 'moves'] },
+      ],
+    });
+    expect(body).toBe(
+      "Ben hasn't finished giving orders. Petra won't get to cast a spell this round. Petra won't get to read a scroll this round. Aldith won't get to attack with a slow weapon this round. Aldith and Petra won't get to make a fighting withdrawal or retreat this round. Hob won't get to retreat this round.",
     );
+  });
+
+  it('addresses a referee who has a companion to decide for, and names nobody when nobody plays the member', () => {
+    const members = [{ name: 'Mirel', losses: ['spell'] as const }];
+    const loss = "Mirel won't get to cast a spell this round.";
+    expect(startRound(2, { people: ['You'], members }).body).toBe(
+      `You haven't finished giving orders. ${loss}`,
+    );
+    expect(startRound(2, { people: [], members }).body).toBe(loss);
   });
 
   it('lists the members who can still act when the party ends its turn', () => {

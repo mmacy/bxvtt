@@ -51,7 +51,7 @@ const PLAYER_SCHEMAS = ['PlayerView', 'CommandOutcome', 'BattleRoundPreview', ..
 const OTHER_MAPS =
   'abilities advance_feet applicants class_choice_rejections condition_counts declarations declared_by ' +
   'declared_for deprivation dimensions dropped edges energy evade_rejections extra_languages_by_int front_rank ' +
-  'group_distance_feet group_front_ranks group_member_ids groups hit_points_before inspect_rejections ' +
+  'group_distance_feet group_front_ranks group_member_ids groups guards hit_points_before inspect_rejections ' +
   'language_names listen_rejections member_distance_feet member_rejections members monsters movement_left moves ' +
   'params party_columns_rejections pick_lock_rejections piles previous promote_rejections ready_items ' +
   'remove_trap_rejections rolls saves scores search_rejections state take_items_rejections thief_skills ' +

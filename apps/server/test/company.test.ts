@@ -210,6 +210,18 @@ describe('a party with retainers and a companion of the referee', () => {
       );
     });
 
+    it("records that the referee's companion was dead when the marching order changed", async () => {
+      const table = await company();
+      const fallen = await table.must({ command_type: 'damage_member', character_id: MIREL, amount: 99 });
+      expect(fallen.view.companions).toMatchObject([{ id: MIREL, dead: true }]);
+      await table.must({ command_type: 'reorder_party', order: [ODO, WREN, HILD, BREE, MIREL] }, alice);
+      for (const user of [referee, bob]) {
+        const { entries } = await user.client.getFeed(table.tableId);
+        expect(entries.at(-1)).toMatchObject({ dead_members: [MIREL] });
+      }
+      table.bobWs.close();
+    }, 60_000);
+
     it("refuses every player an order to the referee's companion, however the command names the companion", async () => {
       for (const command of [
         { command_type: 'unequip_item', character_id: MIREL, item_id: 'sword' },

@@ -66,7 +66,7 @@ Before the party commits, each player can **Use an item**, **Ready an item**, **
 
 The line under the list shows how long readying takes.
 
-- **Readying takes a round.** The monsters act that round. During a chase, the party keeps running.
+- **Readying takes a round, enough time for monsters to act.** Their reaction to the party affects what they do. The party keeps running during a chase.
 - **Readying takes no time.** The monsters don't act. You see this when **Readying takes an action** is off.
 
 **Wake** appears on the action bar while a character who a *sleep* spell put to sleep can be woken. Waking takes the round. With several sleepers or wakers, **Wake** opens a menu of each pair, such as "Tinks wakes Flarg". A sleep that only the referee can end shows no button.
@@ -110,11 +110,19 @@ Between rounds, the **Battle** tab shows **Declare round 2**, or the number of t
 - **Movement in melee:** Choose **Stay**, **Fighting withdrawal**, or **Retreat**. A character next to an enemy sees this field, because that character can't move at all without a fighting withdrawal or a retreat.
 - **Guard against a gaze:** Open this field to choose **No guard**, **Avert eyes**, or **Use a mirror**. It matters only against a monster with a gaze.
 
-A character with nothing to choose shows **Nothing to declare**. A character whose only choice is the guard against a gaze shows just the **Guard against a gaze** field, with no **Nothing this round** button, because that choice never holds up the round. A character with any other choice shows a **Nothing this round** button (`N` for the selected character), which saves an empty declaration. The row then reads **Nothing this round** with a **Change** button that opens the choices again. Once a character has a declaration, the clear button, named "Clear Wren's action" for a character called Wren, returns the character to undecided. A character who declares nothing can still move and act on their turn.
+Choose **Declare nothing** or select the character and press `N`. The row shows **Declared nothing**. Your character still takes a turn. In melee, they can't leave without a fighting withdrawal or retreat. Select **Change** to reopen the choices. To return to **Not decided**, clear the action with a button such as **Clear Wren's action**.
 
-You see other players' characters read-only, with the player's avatar and one status: **Not decided**, **Nothing this round**, or **Declared:** followed by what the player chose, such as "Declared: Sleep" or "Declared: Two-handed sword, fighting withdrawal". Another player's character that has nothing to choose reads **Nothing to declare**. One whose only choice is the guard against a gaze shows just the name until the player chooses a guard, and then reads "Declared: Avert eyes". A declaration that the game would refuse shows **Won't work:** and the reason in place of the status. Only its owner and the referee can change it, and the round can't start until someone does.
+If your character has no choices, the row reads **Nothing to declare**. At a table with a referee, you see **Guard against a gaze** alone, with no **Declare nothing** button, if that's your only choice. The round can start without a guard.
 
-The caller or the referee starts the round with **Start round** and its number in the action bar (`Ctrl+Enter`, or `Cmd+Enter` on macOS). At a table where **Who moves the party** is **Anyone with a character**, any player with a seated character can start it. Everyone else sees "Waiting for" the caller or the referee. At a table with a referee, the round never starts by itself. If another player's character has choices and no decision, the game asks **Start round 2?** and names who hasn't decided yet. It also names the characters who won't get to cast a spell or read a scroll in that round, because they must declare it before the round starts. A character set to **Nothing this round**, or one that has only a guard against a gaze to choose, doesn't count. When the game would refuse a declared action, **Start round** is unavailable and says "A declared action won't work."
+Beside another player's avatar, you see **Not decided**, **Declared nothing** or the player's choice, such as **Declared: Sleep** or **Declared: Two-handed sword, fighting withdrawal**. If the character has no choices, you see **Nothing to declare**. If the only choice is a guard against a gaze, you see just the character's name until the player chooses a guard. The row then shows the choice, such as **Declared: Avert eyes**.
+
+If the row shows **Won't work:**, read the reason beside it. **Start round** stays unavailable, with the reason "A declared action won't work.", until someone changes or clears that action. Only the player who gives the character's orders and the referee can do this. In a game without a referee, you can also change orders for a friend who's away.
+
+As caller or referee, choose **Start round** in the action bar or press `Ctrl+Enter` (`Cmd+Enter` on macOS). If **Who moves the party** is **Anyone with a character**, any player with a seated character can start the round. At a table with a referee, the round never starts on its own. If you can't start it, the action bar shows who you're waiting for.
+
+If you start before another player finishes giving orders, the game asks you to confirm. A question such as **Start round 2?** lists who still has choices and what each character gives up. A character might give up casting a spell, reading a scroll, attacking with a slow weapon, making a fighting withdrawal or retreating. The question skips confused characters, characters who **Declared nothing** and those whose only choice is a guard against a gaze.
+
+As a player, you don't see the choices of a companion the referee controls. If you play with friends and no referee, the warning includes characters without a player. If you play alone without a referee, the round starts without a warning.
 
 In a game with no referee, a round in which nobody has anything to declare starts by itself. A guard against a gaze doesn't hold it up: the character keeps the guard from the round before, and you change it with **Guard against a gaze** under **More** in the turn panel.
 
@@ -136,9 +144,9 @@ The turn panel shows, from top to bottom:
 2. **A move hint:** "Select a highlighted square to move." When a move ends next to an enemy, the hint adds "A move ends next to an enemy." A character who can't move shows the game's reason instead. Once the party's turn has passed the movement phase, the panel shows no hint, because the order strip shows the phase.
 3. **Attacks:** One button for each target the game accepts.
 4. **Magic and items:** One button for each spell, scroll, wand, potion, flask, or other item use the game accepts, and **Turn undead** and **Wake** where they apply.
-5. **Other actions:** **Hide in shadows**, a door, an exit, **Strike a body**, **Give an item**, and **Ready an item**, where they apply. **Ready an item** opens a menu of the items in the character's pack that the character can take in hand. Each entry says what goes back in the pack, such as "Puts away the shield.", and an entry the game refuses gives the reason first. Choosing an entry ends the turn.
+5. **Other actions:** You can **Hide in shadows**, use a door or exit, **Strike a body**, **Give an item** or **Ready an item** when the turn allows it. **Ready an item** lists items in your pack and shows what you put away for each. If you can't ready an item, its row shows why. If the same reason rules out every item, as when you cast a spell, the button stays unavailable. Choosing an item here ends your turn.
 
-The turn panel groups your actions and exits under **Ends the turn**, below the move hint. If you can only move, the label doesn't appear, even when **Ready an item** still lists the items the game refuses. Crossing an exit ends your turn. If an invisible monster blocks the way, you stop short and your turn continues.
+The turn panel groups actions and exits under **Ends the turn**, below the move hint. While you choose a target for a spell, an item, or a blow, the heading stays above the prompt. If you can only move, you won't see this heading, even if the panel lists items you can't ready. Crossing an exit ends your turn. If an invisible monster blocks the way, you stop short and your turn continues.
 
 At a table where **Readying takes an action** is off, **Ready an item** sits on the character's card instead of under **Other actions**. Readying from the card takes no time, so the character keeps their move and their action, and the character stays selected. It's there until the character acts or ends the turn.
 
@@ -172,9 +180,15 @@ The tip's lines say why a square doesn't work, such as "Out of Wren's reach this
 
 A melee attack reaches the eight squares around the attacker, but not through a wall or around a corner. A missile attack needs a target farther than 5 feet away, within the weapon's range, and in the attacker's line of sight. A thrown flask and a spell need the same line of sight. The board shows every monster that isn't invisible, so it can show a monster that the selected character can't see from where they stand, such as one around a corner. The turn panel offers no attack on that monster.
 
-In the turn panel, each target has an **Attack** button, such as **Attack Goblin 2**. When a character holds a bow or a sling with no ammunition for it, the panel says so, such as "Poppy has nothing to shoot from the sling." A target that more than one weapon can reach has a menu of weapons, and a missile weapon shows its range band, such as "Sling, short range". When two different weapons would read the same, such as two daggers that aren't the same item, the buttons and menus number them in the order the character sheet lists the items: **First dagger**, **Second dagger**. **Back-stab** appears for a thief when the game allows it. **Strike a body** opens a menu of weapons and bodies. If you can strike a body but can't move to its square, click the body or press `Enter` to strike it. On the board, click a monster to attack with the first weapon the game lists. Right-click a square, press and hold on a touch screen, or press `Shift+F10` to see every choice there, such as **Attack with the sword**, **Shoot with the sling**, or **Throw the dagger**. The tip over a missile choice adds the range band, such as "Shoot with the sling, short range".
+In the turn panel, choose the attack for your target, such as **Attack Goblin 2**. If you can use several weapons, choose one from the menu. Missile weapons show the range band, as in **Sling, short range**. If you carry more than one kind of ammunition for a weapon, the menu has an entry for each kind. If you hold a bow or a sling with nothing to shoot, the panel says so, such as "Poppy has nothing to shoot from the sling." When two different weapons have the same name, the buttons and menus number them in character sheet order, such as **First dagger** and **Second dagger**. The menus also number stacks of ammunition with the same name in the order they appear on your character sheet.
 
-When your thief can try a back-stab, the reason follows the weapon's name on the **Back-stab** button or in the menu.
+Click a monster on the board to attack with the first weapon the game lists. To see your choices, right-click the square, press and hold on a touch screen or press `Shift+F10`. The menu lists **Move here** first when you can move there. Under **Ends the turn**, you might see **Attack with the sword**, **Shoot with the sling** or **Throw the dagger**. The tip for a missile attack includes the range band, as in "Shoot with the sling, short range".
+
+If a body lies on a square with no standing figure, click the square or press `Enter` there. Your character moves there if they can. If they can't move there but can strike the body, they strike it.
+
+To choose a body and a weapon, open the square's menu and select an attack by name, such as **Throw the dagger at Goblin 1's body**. If a monster stands over the body, the menu lists attacks on the monster before attacks on the body. Click the monster or press `Enter` on its square to attack it. If someone in your party stands over the body, the menu lists the attacks on the body too. If your spell or item can target only the body on that square, the tip names the body. Click the square to target it. **Strike a body** in the turn panel lists every body you can strike and each weapon you can use on it.
+
+When your thief can back-stab, the **Back-stab** button or its menu shows the reason beside each weapon. If all the weapons share a reason, you see it on the button before you open the menu.
 
 - **By surprise** means the party has a free round because it surprised the monsters.
 - **From hiding** means your thief has tried to hide. The button doesn't reveal whether the attempt succeeded.
@@ -219,7 +233,7 @@ The card shows **Confused** while the condition lasts, also in a round when the 
 
 ### Act last
 
-With individual initiative, choose **Act last** (`D`) to move your character's turn to the end of the order. You can do this once per round, before your character spends movement or takes an action. Even a blocked step counts if it costs movement.
+With individual initiative, choose **Act last** or press `D` to move your character's turn to the end of the order. You can do this once per round, before you spend movement or take an action. A blocked step counts if it costs movement. **Act last** is unavailable if nobody comes after your character in the order strip. For a referee with the referee lens on, the strip includes monsters that the party can't see.
 
 Your screen reader names the combatant your character follows in the new order. The **Party** list shows **Delayed** until your character's turn comes around again, then **Acting**.
 
@@ -250,7 +264,9 @@ With individual initiative, the order strip shows whose turn it is. When the boa
 
 The game plays the turns of monsters and NPC adventurers one at a time. It also plays a character's turn when confusion takes over. During these turns, the **Battle** tab shows a heading such as **The goblins are acting**. The action bar offers only **Skip**.
 
-When the monsters finish or you skip their turns, the **Battle** tab shows an account such as **What the goblins did**. Each line reports a result, such as "Wren lost 4 hit points." A monster can lose its nerve without taking a step. For a failed morale check, you might read "Goblin 2's morale broke." For an escape, you might read "The goblin got away." A screen reader announces the account once. It stays until you select **Close**, the monsters act again, or the next round starts.
+After the monsters act or you choose **Skip**, open the **Battle** tab. Under **Enemy actions**, you see who attacked and how many hit points each character lost. You might read "Goblin 1 attacked and missed." or "Wren lost 4 hit points." A monster can lose its nerve and stay on the field. You might read "Goblin 2's morale broke." If it escapes, you might read "The goblin got away."
+
+Your screen reader announces the account once. The account stays on the tab until you select **Close**, the monsters act again or the next round starts.
 
 ### Wait for other players
 
@@ -268,7 +284,7 @@ At any width under 1100 pixels, a battle on a grid fills the screen between the 
 
 The **Battle** sheet shows the same choices as the **Battle** tab. You can use the board above the sheet. The **Board view** buttons appear there in one or two columns. The buttons disappear if neither layout fits.
 
-- **Peek:** About 120 pixels tall, it shows the selected character's name and status, and one line: the first line of the monsters' account, the move hint, or what the table is waiting for. The order strip names the round, so the sheet doesn't, except to read a heading such as **The goblins are acting** while the monsters play. It opens to peek when a character you control starts a turn.
+- **Peek:** The sheet folds down to about 120 pixels when your character's turn starts. You see the selected character's name, status and one line. If the game refuses your action, you see the reason in red. While you aim, you see a prompt such as **Choose a target for Charm Person**. If the strip cuts off your new place after **Act last**, the line shows whom you follow for up to 5 seconds. When you can attack, you see "Attacking ends the turn." Otherwise, you see a move hint or who you're waiting for. While the monsters act, you see a heading such as **The goblins are acting**. Expand the sheet to read their account.
 - **Expanded:** Select **Expand** on its handle to fill up to 70 percent of the screen, and **Collapse** to return to peek. Between rounds, it opens expanded for a player who has something to declare, and it stays at peek for a player whose characters have only a guard against a gaze to choose.
 
 ![A battle on a grid at 390 pixels wide: the order strip names Round 1, the board fills the screen with the squares Flarg can move to, and the Battle sheet at its short height shows Flarg with Eyes averted and the move hint](../images/grid-phone.webp)

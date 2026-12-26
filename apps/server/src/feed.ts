@@ -6,6 +6,8 @@ import type {
   FeedEntry,
   FeedPage,
   FeedVisibility,
+  GameEvent,
+  IsMember,
   Role,
   SystemNoticeCode,
   User,
@@ -19,6 +21,7 @@ import {
   redactForPlayers,
 } from '@bxvtt/shared/protocol';
 import type { RecordedRejection } from '@bxvtt/shared/text';
+import { initiativeWin } from '@bxvtt/shared/text';
 import { callBxapi } from './bxapi';
 import type { Context } from './context';
 import type { Row } from './db';
@@ -43,6 +46,45 @@ export interface NewFeedEntry {
   to?: string[];
   body: EntryBody;
   referee?: EntryBody;
+}
+
+/**
+ * Puts the side that won each side initiative roll into a player's copy that was stored without the monsters' total, as
+ * older releases did. The winner comes from the referee's copy of the same roll, and nothing else does. A copy that lists no monster that
+ * rolled gets none, so it never says that something the party couldn't see did.
+ *
+ * @param events - The player's copy of an entry's events.
+ * @param refereeJson - The referee's copy of the entry, as stored, or `null` when the server has none.
+ * @param isMember - Whether an ID is a party member's.
+ * @returns The events, with the winners that the referee's copy states.
+ */
+function withWinners(events: GameEvent[], refereeJson: string | null, isMember: IsMember): GameEvent[] {
+  const rolls = (from: GameEvent[]) =>
+    from.flatMap((event) =>
+      event.event_type === 'initiative_rolled' || event.event_type === 'tactical_initiative_rolled'
+        ? [event]
+        : [],
+    );
+  const lacksWinner = (event: ReturnType<typeof rolls>[number]) =>
+    event.mode === 'side' &&
+    event.winner === undefined &&
+    event.entries.find((entry) => entry.key === 'monsters')?.total === undefined;
+  const ours = rolls(events);
+  if (refereeJson === null || !ours.some(lacksWinner)) return events;
+  const referee = JSON.parse(refereeJson) as EntryBody;
+  if (referee.kind !== 'game') return events;
+  const theirs = rolls(referee.events.filter((event) => event.visibility === 'player'));
+  // Without a roll for each roll, nothing says which is which.
+  if (theirs.length !== ours.length) return events;
+  const found = new Map<GameEvent, GameEvent>();
+  ours.forEach((event, index) => {
+    const whole = theirs[index];
+    if (!lacksWinner(event) || whole === undefined) return;
+    const winner = initiativeWin(whole, isMember)?.side;
+    const copy = { ...event, ...(winner === undefined ? {} : { winner }) };
+    if (initiativeWin(copy, isMember) !== null) found.set(event, copy);
+  });
+  return events.map((event) => found.get(event) ?? event);
 }
 
 /** The path parameters of a feed route. */
@@ -264,10 +306,11 @@ export class FeedStore {
     if (body.kind === 'game' && role !== 'referee') {
       // A player's copy is redacted when it's written. An entry stored before the server left out the numbers
       // behind a monster's roll still holds them, so they come out again as the entry is read.
+      const isMember = memberTest(Object.keys(body.names?.members ?? {}));
       const redacted = redactForPlayers(
-        body.events,
+        withWinners(body.events, refereeJson, isMember),
         body.messages ?? body.events.map(() => ''),
-        memberTest(Object.keys(body.names?.members ?? {})),
+        isMember,
       );
       body.events = redacted.events;
       if (body.messages !== undefined) body.messages = redacted.messages;

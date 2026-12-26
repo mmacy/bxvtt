@@ -443,7 +443,9 @@ export class GameService {
       if (isUnreadableSession(error)) throw this.sessionUnreadable(tableId, sessionId, error);
       throw toApiError(error);
     }
-    return this.hold(tableId, sessionId, number, parts);
+    const live = this.hold(tableId, sessionId, number, parts);
+    await this.tactical.adoptGuardsLocked(live);
+    return live;
   }
 
   /**
@@ -1514,6 +1516,19 @@ export class GameService {
    */
   checkRevision(live: LiveGame, expected: number | undefined, userId: string, tell = true): void {
     if (expected === undefined || expected === live.revision) return;
+    this.refuseLate(live, expected, userId, tell);
+  }
+
+  /**
+   * Refuses a request that was made for an earlier state of the game.
+   *
+   * @param live - The game.
+   * @param expected - The revision that the sender acted on.
+   * @param userId - The sender.
+   * @param tell - Whether the sender gets a notice too.
+   * @throws ApiError `revision_conflict`.
+   */
+  refuseLate(live: LiveGame, expected: number, userId: string, tell = true): never {
     if (tell) this.notifyConflict(live.tableId, userId);
     const first = this.ctx.tables.isRefereed(live.tableId)
       ? null
@@ -2130,6 +2145,14 @@ export class GameService {
     );
     const confusedTurnsField = confusedTurns.length === 0 ? {} : { confused_turns: confusedTurns };
     const restField = meta.commandType === 'rest' && previousMode === 'town' ? { rest_in_town: true } : {};
+    const dead = [
+      ...live.view.party.filter((member) => member.conditions.includes('dead')),
+      ...live.view.companions.filter((companion) => companion.dead),
+    ];
+    const deadField =
+      dead.length > 0 && forPlayers.events.some((event) => event.event_type === 'party_reordered')
+        ? { dead_members: dead.map((member) => member.id) }
+        : {};
     if (actorId !== null) this.ctx.away.memberActed(live.tableId, actorId);
     const standInField = {
       ...(meta.forUserId == null ? {} : { for_user_id: meta.forUserId }),
@@ -2162,6 +2185,7 @@ export class GameService {
         ...hitPointsField,
         ...confusedTurnsField,
         ...restField,
+        ...deadField,
         ...standInField,
       },
       referee: {
@@ -2190,6 +2214,7 @@ export class GameService {
         ...hitPointsField,
         ...confusedTurnsField,
         ...restField,
+        ...deadField,
       },
     });
     if (actsForParty(meta.commandType, meta.class) && meta.userId !== null)

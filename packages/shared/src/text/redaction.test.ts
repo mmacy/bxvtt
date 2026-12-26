@@ -277,6 +277,23 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       expect(describeRoll(copyOf(slow).copy, ctx())?.badge).toBe('Party won');
     });
 
+    it('names no winner in a player’s copy that was stored without one, because the order can’t say it', () => {
+      const stored = {
+        ...side,
+        entries: [{ key: 'party', rolls: [5], modifier: 0, total: 5 }, { key: 'monsters' }],
+      } as unknown as GameEvent;
+      const [player] = redactForPlayers([stored], [''], memberTest([])).events;
+      if (player === undefined) throw new Error('The copy has no roll.');
+      expect(player).not.toHaveProperty('winner');
+      expect(describeEvents([player], ctx())[0]).toMatchObject({
+        text: 'The party rolls initiative.',
+        detail: 'Party rolled 5.',
+      });
+      const row = describeRoll(player, ctx());
+      expect(row?.label).toBe('Initiative');
+      expect(row?.badge).toBeUndefined();
+    });
+
     it('names no monster that the party can’t see, and says what the monsters rolled', () => {
       const { copy, message } = copyOf({
         ...grid,

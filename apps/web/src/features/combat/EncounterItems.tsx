@@ -420,7 +420,9 @@ function ReadyItemPopover({
               })}
             </List>
           )}
-          <p className={styles.choiceHint}>{free ? 'Readying takes no time.' : 'Readying takes a round.'}</p>
+          <p className={styles.choiceHint}>
+            {free ? 'Readying takes no time.' : 'Readying takes a round, enough time for monsters to act.'}
+          </p>
           {error && <Banner tone="danger">{error}</Banner>}
         </div>
       </BarPopover>

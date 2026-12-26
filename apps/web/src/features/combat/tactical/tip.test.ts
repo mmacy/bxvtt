@@ -130,6 +130,24 @@ describe('the pointer tip', () => {
     ]);
   });
 
+  it('says whom else a spell reaches from a body, as it does from a figure', () => {
+    const body = { id: 'monster-0001', name: 'Goblin 1', square: [3, 3] as [number, number] };
+    expect(tipLines(input({ body, reach: 'It can reach Goblin 2 too.' }))).toEqual([
+      'Body of Goblin 1',
+      'It can reach Goblin 2 too.',
+    ]);
+  });
+
+  it('offers the menu on a figure that stands over a body the member can strike', () => {
+    const under: Choice = {
+      kind: 'body',
+      option: { target_id: 'monster-0002', kind: 'melee', weapon_id: 'sword' },
+      under: true,
+    };
+    const token = { name: 'Goblin 1', side: 'monsters' as const };
+    expect(tipLines(input({ token, choices: [under] }))).toContain('Right-click for more choices');
+  });
+
   it('offers the menu on a figure with more than one choice, by pointer or by press', () => {
     const dagger = {
       kind: 'attack',

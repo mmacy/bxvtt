@@ -33,7 +33,7 @@ async function shot(page: Page, name: string) {
 const SURPRISED = "The party was surprised and couldn't act in the first round.";
 
 const battleTab = (page: Page) => page.getByRole('tabpanel', { name: 'Battle' });
-const account = (page: Page) => page.getByRole('region', { name: /^What the .*wolves did$/ });
+const account = (page: Page) => page.getByRole('region', { name: 'Enemy actions' });
 const acting = (page: Page) => battleTab(page).getByRole('heading', { name: /^The .*wolves are acting/ });
 
 /** Flarg belongs to Sam, who is the caller, and Tinks to Ann. Flarg carries the torch the party needs to see. */
@@ -126,7 +126,7 @@ test('the first encounter opens with the free round on every page, once', async 
 
   // The caller starts round 2. A page that opens or reloads during it replays nothing.
   await sam.page.getByRole('button', { name: /^Start round/ }).click();
-  // Ann hasn't decided for Tinks, so the table asks once.
+  // Ann hasn't finished giving orders for Tinks, so the table asks once.
   await sam.page
     .getByRole('alertdialog', { name: 'Start round 2?' })
     .getByRole('button', { name: 'Start round 2' })
@@ -153,7 +153,8 @@ test('a later encounter that surprises the party plays its free round, on a phon
   const second = await wolves(ruth, tableId);
   expect(second.mode).toBe('tactical');
   await expectFreeRound(sam.page);
-  // On a phone, the surprise is the line the battle sheet shows first.
-  await expect(phone.page.getByText(SURPRISED).first()).toBeVisible({ timeout: 30_000 });
+  // On a phone, the account is in the battle sheet, once it's open.
+  await phone.page.getByRole('region', { name: 'Battle' }).getByRole('button', { name: 'Expand' }).click();
+  await expect(account(phone.page)).toContainText(SURPRISED, { timeout: 30_000 });
   await shot(phone.page, 'phone-account');
 });

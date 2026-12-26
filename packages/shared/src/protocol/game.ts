@@ -30,8 +30,8 @@ type BxapiEvent = CommandOutcome['events'][number];
  * - `search_completed`: has no `found`, which lists authored IDs. `finds` stands in for it.
  *
  * A player's copy of `initiative_rolled` or `tactical_initiative_rolled` has every roll, the monsters' included. An older
- * stored copy lacks the monsters' `rolls`, `modifier`, and `total`, and can have `winner`, the side that won the roll under
- * side initiative.
+ * stored copy lacks the monsters' `rolls`, `modifier`, and `total`. Under side initiative it has `winner`, the side that won
+ * the roll, when the server still holds the referee's copy and `order` lists a member and a monster that rolled.
  *
  * A player's copy also leaves out what bxapi's own player copy hides about a companion whom the referee controls, in
  * bxapi's form: a `null` in the field, and a flag that says why. In `attack_rolled`, `attacker_sheet_hidden` has

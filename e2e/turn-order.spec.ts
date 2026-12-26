@@ -188,6 +188,22 @@ test('the order strip scrolls beyond three lines, and keeps the acting combatant
     await expect(now).toHaveText(last ?? '');
     await expect(now).toBeInViewport({ ratio: 1 });
   }
+
+  // The strip measures its height again once the fonts have loaded, which can come after it has scrolled.
+  await page.evaluate(() => {
+    const late = new Promise((resolve) => setTimeout(resolve, 1500)).then(() => {
+      document.body.dataset.fontsLoaded = '';
+      return document.fonts;
+    });
+    Object.defineProperty(document.fonts, 'ready', { configurable: true, get: () => late });
+  });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.locator('body[data-fonts-loaded]')).toHaveCount(0);
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await expect(now).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('body[data-fonts-loaded]')).toHaveCount(1);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(now).toBeInViewport({ ratio: 1 });
 });
 
 test('a delayed turn comes back as acting, and a member who has moved can only end their turn', async ({
@@ -229,7 +245,8 @@ test('a delayed turn comes back as acting, and a member who has moved can only e
   }
   await expect(row(first)).toHaveAccessibleName(`${first}, acting`);
   await expect(place(page, first)).toHaveAccessibleName(`${first}, acting`);
-  await expect(delay).toHaveAccessibleDescription(`${first} has already delayed this round.`);
+  await expect(delay).toHaveAttribute('aria-disabled', 'true');
+  await expect(delay).toHaveAccessibleDescription(`${first} is already last.`);
 
   // In the next round, the member who acts first moves one square and has movement left.
   await page.getByRole('button', { name: `End ${first}'s turn` }).click();
@@ -249,4 +266,22 @@ test('a delayed turn comes back as acting, and a member who has moved can only e
   });
   await expect(delay).toHaveAttribute('aria-disabled', 'true');
   await expect(delay).toHaveAccessibleDescription(`${mover} has spent movement this turn.`);
+});
+
+test('on a phone, the battle sheet says whom a member follows when the strip has no room for the place', async ({
+  crew,
+}) => {
+  const table = await corridorTable(crew, 5);
+  const { sam } = table;
+  await startRound(table, 4);
+  const { page } = sam;
+  const first = await whoActs(sam);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sheet = page.getByRole('region', { name: 'Battle' });
+  await page.getByRole('button', { name: /^Act last/ }).click();
+  const follows = sheet.getByText(new RegExp(`^${first} follows .+ in the order\\.$`));
+  // The turns of the monsters who act next play before the sheet has a line again.
+  await expect(follows).toBeVisible({ timeout: 30_000 });
+  await expect(place(page, first)).not.toBeInViewport({ ratio: 1 });
+  await expect(follows).toHaveCount(0, { timeout: 7_000 });
 });

@@ -7,6 +7,7 @@ import {
   extendContextWithEntryNames,
 } from '@bxvtt/shared/text';
 import type { GameEntry, GameEvent } from '@bxvtt/shared/protocol';
+import { GameService } from '../src/game/service';
 import type { TestServer, TestUser } from './helpers';
 import {
   createCharacter,
@@ -216,7 +217,7 @@ describe('the winner of side initiative in what a player receives', () => {
       }
       throw new Error('The feed has no initiative roll.');
     };
-    return { theirs: await read(referee), ours: await read(alice) };
+    return { id, theirs: await read(referee), ours: await read(alice) };
   };
 
   it.each(['abstract', 'tactical'] as const)(
@@ -242,4 +243,48 @@ describe('the winner of side initiative in what a player receives', () => {
     },
     120_000,
   );
+
+  it("comes from the referee's copy in an entry stored without it, and is left out when there is no such copy", async () => {
+    // A roll that the party wins, although the slow sword puts Brenna after the goblins.
+    const wonBy = ({ theirs }: Awaited<ReturnType<typeof roundOf>>) =>
+      /^The party wins/.test(theirs.line?.text ?? '');
+    let round = await roundOf('abstract', 1);
+    for (let seed = 2; seed <= 20 && !wonBy(round); seed += 1) round = await roundOf('abstract', seed);
+    expect(wonBy(round)).toBe(true);
+    const { db } = server.server.ctx;
+    const history = () => alice.client.getFeed(round.id, { limit: 100 });
+    // A copy that has the monsters' total needs no winner beside it.
+    expect(JSON.stringify(await history())).not.toContain('"winner"');
+    const rolledIn = async () =>
+      (await history()).entries
+        .flatMap((entry) => (entry.kind === 'game' ? entry.events : []))
+        .flatMap((event) => (event.event_type === 'initiative_rolled' ? [event] : []));
+    const [whole] = await rolledIn();
+    if (whole === undefined) throw new Error('The feed has no initiative roll.');
+    // An older release stored a player's copy without the monsters' numbers.
+    const older = {
+      ...whole,
+      entries: whole.entries.map((entry) => (entry.key === 'monsters' ? { key: entry.key } : entry)),
+    };
+    for (const row of db.all(
+      `SELECT seq, data_json FROM feed WHERE table_id = ? AND kind = 'game'`,
+      round.id,
+    )) {
+      const body = JSON.parse(String(row.data_json)) as { events: Record<string, unknown>[] };
+      body.events = body.events.map((event) => (event.event_type === 'initiative_rolled' ? older : event));
+      db.run('UPDATE feed SET data_json = ? WHERE seq = ?', JSON.stringify(body), Number(row.seq));
+    }
+    // Only the winner comes from the referee's copy.
+    expect(await rolledIn()).toEqual([{ ...older, winner: 'party' }]);
+
+    db.run('UPDATE feed SET referee_json = NULL WHERE table_id = ?', round.id);
+    const rolled = await rolledIn();
+    expect(rolled).toEqual([older]);
+    expect(describeEvents(rolled, emptyContext())[0]?.text).toMatch(/^The party rolls initiative\./);
+
+    // The server looks nowhere else, so the entry still names nobody after the server starts again.
+    const { ctx } = server.server;
+    await new GameService(ctx).load(round.id, ctx.tables.game(round.id)?.sessionId ?? '');
+    expect(JSON.stringify(await history())).not.toContain('"winner"');
+  }, 120_000);
 });

@@ -52,8 +52,18 @@ test("a spell's cursor stays on its monster when the board loses focus and takes
   await meetGoblinsUpTheCorridor({ ruth, tableId });
   await send(sam.client, tableId, { command_type: 'engage_battle' });
 
-  await openTable(sam.page, path);
   const { page } = sam;
+  // A busy page: the board's wait for a dialog to close runs out just before the dialog leaves the page.
+  await page.addInitScript(() => {
+    const busy = ({ target }: Event) => {
+      if (!(target instanceof Element) || target.getAttribute('role') !== 'alertdialog') return;
+      if (target.getAttribute('data-state') !== 'closed') return;
+      const until = performance.now() + 60;
+      while (performance.now() < until);
+    };
+    window.addEventListener('animationend', busy, true);
+  });
+  await openTable(page, path);
   const board = page.getByRole('application', { name: /^Battle board/ });
   await expect(board).toBeVisible({ timeout: 20_000 });
 

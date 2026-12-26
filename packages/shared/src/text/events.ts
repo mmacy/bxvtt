@@ -952,7 +952,7 @@ function fixedPlaces(event: InitiativeEvent, ctx: TextContext): string[] {
 /**
  * The text of an initiative roll. It says who won, and never who acts first, because surprised monsters that win lose
  * their turns. When a side has nobody who rolled, there is nothing to win, and only the fixed places are left to say.
- * The text is empty when there are none of those either.
+ * The text is empty when there are none of those either. A copy that doesn't say who won says only that the party rolled.
  */
 function initiativeText(event: InitiativeEvent, ctx: TextContext): string {
   const places = fixedPlaces(event, ctx);
@@ -966,12 +966,14 @@ function initiativeText(event: InitiativeEvent, ctx: TextContext): string {
     const { text, plural } = rollersAudience(win.monsters, ctx);
     return [`${capitalizeFirst(text)} ${plural ? 'win' : 'wins'} initiative.`, ...places].join(' ');
   }
-  // A player's copy that was stored without the monsters' total can hold the party's roll alone.
-  const alone =
-    places.length === 0 &&
-    event.event_type === 'tactical_initiative_rolled' &&
-    initiativeRollers(event).some((id) => isParty(id, ctx));
-  return alone ? 'The party rolls initiative.' : places.join(' ');
+  // A player's copy that was stored without the monsters' total doesn't say who won.
+  const rollers = initiativeRollers(event);
+  const rolled =
+    rollers.some((id) => isParty(id, ctx)) &&
+    (event.event_type === 'tactical_initiative_rolled'
+      ? places.length === 0
+      : rollers.some((id) => !isParty(id, ctx)));
+  return [...(rolled ? ['The party rolls initiative.'] : []), ...places].join(' ');
 }
 
 function describeKnown(
@@ -1706,14 +1708,17 @@ function describeKnown(
         tone: 'neutral',
         icon: 'party',
       };
-    case 'party_reordered':
+    case 'party_reordered': {
+      // The event states every member, and the dead have no place in the line.
+      const marching = event.order.filter((id) => ctx.deadMembers?.includes(id) !== true);
       return {
-        text: `The marching order is ${joinList(event.order.map((id) => memberName(id, ctx)))}.`,
+        text: `The marching order is ${joinList(marching.map((id) => memberName(id, ctx)))}.`,
         category: 'movement',
         tone: 'neutral',
         icon: 'party',
-        ids: event.order,
+        ids: marching,
       };
+    }
     case 'location_entered':
       return describeLocation(event, ctx);
     case 'door': {
@@ -4514,6 +4519,8 @@ export interface GameEntryLike {
   confused_turns?: readonly string[];
   /** Whether the command was a rest in town. */
   rest_in_town?: boolean;
+  /** The members who were dead when the command changed the marching order. */
+  dead_members?: readonly string[];
 }
 
 /**
@@ -4544,6 +4551,7 @@ export function describeGameEntry(
     ...(entry.names === undefined ? {} : { audienceGroups: Object.keys(entry.names.groups ?? {}) }),
     ...(stance === undefined ? {} : { stance }),
     restInTown: entry.rest_in_town === true,
+    deadMembers: entry.dead_members ?? [],
     command: entry.command_type ?? null,
   };
   const counts = options.groupCounts ?? entryGroupCounts(entry.names);
