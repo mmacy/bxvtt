@@ -111,7 +111,7 @@ Changes on this tab apply at once.
 
 - **Who moves the party:** **The caller** (default, matching B/X procedure) or **Anyone with a character** (convenient for small or informal groups).
 - **Caller:** Pick a member, or leave it at **No caller**. In the lobby, the hint under it says what happens without one: when a game starts with no caller, the owner of the first character in marching order becomes the caller. During a game with no caller, only a referee moves the party. In town the caller keeps the role. When the party sets out and the caller is a player with no living character in the party, the role goes to the player of the first living character in marching order, skipping the characters of every referee, and the story says who the caller is now. When no player has a living character in the party, the party has no caller. A referee who is the caller keeps the role. The caller can act for the party while **Anyone with a character** moves it too, so you can change the caller in either mode.
-- **Resolve rounds automatically:** On by default. It applies only to battles without a map, and shows disabled while **Battles in dungeons** is **On a grid**. In a battle without a map, the server resolves each round as soon as every eligible character has declared and the game checks that every action will work. If an action won't work, the round waits for that player to choose a different action. Turn it off to have the caller or a referee resolve each round. Turning it on during a battle resolves a round that everyone has already declared.
+- **Resolve rounds automatically** is on by default. The switch applies only to battles without a map. During play, you can change it only if the current game uses that rule. The round resolves once every character who can act has declared and the game accepts all the actions. If the game refuses an action, the round waits for that player to choose again. Turn the switch off to let the caller or a referee resolve each round. Turning it back on resolves a round that's ready.
 - **Save automatically:** On by default. The game saves at major transitions and keeps the 10 newest autosaves. The **Table settings** button beside the autosave line in the **Saves** dialog opens this tab.
 
 ### Creating characters
@@ -148,7 +148,7 @@ A player's roll keeps the rules in effect when the player made it: how the score
 
 These rules decide how the game plays. Changes on this tab apply to the next new game. A game in progress and a restored save keep the rules they started with.
 
-The **Preset** row shows a **Standard B/X** badge when every rule of play matches the **Standard B/X** preset, and **Custom** otherwise. When it shows **Custom**, select **Use standard B/X** to set every rule of play back to standard B/X. It asks you to confirm first, because it discards your changes, and it doesn't change the rules on the **Creating characters** tab. **Start game** names the rules of play as **Standard B/X** or **Custom rules**.
+The **Preset** badge shows **Default rules** or **Custom**. To discard your changes to the rules of play, select **Use default rules** and confirm. Your choices under **Creating characters** stay the same. The **Start game** panel shows **Default rules** or **Custom rules**.
 
 The tab lists the SRD's optional rules under **Optional rules**, the rules for party members who aren't player characters under **Retainers and companions**, and rules that aren't in the SRD under **House rules**.
 
@@ -156,7 +156,7 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | --- | --- | --- | --- |
 | **Encumbrance** | Optional | **Basic** | **Basic**: worn armour and heavy treasure slow a character down. **None**: carried weight never slows a character down. **Detailed**: the total weight of a character's armour, gear, and treasure sets their movement rate. |
 | **Variable weapon damage** | Optional | On | Weapons roll their listed damage dice. Turn it off and every weapon rolls 1d6. |
-| **Individual initiative** | Optional | Off | Every combatant rolls their own initiative, instead of one roll for each side. |
+| **Individual initiative** | Optional | On | On a grid, combatants take turns in initiative order. Without a map, initiative still decides which side goes first. Turn this off for one roll per side. |
 | **THAC0 arithmetic** | Optional | Off | The roll to hit is THAC0 minus the target's armour class, instead of the number in the attack matrix. |
 | **Weapon reload** | Optional | Off | Crossbows and other slow-loading weapons must spend a round reloading between shots. |
 | **Monsters bypassing immunity** | Optional | Off | Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters. |
@@ -165,7 +165,7 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | **Retainer experience** | Retainers and companions | 50% | The percentage of each experience award a retainer keeps. A change takes effect when you leave the field or press Enter. |
 | **Loyalty in danger** | Retainers and companions | On | A retainer checks loyalty when their employer is killed or turned to stone, and when at least half the party is out of the fight. One who fails deserts. |
 | **Loyalty after an adventure** | Retainers and companions | On | Each retainer checks loyalty when the party settles up. One who fails quits. |
-| **Battles in dungeons** | House | **Without a map** | How a battle in a dungeon is fought. **Without a map**: distances are kept in feet, and the party fights in ranks. **On a grid**: each combatant has a square on a map of the battlefield and moves along a path. A battle outside a dungeon is always fought without a map. |
+| **Battles in dungeons** | House | **On a grid** | On a grid, you move each character along a path of squares. Without a map, the party fights in ranks and distances are in feet. |
 | **Turns on the grid** | House | **In phases** | How the party's members share the party's turn under side initiative. **In phases**: the party moves, then shoots, then casts spells, then fights in melee, and within each phase members act in any order. **One member at a time**: each member takes a whole turn before the next one starts, in the order the players choose. |
 | **Back-stab in melee** | House | On | A thief can back-stab a monster that someone else is fighting in melee, from behind it. |
 | **Experience awards** | House | **On return to town** | **On return to town**: characters receive experience when the party returns to town alive, as B/X states. **Right away**: characters receive experience as soon as they earn it, which suits an adventure with no trip back to town. |
@@ -177,6 +177,19 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | **Strict back-stab** | House | On | Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one. |
 | **Doors stay unstuck** | House | Off | A stuck door that is forced open, or opened by a spell or a monster, doesn't stick again. |
 
+#### Change how battles are fought
+
+By default, battles use a grid and individual initiative. Individual initiative is an optional rule in the SRD. The grid is a bxvtt adaptation.
+
+For battles without a map and one initiative roll per side, change both settings under **Rules of play**.
+
+1. Set **Battles in dungeons** to **Without a map**.
+2. Turn off **Individual initiative**.
+
+You can also change either rule on its own. With individual initiative and no map, the best roll wins initiative for the whole side. Each party member who declares gets a roll. Monsters roll by group unless they have a fixed place in the order. A character who declares an attack with a slow weapon still rolls, but that roll can't win initiative against a monster group that rolls. The side with more rolls tends to go first, even if it has fewer combatants. See [Declare actions in a battle without a map](../playing/encounters-and-battle.md#declare-actions-in-a-battle-without-a-map).
+
+To use these settings for new tables, select **Save as my default**. If you already have [saved settings](#save-load-and-reuse-settings), new tables use them until you replace or clear them.
+
 #### When the battle rules apply
 
 **Battles in dungeons** decides which kind of battle the table fights in a dungeon. The other two rules apply only to a battle on a grid:
@@ -184,7 +197,7 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 - **Turns on the grid** has no effect while **Battles in dungeons** is **Without a map**, and none while **Individual initiative** is on, because each combatant then takes a whole turn in the order the dice set.
 - **Back-stab in melee** has no effect while **Battles in dungeons** is **Without a map**.
 
-A rule that doesn't apply stays in the dialog, disabled, with its value kept and one line under it that says why, such as "Applies only to battles on a grid." or "Doesn't apply with individual initiative, where each combatant takes a whole turn." A line that applies to two rules in a row shows once, under the first. Players read the same lines in their summary. **Resolve rounds automatically** (see [Running the table](#running-the-table)) is the same: while **Battles in dungeons** is **On a grid**, it shows disabled with "Applies only to battles without a map." and keeps its value, because a round on a grid starts when the caller or you select **Start round**.
+A rule that doesn't apply stays in the dialog with its value intact. A hint explains why you can't change it. If the same hint applies to consecutive rules, it appears once under the first rule. Players see the same hints in their summary. During play, [Resolve rounds automatically](#running-the-table) follows the rules of the current game, even if you choose different rules for the next game.
 
 ### Save, load, and reuse settings
 
@@ -194,7 +207,7 @@ The footer of the **Table settings** dialog has three buttons:
 - **Load from file:** Opens a settings file and asks you to confirm before it replaces this table's settings. The table keeps its name and its caller. If the file has settings that this version of bxvtt doesn't know, or values it doesn't allow, the confirmation says how many, and its **Settings the table won't use** and **Values the table won't use** sections list each one. The table keeps its current value for each of those. During play, the loaded rules of play wait for the next game, and the other settings apply as they would if you changed them by hand. A file that isn't a bxvtt table settings file, or that a newer version of bxvtt saved, changes nothing, and a banner at the top of the dialog says why.
 - **Save as my default:** Makes this table's settings your default. Each table you create from then on starts with them, without a caller. The default stays until you replace or clear it, and it never changes this table or another table you already created. If you already have a different default, bxvtt asks you to confirm first. While the table's settings equal your default, a **Your default** badge takes the button's place, and the lobby's **Table settings** panel shows the same badge.
 
-Setting or clearing a default never changes a table that exists. While you have a default, the **New table** form on the home page says "The table starts with your default settings." Select **Clear default** there, and confirm, to have new tables start with the standard settings again.
+While you have a saved default, the **New table** form on **Home** says "The table starts with your default settings." Select **Clear default** and confirm to use bxvtt's default settings for new tables. Existing tables keep their settings.
 
 ## Check characters from other tables
 

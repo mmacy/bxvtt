@@ -6,6 +6,7 @@ import {
   addNewCharacter,
   BXAPI_URL,
   createCharacter,
+  createGame,
   createTable,
   createUser,
   startServer,
@@ -60,7 +61,7 @@ const joinedNow = (id: string) =>
   );
 
 const begin = async (mode: Mode = 'battle', seed = SEED, individual = false): Promise<Game> => {
-  const table = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+  const table = await createGame(alice, ADVENTURE_ID);
   const { id, invite_code: invite } = table;
   await bob.client.joinTable(invite);
   await cass.client.joinTable(invite);

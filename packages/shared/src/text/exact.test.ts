@@ -1789,7 +1789,7 @@ describe('the refusals, commands, and events of osrlib 2.16.0 and 2.17.0', () =>
     expect(light('exploration.light.failed')).toBe("Wren can't get a flame from the tinder box.");
   });
 
-  it('reads the order of play from `order`, and a roll-off from the rolls', () => {
+  it('reads the side that won from `order`, and a roll-off from the rolls', () => {
     const initiative = (mode: string, entries: unknown[], order: string[]) =>
       describeEvent(
         event({
@@ -1811,7 +1811,8 @@ describe('the refusals, commands, and events of osrlib 2.16.0 and 2.17.0', () =>
       ],
       ['character-0001', 'monster-0001', 'character-0002'],
     );
-    expect(tied.text).toBe('Initiative order: Brenna, a goblin, and Tomas.');
+    // Without a map the best roll wins for the whole side, whatever Tomas rolled.
+    expect(tied.text).toBe('The party wins initiative.');
     expect(tied.detail).toBe(
       'Brenna rolled 4 +1 = 5, then 5 in the roll-off. A goblin rolled 5, then 2 in the roll-off. Tomas rolled 3.',
     );

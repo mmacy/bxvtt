@@ -145,7 +145,7 @@ export function BeginPanel({
       <div className={styles.rules}>
         {starting.items !== null && (
           <p className={styles.muted}>
-            {hasStandardGameRules(table.settings, starting.items) ? 'Standard B/X rules' : 'Custom rules'}
+            {hasStandardGameRules(table.settings, starting.items) ? 'Default rules' : 'Custom rules'}
           </p>
         )}
         <Button size="sm" variant="ghost" onClick={() => openRules(true, 'characters')}>

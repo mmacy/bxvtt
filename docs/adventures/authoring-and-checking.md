@@ -526,10 +526,10 @@ An upload with `POST /v1/adventures` returns the same two fields, and `bxapi` do
 The home page and the adventure's page show a [badge](../playing/play-with-no-referee.md#what-the-badges-mean) for some adventures, and never say what is behind it. To list what the check finds, ask `bxapi` to review the file for a game with no referee:
 
 ```sh
-curl -sS -X POST "http://127.0.0.1:8651/v1/adventures/validate?referee=absent&combat_mode=abstract" -H "Content-Type: application/json" --data-binary @path/to/my-crypt.json | jq '.review.findings[] | {severity: .finding.severity, location: .finding.location, message}'
+curl -sS -X POST "http://127.0.0.1:8651/v1/adventures/validate?referee=absent&combat_mode=tactical" -H "Content-Type: application/json" --data-binary @path/to/my-crypt.json | jq '.review.findings[] | {severity: .finding.severity, location: .finding.location, message}'
 ```
 
-A finding with the severity `never_happens` gives no badge. For battles on a grid, use `combat_mode=tactical`.
+The command checks the adventure with battles on a grid, the default for new games. For battles without a map, use `combat_mode=abstract`. Findings with severity `never_happens` don't affect the badge.
 
 ## Specification references
 

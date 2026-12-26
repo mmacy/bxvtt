@@ -91,6 +91,12 @@ export async function createCharacter(
   });
 }
 
+/** The rules of a battle without a map and by side initiative. A new game has neither, so a spec asks for them. */
+export const WITHOUT_A_MAP = { combat_mode: 'abstract', individual_initiative: false } as const;
+
+/** The rules of a battle on a grid and by side initiative, in which the party plays its turn in phases. */
+export const GRID_BY_SIDES = { combat_mode: 'tactical', individual_initiative: false } as const;
+
 /** Options for {@link setupTable}. */
 export interface TableSetup {
   name?: string;
@@ -103,7 +109,10 @@ export interface TableSetup {
   start?: boolean;
   /** The session seed. Defaults to 1981, so every game's dice repeat. */
   seed?: number;
-  /** Settings to change before the party is created, so the characters roll under the table's rules. */
+  /**
+   * Settings to change before the party is created, so the characters roll under the table's rules. A table with a party
+   * fights {@link WITHOUT_A_MAP}, except for the rules that the settings name.
+   */
   settings?: UpdateTableRequest['settings'];
 }
 
@@ -126,16 +135,17 @@ export async function setupTable(setup: TableSetup): Promise<SetupResult> {
   const players = setup.players ?? [];
   const created = await referee.client.createTable({ name: setup.name ?? 'Test table' });
   for (const player of players) await player.client.joinTable(created.invite_code);
-  if (setup.settings !== undefined) {
-    await referee.client.updateTable(created.id, { settings: setup.settings });
-  }
+  const party = setup.party ?? [];
+  const ruleset = { ...(party.length > 0 ? WITHOUT_A_MAP : {}), ...setup.settings?.ruleset };
+  if (party.length > 0 || setup.settings !== undefined)
+    await referee.client.updateTable(created.id, { settings: { ...setup.settings, ruleset } });
   const characters: StoredCharacter[] = [];
-  for (const member of setup.party ?? []) {
+  for (const member of party) {
     const character = await createCharacter(member.owner.client, member, created.id);
     characters.push(character);
     await member.owner.client.addToRoster(created.id, character.id);
   }
-  const start = setup.start ?? characters.length > 0;
+  const start = setup.start ?? party.length > 0;
   const game = start
     ? await referee.client.startGame(created.id, {
         adventure_id: setup.adventure ?? ADVENTURES.bell,

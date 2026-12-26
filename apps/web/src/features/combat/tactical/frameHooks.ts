@@ -1,15 +1,13 @@
-/** Small hooks of the frame around the battle that read the table's rules for the grid. */
+/** Small hooks of the frame around the battle that read the game's rules for the grid. */
 import { useLayoutEffect } from 'react';
-import { useTableStore } from '@/app';
+import { useRulesInPlay, useTableStore } from '@/app';
 import { useIndividualInitiative } from './hooks';
 import { resetFrame, useFrame } from './frame';
 import { useTacticalUi } from './state';
 
 /** How the party's members share its turn under side initiative: in phases (the default) or a member at a time. */
 export function useSideTurns(): 'phases' | 'combatants' {
-  return useTableStore((s) =>
-    s.table?.settings.ruleset.tactical_side_turns === 'combatants' ? 'combatants' : 'phases',
-  );
+  return useRulesInPlay()?.tactical_side_turns === 'combatants' ? 'combatants' : 'phases';
 }
 
 /** Whether the party's members act together, in the phases of the party's turn, so no one of them stands out. */

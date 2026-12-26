@@ -319,7 +319,7 @@ describe('the groups in the feed (#232)', () => {
       }),
       goblins(),
     );
-    expect(initiative.text).toBe('The goblins win initiative and act first.');
+    expect(initiative.text).toBe('The goblins win initiative.');
     expect(initiative.detail).toBe('Party rolled 2. The goblins rolled 4.');
     expect(line({ event_type: 'evasion', code: 'encounter.evasion.failed' }, magCorrie())).toBe(
       'Mag Corrie gives chase.',

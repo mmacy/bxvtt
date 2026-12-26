@@ -1,4 +1,5 @@
 import type { TacticalView } from '@bxvtt/shared/bxapi';
+import { osrlibDefaultRuleset } from '@bxvtt/shared/protocol';
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShortcutLayer, useRefereeState, usePreferences, useTableUi } from '@/app';
@@ -66,6 +67,32 @@ describe('the order strip', () => {
       'Brenna, waiting',
     ]);
     expect(entries[0]).toHaveAttribute('aria-current', 'step');
+  });
+
+  it('follows the rules that the game started with, whatever the next game at the table plays by', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    if (snapshot.game === null) throw new Error('The fixture has no game.');
+    const rules = { ...osrlibDefaultRuleset(), combat_mode: 'tactical' } as const;
+    // A referee restored an old save with side initiative at a table whose next game has individual initiative.
+    snapshot.game.ruleset = rules;
+    snapshot.table.settings.ruleset = {
+      ...rules,
+      individual_initiative: true,
+      tactical_side_turns: 'combatants',
+    };
+    const view = viewOf(snapshot);
+    renderWithTable(
+      <>
+        <OrderStrip view={view} referee={null} />
+        <ActionBar aria-label="Battle">
+          <TacticalActions />
+        </ActionBar>
+      </>,
+      { snapshot },
+    );
+    const party = screen.getByRole('listitem', { name: 'Party, acting' });
+    expect(within(party).getByRole('list', { name: "Phases of the party's turn" })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Delay/ })).not.toBeInTheDocument();
   });
 
   it('says which round comes next between rounds, where the Battle tab does not already', () => {

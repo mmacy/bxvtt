@@ -28,7 +28,9 @@ const { token: refereeToken } = await referee.createUser('Ruth');
 const { token: playerToken } = await player.createUser('Sam');
 const table = await referee.createTable({ name: 'Thursday at the Drowned Bell' });
 await player.joinTable(table.invite_code);
-await referee.updateTable(table.id, { settings: { ruleset: { combat_mode: 'tactical' } } });
+await referee.updateTable(table.id, {
+  settings: { ruleset: { combat_mode: 'tactical', individual_initiative: false } },
+});
 
 /** Saves the snapshot each user would receive now. */
 async function capture(stage) {

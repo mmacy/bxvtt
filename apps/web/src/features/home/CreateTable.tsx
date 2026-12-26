@@ -37,7 +37,7 @@ function DefaultSettingsNote({ afterClear }: { afterClear: RefObject<HTMLElement
         onOpenChange={setConfirm}
         returnFocus={afterClear}
         title="Clear your default settings?"
-        description="New tables start with the standard settings. Your other tables keep theirs."
+        description="New tables use bxvtt's default settings. Your other tables keep theirs."
         confirmLabel="Clear default"
         tone="danger"
         onConfirm={async () => {

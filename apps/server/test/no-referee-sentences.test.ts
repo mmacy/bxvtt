@@ -13,6 +13,7 @@ import {
   TABLE_WORDS,
   viewHere,
   waitFor,
+  WITHOUT_A_MAP,
 } from './helpers';
 import { markedAdventure } from './no-referee-adventure';
 
@@ -137,8 +138,7 @@ const kill = (id: string, character_id: string, by = alice) =>
 const meet = async (combat_mode: 'abstract' | 'tactical' = 'abstract'): Promise<Game> => {
   const game = await gather();
   const { id } = game;
-  if (combat_mode === 'tactical')
-    await alice.client.updateTable(id, { settings: { ruleset: { combat_mode } } });
+  await alice.client.updateTable(id, { settings: { ruleset: { ...WITHOUT_A_MAP, combat_mode } } });
   await alice.client.startGame(id, { adventure_id: MILL, seed: 5 });
   await must(alice, id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
   await must(alice, id, EAST);
@@ -273,7 +273,8 @@ describe('every refusal in a game with no referee', () => {
       checkWords(inEncounter);
       expect(inEncounter.map(({ code }) => code)).toContain('not_in_battle');
       expect(inEncounter.map(({ detail }) => detail)).toContain('Alice plays Wren.');
-      await must(alice, id, { command_type: 'engage_battle' });
+      const { mode: fought } = await must(alice, id, { command_type: 'engage_battle' });
+      expect(fought).toBe(mode === 'tactical' ? 'tactical' : 'battle');
       checkWords(await refuseAll(id, FIGHT, WREN));
       checkWords(await refuseAll(id, FIGHT));
       if (mode === 'tactical') {

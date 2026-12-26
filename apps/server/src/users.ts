@@ -12,7 +12,7 @@ import type { Context } from './context';
 import type { Database, Row } from './db';
 import { num, str, strOrNull } from './db';
 import type { NewTableSettings } from './rulesets';
-import { newTableSettings } from './rulesets';
+import { newTableSettings, savedDefaultRuleset } from './rulesets';
 import { ApiError, parseBody } from './errors';
 import { clearOwnerFromSaves } from './game/seats';
 import { newId, now } from './ids';
@@ -96,9 +96,9 @@ export class UserStore {
 
 /**
  * The default settings a user's new tables start with, as a file the user stored, read again on each use with
- * `readSettingsObject`. A setting the stored file lacks takes the built-in value, and a rule or value that this
- * server no longer knows falls away, so a default that an older server stored never stops a table from being
- * created. A file this server can't read at all counts as no default.
+ * `readSettingsObject`. A setting the stored file lacks takes the built-in value, a rule it lacks takes the value of
+ * `savedDefaultRuleset`, and a rule or value that this server no longer knows falls away, so a default that an older
+ * server stored never stops a table from being created. A file this server can't read at all counts as no default.
  */
 export class TableDefaultsStore {
   /**
@@ -123,7 +123,7 @@ export class TableDefaultsStore {
       return null;
     }
     const read = readSettingsObject(stored);
-    return read.kind === 'ok' ? newTableSettings(read.patch) : null;
+    return read.kind === 'ok' ? newTableSettings(read.patch, savedDefaultRuleset()) : null;
   }
 
   /**
