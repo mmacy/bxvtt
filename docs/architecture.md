@@ -305,14 +305,23 @@ The server keeps absences in memory. After a restart, nobody has stepped away, e
 
 ### What people see of each other
 
-Nobody leads the party, so the server tells everyone in the game what the others are doing. `ActivityService` in `apps/server/src/activities.ts` keeps one notice for each person in memory, and never stores it. There are two kinds:
+Nobody leads the party, so the server tells everyone in the game what the others are doing. `ActivityService` in `apps/server/src/activities.ts` keeps one notice for each person in memory, and never stores it. There are three kinds:
 
 - **A walk:** the level, and a room that the party has entered, a known staircase or other transition, the way back to town, or a square on the party's map.
 - **A place in town:** the page for the outfitter, the temple, selling treasure, or retainers, and the entry of `town_offered_services` that names it.
+- **A friend's orders:** in a battle on a grid, the party members whose orders the person gives because nobody here plays them.
 
-A notice contains only IDs and positions, and the server relays one only when the player view already shows what it names. A walk to any other place gets the same refusal whether the place exists or not, so nobody can use a walk to look for rooms. Each person receives the notices of the others and never their own.
+A notice contains only IDs and positions, and the server relays one only when the player view already shows what it names. A walk to any other place gets the same refusal whether the place exists or not, so nobody can use a walk to look for rooms. Each person receives the notices of the others, and never their own walk or place. Orders go to everyone, the person who has them too.
 
 A notice ends when the person's browser says so, when the connection that opened it closes (for a walk, the last connection of the browser that sends the steps, because a person can be signed in at several), when the person goes away, when the game makes it untrue (the party leaves the town or the level, or a fight starts), and 10 seconds after its last renewal.
+
+**One person at a time gives the orders of a friend who is away.** On the member's turn, the action bar of each person who may stand in for the player has **Give orders**, and that browser sends an `orders` activity with the member's ID. The server handles one message at a time, so of two people who press together the first has the orders, and every browser hears who that is. Each browser shows the member's choices only to that person (`apps/web/src/features/combat/tactical/friendOrders.ts`), and the others have **Take over**, which names the person whom they take the orders from. When two people take over from the same person, the first has the orders.
+
+- The orders of one member of a friend who is away cover all of that friend's members, until the battle ends. For a member with no player, and one whom the round has waited long for, they cover that member.
+- The server gives a person only members whom `rulingOnOrder` lets them stand in for, and takes a member back when the friend returns. Unlike a place in town, orders don't end when a connection closes, so a browser that reconnects within 10 seconds keeps them.
+- A browser takes the orders without a press when nobody else who is present could stand in. A person who is the only member of the game sends nothing.
+- Between rounds, anyone who may stand in can declare for a member whose orders nobody has.
+- The notice decides only what the screens show. `checkMayOrder` still accepts an order from anyone who may stand in, and the check of the game's revision settles two orders that cross.
 
 **A walk is a series of ordinary commands.** The browser sends the same `walk`, with an ID that it makes up, in each `move_party` and `open_door` of the walk. The first step starts the notice and each later step renews it. Any member can stop the walk. The server then remembers that the walk is over, and refuses every later step that has its ID with `walk_stopped`. It checks the ID under the table's lock before it sends the step to `bxapi`, so a browser that ignores the stop can't continue that walk. The same check ends a walk after someone else acts for the party, and after `bxapi` refuses a step. The browser finds the way over the squares and edges of the player view (`apps/web/src/features/explore/route.ts`), sends one step at a time, and reads each result before the next step (`useWalk.ts`). It never decides whether a step is legal. At a table with a referee the server ignores `walk` and `stop_walk`: each step is an ordinary move that needs permission to move the party, nobody else gets a notice, and nobody else can stop the walk. The browser ends such a walk itself when the game's revision moves on without it. A step without a `walk` is an ordinary move, which anyone who may act for the party can make at any time. A person who stepped away can't walk the party until they come back.
 

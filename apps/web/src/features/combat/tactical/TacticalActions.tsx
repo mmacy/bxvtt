@@ -351,7 +351,7 @@ export function TacticalActions() {
           ref={turnButton}
           label={holder === null ? 'Give orders' : 'Take over'}
           keepLabel
-          icon="hand"
+          icon="user"
           secondary={holder === null}
           onClick={() => takeOrders(toTake, holder)}
         />
