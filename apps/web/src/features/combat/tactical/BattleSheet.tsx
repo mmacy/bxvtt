@@ -5,7 +5,7 @@
  * rounds when one of them has something to declare.
  */
 import { useEffect } from 'react';
-import { Badge, IconButton, useMediaQuery, breakpoints } from '@/ui';
+import { Badge, ConditionChip, IconButton, useMediaQuery, breakpoints } from '@/ui';
 import { conditionLabel } from '@bxvtt/shared/text';
 import { BattleBody, BattleHeading } from './BattleTab';
 import { CONFUSED } from '../confusion';
@@ -50,7 +50,9 @@ function Peek() {
       {member && (
         <p className={styles.peekMember}>
           <strong>{member.name}</strong>
-          {status === 'played' ? (
+          {person?.dead ? (
+            <ConditionChip label="Dead" tone="harm" icon="skull" />
+          ) : status === 'played' ? (
             <Badge tone="warning">{STATUS_LABELS.played}</Badge>
           ) : confused && !person.deserting ? (
             <Badge tone="warning">{STATUS_LABELS.confused}</Badge>

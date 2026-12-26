@@ -11,11 +11,12 @@ import { BattleSheet } from './BattleSheet';
 import { BattleTab } from './BattleTab';
 import { resetFrame, useFrame } from './frame';
 import { OrderStrip } from './OrderStrip';
-import { useTacticalView } from './hooks';
+import { useTacticalSelection, useTacticalView } from './hooks';
 import { useResetFrame } from './frameHooks';
 import type { Strip } from './order';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalActions } from './TacticalActions';
+import { TacticalShortcuts } from './TacticalShortcuts';
 
 function viewOf(snapshot: Snapshot): TacticalView {
   const view = snapshot.game?.view.encounter?.tactical;
@@ -283,6 +284,96 @@ describe('members and spectators', () => {
     for (const seat of snapshot.game?.seats ?? []) seat.user_id = 'someone-else';
     renderWithTable(<BattleTab />, { snapshot });
     expect(screen.getByText("You don't have a character in this battle.")).toBeInTheDocument();
+    // They can still read anyone's card, which has nothing to press.
+    act(() => useTacticalUi.getState().setSelected('character-0002'));
+    const card = within(screen.getByRole('region', { name: "Wren's turn" }));
+    expect(card.getByRole('heading', { name: 'Wren' })).toBeInTheDocument();
+    expect(card.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  describe('with the selection of the stage', () => {
+    /** The Battle tab with the hook that the stage runs to keep a member selected. */
+    function Screen() {
+      useTacticalSelection();
+      return (
+        <>
+          <ShortcutLayer />
+          <TacticalShortcuts />
+          <BattleTab />
+        </>
+      );
+    }
+    const row = (name: string) =>
+      within(screen.getByRole('region', { name: 'Party' })).getByRole('button', {
+        name: new RegExp(`^${name}(,|$)`),
+      });
+    /** Takes a member off the field: dead, or gone by an exit. */
+    function without(snapshot: Snapshot, id: string, how: 'dead' | 'left'): Snapshot {
+      const next = structuredClone(snapshot);
+      const view = viewOf(next);
+      view.combatants = view.combatants.filter((combatant) => combatant.id !== id);
+      view.acting = view.acting.filter((entry) => entry !== id);
+      if (how === 'left') view.left = [...view.left, id];
+      const member = next.game?.view.party.find((entry) => entry.id === id);
+      if (how === 'dead' && member) Object.assign(member, { current_hp: 0, conditions: ['dead'] });
+      return next;
+    }
+
+    it.each(['dead', 'left'] as const)(
+      'shows the card of a %s member, with nothing to press',
+      async (how) => {
+        const snapshot = without(fixtureSnapshot('tactical-round', 'player'), 'character-0002', how);
+        const { user } = renderWithTable(<Screen />, { snapshot });
+        expect(useTacticalUi.getState().selected).toBe('character-0001');
+        await user.click(row('Wren'));
+        expect(row('Wren')).toHaveAttribute('aria-pressed', 'true');
+        const card = within(screen.getByRole('region', { name: "Wren's turn" }));
+        expect(card.getByRole('heading', { name: 'Wren' })).toBeInTheDocument();
+        expect(card.queryByRole('button')).not.toBeInTheDocument();
+        // One key goes back to the character who acts.
+        await user.keyboard('a');
+        expect(useTacticalUi.getState().selected).toBe('character-0001');
+      },
+    );
+
+    it('moves on from the selected member when they fall', () => {
+      const snapshot = fixtureSnapshot('tactical-round', 'player');
+      const { store } = renderWithTable(<Screen />, { snapshot });
+      expect(useTacticalUi.getState().selected).toBe('character-0001');
+      const after = without(snapshot, 'character-0001', 'dead');
+      act(() => store.setState({ game: after.game }));
+      expect(useTacticalUi.getState().selected).not.toBeNull();
+      expect(useTacticalUi.getState().selected).not.toBe('character-0001');
+    });
+  });
+
+  it("lists the dead last, and lets a person whose characters are all dead read a friend's card", async () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const view = viewOf(snapshot);
+    const party = snapshot.game?.view.party ?? [];
+    const userId = snapshot.user?.id;
+    const dead = party.filter((member) =>
+      snapshot.game?.seats.some((seat) => seat.member_id === member.id && seat.user_id === userId),
+    );
+    const living = party.filter((member) => !dead.includes(member));
+    expect(party.indexOf(dead[0] as (typeof party)[number])).toBe(0);
+    for (const member of dead) Object.assign(member, { current_hp: 0, conditions: ['dead'] });
+    const fell = new Set(dead.map((member) => member.id));
+    view.combatants = view.combatants.filter((combatant) => !fell.has(combatant.id));
+    view.acting = view.acting.filter((id) => !fell.has(id));
+    const { user } = renderWithTable(<BattleTab />, { snapshot });
+    expect(screen.queryByText("You don't have a character in this battle.")).not.toBeInTheDocument();
+    const list = within(screen.getByRole('region', { name: 'Party' }));
+    expect(
+      list
+        .getAllByRole('button', { name: /character sheet$/ })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual([...living, ...dead].map((member) => `Open ${member.name}'s character sheet`));
+    const friend = living[0]?.name ?? '';
+    await user.click(list.getByRole('button', { name: new RegExp(`^${friend}`) }));
+    const card = within(screen.getByRole('region', { name: `${friend}'s turn` }));
+    expect(card.getByRole('heading', { name: friend })).toBeInTheDocument();
+    expect(card.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('has no row of chips, and each Party row selects its member with the status badge on the row', async () => {

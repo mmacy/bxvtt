@@ -3,7 +3,12 @@
  * spell or an item. The pick, the menu of choices at a square, and the confirmation that waits for a yes live here,
  * apart from the battle's own interface state, because they belong to this browser and to this one member's turn.
  */
-import type { SpellModeView, TacticalMagicOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import type {
+  PlayerView,
+  SpellModeView,
+  TacticalMagicOption,
+  TacticalTurnPreview,
+} from '@bxvtt/shared/bxapi';
 import {
   spellSide,
   type CatalogUsage,
@@ -31,6 +36,8 @@ export interface Pick {
   base: TacticalActionBody;
   /** The creatures a target or a multi-target pick may choose, from the option. Empty for an aim. */
   candidates: readonly string[];
+  /** Who stood on the field when the pick began. One of them who dies leaves the pick, although a spell can take a body. */
+  standing: readonly string[];
   /** For several targets: how many, or `null` for as many as the spell takes. */
   want: number | null;
   /** Whether a creature may be chosen again, as a spell with one missile for each target allows. */
@@ -54,12 +61,18 @@ export interface SquareMenu {
 interface PickState {
   pick: Pick | null;
   startPick: (pick: Pick) => void;
+  /** Puts a newer form of the pick in its place, from {@link refreshPick}, and keeps the aim and the cursor. */
+  updatePick: (pick: Pick) => void;
   cancelPick: () => void;
   setPicks: (picks: readonly string[]) => void;
   setStart: (start: Square | null) => void;
   /** The square the aim is on: the pointer's last square on the board, or the keyboard cursor's. */
   aim: Square | null;
+  /** Moves the aim, which the cursor then appears on, unless it moves too. */
   setAim: (aim: Square | null) => void;
+  /** The square the keyboard cursor was on last in this pick, where it appears when the board takes focus again. */
+  at: Square | null;
+  setAt: (at: Square | null) => void;
   menu: SquareMenu | null;
   openMenu: (menu: SquareMenu | null) => void;
   confirmation: Confirmation | null;
@@ -71,8 +84,9 @@ interface PickState {
 
 export const usePickState = create<PickState>()((set) => ({
   pick: null,
-  startPick: (pick) => set({ pick, aim: null, area: null }),
-  cancelPick: () => set({ pick: null, aim: null, area: null }),
+  startPick: (pick) => set({ pick, aim: null, at: null, area: null }),
+  updatePick: (pick) => set({ pick }),
+  cancelPick: () => set({ pick: null, aim: null, at: null, area: null }),
   setPicks: (picks) => set((state) => (state.pick ? { pick: { ...state.pick, picks } } : state)),
   setStart: (start) => set((state) => (state.pick ? { pick: { ...state.pick, start } } : state)),
   aim: null,
@@ -81,8 +95,10 @@ export const usePickState = create<PickState>()((set) => ({
       const was = state.aim;
       if (was === aim || (was !== null && aim !== null && keyOfSquare(was) === keyOfSquare(aim)))
         return state;
-      return { aim };
+      return { aim, at: null };
     }),
+  at: null,
+  setAt: (at) => set({ at }),
   menu: null,
   openMenu: (menu) => set({ menu }),
   confirmation: null,
@@ -93,7 +109,7 @@ export const usePickState = create<PickState>()((set) => ({
 
 /** Clears the pick, the menu, and the confirmation, when the battle ends and in tests. */
 export function resetPickState(): void {
-  usePickState.setState({ pick: null, aim: null, menu: null, confirmation: null, area: null });
+  usePickState.setState({ pick: null, aim: null, at: null, menu: null, confirmation: null, area: null });
 }
 
 // The area preview's action ---------------------------------------------------------------------------------
@@ -167,9 +183,68 @@ export function pickCommit(
   };
 }
 
-/** Whether the member's turn still offers the option the pick came from. */
-export function stillOffered(pick: Pick, preview: TacticalTurnPreview | undefined): boolean {
-  return offersMagic(preview, pick.option);
+/** The IDs of the party's dead, the companions whom the referee controls included. They have no figure on the board. */
+export function deadOf(view: PlayerView | null | undefined): ReadonlySet<string> {
+  const people = [...(view?.party ?? []), ...(view?.companions ?? [])];
+  return new Set(people.filter((one) => one.conditions.includes('dead')).map((one) => one.id));
+}
+
+/**
+ * The creatures that a pick on the board offers for an option: its targets, without the party's dead, whom a menu
+ * offers by name.
+ *
+ * bxapi lists targets only for creatures that an option accepts alone. A spell that takes several has none listed, so the
+ * pick offers every monster in the battle, and the area preview refuses a wrong choice.
+ */
+export function pickCandidates(
+  option: TacticalMagicOption,
+  combatants: readonly { id: string; side: string }[],
+  dead: ReadonlySet<string>,
+): readonly string[] {
+  if (option.targets.length > 0) return option.targets.filter((id) => !dead.has(id));
+  return combatants.filter((one) => one.side === 'monsters').map((one) => one.id);
+}
+
+/**
+ * The pick as the member's latest turn offers it. A creature that the turn no longer offers, such as one that died,
+ * leaves the pick. It is the same object when nothing changed, and `null` when the option is gone or has nobody left.
+ */
+export function refreshPick(
+  pick: Pick,
+  preview: TacticalTurnPreview | undefined,
+  combatants: readonly { id: string; side: string }[],
+  dead: ReadonlySet<string>,
+): Pick | null {
+  const option = findMagic(preview, pick.option);
+  if (option === undefined) return null;
+  if (pick.kind === 'aim') return pick;
+  const now = new Set(combatants.map((one) => one.id));
+  const candidates = pickCandidates(option, combatants, dead).filter(
+    (id) => !pick.standing.includes(id) || now.has(id),
+  );
+  if (
+    candidates.length === pick.candidates.length &&
+    candidates.every((id, at) => id === pick.candidates[at])
+  )
+    return pick;
+  if (candidates.length === 0) return null;
+  return { ...pick, candidates, picks: pick.picks.filter((id) => candidates.includes(id)) };
+}
+
+/** The usable option of a turn that is the wanted one, which can come from an older turn. */
+function findMagic(
+  preview: TacticalTurnPreview | undefined,
+  wanted: TacticalMagicOption,
+): TacticalMagicOption | undefined {
+  return preview?.magic.find(
+    (option) =>
+      option.action === wanted.action &&
+      (option.spell_id ?? null) === (wanted.spell_id ?? null) &&
+      (option.spell_mode ?? null) === (wanted.spell_mode ?? null) &&
+      Boolean(option.reversed) === Boolean(wanted.reversed) &&
+      (option.item_id ?? null) === (wanted.item_id ?? null) &&
+      usable(option),
+  );
 }
 
 /**
@@ -184,18 +259,8 @@ export function offersMagic(
   wanted: TacticalMagicOption,
   target?: string,
 ): boolean {
-  return (
-    preview?.magic.some(
-      (option) =>
-        option.action === wanted.action &&
-        (option.spell_id ?? null) === (wanted.spell_id ?? null) &&
-        (option.spell_mode ?? null) === (wanted.spell_mode ?? null) &&
-        Boolean(option.reversed) === Boolean(wanted.reversed) &&
-        (option.item_id ?? null) === (wanted.item_id ?? null) &&
-        (target === undefined || option.targets.includes(target)) &&
-        usable(option),
-    ) ?? false
-  );
+  const option = findMagic(preview, wanted);
+  return option !== undefined && (target === undefined || option.targets.includes(target));
 }
 
 /** Adds a creature to a multi-target pick, or takes one out. Returns the new list. */
@@ -300,6 +365,20 @@ export function pickStartSquare(
     .filter((entry) => entry.id !== pick.memberId)
     .sort((a, b) => distance(a.square) - distance(b.square));
   return nearest?.square ?? (side === 'party' ? own : null);
+}
+
+/**
+ * Where the keyboard cursor appears when the board takes focus while a pick waits: on the square that it was on last, or
+ * on the aim when the pointer has moved that since. With neither it is `null`, so no cursor shows and Enter casts nothing by
+ * surprise. It is `undefined` with no pick, when the board starts the cursor on the selected member.
+ */
+export function pickCursor(
+  pick: Pick | null,
+  aim: Square | null,
+  at: Square | null,
+): Square | null | undefined {
+  if (!pick) return undefined;
+  return at ?? (pick.kind === 'aim' ? aim : null);
 }
 
 /** What Enter does at the aimed square: "Enter casts here." for a spell, and "Enter uses the wand here." for an item. */

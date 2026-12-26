@@ -231,6 +231,7 @@ describe('an area aimed on the board', () => {
         name: 'wand of fire balls',
         base: { character_id: 'character-0001', action: 'use_item', item_id: 'wand_of_fire_balls' },
         candidates: [],
+        standing: [],
         want: null,
         repeat: false,
         picks: [],
@@ -353,7 +354,7 @@ describe("the cursor of a spell's pick", () => {
   async function casting(
     effect: Record<string, unknown>,
     targets: string[],
-    aim: { kind: 'point'; range_feet: number } | null = null,
+    aim: { kind: 'point'; range_feet: number } | { kind: 'direction' } | null = null,
     pointed: [number, number] | null = null,
     change: ((snapshot: Snapshot) => void) | null = null,
   ) {
@@ -396,7 +397,7 @@ describe("the cursor of a spell's pick", () => {
       affected: [],
       unavailable: false,
     });
-    const { user } = renderWithTable(
+    const { user, store } = renderWithTable(
       <>
         <TacticalStage />
         <PickKeys />
@@ -417,7 +418,7 @@ describe("the cursor of a spell's pick", () => {
           .getByRole('application')
           .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       });
-    return { api, enter, cursor: () => useTacticalUi.getState().board?.cursor };
+    return { api, store, enter, cursor: () => useTacticalUi.getState().board?.cursor };
   }
 
   it('starts a harmful spell on a monster, and Enter casts it there', async () => {
@@ -443,6 +444,93 @@ describe("the cursor of a spell's pick", () => {
     const { cursor } = await casting(effect, [], { kind: 'point', range_feet: 240 });
     await waitFor(() => expect(cursor()).toEqual(square));
     expect(usePickState.getState().aim).toEqual(square);
+  });
+
+  /** Tab away from the board and back, or another window and back: the board loses focus and takes it again. */
+  function leaveAndReturn() {
+    const board = screen.getByRole('application');
+    act(() => board.blur());
+    expect(useTacticalUi.getState().board?.cursor).toBeNull();
+    act(() => board.focus());
+  }
+
+  const arrow = (key: string) =>
+    act(() => {
+      screen
+        .getByRole('application')
+        .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    });
+
+  it('stays on its square when the board loses focus and takes it again', async () => {
+    const { api, enter, cursor } = await casting({ kind: 'condition', condition: 'asleep' }, FOES);
+    arrow('ArrowDown');
+    expect(cursor()).toEqual([16, 19]);
+    leaveAndReturn();
+    expect(cursor()).toEqual([16, 19]);
+    enter();
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ action: { targets: ['monster-0002'] } });
+  });
+
+  it('keeps the aim when the board loses focus and takes it again', async () => {
+    const { cursor } = await casting({ kind: 'damage' }, [], { kind: 'point', range_feet: 240 });
+    await waitFor(() => expect(cursor()).toEqual([16, 19]));
+    arrow('ArrowUp');
+    leaveAndReturn();
+    expect(cursor()).toEqual([16, 18]);
+    expect(usePickState.getState().aim).toEqual([16, 18]);
+    // The pointer moves the aim too, and the cursor comes back to that square.
+    act(() => usePickState.getState().setAim([15, 20]));
+    leaveAndReturn();
+    expect(cursor()).toEqual([15, 20]);
+    expect(usePickState.getState().aim).toEqual([15, 20]);
+  });
+
+  it('keeps a cone aimed past the edge of the field, where the cursor cannot go', async () => {
+    const { cursor } = await casting({ kind: 'damage' }, [], { kind: 'direction' });
+    act(() => usePickState.getState().setAim([-5, 20]));
+    leaveAndReturn();
+    expect(cursor()).toBeNull();
+    expect(usePickState.getState().aim).toEqual([-5, 20]);
+  });
+
+  /** The first goblin dies, and the spell takes the other one alone. */
+  function goblinDies(store: ReturnType<typeof renderWithTable>['store']) {
+    store.setState((was) => {
+      const [game, tactical] = [structuredClone(was.game), structuredClone(was.tactical)];
+      const field = game?.view.encounter?.tactical;
+      const [option] = tactical?.turns['character-0001']?.magic ?? [];
+      if (!game || !field || !option) throw new Error('The battle is gone.');
+      field.combatants = field.combatants.filter(({ id }) => id !== 'monster-0001');
+      field.bodies = [{ id: 'monster-0001', group_id: 'group-0001', square: [16, 18] }];
+      option.targets = ['monster-0002'];
+      return { game, tactical };
+    });
+  }
+
+  it('casts nothing at a target who died while the board had no focus', async () => {
+    const { api, enter, cursor, store } = await casting({ kind: 'condition', condition: 'asleep' }, FOES);
+    expect(cursor()).toEqual([16, 18]);
+    act(() => screen.getByRole('application').blur());
+    act(() => goblinDies(store));
+    act(() => screen.getByRole('application').focus());
+    expect(cursor()).toEqual([16, 18]);
+    await waitFor(() => expect(screen.getByTestId('board-announcement')).toHaveTextContent(/^Body of/));
+    expect(screen.getByTestId('board-announcement')).not.toHaveTextContent('Enter casts');
+    expect(usePickState.getState().pick?.candidates).toEqual(['monster-0002']);
+    enter();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it('casts nothing at a target who died a moment ago, before the screen shows it', async () => {
+    const { api, enter, store } = await casting({ kind: 'condition', condition: 'asleep' }, FOES);
+    act(() => {
+      goblinDies(store);
+      enter();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.sendCommand).not.toHaveBeenCalled();
   });
 
   it('keeps an aim chosen before the board takes focus', async () => {
