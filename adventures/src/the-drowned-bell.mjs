@@ -163,7 +163,7 @@ level1
     description_when: [
       {
         condition: keyedGroup(DUNGEON, 1, 'guardroom', 'gone'),
-        text: 'Straw pallets, a cookfire built from broken pews, and a war banner nailed to the wall: a red thumbprint on grey sacking. The goblins of the Red Thumbs kept a watch here, when they remembered to. Doors lead north and east.',
+        text: 'Straw pallets, a cookfire built from broken pews, and a war banner nailed to the wall: a red thumbprint on grey sacking. The goblins of the Red Thumbs kept watch here when they remembered to. Doors lead north and east.',
       },
     ],
     referee_notes:
@@ -305,7 +305,7 @@ level1
           "The key's bow is shaped like a bell. It opens the iron-banded oak door with the bell-shaped keyhole on level 2.",
         description: 'A heavy hasp holds the lid shut, and blade marks score the iron around it.',
         description_emptied:
-          'The lid stands open on an empty chest, and blade marks score the iron around its hasp.',
+          'The lid of the empty chest stands open. Blade marks score the iron around the hasp.',
         item_ids: ['priors_iron_key'],
         coins: { gp: 120, ep: 40 },
         valuables: [valuable('gem', 'Moonstone', 50)],
@@ -321,7 +321,7 @@ level1
     description_when: [
       {
         condition: trapState(DUNGEON, 1, 'scriptorium', 'sprung'),
-        text: 'Writing desks stand in rows under a ceiling that has partly fallen in. The loose blocks lie among the desks where they fell, and torn roots hang from the ground above. Torn pages lie pasted to the floor by damp.',
+        text: 'Writing desks stand in rows under a ceiling that has partly fallen in. Blocks lie among the desks, and the broken ends of roots hang overhead. Torn pages lie pasted to the floor by damp.',
       },
     ],
     referee_notes:
@@ -342,7 +342,7 @@ level1
         description:
           'Under a fallen desk lies a psalter with covers of gilded silver. The pages are ruined, but the covers are worth something.',
         description_emptied:
-          'Under a fallen desk lie the ruined pages of a psalter, stripped of their covers.',
+          'The ruined pages of a psalter lie under a fallen desk. The covers have been stripped off.',
         valuables: [valuable('jewellery', 'Pair of gilt psalter covers', 80, 30)],
       },
     ],
@@ -379,7 +379,7 @@ level1
     description_when: [
       {
         condition: keyedGroup(DUNGEON, 1, 'drain_warren', 'gone'),
-        text: 'A low cave dug out of the old drains of the priory and hung with eel traps and drying fish. Small fires smoke in clay pots. The kobolds who lived here are gone.',
+        text: 'A low cave dug out of the old drains of the priory and hung with eel traps and drying fish. Small fires smoke in clay pots. The kobolds are gone.',
       },
     ],
     referee_notes:
@@ -637,7 +637,7 @@ level2
     description_when: [
       {
         condition: flagEquals('priory.hand', 'taken'),
-        text: 'A small vault walled in cracked blue tile. On a marble shelf sits an empty casket of silver and crystal. A heavy chest stands below the shelf.',
+        text: 'A small vault walled in cracked blue tile. A marble shelf holds an empty casket of silver and crystal. A heavy chest stands below the shelf.',
       },
     ],
     referee_notes:
@@ -672,7 +672,7 @@ level2
     description_when: [
       {
         condition: trapState(DUNGEON, 2, 'sunken_flags', 'sprung'),
-        text: 'The processional way dips here, and the flagstones in the middle have dropped into a shallow pit where the ground beneath them washed away.',
+        text: 'The processional way dips here. The flagstones in the middle have sunk into a shallow pit. The earth beneath them has washed away.',
       },
     ],
     referee_notes:
@@ -722,11 +722,11 @@ level2
     id: 'sluice_room',
     name: 'Sluice room',
     description:
-      'A great wooden winch fills this room. Its chains run down through a slot in the floor, drawn tight, and you can hear water pressing against something below. The iron pawl that holds the winch is rusted almost through.',
+      'A great wooden winch fills this room. The chains run through a slot in the floor, drawn tight. You hear water beating against something below. The iron pawl that holds the winch is rusted almost through.',
     description_when: [
       {
         condition: flagEquals('priory.sluice', 'open'),
-        text: 'A great wooden winch fills this room. Its chains have run out through a slot in the floor, and you can hear water moving below. The iron pawl that held the winch has snapped.',
+        text: 'A great wooden winch fills this room. Its chains have run out through a slot in the floor. You hear water moving below. The iron pawl that held the winch has snapped.',
       },
     ],
     referee_notes:
@@ -937,11 +937,11 @@ level3
         id: 'sluice_gate',
         kind: 'custom',
         description:
-          'An iron sluice gate closes the foot of the stair. Black water weeps around its edges, and chains run from it up into the roof.',
+          'An iron sluice gate closes the foot of the stair. Black water seeps round its edges. Chains run from the gate up into the roof.',
         description_when: [
           {
             condition: flagEquals('priory.sluice', 'open'),
-            text: 'An iron sluice gate stands open at the foot of the stair, hung with weed.',
+            text: 'An iron sluice gate stands open at the foot of the stair. Weed hangs from the gate.',
           },
         ],
       },
@@ -955,7 +955,7 @@ level3
     description_when: [
       {
         condition: keyedGroup(DUNGEON, 3, 'drowned_nave', 'gone'),
-        text: 'The lower church of the priory, sunk when the tower fell. Water stands knee-deep between thick pillars, and pews float upside down in it.',
+        text: 'The lower church of the priory, sunk when the tower fell. Water stands knee-deep between thick pillars. Pews float upside down.',
       },
     ],
     referee_notes:
@@ -1030,7 +1030,7 @@ level3
         id: 'key_stone',
         kind: 'construction_trick',
         description:
-          'The ramp of fallen masonry looks ready to slide, but every block is wedged fast against the next. It has settled, and it bears your weight.',
+          'The ramp of fallen masonry looks ready to slide. The blocks have settled, each wedged fast against the next. The ramp bears your weight.',
       },
     ],
   })
@@ -1134,7 +1134,7 @@ level3
     to_position: [19, 16],
     to_facing: 'north',
     requires: gate(flagEquals('priory.sluice', 'open'), {
-      refusal: 'An iron sluice gate closes the foot of the stair, and black water weeps around its edges.',
+      refusal: 'An iron sluice gate closes the foot of the stair. Black water seeps round its edges.',
     }),
   })
   .transition({
@@ -1482,7 +1482,7 @@ const payload = {
   town: {
     name: 'Hollin Ferry',
     description:
-      "A huddle of reed-thatched houses and smokehouses on the shore of the Grey Mere. A flat-bottomed ferry crosses to Corvane's Holm and back. The temple of the Lantern stands at the top of the street, and its own bell has hung silent since the drowned bell began to toll.",
+      "A huddle of reed-thatched houses and smokehouses on the shore of the Grey Mere. A flat-bottomed ferry crosses to Corvane's Holm and back. The temple of the Lantern stands at the top of the street. Its bell has hung silent since the drowned bell began to toll.",
     // Each place has a card of its own, so there is no line for it.
     services: [],
     offered_services: [
@@ -1542,7 +1542,7 @@ const payload = {
             shown_when: [flagEquals('priory.gashnak', 'beaten')],
             narrative: {
               success:
-                'Wat drinks before he talks. "I saw them at dusk, on the old causeway. Two, in robes, up to their knees and in no hurry." He wipes his mouth. "Little scaly folk live in the priory drains. They were there before the flood, and they never robbed a trap of mine. One-Ear\'s goblins did that, and now they have no One-Ear."',
+                'Wat drinks before he talks. "I saw them at dusk, on the old causeway. Two, in robes, up to their knees and in no hurry." He wipes his mouth. "Little scaly folk live in the priory drains. They were there before the flood, and they never robbed a trap of mine. One-Ear\'s goblins did that. They have no chief now."',
             },
           }),
         ],
@@ -1704,7 +1704,7 @@ const payload = {
         fired:
           "The kobolds will talk if the party lets them. They know where the Hand lies, that the prior's key went into Gashnak's chest, and how to drain the flooded stair.",
         journal:
-          "The kobolds jabber in broken Common: Red Thumbs steal their eels. The big-bell man lies under the water. The brothers' shining hand sleeps under the old prior's room, and his key went into the goblin chief's box.",
+          "The kobolds jabber in broken Common. The Red Thumbs steal their eels. The man of the great bell lies under the water. The brothers' shining hand sleeps beneath the old prior's room. The prior's key went into the goblin chief's box.",
       },
       {
         conditions: [
@@ -1736,7 +1736,7 @@ const payload = {
         fired:
           "Osric Penn is free. He won't fight, and he leaves the party when it gets back to Hollin Ferry.",
         journal:
-          'You cut the ropes from Osric Penn, a pilgrim the Red Thumbs dragged off the ferry nine days ago. He has lain listening to the bell ever since, and he asks you to see him safe to Hollin Ferry.',
+          'You cut Osric Penn free of his ropes. The Red Thumbs dragged the pilgrim off the ferry nine days ago. He has lain listening to the bell ever since. He asks you to see him safe to Hollin Ferry.',
       },
     ),
     triggerSpec(
@@ -1770,7 +1770,7 @@ const payload = {
         fired:
           'The sluice has run. The flooded stair is now open, and so is the gate between the sluice room and the cistern.',
         journal:
-          'The rotten pawl snaps, and the bars tear out of your hands. The winch spins, the chains roar down through the floor, and somewhere to the east a great mass of water drains away with a long, sucking groan. The gate in the east wall stands open.',
+          'The rotten pawl snaps. The bars tear free of your hands as the winch spins. Chains roar down through the floor. Somewhere to the east, a great body of water drains away with a long, sucking groan. The gate in the east wall stands open.',
       },
     ),
     triggerSpec(
@@ -1837,7 +1837,7 @@ const payload = {
         fired:
           "The prior is destroyed or turned, and the bell falls silent for good. Every skeleton and zombie of the priory crumbles where it stands. The bone hall, the brothers' crypt, the founders' tomb, the drowned nave, and the bell pit are clear, and the dead no longer wander. Monsters removed this way give no experience. The ghoul is not one of them.",
         journal:
-          'The drowned prior sinks into the black water, and for the first time since you landed, the bell is silent. All over the Holm, the dead he called from their graves crumble where they stand.',
+          'The drowned prior sinks into the black water. For the first time since you landed, the bell is silent. All over the Holm, the dead he called from their graves crumble where they stand.',
       },
     ),
     doorFreed('bone_hall_door_freed', 1, 'bone_hall', [[[20, 22], 'east']]),
@@ -1891,7 +1891,7 @@ const payload = {
       concludes_adventure: false,
       narrative: narrative({
         offer:
-          'Reeve Tamsin Hale has posted a bounty on the ferry house door: 100 gp to whoever rids the Holm of Gashnak One-Ear, the hobgoblin whose goblins rob the ferry and the eel traps.',
+          'Reeve Tamsin Hale has posted a bounty on the ferry house door. She offers 100 gp to whoever rids the Holm of the hobgoblin Gashnak One-Ear. His goblins rob the ferry and the eel traps.',
         completion: 'The reeve counts out the bounty and shakes each of your hands.',
       }),
     },
@@ -1975,7 +1975,7 @@ const payload = {
             reveal_when: clause(areaEntered(2, 'priors_study')),
             narrative: {
               offer:
-                "The letter on the prior's desk was never sent. In it, Hadric Vole wrote that he would not leave Mercy, his great bell. He never did, and he is the one who rings her.",
+                "The unsent letter lies on the prior's desk. Hadric Vole wrote that he would not leave Mercy, his great bell. He never left. He still rings her.",
               progress: 'Prior Hadric Vole lies still at last.',
             },
           },

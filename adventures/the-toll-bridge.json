@@ -1682,7 +1682,7 @@
                       "key": "bridge.clerk",
                       "value": "beaten"
                     },
-                    "text": "A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. The chair behind the desk is empty, and a bandit with a crossbow stands beside it. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above."
+                    "text": "A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. The chair behind the desk is empty. A bandit with a crossbow stands by the chair. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above."
                   }
                 ]
               },
@@ -1890,7 +1890,7 @@
                       "area_id": "east_gatehouse",
                       "state": "gone"
                     },
-                    "text": "The rusted portcullis at the east end of the bridge stands raised, worked from this room by a great winch."
+                    "text": "A great winch in this room works the rusted portcullis at the east end of the bridge. The portcullis stands raised."
                   },
                   {
                     "condition": {
@@ -1898,7 +1898,7 @@
                       "key": "bridge.portcullis",
                       "value": "raised"
                     },
-                    "text": "The rusted portcullis at the east end of the bridge stands raised, worked from this room by a great winch. The bandit on watch was dozing by the winch with a crossbow across his knees."
+                    "text": "A great winch in this room works the rusted portcullis at the east end of the bridge. The portcullis stands raised. The bandit on watch was dozing by the winch with a crossbow across his knees."
                   }
                 ]
               },
@@ -2609,7 +2609,7 @@
                       "sprung_text": "The wire pulls taut, a bowstring snaps behind the bundle, and iron hisses out of the crack.",
                       "found_text": "The wire runs back to a small crossbow wedged in the crack and aimed at whoever opens the bundle."
                     },
-                    "description_emptied": "The oilcloth lies open on the shelf, with nothing left in it."
+                    "description_emptied": "The oilcloth lies open and empty on the shelf."
                   }
                 ],
                 "trap": null,

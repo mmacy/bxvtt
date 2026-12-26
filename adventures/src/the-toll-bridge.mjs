@@ -131,7 +131,7 @@ level
       },
       {
         condition: flagEquals('bridge.clerk', 'beaten'),
-        text: 'A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. The chair behind the desk is empty, and a bandit with a crossbow stands beside it. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above.',
+        text: 'A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. The chair behind the desk is empty. A bandit with a crossbow stands by the chair. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above.',
       },
     ],
     referee_notes:
@@ -244,11 +244,11 @@ level
     description_when: [
       {
         condition: keyedGroup(DUNGEON, 1, 'east_gatehouse', 'gone'),
-        text: 'The rusted portcullis at the east end of the bridge stands raised, worked from this room by a great winch.',
+        text: 'A great winch in this room works the rusted portcullis at the east end of the bridge. The portcullis stands raised.',
       },
       {
         condition: flagEquals('bridge.portcullis', 'raised'),
-        text: 'The rusted portcullis at the east end of the bridge stands raised, worked from this room by a great winch. The bandit on watch was dozing by the winch with a crossbow across his knees.',
+        text: 'A great winch in this room works the rusted portcullis at the east end of the bridge. The portcullis stands raised. The bandit on watch was dozing by the winch with a crossbow across his knees.',
       },
     ],
     referee_notes:
@@ -328,7 +328,7 @@ pier
           'A small crossbow is fixed behind the bundle and aimed outward. Opening the bundle fires it.',
         description:
           'An oilcloth bundle sits on the shelf, tied with wire that runs back into a crack in the stone.',
-        description_emptied: 'The oilcloth lies open on the shelf, with nothing left in it.',
+        description_emptied: 'The oilcloth lies open and empty on the shelf.',
         coins: { gp: 75 },
         valuables: [valuable('gem', 'Piece of amber', 100)],
         magic_item_ids: ['potion_of_healing'],

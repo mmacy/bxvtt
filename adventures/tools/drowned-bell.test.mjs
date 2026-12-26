@@ -295,7 +295,7 @@ describe('Gashnak One-Ear', () => {
         await game.place(1, [14, 23], 'south');
         await game.send({ command_type: 'travel_to_town' });
         expect(journal(game)).toContain('The reeve counts out the bounty');
-        expect(JSON.stringify(await game.use('Buy Wat a drink'))).toContain('now they have no One-Ear');
+        expect(JSON.stringify(await game.use('Buy Wat a drink'))).toContain('They have no chief now');
         return true;
       }, seed);
     }
