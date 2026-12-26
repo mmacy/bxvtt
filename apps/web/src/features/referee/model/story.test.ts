@@ -52,19 +52,33 @@ describe('flagCatalog', () => {
   it('lists every flag of The Drowned Bell by key, each with its values and what uses them', () => {
     const flags = flagCatalog(adventure, gates, []);
     expect(flags.map((f) => f.key)).toEqual([
+      'priory.altar',
+      'priory.coffin',
       'priory.gashnak',
+      'priory.hand',
+      'priory.niche',
       'priory.pilgrim',
       'priory.prior',
       'priory.sluice',
+      'priory.tongue',
+      'priory.vestment_chest',
       'quest.bell',
     ]);
     const sluice = entry(flags, 'priory.sluice');
     expect(sluice.values.map((v) => [v.value, v.uses.map(flagUseText)])).toEqual([
-      ['open', ['Set by the trigger Sluice runs.', 'Checked by the gate Stairs down in the flooded stair.']],
+      [
+        'open',
+        [
+          'Set by the trigger Sluice runs.',
+          'Checked by the gate Stairs down in the flooded stair.',
+          'Checked by the gate Stairs up in the foot of the flooded stair.',
+        ],
+      ],
     ]);
     expect(sluice.values[0]?.uses.map((u) => u.target)).toEqual([
       { kind: 'trigger', id: 'sluice_runs' },
       { kind: 'gate', id: 'priory:2:transition:2' },
+      { kind: 'gate', id: 'priory:3:transition:0' },
     ]);
     expect(entry(flags, 'priory.gashnak').values[0]?.uses.map(flagUseText)).toEqual([
       'Set by the trigger Gashnak falls.',

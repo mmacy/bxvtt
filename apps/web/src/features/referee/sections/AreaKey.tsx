@@ -30,6 +30,7 @@ import {
   allLevels,
   areaCenter,
   areaRef,
+  featureRef,
   partyAreaRef,
   areaVisited,
   levelFeaturesOn,
@@ -72,7 +73,7 @@ function stockingRoom(
   return stocking?.room(dungeonId, levelNumber, area.id) ?? null;
 }
 
-/** What the Key's find reads for an area, folded once per adventure so a keystroke folds nothing. */
+/** What the Key's find reads for an area, folded when the game changes so a keystroke folds nothing. */
 interface FindEntry {
   /** The room's ID and name. A match here lists the room and marks its name, or for the ID alone marks nothing. */
   head: FoldedText;
@@ -86,17 +87,22 @@ interface FindEntry {
 
 function findEntry(
   adventure: Adventure,
+  record: PlayRecord | null,
+  dungeonId: string,
   level: LevelSpec,
   area: AreaSpec,
   room: StockingRoom | null,
 ): FindEntry {
   const features = [...area.features, ...levelFeaturesOn(level, area.cells)];
   const body = [
-    area.description,
+    record?.areaTexts.get(areaRef(dungeonId, level.number, area.id)) ?? area.description,
     // A save from before referee notes on rooms can lack them.
     area.referee_notes ?? '',
     area.encounter ? encounterText(area.encounter, adventure) : '',
-    ...features.flatMap((f) => [f.description, f.referee_notes]),
+    ...features.flatMap((f) => [
+      record?.featureTexts.get(featureRef(dungeonId, level.number, f.id)) ?? f.description,
+      f.referee_notes,
+    ]),
     room?.trap_example?.name ?? '',
   ].join('\n');
   return { head: foldText(`${area.id}\n${area.name}`), body: foldText(body) };
@@ -305,11 +311,14 @@ export function AreaKey({ data }: { data: RefereeData }) {
     for (const { dungeon, level } of allLevels(adventure)) {
       for (const area of level.areas) {
         const room = stockingRoom(stocking, dungeon.id, level.number, area);
-        byArea.set(`${dungeon.id}:${level.number}:${area.id}`, findEntry(adventure, level, area, room));
+        byArea.set(
+          `${dungeon.id}:${level.number}:${area.id}`,
+          findEntry(adventure, record, dungeon.id, level, area, room),
+        );
       }
     }
     return byArea;
-  }, [adventure, stocking]);
+  }, [adventure, record, stocking]);
   if (!adventure || !record) {
     return data.adventureError ? (
       <EmptyState

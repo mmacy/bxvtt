@@ -898,7 +898,10 @@ async function satisfy(session, pattern, conditions = []) {
             ...level.features.map((feature) => [null, feature]),
           ];
           for (const [area, feature] of holders) {
-            if (![...feature.item_ids, ...feature.magic_item_ids].includes(pattern.item_id)) continue;
+            const holds =
+              [...feature.item_ids, ...feature.magic_item_ids].includes(pattern.item_id) ||
+              feature.valuables.some((piece) => piece.id === pattern.item_id);
+            if (!holds) continue;
             if (area) {
               await enterArea(session, dungeon.id, level, area);
               // The engine keeps a cache from the party while the area's monsters remain.

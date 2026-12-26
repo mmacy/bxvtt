@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { Page, TestInfo } from '@playwright/test';
 import type { AdventureDocument } from '@bxvtt/shared/protocol';
+import { copyOfDungeon } from './support/adventure';
 import { PROD, REPO_ROOT } from './support/env';
 import { expect, test } from './support/fixtures';
 import { stagedTable } from './support/states';
@@ -92,7 +93,7 @@ function bellWithManyRooms(): { document: AdventureDocument; rooms: number } {
     ['priory_west', 'The west priory'],
     ['priory_east', 'The east priory'],
   ] as const) {
-    document.payload.dungeons.push({ ...structuredClone(priory), id, name });
+    document.payload.dungeons.push(copyOfDungeon(priory, id, name));
   }
   const rooms = document.payload.dungeons.reduce(
     (sum, dungeon) => sum + dungeon.levels.reduce((count, level) => count + level.areas.length, 0),

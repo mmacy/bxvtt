@@ -428,15 +428,15 @@ test.describe('journal', () => {
       hand.getByRole('list', { name: 'Objectives of The Hand of Saint Corvane' }).getByRole('listitem'),
     ).toHaveCount(3);
 
-    // The referee marks Gashnak's death, and the player's journal counts it.
+    // The referee marks Gashnak as beaten, and the player's journal counts it.
     await send(ruth.client, table.id, {
       command_type: 'complete_objective',
       quest_id: 'red_thumbs',
-      objective_id: 'kill_gashnak',
+      objective_id: 'beat_gashnak',
     });
     const thumbs = sam.page.getByRole('article', { name: 'Break the Red Thumbs' });
     await expect(thumbs).toContainText('1 of 2 objectives done');
-    await expect(thumbs.getByRole('listitem').filter({ hasText: 'Kill Gashnak One-Ear' })).toContainText(
+    await expect(thumbs.getByRole('listitem').filter({ hasText: 'Beat Gashnak One-Ear' })).toContainText(
       /Done/,
     );
 
@@ -444,7 +444,7 @@ test.describe('journal', () => {
     await openJournal(sam.page, 'Journal');
     const journal = sam.page.getByRole('tabpanel', { name: 'Journal' });
     await expect(journal.getByText(/kobolds jabber in broken Common/)).toBeVisible();
-    await expect(journal.getByText(/Gashnak One-Ear will rob no more ferries/)).toBeVisible();
+    await expect(journal.getByText(/The Holm is rid of Gashnak One-Ear/)).toBeVisible();
     await sam.page.screenshot({ path: `${SCREENS_DIR}/journal-after-quests.png` });
   });
 

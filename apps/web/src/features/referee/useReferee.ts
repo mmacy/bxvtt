@@ -6,7 +6,7 @@
 import type { RefereeState } from '@bxvtt/shared/protocol';
 import type { TextContext } from '@bxvtt/shared/text';
 import { useMemo } from 'react';
-import { useAdventureDocument, useRefereeState, useTextContext } from '@/app';
+import { useAdventureDocument, usePlayerView, useRefereeState, useTextContext } from '@/app';
 import type { ProblemMessage } from '@/app';
 import { levelNamesOf, type LevelNames } from './model/levelNames';
 import {
@@ -40,11 +40,12 @@ export interface RefereeData {
 /** Reads everything the referee panel shows. */
 export function useRefereeData(): RefereeData {
   const state = useRefereeState();
+  const view = usePlayerView();
   const document = useAdventureDocument();
   const ctx = useTextContext();
   const adventure = useMemo(() => asAdventure(document.data), [document.data]);
   const names = useMemo(() => levelNamesOf(adventure), [adventure]);
-  const record = useMemo(() => (state ? playRecord(state) : null), [state]);
+  const record = useMemo(() => (state ? playRecord(state, view) : null), [state, view]);
   const place = useMemo(() => (state ? partyPlace(state) : null), [state]);
   const here = useMemo(() => {
     if (!adventure || !place || place.kind !== 'dungeon') return null;

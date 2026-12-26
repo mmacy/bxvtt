@@ -98,6 +98,14 @@ export const keyedGroup = (dungeon_id, level_number, area_id, state) => ({
   area_id,
   state,
 });
+// Holds while the party knows the room trap of an area to be `found`, `sprung`, or `removed` (osrlib 2.38.0).
+export const trapState = (dungeon_id, level_number, area_id, state) => ({
+  condition_type: 'trap_state',
+  dungeon_id,
+  level_number,
+  area_id,
+  state,
+});
 
 export function trapEffect(spec = {}) {
   return {
@@ -191,7 +199,9 @@ export function feature(spec) {
 // `phrase` is what the player view calls the piece in the middle of a sentence. Leave it out when the default reads
 // right: osrlib lowers the first letter of `name` and puts `a` or `an` in front. Set it for a proper name
 // ("Ossor's Eye"), for a name that takes `the` (a possessive, such as "the abbot's gold ring"), and for a plural.
-export const valuable = (kind, name, value_gp, weight_coins = 0, phrase = undefined) => ({
+// Set `id` when a trigger or a condition names the piece. No other valuable or item can have the same one.
+export const valuable = (kind, name, value_gp, weight_coins = 0, phrase = undefined, id = undefined) => ({
+  ...(id === undefined ? {} : { id }),
   kind,
   name,
   value_gp,
@@ -204,8 +214,9 @@ export function transition(spec) {
 }
 
 // A wandering table rolled on `dice` (default `1d20`), such as `2d6` or `1d100`. `rows` lists [lowest total, highest
-// total, name, monster ids or 'npc:basic', count], and each row becomes one row of the table that covers its range of
-// totals. The rows have to cover every total of the dice in order, from the number of dice to the highest total, with
+// total, name, monster ids or 'npc:basic', count, condition], and each row becomes one row of the table that covers its
+// range of totals. The condition is optional. While it doesn't hold, the row brings nothing, so use it for creatures
+// that can be gone for good. The rows have to cover every total of the dice in order, from the number of dice to the highest total, with
 // no gap and no overlap. bxapi decides which dice it accepts.
 export function wanderingTable(id, label, level, rows, { dice = '1d20' } = {}) {
   const parsed = /^(\d*)d(\d+)$/i.exec(dice);
@@ -214,7 +225,7 @@ export function wanderingTable(id, label, level, rows, { dice = '1d20' } = {}) {
   const lowest = count;
   const highest = count * Number(parsed[2]);
   let next = lowest;
-  const out = rows.map(([from, to, name, what, number]) => {
+  const out = rows.map(([from, to, name, what, number, requires]) => {
     if (to < from) {
       throw new Error(`wandering table ${id}: the row for ${from} to ${to} ends before it starts`);
     }
@@ -233,6 +244,7 @@ export function wanderingTable(id, label, level, rows, { dice = '1d20' } = {}) {
       entry,
       count_dice: typeof number === 'number' ? null : number,
       count_fixed: typeof number === 'number' ? number : null,
+      ...(requires === undefined ? {} : { requires }),
     };
   });
   if (next !== highest + 1) {

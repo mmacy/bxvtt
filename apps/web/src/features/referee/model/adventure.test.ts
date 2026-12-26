@@ -54,6 +54,8 @@ function record(partial: Partial<PlayRecord> = {}): PlayRecord {
     alertedAreas: none,
     explored: none,
     doors: {},
+    areaTexts: new Map(),
+    featureTexts: new Map(),
     ...partial,
   };
 }
@@ -158,16 +160,27 @@ describe('descriptions', () => {
   it('describes trigger patterns and conditions by name', () => {
     const talk = adventure.triggers.find((t) => t.id === 'drain_folk_talk');
     expect(talk && patternText(talk.when, ctx)).toBe('The party enters the Drain Folk warren');
+    expect(talk && clauseText({ pattern: talk.when, conditions: talk.conditions }, ctx, adventure)).toBe(
+      'The party enters the Drain Folk warren, while the monsters of the Drain Folk warren are there and priory.hand isn\'t "taken".',
+    );
+    const winch = adventure.triggers.find((t) => t.id === 'sluice_runs');
+    expect(winch && patternText(winch.when, ctx, adventure)).toBe(
+      'The party selects "Turn the winch" in the sluice room',
+    );
+    const toll = adventure.triggers.find((t) => t.id === 'choir_toll');
+    expect(toll && clauseText({ pattern: toll.when, conditions: toll.conditions }, ctx, adventure)).toBe(
+      'The party enters the choir, while priory.prior isn\'t "laid_to_rest".',
+    );
     const report = adventure.quests.find((q) => q.id === 'red_thumbs')?.objectives[1];
     expect(report && clauseText(report.when, ctx, adventure)).toBe(
-      'The party returns to Hollin Ferry, while priory.gashnak is "dead".',
+      'The party returns to Hollin Ferry, while priory.gashnak is "beaten".',
     );
     expect(report && clauseRich(report.when, ctx, adventure)).toEqual([
       'The party returns to Hollin Ferry',
       ', while ',
       { flag: 'priory.gashnak' },
       ' is ',
-      { value: 'dead' },
+      { value: 'beaten' },
       '.',
     ]);
     expect(

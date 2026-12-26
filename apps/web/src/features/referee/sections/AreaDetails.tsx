@@ -271,7 +271,11 @@ function FeatureBlock({
         )}
         {feature.cell && <IdMark className={styles.idMark}>cell {feature.cell.join(', ')}</IdMark>}
       </div>
-      <AreaTextSlip text={feature.description} look={look} memoryKey={`feature:${ref}`} />
+      <AreaTextSlip
+        text={record.featureTexts.get(ref) ?? feature.description}
+        look={look}
+        memoryKey={`feature:${ref}`}
+      />
       <RefereeNotesBlock text={feature.referee_notes} marker="label" highlight={look.highlight} />
       {hidden && (
         <HiddenControl
@@ -603,7 +607,13 @@ export function AreaDetails({
           </div>
         )}
       {stocked?.contents === 'special' && <p className={styles.secondaryLine}>You describe this room.</p>}
-      {!hideDescription && <AreaTextSlip text={area.description} look={look} memoryKey={`area:${ref}`} />}
+      {!hideDescription && (
+        <AreaTextSlip
+          text={record.areaTexts.get(ref) ?? area.description}
+          look={look}
+          memoryKey={`area:${ref}`}
+        />
+      )}
       {/* A save from before referee notes on rooms can lack them. */}
       <RefereeNotesBlock
         text={area.referee_notes ?? ''}

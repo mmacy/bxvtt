@@ -23,11 +23,18 @@ Both sample adventures fill in the text fields an adventure has for the referee 
 
 ### The Drowned Bell
 
-On still nights, the people of Hollin Ferry hear a bell tolling beneath the Grey Mere from the sunken priory on Corvane's Holm, and drowned dead have begun walking the causeway. Mother Aldis at the temple wants the bell's iron tongue brought back and melted down, Reeve Tamsin Hale offers 100 gp for the head of the hobgoblin raider Gashnak One-Ear, and the priory's lost relic (the Hand of Saint Corvane) still lies somewhere below. Designed as an introductory B/X campaign, it exercises every door type, stairs, a trapdoor, a chute, secret passages, room and treasure traps, parleyable kobolds, turnable undead, and level-specific wandering monster tables.
+On still nights, the people of Hollin Ferry hear a bell tolling beneath the Grey Mere from the sunken priory on Corvane's Holm, and drowned dead have begun walking the causeway. Mother Aldis at the temple wants the bell's iron tongue brought back and melted down, Reeve Tamsin Hale offers 100 gp to whoever rids the Holm of the hobgoblin raider Gashnak One-Ear, and the priory's lost relic (the Hand of Saint Corvane) still lies somewhere below. Designed as an introductory B/X campaign, it exercises every door type, stairs, a trapdoor, a chute, secret passages, room and treasure traps, parleyable kobolds, turnable undead, and level-specific wandering monster tables.
 
-In Hollin Ferry, Wat Tarrow the eel-catcher tells what he has seen for the price of a drink, 5 sp. In the Undercroft, the Drain Folk kobolds are calm at first. While they stay calm, the party can ask them about the goblins, or trade 3 standard rations for news. Iron rations don't count.
+In Hollin Ferry, Wat Tarrow the eel-catcher tells what he has seen for the price of a drink, 5 sp, and he has another answer once Gashnak is beaten. In the Undercroft, the Drain Folk kobolds are calm at first. While they stay calm, the party can ask them about the goblins, or trade 3 standard rations for news. Iron rations don't count.
 
-Nell Tarrow, a torchbearer, and Bram Stott, a first-level fighter, are for hire in Hollin Ferry. Every retainer checks loyalty when the party takes the Hand. Osric Penn, a pilgrim the goblins hold captive, joins the party as a companion when Gashnak dies, and leaves it when the party returns to Hollin Ferry.
+Nell Tarrow, a torchbearer, and Bram Stott, a first-level fighter, are for hire in Hollin Ferry. Every retainer checks loyalty when taking the Hand wakes the skeletons in the vault's walls. Osric Penn, a pilgrim the goblins hold captive, joins the party as a companion when Gashnak is beaten, and leaves it when the party returns to Hollin Ferry.
+
+The adventure's main events need no referee:
+
+- **The flooded stair:** The stair to the Drowned Belfry is full of water until the party selects **Turn the winch** in the sluice room. The winch works once. The crack in the tilted crypt is another way down, and it needs no winch.
+- **Gashnak One-Ear:** He counts as beaten when he dies and when he flees, for the bounty and for everyone who speaks of him. After that, no goblins wander the priory. Those in the dorter and the guardroom stay until the party fights them or a referee clears the rooms.
+- **The drowned prior:** When the fight with him ends, every skeleton and zombie still standing in the priory crumbles, in rooms the party has visited and in rooms it hasn't. They give no experience, and no more of the dead wander. If the party takes the Hand after that, no skeletons wake. The ghoul in the crypts stays.
+- **Stuck doors:** Once the party has been in the bone hall, the warden's cell, the founders' tomb, the sluice room, or the bell pit, the stuck doors on the way there stand open for good. The other stuck doors stick each time they swing shut.
 
 ### The Toll at Crookback Bridge
 

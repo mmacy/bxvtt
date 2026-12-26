@@ -83,6 +83,12 @@ describe('adventureGates', () => {
       ],
       ["Door to the prior's study", "The Crypts in the priory on Corvane's Holm", [26, 3], 'west'],
       ['Stairs down in the flooded stair', "The Crypts in the priory on Corvane's Holm", [19, 16], null],
+      [
+        'Stairs up in the foot of the flooded stair',
+        "The Drowned Belfry in the priory on Corvane's Holm",
+        [19, 16],
+        null,
+      ],
     ]);
     expect(gates[2]?.requires.condition).toEqual({
       condition_type: 'flag_equals',

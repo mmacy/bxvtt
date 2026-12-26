@@ -9,7 +9,7 @@
     "description": "On still nights, the people of Hollin Ferry hear a bell tolling under the Grey Mere, from the sunken priory on Corvane's Holm. Since it began, the drowned dead have been seen walking on the causeway.",
     "hooks": [
       "Mother Aldis of the temple of the Lantern asks you to bring back the drowned bell's tongue, so the temple can melt it down and end the tolling.",
-      "Reeve Tamsin Hale pays 100 gp for the death of Gashnak One-Ear, the hobgoblin whose goblins rob the ferry.",
+      "Reeve Tamsin Hale pays 100 gp to whoever rids the Holm of Gashnak One-Ear, the hobgoblin whose goblins rob the ferry.",
       "The brothers of the priory kept a famous relic, the Hand of Saint Corvane. Nobody found it after the flood."
     ],
     "party": {
@@ -27,7 +27,7 @@
       {
         "kind": "synopsis",
         "title": "The adventure in brief",
-        "text": "The party crosses to the Holm and works down through three levels to silence the bell.\n\nWhat happens, in the order most parties meet it:\n- In the Undercroft, the party meets the Red Thumb goblins and the Drain Folk kobolds. If the party talks with the kobolds, they tell where the Hand lies, where the prior's key is, and how to drain the flooded stair.\n- Killing Gashnak One-Ear earns the reeve's bounty, and his surviving goblins check morale. They flee the Holm if they fail. His chest holds the prior's iron key.\n- In the Crypts, the key opens the prior's study, whose letter names the prior as the one who rings the bell. The Hand lies in the relic vault below the study.\n- Entering the sluice room drains the flooded stair. The crack in the tilted crypt is a second way down.\n- In the Drowned Belfry, the prior waits in the bell pit. Destroying him silences the bell, and the tongue of the bell is the proof Mother Aldis wants.\n\nEach quest pays when the party comes back to Hollin Ferry with what it promised. The bell quest needs both the prior destroyed and the tongue of Mercy brought home, and completing it ends the adventure."
+        "text": "The party crosses to the Holm and works down through three levels to silence the bell.\n\nWhat happens, in the order most parties meet it:\n- In the Undercroft, the party meets the Red Thumb goblins and the Drain Folk kobolds. If the party talks with the kobolds, they tell where the Hand lies, where the prior's key is, and how to drain the flooded stair.\n- Beating Gashnak One-Ear, whether he dies or flees, earns the reeve's bounty. His surviving goblins check morale, and flee the Holm if they fail. His chest holds the prior's iron key.\n- In the Crypts, the key opens the prior's study, whose letter shows that the prior stayed with the bell. The Hand lies in the relic vault below the study.\n- Turning the winch in the sluice room drains the flooded stair. The crack in the tilted crypt is a second way down.\n- In the Drowned Belfry, the prior waits in the bell pit. Destroying or turning him silences the bell, and the tongue of the bell is the proof Mother Aldis wants.\n\nEach quest pays when the party comes back to Hollin Ferry with what it promised. The bell quest needs both the prior destroyed and the tongue of Mercy brought home, and completing it ends the adventure."
       },
       {
         "kind": "running",
@@ -37,12 +37,12 @@
       {
         "kind": "approach",
         "title": "",
-        "text": "The ferryman rows the party from Hollin Ferry to the landing stage on the Holm, and back again whenever it pays him. On the way out he talks about the Hand of Saint Corvane. From the water the party sees the roofless cloister and the stump of the tower, and near the Holm the drowned causeway shows as a line of stones just under the surface."
+        "text": "The ferryman rows the party from Hollin Ferry to the landing stage on the Holm, and back again whenever it wants to go. He takes no fare. On the way out he talks about the Hand of Saint Corvane. From the water the party sees the roofless cloister and the stump of the tower, and near the Holm the drowned causeway shows as a line of stones just under the surface."
       },
       {
         "kind": "aftermath",
         "title": "After the bell",
-        "text": "With the prior destroyed, the bell is silent, and every skeleton and zombie on the Holm crumbles. Hollin Ferry's temple bell rings again that night.\n\nIf the party brings back the Hand, the temple sets it in a new niche, and the pilgrims begin to come again. If Gashnak lives, the Red Thumbs creep back into the Undercroft within a month and the ferry is robbed again. If the party spared the kobolds, they ask it to speak for them in Hollin Ferry, so that they can sell eels at the market.\n\nThe ledgers in the prior's study show that the priory owned land along the north shore. Whoever carries them to the bishop may start a quarrel over who owns it now."
+        "text": "With the prior destroyed, the bell is silent, and every skeleton and zombie on the Holm crumbles. Hollin Ferry's temple bell rings again that night.\n\nIf the party brings back the Hand, the temple sets it in a new niche, and the pilgrims begin to come again. If the party never beat Gashnak, the Red Thumbs creep back into the Undercroft within a month and the ferry is robbed again. If the party spared the kobolds, they ask it to speak for them in Hollin Ferry, so that they can sell eels at the market.\n\nThe ledgers in the prior's study show that the priory owned land along the north shore. Whoever carries them to the bishop may start a quarrel over who owns it now."
       }
     ],
     "roster": [
@@ -56,7 +56,7 @@
         "id": "tamsin-hale",
         "name": "Reeve Tamsin Hale",
         "kind": "npc",
-        "referee_notes": "Runs Hollin Ferry and its ferry. Practical, and short of money. She wants Gashnak dead because his goblins rob the ferry, and she cares about the bell only because it keeps travellers away."
+        "referee_notes": "Runs Hollin Ferry and its ferry. Practical, and short of money. She wants Gashnak gone because his goblins rob the ferry, and she cares about the bell only because it keeps travellers away."
       },
       {
         "id": "the-ferryman",
@@ -127,7 +127,7 @@
     ],
     "town": {
       "name": "Hollin Ferry",
-      "description": "A huddle of reed-thatched houses and smokehouses on the shore of the Grey Mere. A flat-bottomed ferry crosses to Corvane's Holm when the ferryman can be paid to go. The temple of the Lantern stands at the top of the street, and its own bell has hung silent since the drowned bell began to toll.",
+      "description": "A huddle of reed-thatched houses and smokehouses on the shore of the Grey Mere. A flat-bottomed ferry crosses to Corvane's Holm and back. The temple of the Lantern stands at the top of the street. Its bell has hung silent since the drowned bell began to toll.",
       "services": [],
       "offered_services": [
         {
@@ -174,26 +174,63 @@
           },
           "valuables": [],
           "trap": null,
-          "use": {
-            "id": "buy_drink",
-            "label": "Buy Wat a drink",
-            "turns": 0,
-            "price": {
-              "value_cp": 50
+          "uses": [
+            {
+              "id": "buy_drink",
+              "label": "Buy Wat a drink",
+              "turns": 0,
+              "price": {
+                "value_cp": 50
+              },
+              "shown_when": [
+                {
+                  "condition_type": "flag_equals",
+                  "key": "priory.gashnak",
+                  "value": "beaten",
+                  "negate": true
+                }
+              ],
+              "narrative": {
+                "refusal": "",
+                "success": "Wat drinks before he talks. \"I saw them at dusk, on the old causeway. Two, in robes, up to their knees and in no hurry.\" He wipes his mouth. \"Little scaly folk live in the priory drains. They were there before the flood, and they never robbed a trap of mine. It's the goblins that rob us.\"",
+                "fired": "",
+                "offer": "",
+                "progress": "",
+                "completion": "",
+                "failure": "",
+                "journal": "",
+                "guidance": "",
+                "speaker": ""
+              }
             },
-            "narrative": {
-              "refusal": "",
-              "success": "Wat drinks before he talks. \"I saw them at dusk, on the old causeway. Two, in robes, up to their knees and in no hurry.\" He wipes his mouth. \"Little scaly folk live in the priory drains. They were there before the flood, and they never robbed a trap of mine. It's the goblins that rob us.\"",
-              "fired": "",
-              "offer": "",
-              "progress": "",
-              "completion": "",
-              "failure": "",
-              "journal": "",
-              "guidance": "",
-              "speaker": ""
+            {
+              "id": "buy_drink_after_gashnak",
+              "label": "Buy Wat a drink",
+              "turns": 0,
+              "price": {
+                "value_cp": 50
+              },
+              "shown_when": [
+                {
+                  "condition_type": "flag_equals",
+                  "key": "priory.gashnak",
+                  "value": "beaten"
+                }
+              ],
+              "narrative": {
+                "refusal": "",
+                "success": "Wat drinks before he talks. \"I saw them at dusk, on the old causeway. Two, in robes, up to their knees and in no hurry.\" He wipes his mouth. \"Little scaly folk live in the priory drains. They were there before the flood, and they never robbed a trap of mine. One-Ear's goblins did that. They have no chief now.\"",
+                "fired": "",
+                "offer": "",
+                "progress": "",
+                "completion": "",
+                "failure": "",
+                "journal": "",
+                "guidance": "",
+                "speaker": ""
+              }
             }
-          }
+          ]
         }
       ],
       "referee_notes": "Reeve Tamsin Hale runs Hollin Ferry, and Mother Aldis keeps its temple. Both want the Holm quiet: the reeve for the sake of the ferry, and Mother Aldis because the tolling has silenced her own bell.\n\nTwo people here will go to the Holm for pay: Nell Tarrow and Bram Stott. Both answer the first time the party looks for retainers.\n\nWhat the village knows, and will tell anyone who buys a drink at the Smoked Eel:\n- The bell began a month ago, on the first still night after the mere fell low.\n- Two eel-men saw robed figures walking on the drowned causeway at dusk, up to their knees in the water.\n- Goblins have robbed the ferry and the eel traps along the north shore since spring.\n\nNobody from the village has set foot inside the priory since the flood.",
@@ -2824,7 +2861,19 @@
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "guardroom",
+                      "state": "gone"
+                    },
+                    "text": "Straw pallets, a cookfire built from broken pews, and a war banner nailed to the wall: a red thumbprint on grey sacking. The goblins of the Red Thumbs kept watch here when they remembered to. Doors lead north and east."
+                  }
+                ]
               },
               {
                 "id": "chapter_house",
@@ -3072,6 +3121,7 @@
                     },
                     "valuables": [
                       {
+                        "id": "altar_candlestick",
                         "kind": "jewellery",
                         "name": "Silver altar candlestick",
                         "value_gp": 60,
@@ -3084,11 +3134,22 @@
                         "weight_coins": 20
                       }
                     ],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "A crumpled altar cloth lies on the bare altar."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.altar",
+                      "value": "emptied"
+                    },
+                    "text": "A narrow chapel that the looters never reached. Dust lies thick on the altar. Above the altar, an empty niche in the shape of a raised hand is lined with faded blue velvet."
+                  }
+                ]
               },
               {
                 "id": "refectory",
@@ -3356,7 +3417,19 @@
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "kitchen",
+                      "state": "gone"
+                    },
+                    "text": "Two great bread ovens gape in the south wall. The floor is littered with cracked crocks and the empty husks of beetles. The ovens are dark."
+                  }
+                ]
               },
               {
                 "id": "cellarers_store",
@@ -3613,17 +3686,30 @@
                       "cp": 600
                     },
                     "valuables": [],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "A greasy sack lies open and empty in the deepest alcove."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "dorter",
+                      "state": "gone"
+                    },
+                    "text": "The goblins made their den in the brothers' sleeping hall. Stolen nets, fish bones, and sour bedding fill the alcoves, and red thumbprints are daubed along the walls at goblin height."
+                  }
+                ]
               },
               {
                 "id": "wardens_cell",
                 "name": "Warden's cell",
                 "description": "A cramped room with a real bed and a carved chair. Gashnak One-Ear, the hobgoblin who leads the Red Thumbs, keeps his best plunder here. An iron-bound chest stands at the foot of the bed.",
-                "referee_notes": "While his goblins can see him, Gashnak offers no terms. Alone and hurt, he bargains: he offers the iron key from his chest, which he can't use, for his life. Osric Penn, a pilgrim, lies roped and gagged under the bed. He joins the party when Gashnak dies. If the party finds him while Gashnak lives, add him to the party yourself.",
+                "referee_notes": "While his goblins can see him, Gashnak offers no terms. Alone and hurt, he bargains: he offers the iron key from his chest, which he can't use, for his life. Osric Penn, a pilgrim, lies roped and gagged under the bed. He joins the party when Gashnak is slain or flees. If the party finds him before then, add him to the party yourself.",
                 "cells": [
                   [
                     24,
@@ -3771,11 +3857,32 @@
                         "manual": null
                       },
                       "affects": "triggerer"
-                    }
+                    },
+                    "description_emptied": "The lid of the empty chest stands open. Blade marks score the iron around the hasp."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.gashnak",
+                      "value": "beaten"
+                    },
+                    "text": "A cramped room with a real bed and a carved chair. This was the cell of Gashnak One-Ear, the hobgoblin who led the Red Thumbs. An iron-bound chest stands at the foot of the bed."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "wardens_cell",
+                      "state": "gone"
+                    },
+                    "text": "A cramped room with a real bed and a carved chair. This was the cell of Gashnak One-Ear, the hobgoblin who led the Red Thumbs. An iron-bound chest stands at the foot of the bed."
+                  }
+                ]
               },
               {
                 "id": "scriptorium",
@@ -3897,7 +4004,8 @@
                         "weight_coins": 30
                       }
                     ],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "The ruined pages of a psalter lie under a fallen desk. The covers have been stripped off."
                   }
                 ],
                 "trap": {
@@ -3924,7 +4032,19 @@
                   "sprung_text": "Roots tear overhead, and the loose blocks come down.",
                   "found_text": "The roots that hold the loose blocks have rotted almost through. One heavy step beneath them would bring the blocks down."
                 },
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "trap_state",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "scriptorium",
+                      "state": "sprung"
+                    },
+                    "text": "Writing desks stand in rows under a ceiling that has partly fallen in. Blocks lie among the desks, and the broken ends of roots hang overhead. Torn pages lie pasted to the floor by damp."
+                  }
+                ]
               },
               {
                 "id": "well_chamber",
@@ -3980,7 +4100,8 @@
                   "alignment": null,
                   "aware": false,
                   "stance": null,
-                  "hoard": false
+                  "hoard": false,
+                  "party_aware": true
                 },
                 "features": [
                   {
@@ -4006,11 +4127,24 @@
                         "weight_coins": 0
                       }
                     ],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "Bones and feathers fill a crack above the well."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "well_chamber",
+                      "state": "gone"
+                    },
+                    "text": "A round chamber built around a wide stone well. Cold air rises from the shaft, and the walls are streaked white with droppings."
+                  }
+                ]
               },
               {
                 "id": "drain_warren",
@@ -4151,7 +4285,7 @@
                           {
                             "condition_type": "flag_equals",
                             "key": "priory.gashnak",
-                            "value": "dead",
+                            "value": "beaten",
                             "negate": true
                           }
                         ],
@@ -4212,7 +4346,19 @@
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "drain_warren",
+                      "state": "gone"
+                    },
+                    "text": "A low cave dug out of the old drains of the priory and hung with eel traps and drying fish. Small fires smoke in clay pots. The kobolds are gone."
+                  }
+                ]
               },
               {
                 "id": "night_stair",
@@ -4330,7 +4476,8 @@
                       "cp": 0
                     },
                     "valuables": [],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "A satchel of oiled leather lies on the ledge beyond the crack, open and empty."
                   }
                 ],
                 "trap": {
@@ -4590,7 +4737,13 @@
                       "variant_dice": null
                     },
                     "count_dice": "1d4",
-                    "count_fixed": null
+                    "count_fixed": null,
+                    "requires": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.gashnak",
+                      "value": "beaten",
+                      "negate": true
+                    }
                   },
                   {
                     "roll": 7,
@@ -4604,7 +4757,14 @@
                       "variant_dice": null
                     },
                     "count_dice": "1d6",
-                    "count_fixed": null
+                    "count_fixed": null,
+                    "requires": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "drain_warren",
+                      "state": "present"
+                    }
                   },
                   {
                     "roll": 9,
@@ -4646,7 +4806,13 @@
                       "variant_dice": null
                     },
                     "count_dice": "1d3",
-                    "count_fixed": null
+                    "count_fixed": null,
+                    "requires": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.prior",
+                      "value": "laid_to_rest",
+                      "negate": true
+                    }
                   },
                   {
                     "roll": 15,
@@ -6857,7 +7023,19 @@
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 2,
+                      "area_id": "brothers_crypt",
+                      "state": "gone"
+                    },
+                    "text": "A long gallery lined from floor to vault with burial niches, three high. Many niches have been broken open from the inside and stand empty."
+                  }
+                ]
               },
               {
                 "id": "founders_tomb",
@@ -6977,6 +7155,7 @@
                     },
                     "valuables": [
                       {
+                        "id": "abbots_ring",
                         "kind": "jewellery",
                         "name": "Abbot's gold ring",
                         "value_gp": 150,
@@ -6984,11 +7163,22 @@
                         "phrase": "the abbot's gold ring"
                       }
                     ],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "The lid, carved with an abbot's crook, lies beside the open coffin. Broken lead hangs from the seams."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.coffin",
+                      "value": "opened"
+                    },
+                    "text": "Three stone coffins stand open on a dais under a ceiling painted with stars. Two of the lids have been pushed aside from within. The third coffin is carved with an abbot's crook."
+                  }
+                ]
               },
               {
                 "id": "priors_study",
@@ -7081,7 +7271,7 @@
                 "id": "relic_vault",
                 "name": "Relic vault",
                 "description": "A small vault walled in blue tile. On a marble shelf sits a casket of silver and crystal, and inside it is a withered hand wrapped in gold wire. A heavy chest stands below the shelf.",
-                "referee_notes": "Opening or forcing either door of the vault can spring its trap, a heavy dart from a hole between the tiles. It strikes the first character in the marching order, or the character who forced the door. Opening the casket can spring its own trap, a jet of scalding steam from the pipe in the shelf. Taking the Hand out brings three skeletons, the vault's last guardians, out of the walls. The door in the south wall isn't locked.",
+                "referee_notes": "Opening or forcing either door of the vault can spring its trap, a heavy dart from a hole between the tiles. It strikes the first character in the marching order, or the character who forced the door. Opening the casket can spring its own trap, a jet of scalding steam from the pipe in the shelf. Taking the Hand out brings three skeletons, the vault's last guardians, out of the walls. Once the prior is at rest, only their bones fall out. The door in the south wall isn't locked.",
                 "cells": [
                   [
                     26,
@@ -7218,7 +7408,17 @@
                   },
                   "affects": "triggerer"
                 },
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.hand",
+                      "value": "taken"
+                    },
+                    "text": "A small vault walled in cracked blue tile. A marble shelf holds an empty casket of silver and crystal. A heavy chest stands below the shelf."
+                  }
+                ]
               },
               {
                 "id": "sunken_flags",
@@ -7263,7 +7463,19 @@
                   },
                   "affects": "triggerer"
                 },
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "trap_state",
+                      "dungeon_id": "priory",
+                      "level_number": 2,
+                      "area_id": "sunken_flags",
+                      "state": "sprung"
+                    },
+                    "text": "The processional way dips here. The flagstones in the middle have sunk into a shallow pit. The earth beneath them has washed away."
+                  }
+                ]
               },
               {
                 "id": "midden",
@@ -7351,7 +7563,19 @@
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 2,
+                      "area_id": "midden",
+                      "state": "gone"
+                    },
+                    "text": "A reeking pit under the refectory, where the brothers threw their kitchen waste. A square of grey light shows high overhead."
+                  }
+                ]
               },
               {
                 "id": "cistern",
@@ -7470,17 +7694,30 @@
                       "cp": 0
                     },
                     "valuables": [],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "An empty purse lies on the bottom of the cistern, its strings loose."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 2,
+                      "area_id": "cistern",
+                      "state": "gone"
+                    },
+                    "text": "A vaulted cistern flooded knee-deep with black water. The floor is slimy underfoot, and a broken chute high in the north wall drips into the pool."
+                  }
+                ]
               },
               {
                 "id": "sluice_room",
                 "name": "Sluice room",
-                "description": "A great wooden winch fills this room. Its chains run down through a slot in the floor, and you can hear water moving below. The iron pawl that holds the winch is rusted almost through.",
-                "referee_notes": "The sluice runs the moment the party walks in: the rotten pawl gives way, the flooded stair drains, and the gate to the cistern opens. The party can't stop it or undo it.",
+                "description": "A great wooden winch fills this room. The chains run through a slot in the floor, drawn tight. You hear water beating against something below. The iron pawl that holds the winch is rusted almost through.",
+                "referee_notes": "The winch holds the sluice shut. When the party turns it, the rotten pawl gives way, the flooded stair drains, and the gate to the cistern opens. It works once, and the party can't undo it.",
                 "cells": [
                   [
                     2,
@@ -7564,9 +7801,73 @@
                   ]
                 ],
                 "encounter": null,
-                "features": [],
+                "features": [
+                  {
+                    "id": "winch",
+                    "kind": "custom",
+                    "description": "The winch stands as tall as a man, with worn wooden bars to turn it by.",
+                    "referee_notes": "",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "use": {
+                      "id": "turn_winch",
+                      "label": "Turn the winch",
+                      "turns": 0,
+                      "shown_when": [
+                        {
+                          "condition_type": "flag_equals",
+                          "key": "priory.sluice",
+                          "value": "open",
+                          "negate": true
+                        }
+                      ],
+                      "narrative": {
+                        "refusal": "",
+                        "success": "",
+                        "fired": "",
+                        "offer": "",
+                        "progress": "",
+                        "completion": "",
+                        "failure": "",
+                        "journal": "",
+                        "guidance": "",
+                        "speaker": ""
+                      }
+                    },
+                    "description_when": [
+                      {
+                        "condition": {
+                          "condition_type": "flag_equals",
+                          "key": "priory.sluice",
+                          "value": "open"
+                        },
+                        "text": "The winch stands as tall as a man. Its drum is bare, and its worn wooden bars spin at a touch."
+                      }
+                    ]
+                  }
+                ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.sluice",
+                      "value": "open"
+                    },
+                    "text": "A great wooden winch fills this room. Its chains have run out through a slot in the floor. You hear water moving below. The iron pawl that held the winch has snapped."
+                  }
+                ]
               },
               {
                 "id": "fungus_gallery",
@@ -7698,7 +7999,17 @@
                 "encounter": null,
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.sluice",
+                      "value": "open"
+                    },
+                    "text": "A square landing at the head of a stair that goes down into the dark. The water has drained away, and weed hangs from the wet walls. Tide marks show how high the water once stood."
+                  }
+                ]
               },
               {
                 "id": "gnawed_niche",
@@ -7764,17 +8075,29 @@
                     },
                     "valuables": [
                       {
+                        "id": "niche_sapphire",
                         "kind": "gem",
                         "name": "Sapphire",
                         "value_gp": 100,
                         "weight_coins": 0
                       }
                     ],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "The bones are cracked and sucked clean, and nothing glints among them."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.niche",
+                      "value": "emptied"
+                    },
+                    "text": "A low burial chamber that stinks of rot. Bones lie cracked open and sucked clean."
+                  }
+                ]
               },
               {
                 "id": "lower_ossuary",
@@ -8065,7 +8388,8 @@
                   "cp": 0
                 },
                 "valuables": [],
-                "trap": null
+                "trap": null,
+                "description_emptied": "A dead goblin lies curled in the passage with an empty pouch at its belt."
               }
             ],
             "transitions": [
@@ -8174,7 +8498,13 @@
                       "variant_dice": null
                     },
                     "count_dice": "1d4",
-                    "count_fixed": null
+                    "count_fixed": null,
+                    "requires": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.prior",
+                      "value": "laid_to_rest",
+                      "negate": true
+                    }
                   },
                   {
                     "roll": 5,
@@ -8188,7 +8518,13 @@
                       "variant_dice": null
                     },
                     "count_dice": "1d2",
-                    "count_fixed": null
+                    "count_fixed": null,
+                    "requires": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.prior",
+                      "value": "laid_to_rest",
+                      "negate": true
+                    }
                   },
                   {
                     "roll": 8,
@@ -8207,11 +8543,11 @@
                   {
                     "roll": 10,
                     "roll_max": 11,
-                    "name": "Crab spider",
+                    "name": "Oil beetle",
                     "entry": {
                       "kind": "monster",
                       "monster_ids": [
-                        "crab_spider"
+                        "oil_beetle"
                       ],
                       "variant_dice": null
                     },
@@ -8244,7 +8580,13 @@
                       "variant_dice": null
                     },
                     "count_dice": "1d4",
-                    "count_fixed": null
+                    "count_fixed": null,
+                    "requires": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.gashnak",
+                      "value": "beaten",
+                      "negate": true
+                    }
                   },
                   {
                     "roll": 16,
@@ -9606,7 +9948,7 @@
                 "id": "belfry_stair",
                 "name": "Foot of the flooded stair",
                 "description": "The stair ends in a chamber still ankle-deep in water. Weed and drowned rushes cling to every surface. You can hear the bell clearly now, slow and patient, somewhere to the south.",
-                "referee_notes": "",
+                "referee_notes": "The sluice gate holds the water in the stair above. A party that came down through the crack in the tilted crypt finds the gate shut until somebody turns the winch in the sluice room.",
                 "cells": [
                   [
                     18,
@@ -9646,9 +9988,48 @@
                   ]
                 ],
                 "encounter": null,
-                "features": [],
+                "features": [
+                  {
+                    "id": "sluice_gate",
+                    "kind": "custom",
+                    "description": "An iron sluice gate closes the foot of the stair. Black water seeps round its edges. Chains run from the gate up into the roof.",
+                    "referee_notes": "",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "description_when": [
+                      {
+                        "condition": {
+                          "condition_type": "flag_equals",
+                          "key": "priory.sluice",
+                          "value": "open"
+                        },
+                        "text": "An iron sluice gate stands open at the foot of the stair. Weed hangs from the gate."
+                      }
+                    ]
+                  }
+                ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.prior",
+                      "value": "laid_to_rest"
+                    },
+                    "text": "The stair ends in a chamber still ankle-deep in water. Weed and drowned rushes cling to every surface. The bell to the south is silent."
+                  }
+                ]
               },
               {
                 "id": "drowned_nave",
@@ -9904,11 +10285,24 @@
                   "alignment": null,
                   "aware": false,
                   "stance": "attacks",
-                  "hoard": false
+                  "hoard": false,
+                  "party_aware": true
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 3,
+                      "area_id": "drowned_nave",
+                      "state": "gone"
+                    },
+                    "text": "The lower church of the priory, sunk when the tower fell. Water stands knee-deep between thick pillars. Pews float upside down."
+                  }
+                ]
               },
               {
                 "id": "sacristy",
@@ -9986,6 +10380,7 @@
                     },
                     "valuables": [
                       {
+                        "id": "sacristy_chalice",
                         "kind": "jewellery",
                         "name": "Silver chalice",
                         "value_gp": 250,
@@ -10013,11 +10408,22 @@
                         "manual": null
                       },
                       "affects": "party"
-                    }
+                    },
+                    "description_emptied": "The chest's swollen doors hang open, and its hinges are crusted green."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.vestment_chest",
+                      "value": "opened"
+                    },
+                    "text": "The vestry where the priests robed for the lower church. A tall chest of carved oak stands open against the wall. Moths have eaten the vestments that hang beside it."
+                  }
+                ]
               },
               {
                 "id": "last_refuge",
@@ -10209,7 +10615,7 @@
                   {
                     "id": "key_stone",
                     "kind": "construction_trick",
-                    "description": "The ramp of fallen masonry rests on one wedged block. Pull that block out and the whole ramp comes down, sealing the gap to the crypts.",
+                    "description": "The ramp of fallen masonry looks ready to slide. The blocks have settled, each wedged fast against the next. The ramp bears your weight.",
                     "referee_notes": "",
                     "cell": null,
                     "item_ids": [],
@@ -10347,7 +10753,7 @@
                 "id": "bell_pit",
                 "name": "The bell pit",
                 "description": "The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age, her tongue still hanging inside her. Robed shapes stand around her in the water, and one of them wears the silver chain of a prior.",
-                "referee_notes": "The prior is ready for the party when it comes in. He fights until he is destroyed, and when he falls, the bell stops for good.",
+                "referee_notes": "The prior is ready for the party when it comes in. He fights until he is destroyed or turned, and then the bell stops for good. The other two crumble when the fight ends. If he falls while they still stand, they fight on with no referee, and you can end the encounter there.",
                 "cells": [
                   [
                     11,
@@ -10587,7 +10993,8 @@
                       "cp": 0
                     },
                     "valuables": [],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "A rusted staple hangs empty inside the bell."
                   },
                   {
                     "id": "priors_hoard",
@@ -10615,7 +11022,20 @@
                         "phrase": "the prior's chain of office"
                       }
                     ],
-                    "trap": null
+                    "trap": null,
+                    "description_when": [
+                      {
+                        "condition": {
+                          "condition_type": "keyed_group",
+                          "dungeon_id": "priory",
+                          "level_number": 3,
+                          "area_id": "bell_pit",
+                          "state": "gone"
+                        },
+                        "text": "Rotten bags lie in the black water beside the bell, and a round shield shows under the surface."
+                      }
+                    ],
+                    "description_emptied": "Empty bags rot in the black water beside the bell."
                   },
                   {
                     "id": "mercy",
@@ -10637,14 +11057,52 @@
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.tongue",
+                      "value": "taken"
+                    },
+                    "text": "The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age and empty inside."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 3,
+                      "area_id": "bell_pit",
+                      "state": "gone"
+                    },
+                    "text": "The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age, her tongue still hanging inside her."
+                  }
+                ]
               }
             ],
             "features": [],
             "transitions": [
               {
                 "side": null,
-                "requires": null,
+                "requires": {
+                  "condition": {
+                    "condition_type": "flag_equals",
+                    "key": "priory.sluice",
+                    "value": "open"
+                  },
+                  "narrative": {
+                    "refusal": "An iron sluice gate closes the foot of the stair. Black water seeps round its edges.",
+                    "success": "",
+                    "fired": "",
+                    "offer": "",
+                    "progress": "",
+                    "completion": "",
+                    "failure": "",
+                    "journal": "",
+                    "guidance": "",
+                    "speaker": ""
+                  }
+                },
                 "kind": "stairs_up",
                 "position": [
                   19,
@@ -10676,7 +11134,7 @@
               }
             ],
             "wandering": {
-              "chance_in_six": 2,
+              "chance_in_six": 1,
               "interval_turns": 2,
               "table": {
                 "id": "priory_belfry",
@@ -10697,7 +11155,13 @@
                       "variant_dice": null
                     },
                     "count_dice": "1d3",
-                    "count_fixed": null
+                    "count_fixed": null,
+                    "requires": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.prior",
+                      "value": "laid_to_rest",
+                      "negate": true
+                    }
                   },
                   {
                     "roll": 7,
@@ -10711,7 +11175,13 @@
                       "variant_dice": null
                     },
                     "count_dice": "1d4",
-                    "count_fixed": null
+                    "count_fixed": null,
+                    "requires": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.prior",
+                      "value": "laid_to_rest",
+                      "negate": true
+                    }
                   },
                   {
                     "roll": 11,
@@ -10730,11 +11200,11 @@
                   {
                     "roll": 14,
                     "roll_max": 15,
-                    "name": "Crab spiders",
+                    "name": "Oil beetles",
                     "entry": {
                       "kind": "monster",
                       "monster_ids": [
-                        "crab_spider"
+                        "oil_beetle"
                       ],
                       "variant_dice": null
                     },
@@ -11082,18 +11552,32 @@
           "level_number": 1,
           "area_id": "drain_warren"
         },
-        "conditions": [],
+        "conditions": [
+          {
+            "condition_type": "keyed_group",
+            "dungeon_id": "priory",
+            "level_number": 1,
+            "area_id": "drain_warren",
+            "state": "present"
+          },
+          {
+            "condition_type": "flag_equals",
+            "key": "priory.hand",
+            "value": "taken",
+            "negate": true
+          }
+        ],
         "repeatable": false,
         "consequences": [],
         "narrative": {
           "refusal": "",
           "success": "",
-          "fired": "The kobolds will talk if the party lets them. They know where the Hand lies, that the prior's key is in Gashnak's chest, and how to drain the flooded stair.",
+          "fired": "The kobolds will talk if the party lets them. They know where the Hand lies, that the prior's key went into Gashnak's chest, and how to drain the flooded stair.",
           "offer": "",
           "progress": "",
           "completion": "",
           "failure": "",
-          "journal": "The kobolds jabber in broken Common: Red Thumbs steal their eels. The big-bell man lives under the water. The brothers' shining hand sleeps under the old prior's room, and his key is in the goblin chief's box.",
+          "journal": "The kobolds jabber in broken Common. The Red Thumbs stole their eels. The man of the great bell lies under the water. The brothers' shining hand sleeps beneath the old prior's room. The prior's key went into the goblin chief's box.",
           "guidance": "",
           "speaker": ""
         }
@@ -11111,7 +11595,7 @@
             "command_type": "set_flag",
             "source": null,
             "key": "priory.gashnak",
-            "value": "dead"
+            "value": "beaten"
           },
           {
             "command_type": "join_party",
@@ -11122,12 +11606,12 @@
         "narrative": {
           "refusal": "",
           "success": "",
-          "fired": "Gashnak is dead. The surviving goblins check morale at a penalty and flee the Holm if they fail. Osric Penn, the pilgrim under his bed, joins the party if he hasn't already.",
+          "fired": "Gashnak is dead, or he has fled the Holm for good. The surviving goblins check morale at a penalty. If they fail, they flee too, and you clear their rooms. Osric Penn, the pilgrim under his bed, joins the party if he hasn't already.",
           "offer": "",
           "progress": "",
           "completion": "",
           "failure": "",
-          "journal": "Gashnak One-Ear is dead. Without him, the Red Thumbs will not hold the undercroft for long.",
+          "journal": "Gashnak One-Ear is beaten, and the Red Thumbs have no chief.",
           "guidance": "",
           "speaker": ""
         }
@@ -11157,7 +11641,7 @@
           "progress": "",
           "completion": "",
           "failure": "",
-          "journal": "You cut the ropes from Osric Penn, a pilgrim the Red Thumbs dragged off the ferry nine days ago. He asks you to see him safe to Hollin Ferry, and he flinches when the bell tolls.",
+          "journal": "You cut Osric Penn free of his ropes. The Red Thumbs dragged the pilgrim off the ferry nine days ago. He has lain listening to the bell ever since. He asks you to see him safe to Hollin Ferry.",
           "guidance": "",
           "speaker": ""
         }
@@ -11250,10 +11734,10 @@
       {
         "id": "sluice_runs",
         "when": {
-          "pattern_type": "area_entered",
+          "pattern_type": "feature_used",
           "dungeon_id": "priory",
           "level_number": 2,
-          "area_id": "sluice_room"
+          "feature_id": "winch"
         },
         "conditions": [],
         "repeatable": false,
@@ -11286,7 +11770,7 @@
           "progress": "",
           "completion": "",
           "failure": "",
-          "journal": "The rotten pawl snaps under your weight. The winch spins, the chains roar down through the floor, and somewhere to the east a great mass of water drains away with a long, sucking groan. The sluice gate in the east wall swings open.",
+          "journal": "The rotten pawl snaps. The bars tear free of your hands as the winch spins. Chains roar down through the floor. Somewhere to the east, a great body of water drains away with a long, sucking groan. The gate in the east wall stands open.",
           "guidance": "",
           "speaker": ""
         }
@@ -11297,7 +11781,14 @@
           "pattern_type": "item_acquired",
           "item_id": "hand_of_saint_corvane"
         },
-        "conditions": [],
+        "conditions": [
+          {
+            "condition_type": "flag_equals",
+            "key": "priory.prior",
+            "value": "laid_to_rest",
+            "negate": true
+          }
+        ],
         "repeatable": false,
         "consequences": [
           {
@@ -11306,13 +11797,20 @@
             "template_id": "skeleton",
             "count_dice": null,
             "count_fixed": 3,
-            "distance_feet": 20
+            "distance_feet": 20,
+            "stance": "attacks"
           },
           {
             "command_type": "check_loyalty",
             "source": null,
             "member_id": "@retainers",
             "modifier": 0
+          },
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.hand",
+            "value": "taken"
           }
         ],
         "narrative": {
@@ -11324,6 +11822,47 @@
           "completion": "",
           "failure": "",
           "journal": "As the Hand leaves its casket, the blue tiles crack, and bony arms reach out of the walls.",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "hand_taken_in_peace",
+        "when": {
+          "pattern_type": "item_acquired",
+          "item_id": "hand_of_saint_corvane"
+        },
+        "conditions": [
+          {
+            "condition_type": "flag_equals",
+            "key": "priory.prior",
+            "value": "laid_to_rest"
+          },
+          {
+            "condition_type": "flag_equals",
+            "key": "priory.hand",
+            "value": "taken",
+            "negate": true
+          }
+        ],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.hand",
+            "value": "taken"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "The prior is at rest, so the three guardians of the relic never rise. Their bones fall out of the walls of the vault.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "As the Hand leaves its casket, the blue tiles crack. Old bones slide out of the walls and lie still.",
           "guidance": "",
           "speaker": ""
         }
@@ -11373,17 +11912,406 @@
             "source": null,
             "key": "priory.prior",
             "value": "laid_to_rest"
+          },
+          {
+            "command_type": "resolve_area",
+            "source": null,
+            "dungeon_id": "priory",
+            "level_number": 1,
+            "area_id": "bone_hall"
+          },
+          {
+            "command_type": "resolve_area",
+            "source": null,
+            "dungeon_id": "priory",
+            "level_number": 2,
+            "area_id": "brothers_crypt"
+          },
+          {
+            "command_type": "resolve_area",
+            "source": null,
+            "dungeon_id": "priory",
+            "level_number": 2,
+            "area_id": "founders_tomb"
+          },
+          {
+            "command_type": "resolve_area",
+            "source": null,
+            "dungeon_id": "priory",
+            "level_number": 3,
+            "area_id": "drowned_nave"
+          },
+          {
+            "command_type": "resolve_area",
+            "source": null,
+            "dungeon_id": "priory",
+            "level_number": 3,
+            "area_id": "bell_pit"
           }
         ],
         "narrative": {
           "refusal": "",
           "success": "",
-          "fired": "The prior is destroyed, and the bell falls silent for good. Every skeleton and zombie on the Holm crumbles where it stands, but they stay in play until you remove them. If only they are left in this fight, end it and clear the room, or the fight starts again the next time the party walks in. Then clear each room where more of them may wait: the bone hall, the brothers' crypt, the founders' tomb, the drowned nave, and the relic vault if its skeletons have come out. Monsters removed this way give no experience. The ghoul is not one of them.",
+          "fired": "The prior is destroyed or turned, and the bell falls silent for good. Every skeleton and zombie of the priory crumbles where it stands. The bone hall, the brothers' crypt, the founders' tomb, the drowned nave, and the bell pit are clear, and the dead no longer wander. Monsters removed this way give no experience. The ghoul is not one of them.",
           "offer": "",
           "progress": "",
           "completion": "",
           "failure": "",
-          "journal": "The drowned prior sinks into the black water, and for the first time since you landed, the bell is silent.",
+          "journal": "The drowned prior sinks into the black water. For the first time since you landed, the bell is silent. All over the Holm, the dead he called from their graves crumble where they stand.",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "bone_hall_door_freed",
+        "when": {
+          "pattern_type": "area_entered",
+          "dungeon_id": "priory",
+          "level_number": 1,
+          "area_id": "bone_hall"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_door_state",
+            "source": null,
+            "dungeon_id": "priory",
+            "level_number": 1,
+            "x": 20,
+            "y": 22,
+            "direction": "east",
+            "open": true,
+            "wedged": null,
+            "discovered": null,
+            "unlocked": null,
+            "unstuck": true
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "wardens_door_freed",
+        "when": {
+          "pattern_type": "area_entered",
+          "dungeon_id": "priory",
+          "level_number": 1,
+          "area_id": "wardens_cell"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_door_state",
+            "source": null,
+            "dungeon_id": "priory",
+            "level_number": 1,
+            "x": 26,
+            "y": 15,
+            "direction": "south",
+            "open": true,
+            "wedged": null,
+            "discovered": null,
+            "unlocked": null,
+            "unstuck": true
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "tomb_doors_freed",
+        "when": {
+          "pattern_type": "area_entered",
+          "dungeon_id": "priory",
+          "level_number": 2,
+          "area_id": "founders_tomb"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_door_state",
+            "source": null,
+            "dungeon_id": "priory",
+            "level_number": 2,
+            "x": 19,
+            "y": 3,
+            "direction": "east",
+            "open": true,
+            "wedged": null,
+            "discovered": null,
+            "unlocked": null,
+            "unstuck": true
+          },
+          {
+            "command_type": "set_door_state",
+            "source": null,
+            "dungeon_id": "priory",
+            "level_number": 2,
+            "x": 22,
+            "y": 5,
+            "direction": "south",
+            "open": true,
+            "wedged": null,
+            "discovered": null,
+            "unlocked": null,
+            "unstuck": true
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "sluice_door_freed",
+        "when": {
+          "pattern_type": "area_entered",
+          "dungeon_id": "priory",
+          "level_number": 2,
+          "area_id": "sluice_room"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_door_state",
+            "source": null,
+            "dungeon_id": "priory",
+            "level_number": 2,
+            "x": 5,
+            "y": 15,
+            "direction": "south",
+            "open": true,
+            "wedged": null,
+            "discovered": null,
+            "unlocked": null,
+            "unstuck": true
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "belfry_door_freed",
+        "when": {
+          "pattern_type": "area_entered",
+          "dungeon_id": "priory",
+          "level_number": 3,
+          "area_id": "bell_pit"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_door_state",
+            "source": null,
+            "dungeon_id": "priory",
+            "level_number": 3,
+            "x": 19,
+            "y": 17,
+            "direction": "south",
+            "open": true,
+            "wedged": null,
+            "discovered": null,
+            "unlocked": null,
+            "unstuck": true
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "altar_emptied",
+        "when": {
+          "pattern_type": "item_acquired",
+          "item_id": "altar_candlestick"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.altar",
+            "value": "emptied"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "coffin_opened",
+        "when": {
+          "pattern_type": "item_acquired",
+          "item_id": "abbots_ring"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.coffin",
+            "value": "opened"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "niche_emptied",
+        "when": {
+          "pattern_type": "item_acquired",
+          "item_id": "niche_sapphire"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.niche",
+            "value": "emptied"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "vestment_chest_opened",
+        "when": {
+          "pattern_type": "item_acquired",
+          "item_id": "sacristy_chalice"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.vestment_chest",
+            "value": "opened"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "tongue_taken",
+        "when": {
+          "pattern_type": "item_acquired",
+          "item_id": "tongue_of_mercy"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.tongue",
+            "value": "taken"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
           "guidance": "",
           "speaker": ""
         }
@@ -11396,8 +12324,8 @@
         "activation": null,
         "objectives": [
           {
-            "id": "kill_gashnak",
-            "name": "Kill Gashnak One-Ear",
+            "id": "beat_gashnak",
+            "name": "Beat Gashnak One-Ear",
             "when": {
               "pattern": {
                 "pattern_type": "monster_defeated",
@@ -11412,7 +12340,7 @@
               "success": "",
               "fired": "",
               "offer": "",
-              "progress": "Gashnak One-Ear will rob no more ferries.",
+              "progress": "The Holm is rid of Gashnak One-Ear.",
               "completion": "",
               "failure": "",
               "journal": "",
@@ -11431,7 +12359,7 @@
                 {
                   "condition_type": "flag_equals",
                   "key": "priory.gashnak",
-                  "value": "dead"
+                  "value": "beaten"
                 }
               ]
             },
@@ -11477,13 +12405,13 @@
           "refusal": "",
           "success": "",
           "fired": "",
-          "offer": "Reeve Tamsin Hale has posted a bounty on the ferry house door: 100 gp for the death of Gashnak One-Ear, the hobgoblin whose goblins rob the ferry and the eel traps.",
+          "offer": "Reeve Tamsin Hale has posted a bounty on the ferry house door. She offers 100 gp to whoever rids the Holm of the hobgoblin Gashnak One-Ear. His goblins rob the ferry and the eel traps.",
           "progress": "",
-          "completion": "The reeve counts out the bounty and shakes each of your hands. The ferry will run again.",
+          "completion": "The reeve counts out the bounty and shakes each of your hands.",
           "failure": "",
           "journal": "",
           "guidance": "",
-          "speaker": "Reeve Tamsin Hale"
+          "speaker": ""
         }
       },
       {
@@ -11517,13 +12445,21 @@
                 "level_number": 1,
                 "area_id": "drain_warren"
               },
-              "conditions": []
+              "conditions": [
+                {
+                  "condition_type": "keyed_group",
+                  "dungeon_id": "priory",
+                  "level_number": 1,
+                  "area_id": "drain_warren",
+                  "state": "present"
+                }
+              ]
             },
             "narrative": {
               "refusal": "",
               "success": "",
               "fired": "",
-              "offer": "The kobolds say the shining hand sleeps beneath the old prior's room.",
+              "offer": "The kobolds told you that the brothers' shining hand sleeps beneath the old prior's room.",
               "progress": "You have found the relic vault of the priory.",
               "completion": "",
               "failure": "",
@@ -11627,7 +12563,7 @@
           "failure": "",
           "journal": "",
           "guidance": "",
-          "speaker": "the ferryman"
+          "speaker": ""
         }
       },
       {
@@ -11685,7 +12621,7 @@
               "refusal": "",
               "success": "",
               "fired": "",
-              "offer": "The prior's unsent letter names the one who rings the bell: Hadric Vole himself, who would not leave his treasure even for the flood.",
+              "offer": "The unsent letter lies on the prior's desk. Hadric Vole wrote that he would not leave Mercy, his great bell. He never left. He still rings her.",
               "progress": "Prior Hadric Vole lies still at last.",
               "completion": "",
               "failure": "",
@@ -11795,7 +12731,7 @@
           "failure": "",
           "journal": "",
           "guidance": "",
-          "speaker": "Mother Aldis"
+          "speaker": ""
         }
       }
     ]

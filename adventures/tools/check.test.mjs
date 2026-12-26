@@ -155,6 +155,13 @@ describe('check.mjs on a valid adventure', () => {
     expect(report).toContain('rat_tally: fires');
   });
 
+  it('takes a valuable from its cache for a trigger that names it', async () => {
+    const { failures, report } = await check('valuable-taken', fixtures.valuableTaken());
+    expect(failures).toBe(0);
+    expect(report).toContain('cup_taken: fires');
+    expect(report).not.toContain('the referee grants it');
+  });
+
   it('uses a feature for a trigger that waits for the act, and meets the gate of its use', async () => {
     const { failures, report } = await check('used-features', fixtures.usedFeatures());
     expect(failures).toBe(0);

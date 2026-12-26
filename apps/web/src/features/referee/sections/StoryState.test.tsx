@@ -87,12 +87,24 @@ describe('the Quests tab', () => {
   it('lists every flag by its key with Show IDs off (issue 96)', async () => {
     const { panel } = await openStory();
     const flags = section(panel, 'Flags');
-    for (const key of ['priory.gashnak', 'priory.pilgrim', 'priory.prior', 'priory.sluice', 'quest.bell']) {
+    for (const key of [
+      'priory.altar',
+      'priory.coffin',
+      'priory.gashnak',
+      'priory.hand',
+      'priory.niche',
+      'priory.pilgrim',
+      'priory.prior',
+      'priory.sluice',
+      'priory.tongue',
+      'priory.vestment_chest',
+      'quest.bell',
+    ]) {
       expect(
         within(flags).getByRole('button', { name: new RegExp(`^${key.replace('.', '\\.')}`) }),
       ).toBeVisible();
     }
-    expect(within(flags).getAllByText('Not set')).toHaveLength(5);
+    expect(within(flags).getAllByText('Not set')).toHaveLength(11);
   });
 
   it('sets a flag to the value the adventure uses with one button, underscores and all (issue 97)', async () => {
@@ -115,7 +127,7 @@ describe('the Quests tab', () => {
   });
 
   it('marks a set value that matches no value the adventure uses', async () => {
-    const { panel } = await openStory({ 'priory.prior': 'laid to rest', 'priory.gashnak': 'dead' });
+    const { panel } = await openStory({ 'priory.prior': 'laid to rest', 'priory.gashnak': 'beaten' });
     const flags = section(panel, 'Flags');
     const prior = within(flags).getByRole('button', { name: /^priory\.prior/ });
     expect(prior).toHaveTextContent('laid to rest');
@@ -148,8 +160,19 @@ describe('the Quests tab', () => {
       'Bell louder',
       'Sluice runs',
       'Hand taken',
+      'Hand taken in peace',
       'Choir toll',
       'Prior falls',
+      'Bone hall door freed',
+      'Wardens door freed',
+      'Tomb doors freed',
+      'Sluice door freed',
+      'Belfry door freed',
+      'Altar emptied',
+      'Coffin opened',
+      'Niche emptied',
+      'Vestment chest opened',
+      'Tongue taken',
     ]);
   });
 
@@ -273,9 +296,9 @@ describe('the Quests tab', () => {
       within(panel).getByRole('searchbox', { name: 'Search quests, flags, gates, and triggers' }),
       'priory.sluice',
     );
-    await waitFor(() => expect(within(section(panel, 'Flags')).getByText('1 of 5')).toBeVisible());
-    expect(within(section(panel, 'Triggers')).getByText('1 of 11')).toBeVisible();
-    expect(within(section(panel, 'Gates')).getByText('1 of 3')).toBeVisible();
+    await waitFor(() => expect(within(section(panel, 'Flags')).getByText('1 of 11')).toBeVisible());
+    expect(within(section(panel, 'Triggers')).getByText('1 of 22')).toBeVisible();
+    expect(within(section(panel, 'Gates')).getByText('2 of 4')).toBeVisible();
     expect(within(section(panel, 'Quests')).getByText('No matching quests.')).toBeVisible();
     expect(within(section(panel, 'Triggers')).getByRole('button', { name: /^Sluice runs/ })).toBeVisible();
     expect(
@@ -302,6 +325,7 @@ describe('the Quests tab', () => {
       "Door to the chapel of Saint CorvaneThe Undercroft in the priory on Corvane's Holm",
       "Door to the prior's studyThe Crypts in the priory on Corvane's Holm",
       "Stairs down in the flooded stairThe Crypts in the priory on Corvane's Holm",
+      "Stairs up in the foot of the flooded stairThe Drowned Belfry in the priory on Corvane's Holm",
     ]);
     await user.click(within(gates).getByRole('button', { name: /^Stairs down in the flooded stair/ }));
     expect(within(gates).getByText('Now: not set.')).toBeVisible();

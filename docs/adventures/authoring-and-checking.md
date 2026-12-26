@@ -85,11 +85,12 @@ Each dungeon level starts as an ASCII grid where each character represents one 1
 - Adjacent cells with the **same** character connect via open edges, while adjacent cells with **different** characters are separated by walls.
 - Characters registered with `area()` become keyed dungeon rooms; any other non-rock character becomes an unkeyed corridor cell.
 - Helper methods (`open()`, `wall()`, `door()`, `join()`, `feature()`, and `transition()`) carve doors, secret passages, treasure caches, traps, stairs, trapdoors, and chutes by `(x, y)` coordinates and cardinal direction (`north`, `east`, `south`, `west`).
-- Document helpers (`coins`, `valuable`, `monsters`, `wanderingTable`, `trap`, `featureUse`, `gate`, `hasItem`, `flagEquals`, `keyedGroup`, `narrative`, `section`, `npc`, `faction`, `character`, `candidate`, `retainers`, `prose`, and `envelope`) assemble the complete `osrlib` schema v5 envelope.
+- Document helpers (`coins`, `valuable`, `monsters`, `wanderingTable`, `trap`, `featureUse`, `gate`, `hasItem`, `flagEquals`, `keyedGroup`, `trapState`, `narrative`, `section`, `npc`, `faction`, `character`, `candidate`, `retainers`, `prose`, and `envelope`) assemble the complete `osrlib` schema v5 envelope.
 
 ### Design tips for multiplayer fog of war
 
-- **Write each feature's `description` for the players:** The player view shows a feature's authored `description` to every player once the feature is in sight, and for a treasure cache that's before anyone opens it and after the party empties it. Describe the container and where it stands, such as "A rusted iron box sits under the collapsed shelf." Don't list the contents, name a magic item or identify a potion, or describe a trap the party hasn't found.
+- **Write each feature's `description` for the players:** The player view shows a feature's authored `description` to every player once the feature is in sight, and for a treasure cache that's before anyone opens it and after the party empties it. Describe the container and where it stands, such as "A rusted iron box sits under the collapsed shelf." When that text is wrong for an empty cache, set `description_emptied`. Don't list the contents, name a magic item or identify a potion, or describe a trap the party hasn't found.
+- **Give a room another text when its first one stops being true:** Players read a room's `description` on every visit, so a room that says "Two bandits snore in the bunks" still says so after they're gone. List the other texts in `description_when`, each with a `condition` and a `text`. The players read the first one whose condition holds. `keyedGroup` with `gone` covers monsters that died, fled, or were sent away, `flagEquals` covers a change that a trigger makes, and `trapState` covers a trap that has sprung. No condition reads an emptied cache. When a room's text names something in one, give a `valuable` in the cache an `id`, its sixth argument, and set a flag from a trigger on `item_acquired`. The two sample adventures do all of this.
 - **Write what only the referee should know in `referee_notes`:** A feature's `referee_notes` is text for the referee alone, such as what a cache holds, whose money it is, or how its trap is hidden. `osrlib` never reads it and no rule depends on it. The server sends it to referees inside the adventure document, and the player view never contains it. Put the contents themselves in the cache's `coins`, `item_ids`, `magic_item_ids`, and `valuables`, and the trap in `trap`. The caches in the two sample adventures show the split.
 - **Set `phrase` on a named valuable when the default reads wrong:** A `valuable` with a `name` shows by that name in lists, such as an inventory row that reads `Silver altar candlestick`. In a story line, such as "Wren takes a silver altar candlestick.", it shows by its `phrase`. When you leave `phrase` out, `osrlib` lowers the first letter of the name and puts `a` or `an` in front, and it keeps a leading `the`, `a`, or `an` in lowercase. Set `phrase` for a proper name (`Ossor's Eye`), for a name that takes `the` (`the abbot's gold ring` for `Abbot's gold ring`, because the default reads "an abbot's gold ring"), for a plural, and for a name whose first letter gives the wrong article (`a unicorn-horn cup`). The `valuable` helper takes `phrase` as its fifth argument: `valuable('jewellery', "Abbot's gold ring", 150, 0, "the abbot's gold ring")`. `osrlib` trims the spaces around a name and a phrase, and treats a name of spaces alone as no name. A gem or jewellery piece with no name reads by its kind, as "a gem".
 - **Move referee text out of an older adventure's descriptions:** An adventure written before `referee_notes` existed might list a cache's contents or describe its trap in `description`, where every player reads it. Read every feature `description` before you run such an adventure for players, and move that text to `referee_notes`.
@@ -113,7 +114,7 @@ The referee map numbers a level's rooms from 1, in the order the level's `areas`
 
 A level's `wandering.table` is either `null` or a table of your own. With `null`, the engine rolls the standard table for the level's `number`. Your own table can use other dice than a d20: set `dice`, and give each row the range of totals it covers, from `roll` to `roll_max`. A row that covers one total has a `roll_max` of `null`. The rows have to cover every total of the dice in order, with no gap and no overlap, and the dice can roll at most 100.
 
-`wanderingTable(id, label, levelNumber, rows, { dice })` writes a table from rows of `[lowest total, highest total, name, monster IDs or 'npc:basic', number appearing]`. It throws an error when the rows leave a gap or overlap:
+`wanderingTable(id, label, levelNumber, rows, { dice })` writes a table from rows of `[lowest total, highest total, name, monster IDs or 'npc:basic', number appearing, condition]`. The condition is optional. While it doesn't hold, the row brings no monsters. Give one to creatures that can be gone for good, so that a band doesn't wander after its chief is beaten. The function throws an error when the rows leave a gap or overlap:
 
 ```js
 const deck = wanderingTable(
@@ -121,9 +122,9 @@ const deck = wanderingTable(
   'The Deck',
   1,
   [
-    [2, 2, 'Crab spider', 'crab_spider', 1],
+    [2, 2, 'Giant crab', 'crab_giant', 1],
     [3, 5, 'Wolves', 'normal_wolf', '1d2'],
-    [6, 8, 'Bandits on their rounds', 'bandit', '1d4'],
+    [6, 8, 'Bandits on their rounds', 'bandit', '1d4', flagEquals('bridge.captain', 'beaten', { negate: true })],
     [9, 12, 'Giant bats', 'giant_bat', '1d3'],
   ],
   { dice: '2d6' },
@@ -151,7 +152,7 @@ level.area('S', {
   id: 'sluice_room',
   name: 'Sluice room',
   description: 'A great wooden winch fills this room.',
-  referee_notes: 'The sluice runs the moment the party walks in, and the flooded stair drains.',
+  referee_notes: 'When the party turns the winch, the sluice runs and the flooded stair drains.',
 });
 
 level.build({

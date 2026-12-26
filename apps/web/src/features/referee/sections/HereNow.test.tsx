@@ -1,4 +1,4 @@
-import type { JournalEntry, PartyLocation, Rejection } from '@bxvtt/shared/bxapi';
+import type { JournalEntry, MapFeatureView, PartyLocation, Rejection } from '@bxvtt/shared/bxapi';
 import type { Arrival } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -81,6 +81,23 @@ function moveTo(store: TableStore, location: Partial<PartyLocation>) {
       return { game: { ...game, view: { ...game.view, location: { ...game.view.location, ...location } } } };
     });
   });
+}
+
+/** Changes a copy of the game, as a new game state from the server would. */
+function changeGame(store: TableStore, change: (game: NonNullable<Snapshot['game']>) => void) {
+  act(() => {
+    store.setState((state) => {
+      if (!state.game) return {};
+      const game = structuredClone(state.game);
+      change(game);
+      return { game };
+    });
+  });
+}
+
+/** A thing the players know, with only what the referee's text needs. */
+function mapFeature(id: string, description: string): MapFeatureView {
+  return { id, kind: 'custom', description } as MapFeatureView;
 }
 
 /** Where each element sits in the document, for checking an order. */
@@ -176,6 +193,18 @@ describe('Now in town', () => {
     expect(within(people).getByRole('group', { name: 'Players read' })).toHaveTextContent(/^Wat Tarrow/);
     expect(within(people).getByRole('group', { name: 'Referee notes' })).toHaveTextContent(
       'Wat is Nell’s father.',
+    );
+  });
+
+  it('shows what the players read about someone in town, which can differ from the adventure’s first text', async () => {
+    const { store } = renderNow('town');
+    const people = await screen.findByRole('region', { name: 'People and places' });
+    changeGame(store, (game) => {
+      if (game.referee) game.referee.feature_handles['town:wat_tarrow'] = 'feature:wat';
+      game.view.town_features = [mapFeature('feature:wat', 'Wat Tarrow is asleep.')];
+    });
+    expect(within(people).getByRole('group', { name: 'Players read' })).toHaveTextContent(
+      /^Wat Tarrow is asleep\.$/,
     );
   });
 
@@ -676,5 +705,26 @@ describe('the clamps on a first arrival', () => {
     await screen.findByRole('region', { name: 'The Undercroft' });
     const [sheet] = screen.getAllByRole('group', { name: 'Players read' }) as HTMLElement[];
     expect(within(sheet as HTMLElement).queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+});
+
+describe('the text the players read', () => {
+  it('follows the players’ view for the room and the things in it', async () => {
+    const { store } = renderNow('exploring');
+    const first = await screen.findAllByRole('group', { name: 'Players read' });
+    expect(first[0]).toHaveTextContent(/A stone statue of a hooded monk lies face down/);
+    changeGame(store, (game) => {
+      const level = game.view.explored[0];
+      const area = level?.areas.find((a) => a.id === 'gatehouse_stair');
+      const statue = level?.features.find((f) => f.area_id === 'gatehouse_stair');
+      if (!area || !statue) throw new Error('The fixture lacks the stair or the statue.');
+      area.description = 'The steps are clear.';
+      statue.description = 'Rubble lies at the foot of the steps.';
+    });
+    const texts = screen.getAllByRole('group', { name: 'Players read' }).map((slip) => slip.textContent);
+    expect(texts).toContain('The steps are clear.');
+    expect(texts).toContain('Rubble lies at the foot of the steps.');
+    expect(screen.queryByText(/A stone statue of a hooded monk/)).toBeNull();
+    expect(screen.queryByText(/The statue is Saint Corvane/)).toBeNull();
   });
 });

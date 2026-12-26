@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import type { Locator, Page } from '@playwright/test';
+import { copyOfDungeon } from './support/adventure';
 import { REPO_ROOT, SCREENS_DIR } from './support/env';
 import type { Actor } from './support/fixtures';
 import { combatTable, encounterPanel, stepParty, walkIntoGuardroom } from './support/combat';
@@ -140,7 +141,7 @@ function bellWithLevelNames(): AdventureDocument {
   document.payload.name = 'The Drowned Bell, with level names';
   const priory = document.payload.dungeons[0];
   if (!priory || priory.levels.length < 3) throw new Error('The Drowned Bell changed.');
-  const tower = { ...structuredClone(priory), id: 'gull_tower', name: 'The Gull Tower' };
+  const tower = copyOfDungeon(priory, 'gull_tower', 'The Gull Tower');
   const names = ['The Undercroft', NIGHT_CELLARS, 'Bell pit'];
   priory.levels.forEach((level, index) => (level.name = names[index] ?? ''));
   for (const level of tower.levels) level.name = '';
@@ -506,7 +507,7 @@ test.describe('exploration', () => {
     await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toHaveCount(0);
     await take.click();
     // The emptied chest stays in the scene with an "Emptied" badge, and nothing offers to take it again.
-    const chest = scene.getByRole('listitem').filter({ hasText: 'A heavy hasp holds the lid shut' });
+    const chest = scene.getByRole('listitem').filter({ hasText: 'The lid of the empty chest stands open' });
     await expect(chest.getByText('Emptied', { exact: true })).toBeVisible();
     await expect(take).toHaveCount(0);
     await expect(scene.getByRole('button', { name: 'Take anyway' })).toHaveCount(0);
