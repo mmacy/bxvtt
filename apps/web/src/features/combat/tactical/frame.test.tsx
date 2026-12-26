@@ -15,6 +15,7 @@ import { useResetFrame } from './frameHooks';
 import type { Strip } from './order';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalActions } from './TacticalActions';
+import { TacticalShortcuts } from './TacticalShortcuts';
 
 function viewOf(snapshot: Snapshot): TacticalView {
   const view = snapshot.game?.view.encounter?.tactical;
@@ -267,7 +268,13 @@ describe('members and spectators', () => {
     /** The Battle tab with the hook that the stage runs to keep a member selected. */
     function Screen() {
       useTacticalSelection();
-      return <BattleTab />;
+      return (
+        <>
+          <ShortcutLayer />
+          <TacticalShortcuts />
+          <BattleTab />
+        </>
+      );
     }
     const row = (name: string) =>
       within(screen.getByRole('region', { name: 'Party' })).getByRole('button', {
@@ -296,6 +303,9 @@ describe('members and spectators', () => {
         const card = within(screen.getByRole('region', { name: "Wren's turn" }));
         expect(card.getByRole('heading', { name: 'Wren' })).toBeInTheDocument();
         expect(card.queryByRole('button')).not.toBeInTheDocument();
+        // One key goes back to the character who acts.
+        await user.keyboard('a');
+        expect(useTacticalUi.getState().selected).toBe('character-0001');
       },
     );
 

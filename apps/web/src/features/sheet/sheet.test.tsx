@@ -1,5 +1,6 @@
 import type { SpellModeView } from '@bxvtt/shared/bxapi';
-import type { CommandResult, StoredCharacter } from '@bxvtt/shared/protocol';
+import { BxvttProblemError } from '@bxvtt/shared/client';
+import type { CommandResult, GameState, StoredCharacter } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -425,21 +426,38 @@ describe('the dead in the marching order', () => {
 
   it("announces a place once the server accepts it, and nothing when someone else's order came first", async () => {
     const api = createFakeApi();
-    const { snapshot, third } = withDead();
-    api.sendCommand.mockRejectedValueOnce(new Error('No answer.'));
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const [first, second, third, fourth] = snapshot.game?.view.party ?? [];
+    if (!first || !second || !third || !fourth) throw new Error('The party is too small.');
+    // Someone else has put the second member ahead of the first.
+    const other = structuredClone(snapshot.game as GameState);
+    other.revision += 1;
+    other.view.party = [second, first, third, fourth];
+    api.sendCommand.mockRejectedValueOnce(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Conflict',
+        status: 409,
+        code: 'revision_conflict',
+        detail: 'The game moved on.',
+        revision: other.revision,
+      }),
+    );
+    api.getGame.mockResolvedValue(other);
     const { user } = renderWithTable(<PartyPanel />, { api, snapshot });
     await user.click(screen.getByRole('button', { name: 'Change order' }));
-    const grip = () => screen.getByRole('button', { name: new RegExp(`^${third.name}, place 1 of 2`) });
+    const grip = () => screen.getByRole('button', { name: new RegExp(`^${fourth.name}, place 4 of 4`) });
     grip().focus();
-    await user.keyboard('{End}');
-    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    await user.keyboard('{Home}');
+    await waitFor(() => expect(rows()).toEqual([second.name, first.name, third.name, fourth.name]));
+    expect(api.getGame).toHaveBeenCalled();
     expect(screen.queryByText(/moves to place/)).not.toBeInTheDocument();
-    api.sendCommand.mockResolvedValue(accepted(snapshot));
-    await waitFor(() => expect(grip()).toBeInTheDocument());
+
+    api.sendCommand.mockResolvedValue({ ...accepted(snapshot), game: other, revision: other.revision });
     grip().focus();
-    await user.keyboard('{End}');
+    await user.keyboard('{Home}');
     expect(
-      await screen.findByText(`${third.name} moves to place 2 in the marching order.`),
+      await screen.findByText(`${fourth.name} moves to place 1 in the marching order.`),
     ).toBeInTheDocument();
   });
 
@@ -700,7 +718,7 @@ describe('CharacterSheet', () => {
     expect(await light([{ item_id: 'oil_flask', quantity: 2 }])).toBe(true);
   });
 
-  it('moves the recipient on when the chosen member leaves the party while the dialog is open', async () => {
+  it.each(['dies', 'leaves the party'])('asks for another recipient when the chosen one %s', async (how) => {
     const api = createFakeApi();
     const snapshot = fixtureSnapshot('exploring', 'player');
     api.sendCommand.mockResolvedValue(accepted(snapshot));
@@ -715,16 +733,30 @@ describe('CharacterSheet', () => {
     const dialog = await screen.findByRole('dialog', { name: /Give from/ });
     await user.click(within(dialog).getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name: osric.name }));
-    const game = snapshot.game;
-    act(() =>
-      store.getState().receiveGame({
-        ...game,
-        revision: game.revision + 1,
-        view: { ...game.view, party: game.view.party.filter((member) => member.id !== osric.id) },
-      }),
-    );
     await user.click(within(dialog).getByRole('button', { name: 'More torches' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Give' }));
+    const give = within(dialog).getByRole('button', { name: 'Give' });
+    expect(give).toBeEnabled();
+
+    const game = structuredClone(snapshot.game);
+    game.revision += 1;
+    game.view.party = game.view.party.flatMap((member) =>
+      member.id !== osric.id
+        ? [member]
+        : how === 'dies'
+          ? [{ ...member, current_hp: 0, conditions: ['dead'] }]
+          : [],
+    );
+    act(() => store.getState().receiveGame(game));
+    const to = within(dialog).getByRole('combobox');
+    expect(to).toHaveTextContent('Choose a party member');
+    expect(give).toHaveAttribute('aria-disabled', 'true');
+    expect(give).toHaveAccessibleDescription('Choose a party member.');
+    await user.click(give);
+    expect(api.sendCommand).not.toHaveBeenCalled();
+
+    await user.click(to);
+    await user.click(await screen.findByRole('option', { name: wren.name }));
+    await user.click(give);
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
     expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
       command_type: 'give_items',
