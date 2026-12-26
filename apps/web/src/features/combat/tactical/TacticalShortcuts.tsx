@@ -11,6 +11,7 @@ import {
   useDeclareCommands,
   useMyCombatants,
   usePhase,
+  useShownGame,
   useShownPeople,
   useTacticalSlice,
   useTacticalView,
@@ -46,6 +47,7 @@ function useTurnAnnouncements(): void {
   const ctx = useTextContext();
   const announce = useTacticalUi((s) => s.announce);
   const monstersActing = useTacticalUi((s) => s.monstersActing);
+  const revision = useShownGame()?.revision ?? null;
   const last = useRef('');
   const acting = view?.acting ?? [];
   const yours = acting.filter((id) => mine.includes(id));
@@ -56,11 +58,11 @@ function useTurnAnnouncements(): void {
   useEffect(() => {
     if (key === last.current) return;
     last.current = key;
-    if (text !== '') announce(text);
-  }, [key, text, announce]);
+    if (text !== '') announce(text, false, revision);
+  }, [key, text, revision, announce]);
   // Announced once when the other side starts acting, with the names the context has then.
   const announceActing = useEffectEvent(() =>
-    announce(`${capitalizeFirst(audienceClause(ctx, 'are acting', 'is acting'))}.`),
+    announce(`${capitalizeFirst(audienceClause(ctx, 'are acting', 'is acting'))}.`, false, revision),
   );
   useEffect(() => {
     if (monstersActing) announceActing();
