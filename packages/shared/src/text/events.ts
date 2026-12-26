@@ -22,6 +22,7 @@ import {
   audienceClause,
   groupsAudience,
   encounterAudience,
+  type Audience,
   entityName,
   extendContextWithEntryNames,
   extendContextWithEvents,
@@ -35,7 +36,8 @@ import {
   isProperLabel,
   isUnnamedReference,
   idKind,
-  initiativeWinner,
+  initiativeRollers,
+  initiativeWin,
   isPluralGroup,
   definiteItemList,
   itemList,
@@ -888,57 +890,51 @@ function withEventGroup(typed: GameEvent | LooseEvent, ctx: TextContext): TextCo
   return { ...ctx, groups: { ...ctx.groups, [groupId]: group } };
 }
 
-type SideRoll = Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical_initiative_rolled' }>;
+type InitiativeEvent = Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical_initiative_rolled' }>;
 
-/**
- * The side that won a side initiative roll, or `null` when the event doesn't say. Under side initiative `entries` are
- * keyed by side, while `order` and `unseen` hold combatant ids. The referee's copy has both sides' totals, and the
- * higher one wins, even when a slow weapon puts the monsters first in `order`. A player's copy has no total for the
- * monsters, and in a tactical battle it leaves the monsters the party couldn't see out of `order`, so there `order`
- * names the winner only when it holds a member and a monster that aren't fixed. An abstract battle's `order` is whole.
- * Otherwise nobody is named.
- */
-export function sideWinner(event: SideRoll, ctx: TextContext): 'party' | 'monsters' | null {
-  const total = (key: string) => event.entries.find((entry) => entry.key === key)?.total;
-  const party = total('party');
-  const monsters = total('monsters');
-  if (typeof party === 'number' && typeof monsters === 'number' && party !== monsters)
-    return party > monsters ? 'party' : 'monsters';
-  const fixed = new Set((event.fixed ?? []).map((entry) => entry.key));
-  const open = event.order.filter((key) => !fixed.has(key));
-  // An abstract battle's `order` is whole. A tactical player's copy leaves out the monsters the party couldn't see.
-  const sides = new Set(open.map((key) => isParty(key, ctx)));
-  if (event.event_type === 'tactical_initiative_rolled' ? sides.size < 2 : open.length === 0) return null;
-  const first = initiativeWinner(event);
-  return first !== undefined && isParty(first, ctx) ? 'party' : 'monsters';
+/** The groups that rolled initiative for the monsters. On a grid the event lists creatures, which count for their groups. */
+function rollersAudience(rollers: readonly string[], ctx: TextContext): Audience {
+  return groupsAudience(
+    rollers.flatMap((key) => (idKind(key) === 'group' ? key : (ctx.monsters[key]?.groupId ?? []))),
+    ctx,
+  );
+}
+
+/** A sentence for each fixed place in the order, with the groups or, on a grid, the creatures that have it. */
+function fixedPlaces(event: InitiativeEvent, ctx: TextContext): string[] {
+  return (['first', 'last'] as const).flatMap((place) => {
+    const keys = (event.fixed ?? []).flatMap((entry) => (entry.place === place ? [entry.key] : []));
+    const [first] = keys;
+    if (first === undefined) return [];
+    const plural = keys.length > 1 || (idKind(first) === 'group' && groupIsPlural(first, ctx));
+    const names = joinList(keys.map((key) => entityName(key, ctx)));
+    return `${capitalizeFirst(names)} ${plural ? 'act' : 'acts'} ${place} without rolling.`;
+  });
 }
 
 /**
- * The line of an individual initiative roll in a battle without a map. osrlib resolves each side there as one block, and
- * the first combatant in `order` that rolled decides which goes first, so the line names that side and not an order of
- * combatants. A slow weapon puts its member behind everyone, whatever they rolled, so the line says who won only when a
- * group with a fixed first place acts ahead of the winners. That group's own sentence says so.
+ * The text of an initiative roll. It says who won, and never who acts first, because surprised monsters that win lose
+ * their turns. When a side has nobody who rolled, there is nothing to win, and only the fixed places are left to say.
+ * The text is empty when there are none of those either.
  */
-function blockOrder(
-  event: Extract<GameEvent, { event_type: 'initiative_rolled' }>,
-  ctx: TextContext,
-): string {
-  const fixed = new Set((event.fixed ?? []).map((entry) => entry.key));
-  const rolled = event.order.filter((key) => !fixed.has(key));
-  const first = rolled[0];
-  if (first === undefined) return 'The party rolls initiative.';
-  const leads = event.order[0] === first;
-  if (isParty(first, ctx)) return leads ? 'The party acts first.' : 'The party wins initiative.';
-  const groups = rolled.filter((key) => !isParty(key, ctx));
-  const plural = groups.length > 1 || groupIsPlural(first, ctx);
-  const verb = leads ? (plural ? 'act first' : 'acts first') : plural ? 'win initiative' : 'wins initiative';
-  return `${capitalizeFirst(joinList(groups.map((key) => entityName(key, ctx))))} ${verb}.`;
-}
-
-/** Whether the side that won a side initiative roll holds the first place in `order`. */
-export function sideActsFirst(event: SideRoll, winner: 'party' | 'monsters', ctx: TextContext): boolean {
-  const lead = event.order[0];
-  return lead !== undefined && isParty(lead, ctx) === (winner === 'party');
+function initiativeText(event: InitiativeEvent, ctx: TextContext): string {
+  const places = fixedPlaces(event, ctx);
+  if (event.event_type === 'tactical_initiative_rolled' && event.mode === 'individual')
+    return [`Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`, ...places].join(
+      ' ',
+    );
+  const win = initiativeWin(event, (id) => isParty(id, ctx));
+  if (win?.side === 'party') return ['The party wins initiative.', ...places].join(' ');
+  if (win?.side === 'monsters') {
+    const { text, plural } = rollersAudience(win.monsters, ctx);
+    return [`${capitalizeFirst(text)} ${plural ? 'win' : 'wins'} initiative.`, ...places].join(' ');
+  }
+  // On a grid, a player's copy leaves out the monsters the party can't see, so it can hold the party's roll alone.
+  const alone =
+    places.length === 0 &&
+    event.event_type === 'tactical_initiative_rolled' &&
+    initiativeRollers(event).some((id) => isParty(id, ctx));
+  return alone ? 'The party rolls initiative.' : places.join(' ');
 }
 
 function describeKnown(
@@ -950,27 +946,8 @@ function describeKnown(
     // Combat ----------------------------------------------------------------------------------------------------
     case 'initiative_rolled':
     case 'tactical_initiative_rolled': {
-      const winner = event.mode === 'side' ? sideWinner(event, ctx) : null;
-      // A group with a fixed first place acts before the side that won the roll, so the win alone is stated then.
-      const acts = winner === null ? false : sideActsFirst(event, winner, ctx);
-      const text =
-        event.mode === 'side'
-          ? winner === null
-            ? 'The party rolls initiative.'
-            : winner === 'party'
-              ? `The party wins initiative${acts ? ' and acts first' : ''}.`
-              : acts
-                ? groupSentence(ctx, 'win initiative and act first', 'wins initiative and acts first')
-                : groupSentence(ctx, 'win initiative', 'wins initiative')
-          : event.event_type === 'initiative_rolled'
-            ? blockOrder(event, ctx)
-            : `Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`;
-      // osrlib 2.18.0 lists each group with a fixed place in the order, such as zombies, which always act last.
-      const fixed = (event.fixed ?? []).map(
-        (entry) =>
-          ` ${capitalizeFirst(groupName(entry.key, ctx))} always ${groupIsPlural(entry.key, ctx) ? 'act' : 'acts'} ${entry.place}.`,
-      );
       // A player's copy has no numbers for the monsters' entries, so their detail lists only the party's rolls.
+      const monsters = initiativeRollers(event).filter((id) => !isParty(id, ctx));
       const detail = event.entries
         .flatMap(({ rolls, modifier = 0, total, ...entry }) =>
           rolls === undefined || total === undefined ? [] : [{ ...entry, rolls, modifier, total }],
@@ -980,7 +957,7 @@ function describeKnown(
             entry.key === 'party'
               ? 'Party'
               : entry.key === 'monsters'
-                ? capitalizeFirst(encounterAudience(ctx).text)
+                ? capitalizeFirst(rollersAudience(monsters, ctx).text)
                 : capitalizeFirst(entityName(entry.key, ctx));
           // Under side initiative, a tied side rolls again and its last roll counts. Under individual initiative the
           // first roll plus the modifier is the total, and any later rolls broke a tie with the combatants who had the
@@ -996,7 +973,7 @@ function describeKnown(
         })
         .join('. ');
       return {
-        text: text + fixed.join(''),
+        text: initiativeText(event, ctx),
         detail: detail ? `${detail}.` : undefined,
         // The referee's copy of a tactical roll lists the monsters the party couldn't see. A player's copy lists none.
         refereeDetail:
@@ -3915,6 +3892,12 @@ export function describeEvents(
     const event = list[index];
     for (const turn of confused) if (turn.at === index) lines.push(confusedTurnLine(turn, contextAt(index)));
     if (event === undefined || isSilentEvent(event) || saidElsewhere(event, entry)) continue;
+    // A roll that nobody could win, with no fixed place to name, has no line.
+    if (
+      (event.event_type === 'initiative_rolled' || event.event_type === 'tactical_initiative_rolled') &&
+      describeEvent(event, contextAt(index)).text === ''
+    )
+      continue;
     // A feature used with no success text has no line: the entry's heading names the act (osrlib 2.29.0).
     if (
       event.event_type === 'feature_used' &&

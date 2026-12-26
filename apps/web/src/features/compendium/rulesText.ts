@@ -29,7 +29,7 @@ const list = (...items: string[]): RulePart => ({ type: 'list', items });
 export const BATTLES_ON_A_GRID: RulePage = {
   id: 'battles-on-a-grid',
   title: 'Battles on a grid',
-  lede: 'A battle on a grid is played on a map of the ground around the party, drawn in 5-foot squares. A new game fights this way unless its rules say otherwise, and the rules are chosen before play begins. The rules of combat are the same either way: the grid measures the distances.',
+  lede: 'The default rules use a grid of 5-foot squares and individual initiative. The battle rules you start with apply throughout the game.',
   blocks: [
     {
       title: 'The battlefield',

@@ -739,18 +739,20 @@ A table whose ruleset has `combat_mode: "tactical"` fights a dungeon battle on a
 
 ### Table rules
 
-Each table stores one whole osrlib `Ruleset` and two creation settings in `TableDetail.settings`. Every member can read them, and only a referee can change them with `PATCH /api/tables/{t}`.
+Each table stores one whole osrlib `Ruleset` and two creation settings in `TableDetail.settings`. Every member can read them. At a refereed table, only a referee can change them with `PATCH /api/tables/{t}`. In a game with no referee, any member can change them before play begins.
 
 - **`ruleset`:** the table's `Ruleset`, with every field. In `PATCH`, `settings.ruleset` holds only the rules to change, and the server merges them into the stored ruleset. Each key must be a field of `bxapi`'s OpenAPI `Ruleset` schema, and each value must be that field's type or one of its values, or the server answers `422 validation_error` with the field's path. The server starts every game with this ruleset.
 - **`ability_score_rerolls`:** how many times a member may roll new ability scores at the table after the first roll, from 0 to 99, or `null` for no limit.
 - **`sub_par_restart`:** whether a member may discard a roll that `bxapi` reports as sub-par (`rolls.sub_par`) and roll again without using a reroll.
 
-A new table has the `standard` starting ruleset, `ability_score_rerolls: 0`, and `sub_par_restart: false`, unless its creator has a default (see below). A table from before these settings has `combat_mode: "abstract"` and `individual_initiative: false`, and otherwise the same values. `GET /api/rulesets` returns both starting rulesets as whole `Ruleset` objects, with no prose:
+Unless the creator has [saved defaults](#table-settings-files-and-defaults), a new table starts with the `standard` ruleset, `ability_score_rerolls: 0`, and `sub_par_restart: false`. For tables that predate these settings, the migration uses the same values except for `combat_mode: "abstract"` and `individual_initiative: false`.
 
-- **`standard`:** osrlib's defaults, the `default` of each field of `bxapi`'s `Ruleset` schema, with `hp_reroll_at_first_level` and `individual_initiative` on, and `combat_mode` as `tactical`. The first two are optional rules of the SRD, and the grid is an adaptation.
-- **`creation_house_rules`:** osrlib's example ruleset `examples/rulesets/creation_house_rules.json` at tag v2.9.0, which turns on `4d6_drop_lowest` and `max_hp_at_first_level`, with the same three values on top.
+`GET /api/rulesets` returns two complete `Ruleset` objects without display text. Both use `combat_mode: "tactical"`, `individual_initiative: true`, and `hp_reroll_at_first_level: true`.
 
-The client names a table's creation rules after the starting ruleset whose `ability_score_method`, `hp_reroll_at_first_level`, and `max_hp_at_first_level` they match, if any. It calls the rules of play standard when every other `Ruleset` field matches `standard`.
+- **`standard`** uses the defaults from the `bxapi` `Ruleset` schema for all other fields.
+- **`creation_house_rules`** uses the other values from osrlib's `examples/rulesets/creation_house_rules.json` at tag v2.9.0. It sets `ability_score_method` to `4d6_drop_lowest` and `max_hp_at_first_level` to `true`. Missing fields take their schema defaults.
+
+The client matches the character creation preset by `ability_score_method`, `hp_reroll_at_first_level`, and `max_hp_at_first_level`. The **Rules of play** tab shows **Default rules** when every rule you can set on that tab matches `standard`. This comparison excludes `referee` and, in a game with no referee, `companion_control`.
 
 `GameState.ruleset` is the `Ruleset` that the game plays by, read from `bxapi`'s session info each time the server loads the game, so a restored save shows the rules it started with. It reaches every member. Don't read its `referee` to learn whether a game has a referee: a game with no referee that began on bxvtt 0.25.0 or earlier has `present` there. Read the table's `kind`. A later change to `settings.ruleset` doesn't change it.
 
@@ -766,7 +768,11 @@ A table settings file is JSON with `format: "bxvtt-table-settings"`, `version: 1
 
 The client loads a file by sending `patch` with `PATCH /api/tables/{t}`, so a key the file lacks leaves the table's value as it is.
 
-A user's default settings are one settings file, stored on the user. `PUT /api/users/me/table-defaults` takes a `TableSettingsFile` and answers `422 validation_error` for a body that doesn't match it. `GET` returns `{ defaults }`, with `null` when the user has none, and `DELETE` clears it. `POST /api/tables` starts the table from the creator's default: the server reads the stored file as it reads an uploaded one, fills a rule the file lacks from osrlib's defaults with `hp_reroll_at_first_level` on (so a file from before a rule existed keeps battles without a map and side initiative), drops a rule it doesn't know, and keeps a built-in value for a setting with an invalid value. A stored default it can't read at all, such as one from a newer version, counts as no default, and `GET` returns `null`. The new table never has a caller. Setting or clearing a default doesn't change a table that exists.
+`PUT /api/users/me/table-defaults` saves a `TableSettingsFile` for the signed-in user. An invalid body gets `422 validation_error`. `GET` returns `{ defaults }`, with `null` when the user has no saved settings. `DELETE` clears them. Saving or clearing defaults leaves existing tables unchanged.
+
+`POST /api/tables` uses the creator's saved settings when available. The server ignores unknown keys and uses built-in values for invalid settings. For a missing or invalid rule, it uses the osrlib schema default, except that `hp_reroll_at_first_level` defaults to `true`. If an older file omits `combat_mode`, the table uses battles without a map. If it omits `individual_initiative`, the table uses side initiative.
+
+If the server can't read the file, it creates the table as if the user had no saved settings, and `GET` returns `{ defaults: null }`. A new table starts without a caller.
 
 ### Ability rolls at a table
 

@@ -302,7 +302,9 @@ describe('Compendium rules', () => {
     if (page === null) throw new Error('No entry page.');
     expect(within(page as HTMLElement).getByText('Rules')).toBeInTheDocument();
     expect(within(page as HTMLElement).getByRole('heading', { name: 'Delaying' })).toBeInTheDocument();
-    expect(page).toHaveTextContent('the grid measures the distances.');
+    expect(page).toHaveTextContent(
+      'The default rules use a grid of 5-foot squares and individual initiative.',
+    );
     expect(page.textContent).not.toMatch(/\[\d+\]/);
   });
 

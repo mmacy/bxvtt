@@ -150,7 +150,7 @@ test.describe('table settings files and defaults', () => {
     await ruth.page.getByRole('button', { name: 'Clear default' }).click();
     const confirm = ruth.page.getByRole('alertdialog', { name: 'Clear your default settings?' });
     await expect(confirm).toContainText(
-      'New tables start with the standard settings. Your other tables keep theirs.',
+      "New tables use bxvtt's default settings. Your other tables keep theirs.",
     );
     await confirm.getByRole('button', { name: 'Clear default' }).click();
     await expect(ruth.page.getByText('The table starts with your default settings.')).toHaveCount(0);

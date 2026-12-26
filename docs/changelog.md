@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **A new game fights on a grid with individual initiative (`@bxvtt/server`, `@bxvtt/web`):** Every new game, with or without a referee, starts with **Battles in dungeons** set to **On a grid** and **Individual initiative** on. Before, battles were without a map, and each side made one roll. The **Standard B/X** rules of play have both. Tables and games that exist keep their rules, and so do your saved default settings. To change the rules of a new game, see [Change how battles are fought](refereeing/lobby-and-setup.md#change-how-battles-are-fought). In the API, the `standard` and `creation_house_rules` starting rulesets have `combat_mode: "tactical"` and `individual_initiative: true`.
+- **New games and tables use a grid and individual initiative by default (`@bxvtt/server`, `@bxvtt/web`):** Two settings changed: **Battles in dungeons** starts as **On a grid**, and **Individual initiative** starts on. Existing games, tables, and saved defaults keep their rules. The **Rules of play** preset is **Default rules**. The **Standard B/X** preset for creating characters stays the same. See [Change how battles are fought](refereeing/lobby-and-setup.md#change-how-battles-are-fought). Both `standard` and `creation_house_rules` in `GET /api/rulesets` use `combat_mode: "tactical"` and `individual_initiative: true`.
 
 ### Added
 
@@ -23,9 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- **Individual initiative without a map names the side that acts first (`@bxvtt/web`):** In a battle without a map, each side acts as a whole, but the story listed every combatant in an order that the round didn't follow. It now says "The party acts first." or "The goblins act first.", and the round's summary and the **Rolls** view name the side too.
-- **A battle follows the rules that its game started with (`@bxvtt/web`):** When the table's rules for the next game differed, such as after a restore of an older save, a battle on a grid showed the wrong turn order and offered **Delay** under side initiative. **Resolve rounds automatically** was also disabled during a battle without a map when the next game was to be on a grid.
-- **The Rolls view shows initiative in a battle on a grid (`@bxvtt/web`):** It listed the roll only for a battle without a map.
+- **Without a map, each side acts together (`@bxvtt/shared`, `@bxvtt/web`):** With individual initiative, the story, the round summary, and **Rolls** show which side wins initiative. Previously, the story listed combatants in an order they didn't follow. The story also identifies monsters that act first or last without rolling.
+- **The story doesn't say that the winner of initiative acts first (`@bxvtt/shared`, `@bxvtt/web`):** Surprised monsters lose their turns even when they win initiative. The story, the round summary, and **Rolls** name only the winner and the monster groups that rolled, and name no winner when only one side rolls.
+- **Battles follow the current game's rules (`@bxvtt/web`):** After a restore, the rules for the next game could change the turn order on the screen, offer **Delay** with side initiative, or disable **Resolve rounds automatically** for battles without a map.
+- **The Rolls view shows initiative on a grid (`@bxvtt/shared`):** Previously, it showed initiative only for battles without a map.
 - **Giving an item and waking a sleeper ask before they end a phase (`@bxvtt/web`):** In a battle on a grid, both count as acts of the spells phase. Before, they ended the movement and missile fire phases for the whole party without asking.
 - **A question in a battle on a grid follows the battle (`@bxvtt/web`):** While a question such as **End the movement phase?** is open, it names only the characters who still lose something. It closes when its action is no longer possible, when nobody loses anything by it, or when the battle ends. When the words of an open question change, or another question takes its place, the confirm button does nothing for half a second, so a double click can't answer words you haven't read.
 - **Waiting for your phase doesn't make you away (`@bxvtt/server`):** In a battle on a grid in a game with no referee, the 2 minutes without input don't count while someone else has something to do in an earlier phase.

@@ -63,7 +63,7 @@ beforeEach(() => {
   resetStartingRulesets();
 });
 
-/** The table fixture stores osrlib's defaults with the hit die reroll on: the standard starting ruleset. */
+/** Use the fixture's rules as the defaults for these tests. */
 const STANDARD = fixtureSnapshot('lobby', 'referee').table.settings.ruleset;
 const STARTING: StartingRuleset[] = [
   { id: 'standard', ruleset: STANDARD },
@@ -112,7 +112,7 @@ describe('the presets', () => {
     expect(matchCreationPreset({ ...STANDARD, max_hp_at_first_level: true }, STARTING)).toBeNull();
   });
 
-  it('says whether the rules of play are standard B/X, whatever the creation rules', () => {
+  it('checks the default rules of play independently of character creation', () => {
     expect(hasStandardPlayRules(STARTING[1]!.ruleset, STARTING)).toBe(true);
     expect(hasStandardPlayRules({ ...STANDARD, weapon_reload: !STANDARD.weapon_reload }, STARTING)).toBe(
       false,
@@ -540,15 +540,15 @@ describe('LobbyPage', () => {
         'Changes apply to the next new game. A game in progress and a restored save keep the rules they started with.',
       ),
     ).toBeVisible();
-    expect(within(dialog).getByText('Standard B/X')).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Use standard B/X' })).toBeNull();
+    expect(within(dialog).getByText('Default rules')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Use default rules' })).toBeNull();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(changeSettings()).toHaveFocus();
     expect(fake.updateTable).not.toHaveBeenCalled();
   });
 
-  it('sets the three creation rules from a preset without asking, and asks before standard rules of play', async () => {
+  it('asks for confirmation only when restoring the default rules of play', async () => {
     const snapshot = fixtureSnapshot('lobby', 'referee');
     const [first, ...rest] = snapshot.table.roster;
     const custom: TableDetail = {
@@ -593,18 +593,18 @@ describe('LobbyPage', () => {
     });
     await user.click(within(dialog).getByRole('tab', { name: 'Rules of play' }));
     expect(within(dialog).getByText('Custom')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Use standard B/X' }));
-    const confirm = await screen.findByRole('alertdialog', { name: 'Use standard B/X rules of play?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Use default rules' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Use default rules?' });
     expect(confirm).toHaveAccessibleDescription('This discards your changes to the rules of play.');
     api.updateTable.mockResolvedValueOnce({
       ...custom,
       settings: { ...custom.settings, ruleset: { ...custom.settings.ruleset, weapon_reload: false } },
     });
-    await user.click(within(confirm).getByRole('button', { name: 'Use standard B/X' }));
+    await user.click(within(confirm).getByRole('button', { name: 'Use default rules' }));
     await waitFor(() => expect(api.updateTable).toHaveBeenCalledTimes(2));
     // The button goes with the custom rules, and focus moves to the first rule of the tab.
     await waitFor(() =>
-      expect(within(dialog).queryByRole('button', { name: 'Use standard B/X' })).toBeNull(),
+      expect(within(dialog).queryByRole('button', { name: 'Use default rules' })).toBeNull(),
     );
     await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Encumbrance' })).toHaveFocus());
     const sent = api.updateTable.mock.calls[1]?.[1].settings?.ruleset;

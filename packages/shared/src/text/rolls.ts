@@ -11,13 +11,13 @@ import {
   entityName,
   groupName,
   idKind,
-  initiativeWinner,
-  winnerActsFirst,
+  initiativeRollers,
+  initiativeWin,
   isPluralGroup,
   memberName,
   type TextContext,
 } from './context';
-import { describeEvent, sideActsFirst, sideWinner } from './events';
+import { describeEvent } from './events';
 import { classLabel, saveVersus } from './labels';
 import type { GameEvent, LooseEvent } from './types';
 
@@ -129,37 +129,19 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
         owner: { kind: 'creature', id: target },
       });
     }
-    case 'initiative_rolled': {
-      // Without a map each side acts as one block, under individual initiative too.
-      const first = initiativeWinner(event);
-      const partyFirst =
-        first !== undefined && (first === 'party' || first in ctx.members || idKind(first) === 'character');
-      return row({
-        label: 'Initiative',
-        ...(first !== undefined
-          ? {
-              badge: winnerActsFirst(event)
-                ? partyFirst
-                  ? 'Party first'
-                  : 'Enemy first'
-                : partyFirst
-                  ? 'Party won'
-                  : 'Enemy won',
-            }
-          : {}),
-        owner: { kind: 'initiative' },
-      });
-    }
+    case 'initiative_rolled':
     case 'tactical_initiative_rolled': {
-      // On a grid with individual initiative, the combatants act one by one, so no side goes first.
-      const roll = event as Extract<GameEvent, { event_type: 'tactical_initiative_rolled' }>;
-      const winner = roll.mode === 'side' ? sideWinner(roll, ctx) : null;
-      const side = winner === 'party' ? 'Party' : 'Enemy';
+      // Fixed places alone are no roll.
+      if (initiativeRollers(event).length === 0) return null;
+      // On a grid with individual initiative, the combatants act one by one, so no side wins.
+      const oneByOne =
+        event.event_type === 'tactical_initiative_rolled' && str(event, 'mode') === 'individual';
+      const win = oneByOne
+        ? null
+        : initiativeWin(event, (id) => id in ctx.members || idKind(id) === 'character');
       return row({
         label: 'Initiative',
-        ...(winner === null
-          ? {}
-          : { badge: `${side} ${sideActsFirst(roll, winner, ctx) ? 'first' : 'won'}` }),
+        ...(win === null ? {} : { badge: win.side === 'party' ? 'Party won' : 'Enemy won' }),
         owner: { kind: 'initiative' },
       });
     }

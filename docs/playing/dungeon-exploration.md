@@ -76,7 +76,7 @@ A walk opens closed doors that the party has already been through. When it knows
 
 The party moves at the speed of its slowest member. A member who carries too much to move can't move at all, so the whole party can't move. The **Party** tab then shows **Can't move** and an **Overloaded** marker on each such member, and a move is refused with a sentence that names them. Open the marker's inventory and give coins or gear to a member who can carry more, or drop some. You can't exchange coins outside town.
 
-Dungeon actions advance the game clock in the top bar, which reads the day and the time of day. A lit torch or lantern burns down as turns pass, and the light status shows how much light is left. The game rolls for wandering monsters as turns pass, and the story reports what the party meets. Under the standard B/X rules, a party that goes six turns without a rest is fatigued and fights worse, and a **Fatigued** badge in the **Party** tab says so. Rest (`Z`) for a turn in every hour to prevent it.
+Dungeon actions advance the game clock in the top bar, which reads the day and the time of day. A lit torch or lantern burns down as turns pass, and the light status shows how much light is left. The game rolls for wandering monsters as turns pass, and the story reports what the party meets. Under the default rules, a party that goes six turns without a rest is fatigued and fights worse, and a **Fatigued** badge in the **Party** tab says so. Rest (`Z`) for a turn in every hour to prevent it.
 
 ## Day, night, and open sky
 

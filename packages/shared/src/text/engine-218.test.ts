@@ -9,6 +9,7 @@ import {
   humanizeMessage,
   type LooseEvent,
   type TextContext,
+  describeRoll,
 } from './index';
 
 /** Brenna and Tinks, a group of two zombies, one zombie alone, and two goblins. */
@@ -117,6 +118,7 @@ describe('osrlib 2.18.0 feed lines', () => {
   });
 
   describe('initiative with a fixed place', () => {
+    const MEMBERS = ['character-0001', 'character-0002'];
     const initiative = (fields: Record<string, unknown>) => ({
       event_type: 'initiative_rolled',
       code: 'combat.initiative.rolled',
@@ -127,84 +129,117 @@ describe('osrlib 2.18.0 feed lines', () => {
       ...fields,
     });
 
-    it('names each fixed group by its place after the headline', () => {
-      const described = describeEvent(event(initiative({})), context());
-      expect(described.text).toBe('The party wins initiative and acts first. The zombies always act last.');
+    it('says who won the roll, and names each fixed group by its place', () => {
+      const described = describeEvent(
+        event(initiative({ order: [...MEMBERS, 'group-0003', 'group-0001'] })),
+        context(),
+      );
+      expect(described.text).toBe('The party wins initiative. The zombies act last without rolling.');
       expect(described.detail).toBe('Party rolled 4.');
-      // The zombie leads the order, so the party that won the roll acts second and the headline stops at the win.
+      // The zombie leads the order without a roll, and the party still won.
       expect(
         line(
           initiative({
-            order: ['group-0002', 'character-0001', 'character-0002', 'group-0001'],
+            order: ['group-0002', ...MEMBERS, 'group-0003'],
             fixed: [{ key: 'group-0002', place: 'first' }],
           }),
         ),
-      ).toBe('The party wins initiative. The zombie always acts first.');
+      ).toBe('The party wins initiative. The zombie acts first without rolling.');
       expect(
         line(
           initiative({
-            mode: 'individual',
-            order: ['character-0001', 'group-0003', 'character-0002', 'group-0001'],
-            entries: [],
-          }),
-        ),
-      ).toBe('The party acts first. The zombies always act last.');
-    });
-
-    it('names the side that acts first under individual initiative, which resolves each side as one block', () => {
-      const individual = (order: string[], fixed: { key: string; place: string }[] = []) =>
-        line(initiative({ mode: 'individual', order, fixed, entries: [] }));
-      expect(individual(['group-0003', 'character-0001', 'character-0002'])).toBe('The goblins act first.');
-      expect(individual(['group-0002', 'character-0001'])).toBe('The zombie acts first.');
-      expect(individual(['group-0002', 'character-0001', 'group-0003'])).toBe(
-        'The zombie and the goblins act first.',
-      );
-      // A group with a fixed place isn't among those that act on the roll.
-      expect(
-        individual(['group-0003', 'character-0001', 'group-0001'], [{ key: 'group-0001', place: 'last' }]),
-      ).toBe('The goblins act first. The zombies always act last.');
-      expect(
-        individual(['group-0002', 'character-0001', 'group-0003'], [{ key: 'group-0002', place: 'first' }]),
-      ).toBe('The party wins initiative. The zombie always acts first.');
-      expect(
-        individual(['group-0002', 'group-0003', 'character-0001'], [{ key: 'group-0002', place: 'first' }]),
-      ).toBe('The goblins win initiative. The zombie always acts first.');
-    });
-
-    it('says a side acts first only when it holds the first place in the order', () => {
-      // The party won the roll, but a pit viper's group leads the order (bxapi 0.10.0, seed 7).
-      const viper = {
-        order: ['group-0002', 'character-0001', 'character-0002', 'group-0003'],
-        fixed: [{ key: 'group-0002', place: 'first' }],
-      };
-      expect(line(initiative(viper))).toBe('The party wins initiative. The zombie always acts first.');
-      // The monsters won the roll, and the viper is on their side, so their side acts first (seed 9).
-      expect(
-        line(
-          initiative({
-            order: ['group-0002', 'group-0003', 'character-0001', 'character-0002'],
-            fixed: [{ key: 'group-0002', place: 'first' }],
-            entries: [{ key: 'party', rolls: [1], modifier: 0, total: 1 }],
+            order: ['group-0002', ...MEMBERS, 'group-0003', 'group-0001'],
+            fixed: [
+              { key: 'group-0001', place: 'last' },
+              { key: 'group-0002', place: 'first' },
+            ],
           }),
         ),
       ).toBe(
-        'The zombies, the zombie, and the goblins win initiative and act first. The zombie always acts first.',
-      );
-      // A group that trails the order doesn't change who acts first.
-      expect(
-        line(
-          initiative({
-            order: ['group-0003', 'character-0001', 'group-0001'],
-            fixed: [{ key: 'group-0001', place: 'last' }],
-          }),
-        ),
-      ).toBe(
-        'The zombies, the zombie, and the goblins win initiative and act first. The zombies always act last.',
+        'The party wins initiative. The zombie acts first without rolling. The zombies act last without rolling.',
       );
     });
 
-    it('reads an event stored before osrlib 2.18.0 as before', () => {
-      expect(line(initiative({ fixed: undefined }))).toBe('The party wins initiative and acts first.');
+    it('names only the groups that rolled as the winners', () => {
+      for (const mode of ['side', 'individual']) {
+        const won = (order: string[], fixed: { key: string; place: string }[] = []) =>
+          line(initiative({ mode, order, fixed, entries: [] }));
+        expect(won(['group-0003', ...MEMBERS])).toBe('The goblins win initiative.');
+        expect(won(['group-0002', 'character-0001'])).toBe('The zombie wins initiative.');
+        expect(won(['group-0002', 'character-0001', 'group-0003'])).toBe(
+          'The zombie and the goblins win initiative.',
+        );
+        expect(
+          won(['group-0003', 'character-0001', 'group-0001'], [{ key: 'group-0001', place: 'last' }]),
+        ).toBe('The goblins win initiative. The zombies act last without rolling.');
+        expect(
+          won(['group-0002', 'group-0003', 'character-0001'], [{ key: 'group-0002', place: 'first' }]),
+        ).toBe('The goblins win initiative. The zombie acts first without rolling.');
+      }
+      // The referee's copy has the monsters' roll, which is the goblins'.
+      expect(
+        describeEvent(
+          event(
+            initiative({
+              order: ['group-0003', 'character-0001', 'group-0001'],
+              entries: [
+                { key: 'party', rolls: [2], modifier: 0, total: 2 },
+                { key: 'monsters', rolls: [5], modifier: 0, total: 5 },
+              ],
+            }),
+          ),
+          context(),
+        ).detail,
+      ).toBe('Party rolled 2. The goblins rolled 5.');
+    });
+
+    it('names no winner when a side has nobody who rolled', () => {
+      for (const mode of ['side', 'individual']) {
+        // Zombies alone: the party's roll beats nobody.
+        const zombies = event(initiative({ mode }));
+        expect(describeEvent(zombies, context()).text).toBe('The zombies act last without rolling.');
+        expect(describeRoll(zombies, context())?.badge).toBeUndefined();
+        // Nobody in the party could act, so the goblins rolled alone, and there is nothing to say.
+        const goblins = event(initiative({ mode, order: ['group-0003'], entries: [], fixed: [] }));
+        expect(describeEvents([goblins], context())).toEqual([]);
+        expect(describeRoll(goblins, context())?.badge).toBeUndefined();
+        // Nobody rolled at all.
+        const nobody = event(initiative({ mode, order: ['group-0001'], entries: [] }));
+        expect(describeEvent(nobody, context()).text).toBe('The zombies act last without rolling.');
+        expect(describeRoll(nobody, context())).toBeNull();
+      }
+    });
+
+    it('names the creatures with a fixed place on a grid by their own IDs', () => {
+      const ctx = context();
+      ctx.monsters['monster-0011'] = { label: 'zombie', tableName: 'Zombie 1', groupId: 'group-0001' };
+      ctx.monsters['monster-0012'] = { label: 'zombie', tableName: 'Zombie 2', groupId: 'group-0001' };
+      ctx.monsters['monster-0013'] = { label: 'goblin', tableName: 'Goblin 1', groupId: 'group-0003' };
+      const zombie = (id: string) => ({ key: id, place: 'last' });
+      const grid = (fields: Record<string, unknown>) =>
+        describeEvent(
+          event(initiative({ event_type: 'tactical_initiative_rolled', unseen: [], ...fields })),
+          ctx,
+        ).text;
+      expect(
+        grid({
+          order: ['monster-0013', 'character-0001', 'monster-0011', 'monster-0012'],
+          fixed: [zombie('monster-0011'), zombie('monster-0012')],
+        }),
+      ).toBe('The goblins win initiative. Zombie 1 and Zombie 2 act last without rolling.');
+      expect(
+        grid({
+          order: ['character-0001', 'monster-0013', 'monster-0011'],
+          fixed: [zombie('monster-0011')],
+        }),
+      ).toBe('The party wins initiative. Zombie 1 acts last without rolling.');
+      expect(grid({ order: ['character-0001', 'monster-0011'], fixed: [zombie('monster-0011')] })).toBe(
+        'Zombie 1 acts last without rolling.',
+      );
+    });
+
+    it('reads an event stored before osrlib 2.18.0', () => {
+      expect(line(initiative({ fixed: undefined }))).toBe('The party wins initiative.');
     });
   });
 

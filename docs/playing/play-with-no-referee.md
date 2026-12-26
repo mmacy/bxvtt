@@ -21,7 +21,7 @@ You need a current browser on a computer or a phone, and the address of a bxvtt 
 
 3. Fill the party. Select **Roll a party** and the game makes the characters, or select **Make a character** to choose the class, the gear, and the name yourself, as [Create a character](getting-started.md#create-a-character) describes. **Use your characters** adds ones you made before. To change a character's name, select **Rename** in the menu on their row. You can rename your own characters and the rolled ones that you play. You can't rename them after the adventure begins.
 4. To play with friends, select **Copy link** and send them the link. They can join now or after the adventure begins.
-5. To change the rules, select **Change rules**. A new game fights its battles on a grid with individual initiative, where each combatant takes a turn in the order of the dice. For battles without a map, set **Battles in dungeons** to **Without a map**. For one initiative roll for each side, turn off **Individual initiative**. You can't change the rules after the adventure begins.
+5. By default, you fight on a grid with individual initiative. To change either rule, select **Change rules** before the adventure begins. Set **Battles in dungeons** to **Without a map** to fight in ranks. Turn off **Individual initiative** for one roll per side. Once the adventure begins, the rules stay the same.
 6. Select **Begin the adventure**. You need at least one character of your own in the party.
 
 ![The party page with four characters in marching order, played by Ana, Ben, and Cy, the Begin the adventure button, and the Friends panel with the Copy link button](../images/party.webp)
@@ -135,10 +135,10 @@ When the party meets monsters, anyone in the game can choose what the party does
 - **Flee**, and then **Run**. One choice runs the whole chase (see [Run from a chase](encounters-and-battle.md#run-from-a-chase)).
 - **Part ways** with an indifferent or friendly group. If the group belongs in the room, it stays there, and the party can come back to it (see [Go back to a calm group](encounters-and-battle.md#go-back-to-a-calm-group)).
 
-In a battle, you give orders for your own characters:
+In battle, you give orders for your characters.
 
-- **On a grid**, as a new game starts: before each round, you declare only what the round has to know first, such as a spell. Then you move and act on each character's turn (see [Fight a battle on a grid](encounters-and-battle.md#fight-a-battle-on-a-grid)).
-- **Without a map**: you declare an action for each character, and the round resolves when everyone has declared (see [Declare in a game with no referee](encounters-and-battle.md#declare-in-a-game-with-no-referee)).
+- **[On a grid](encounters-and-battle.md#fight-a-battle-on-a-grid)**, you declare some actions, such as casting a spell, before the initiative roll. You choose where to move when your character takes a turn.
+- **[Without a map](encounters-and-battle.md#declare-in-a-game-with-no-referee)**, you declare an action for each character who can act. The round resolves when everyone has declared and the game accepts all the actions.
 
 The game goes on after the last player character falls, as long as a retainer or a companion stands. After the fight, select **Play as** followed by a name to go on as one of them (see [When no player character stands](encounters-and-battle.md#when-no-player-character-stands-in-a-game-with-no-referee)).
 

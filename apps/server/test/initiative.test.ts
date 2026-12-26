@@ -95,7 +95,7 @@ describe('individual initiative', () => {
     const [line] = describeEvents([initiative as GameEvent], contextFromPlayerView(view));
     // Each side acts as a whole in a battle without a map, so the line names no order of combatants.
     const partyFirst = initiative.order[0]?.startsWith('character-') === true;
-    expect(line?.text).toBe(partyFirst ? 'The party acts first.' : 'The goblins act first.');
+    expect(line?.text).toBe(partyFirst ? 'The party wins initiative.' : 'The goblins win initiative.');
     const names = view.party.map((member) => member.name);
     expect(names).toHaveLength(6);
     for (const name of names) expect(line?.detail).toContain(name);
