@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { ActionBar } from '@/ui';
+import { endsTurn } from './actions';
 import { BattleTab } from './BattleTab';
 import { ConfirmHost, NEW_WORDS_MS } from './ConfirmHost';
 import { usePickState, resetPickState } from './pick';
@@ -527,7 +528,7 @@ describe('the other actions', () => {
 
   it('back-stabs when the attack the preview lists is a back-stab', async () => {
     const { user, api } = turnOf({
-      attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger', back_stab: 'x2' }],
+      attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger', back_stab: 'hiding' }],
     });
     await user.click(screen.getByRole('button', { name: /^Back-stab / }));
     await confirmNext(user, /^End the .* phases?\?$/);
@@ -579,6 +580,132 @@ describe('the other actions', () => {
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
     expect(sent(api)).toMatchObject({
       action: { action: 'use_item', item_id: 'magic-item-0002', targets: ['character-0002'] },
+    });
+  });
+
+  describe('a spell that raises the dead', () => {
+    // The living are among the targets of both usages, as bxapi lists them.
+    const usage = (spell_mode: string, targets: string[]) =>
+      option({ action: 'cast', spell_id: 'raise_dead', spell_mode, targets });
+    const cleric = (options: unknown[], conditions: string[]) => {
+      const api = createFakeApi();
+      const mode = (key: string, kind: string) => ({ key, effect: { kind }, save: null });
+      api.fullCatalog.mockResolvedValue({
+        catalog: 'spells',
+        total: 1,
+        items: [
+          {
+            id: 'raise_dead',
+            name: 'Raise Dead',
+            modes: [mode('restore_life', 'restore_life'), mode('destroy_undead', 'kill')],
+            reversed_form: null,
+          },
+        ],
+      } as never);
+      return turnOf(
+        { magic: options },
+        (snapshot) => {
+          const wren = snapshot.game?.view.party.find((member) => member.id === 'character-0002');
+          if (wren) wren.conditions = conditions;
+        },
+        api,
+      );
+    };
+    const both = [
+      usage('restore_life', [BRENNA, 'character-0002', 'monster-0001']),
+      usage('destroy_undead', ['monster-0001']),
+    ];
+
+    it('offers the dead by name in a menu, and the monsters on the board', async () => {
+      const { user, api } = cleric(both, ['dead']);
+      await waitFor(() => expect(api.fullCatalog).toHaveBeenCalled());
+      const button = screen.getByRole('button', { name: /^Cast Raise Dead/i });
+      await user.click(button);
+      const entries = (await screen.findAllByRole('menuitem')).map((entry) => entry.textContent);
+      expect(entries).toEqual(['Wren', 'Destroy undead']);
+      await user.click(screen.getByRole('menuitem', { name: 'Wren' }));
+      await confirmNext(user, /^End the .* phases?\?$/);
+      await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+      expect(sent(api)).toMatchObject({
+        action: {
+          character_id: BRENNA,
+          action: 'cast',
+          spell_id: 'raise_dead',
+          spell_mode: 'restore_life',
+          targets: ['character-0002'],
+        },
+      });
+      expect(usePickState.getState().pick).toBeNull();
+    });
+
+    it('offers the same for an identified scroll, whose option names no spell, while the details load', async () => {
+      const scroll = both.map((entry) => ({
+        ...(entry as object),
+        action: 'use_item',
+        item_id: 'spell_scroll_1',
+        spell_id: null,
+      }));
+      const { user } = turnOf({ magic: scroll }, (snapshot) => {
+        const party = snapshot.game?.view.party ?? [];
+        const wren = party.find((member) => member.id === 'character-0002');
+        if (wren) wren.conditions = ['dead'];
+        const brenna = party.find((member) => member.id === BRENNA);
+        (brenna?.inventory.items as unknown[]).push({
+          instance_type: 'magic_item',
+          instance_id: 'spell_scroll_1',
+          template_id: 'spell_scroll',
+          name: 'scroll of raise dead',
+          quantity: 1,
+          spells: ['raise_dead'],
+        });
+      });
+      await user.click(screen.getByRole('button', { name: /^Read / }));
+      const entries = (await screen.findAllByRole('menuitem')).map((entry) => entry.textContent);
+      expect(entries).toEqual(['Wren', 'Destroy undead']);
+    });
+
+    /** Gives a member conditions in the game, as when someone dies or another caster brings Wren back. */
+    const change = (store: ReturnType<typeof cleric>['store'], id: string, conditions: string[]) =>
+      act(() =>
+        store.setState((was) => {
+          const game = structuredClone(was.game);
+          const member = game?.view.party.find((one) => one.id === id);
+          if (member) member.conditions = conditions;
+          return { game };
+        }),
+      );
+
+    it('closes the menu when its choices change, and gives focus back to the button', async () => {
+      const three = [usage('restore_life', ['character-0002', 'character-0003']), both[1]];
+      const { user, store } = cleric(three, ['dead']);
+      await user.click(screen.getByRole('button', { name: /^Cast Raise Dead/i }));
+      expect(await screen.findAllByRole('menuitem')).toHaveLength(2);
+      change(store, 'character-0003', ['dead']);
+      await waitFor(() => expect(screen.queryByRole('menuitem')).not.toBeInTheDocument());
+      const button = screen.getByRole('button', { name: /^Cast Raise Dead/i });
+      await waitFor(() => expect(button).toHaveFocus());
+      await user.click(button);
+      expect(await screen.findAllByRole('menuitem')).toHaveLength(3);
+    });
+
+    it('sends nothing for a member who came back while the question about the phase waits', async () => {
+      const { user, store, api } = cleric(both, ['dead']);
+      await user.click(screen.getByRole('button', { name: /^Cast Raise Dead/i }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Wren' }));
+      const dialog = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
+      change(store, 'character-0002', []);
+      await user.click(within(dialog).getByRole('button', { name: 'Cast' }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(api.sendCommand).not.toHaveBeenCalled();
+    });
+
+    it('starts the pick on the board when nobody is dead', async () => {
+      const { user, api } = cleric(both, []);
+      await waitFor(() => expect(api.fullCatalog).toHaveBeenCalled());
+      await user.click(screen.getByRole('button', { name: /^Cast Raise Dead/i }));
+      expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+      await confirmNext(user, /^End the .* phases?\?$/);
+      await waitFor(() => expect(usePickState.getState().pick?.candidates).toEqual(['monster-0001']));
     });
   });
 
@@ -690,6 +817,87 @@ describe('the attack buttons', () => {
     await user.click(screen.getByRole('button', { name: /^Attack / }));
     const dialog = await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
     expect(within(dialog).getByRole('button', { name: 'Throw' })).toBeInTheDocument();
+  });
+});
+
+describe('what ends the turn', () => {
+  const group = () => screen.queryByRole('group', { name: 'Ends the turn' });
+
+  it('puts the attacks and the other actions in one labelled group, below the move hint', () => {
+    turnOf({
+      moves: [{ square: [1, 1], via: null, cost: 2, ends_move: false, hazards: [] }],
+      attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword', back_stab: null }],
+      magic: [option({ action: 'give_item', item_id: 'torch', targets: ['character-0002'] })],
+    });
+    const actions = within(group() as HTMLElement);
+    expect(actions.getByRole('button', { name: /^Attack / })).toBeInTheDocument();
+    expect(actions.getByRole('button', { name: 'Give an item' })).toBeInTheDocument();
+    expect(actions.queryByText(/highlighted square/)).not.toBeInTheDocument();
+    expect(screen.getByText(/highlighted square/)).toBeInTheDocument();
+  });
+
+  it('is there for an exit alone, and gone when only a move is left', () => {
+    const { unmount } = turnOf({
+      exits: [{ square: [1, 1], exit: '1,1:north', cost: 2 }],
+    });
+    expect(within(group() as HTMLElement).getAllByRole('button')).toHaveLength(1);
+    unmount();
+    turnOf({ moves: [{ square: [1, 1], via: null, cost: 2, ends_move: false, hazards: [] }] });
+    expect(group()).not.toBeInTheDocument();
+  });
+
+  it('is absent over a menu of refused items, which still gives the reason', async () => {
+    const spear = option({
+      action: 'ready_item',
+      item_id: 'spear',
+      rejection: {
+        code: 'items.equip.weapon_not_allowed',
+        params: { class: 'magic_user', item: 'spear' },
+      } as never,
+    });
+    const { user, unmount } = turnOf({ attacks: [], exits: [], doors: [], can_hide: false, magic: [spear] });
+    expect(screen.queryByText('Ends the turn')).not.toBeInTheDocument();
+    expect(group()).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Ready an item/ }));
+    const entry = await screen.findByRole('menuitem', { name: /spear/i });
+    expect(entry).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getAllByText(/Magic-users can't wield a spear\./).length).toBeGreaterThan(0);
+    unmount();
+    const torch = option({ action: 'ready_item', item_id: 'torch', accepted_untargeted: true });
+    turnOf({ attacks: [], exits: [], doors: [], can_hide: false, magic: [spear, torch] });
+    expect(group()).toBeInTheDocument();
+  });
+
+  it('is absent when the one action the preview lists is a readying that is free', () => {
+    const turn = { magic: [option({ action: 'ready_item', item_id: 'short_bow' })] } as never;
+    const preview = { attacks: [], body_attacks: [], doors: [], exits: [], can_hide: false, ...turn };
+    expect(endsTurn(preview as never, false)).toBe(true);
+    expect(endsTurn(preview as never, true)).toBe(false);
+  });
+});
+
+describe('what makes a back-stab legal', () => {
+  const stab = { target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger' };
+
+  it.each([
+    ['surprise', 'Dagger, by surprise'],
+    ['hiding', 'Dagger, from hiding'],
+    ['engaged', 'Dagger, from behind'],
+  ])('follows the weapon, for %s', (reason, detail) => {
+    turnOf({ attacks: [{ ...stab, back_stab: reason }] });
+    const button = screen.getByRole('button', { name: new RegExp(`^Back-stab .+, ${detail}$`) });
+    expect(within(button).getByText(detail)).toBeVisible();
+  });
+
+  it('is on each line of a menu', async () => {
+    const { user } = turnOf({
+      attacks: ['dagger', 'sword'].map((weapon_id) => ({ ...stab, weapon_id, back_stab: 'hiding' })),
+    });
+    await user.click(screen.getByRole('button', { name: /^Back-stab / }));
+    expect((await screen.findAllByRole('menuitem')).map((line) => line.textContent)).toEqual([
+      'Dagger, from hiding',
+      'Sword, from hiding',
+    ]);
   });
 });
 

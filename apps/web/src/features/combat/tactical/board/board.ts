@@ -430,13 +430,17 @@ export class Board {
   }
 
   setBodies(bodies: readonly BoardBody[]): void {
+    const heard = this.#cursorFigure();
     this.bodies = bodies;
+    this.#cursorFigureChanged(heard);
     this.redraw();
   }
 
   /** Leave a body on a square, until the next `setBodies`. */
   addBody(square: Square, name?: string): void {
+    const heard = this.#cursorFigure();
     this.bodies = [...this.bodies, { square, name }];
+    this.#cursorFigureChanged(heard);
     this.redraw();
   }
 
@@ -860,8 +864,18 @@ export class Board {
     this.#cursorMoved();
   }
 
-  #showCursor(): void {
+  /** Whether the keyboard cursor can be on a square: a cone can be aimed past the field's edge, where it can't. */
+  takesCursor(square: Square): boolean {
+    return this.field !== null && canStandOn(this.field, square);
+  }
+
+  /** Shows the cursor where the screen wants it, or on the selected member when the screen doesn't say. */
+  #showCursor(start: Square | null | undefined): void {
     if (!this.field) return;
+    if (start) {
+      this.setCursor(start);
+      return;
+    }
     const middle = this.#viewport();
     const centre = hitTest([middle.width / 2, middle.height / 2], this.cam, this.field, []).cell;
     this.cursorSquare = startCursor(this.field, this.placed.values(), centre ?? this.field.origin);
@@ -897,13 +911,16 @@ export class Board {
     this.redraw();
   }
 
-  /** The figure on the cursor's square, which is what the screen reader hears first. */
+  /** Who stands and who lies on the cursor's square, which is what the screen reader hears first. */
   #cursorFigure(): string | null {
     const square = this.cursorSquare;
-    return square ? (tokenOn(this.placed.values(), square)?.id ?? null) : null;
+    if (!square) return null;
+    const key = keyOfSquare(square);
+    const bodies = this.bodies.filter((body) => keyOfSquare(body.square) === key);
+    return [tokenOn(this.placed.values(), square)?.id, ...bodies.map(({ name }) => name)].join('|');
   }
 
-  /** Announce the cursor's square again when a figure came onto it or left it. */
+  /** Announce the cursor's square again when a figure or a body came onto it or left it. */
   #cursorFigureChanged(before: string | null): void {
     const square = this.cursorSquare;
     if (square && this.#cursorFigure() !== before) this.#announceCursor(square);
@@ -1046,7 +1063,11 @@ export class Board {
     );
     on('focus', () => {
       // A keyboard user who tabs to the board gets the cursor at once.
-      if (focusVisible(canvas)) this.#showCursor();
+      if (!focusVisible(canvas)) return;
+      const start = this.handlers.cursorStart?.();
+      // The nearest square that takes the cursor is another aim, so the cursor waits for an arrow key.
+      if (start === null || (start && !this.takesCursor(start))) return;
+      this.#showCursor(start);
     });
     on('blur', () => {
       this.#hideCursor();
@@ -1105,7 +1126,7 @@ export class Board {
         return true;
       }
       const from = this.cursorSquare;
-      if (!from) this.#showCursor();
+      if (!from) this.#showCursor(this.handlers.cursorStart?.());
       else {
         this.cursorSquare = stepCursor(this.field, from, key);
         this.#cursorMoved();

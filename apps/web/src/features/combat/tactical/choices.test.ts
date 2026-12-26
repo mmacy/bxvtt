@@ -50,13 +50,13 @@ describe('the choices at a place', () => {
     const turn = preview({
       attacks: [
         { target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword', back_stab: null },
-        { target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger', back_stab: 'x2' },
+        { target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger', back_stab: 'hiding' },
       ],
     });
     const found = choicesAt(turn, at({ tokenId: 'monster-0001' }), [], party);
     expect(found.map((choice) => choiceLabel(choice, ctx))).toEqual([
       'Attack with the sword',
-      'Back-stab with the dagger',
+      'Back-stab with the dagger, from hiding',
     ]);
     const stab = found[1];
     expect(stab && enterSentence(stab, 'Brenna', ctx)).toBe('Enter back-stabs with the dagger.');

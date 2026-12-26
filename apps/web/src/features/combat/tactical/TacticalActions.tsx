@@ -6,8 +6,9 @@
  * Hook points: the confirmations C1 (Start round), C2 (End the party's turn), and C5 (End turn) go in front of the
  * `run` of the matching command below.
  */
+import type { TacticalView } from '@bxvtt/shared/bxapi';
 import { orderSeat, turnsEndedTogether } from '@bxvtt/shared/protocol';
-import { describeRejection, memberName } from '@bxvtt/shared/text';
+import { describeRejection, entityName, memberName } from '@bxvtt/shared/text';
 import {
   formatShortcut,
   toParamMap,
@@ -15,6 +16,7 @@ import {
   useCanActForParty,
   useIsReferee,
   useNoReferee,
+  useTableStoreApi,
   useTextContext,
 } from '@/app';
 import { ActionBarDivider, ActionBarItem, Button, type IconName } from '@/ui';
@@ -90,6 +92,14 @@ function BarButton({
   );
 }
 
+/** The combatant on the field whose place in the order is directly before a member's, or `null` when there is none. */
+function actsBefore(view: TacticalView | null | undefined, id: string): string | null {
+  if (!view) return null;
+  const there = new Set(view.combatants.map((one) => one.id));
+  const order = view.order.filter((one) => there.has(one) && !view.left.includes(one));
+  return order[order.indexOf(id) - 1] ?? null;
+}
+
 /** The commands of a battle on the grid. */
 export function TacticalActions() {
   const view = useTacticalView();
@@ -118,6 +128,8 @@ export function TacticalActions() {
   const ask = usePickState((s) => s.ask);
   const now = useBattleNow();
   const moved = useMoved();
+  const store = useTableStoreApi();
+  const announceResult = useTacticalUi((s) => s.announceResult);
 
   const round = view ? roundToShow(view) : 0;
   const between = view !== null && !view.round_open;
@@ -184,9 +196,20 @@ export function TacticalActions() {
           ? 'tactical.turn.already_acting'
           : null;
   const canDelay = individual && current !== null;
-  const delay = () => {
+  const delay = async () => {
     if (!canDelay || delayRefusal !== null || !ready || busy) return;
-    void commands.delay(current);
+    const result = await commands.delay(current);
+    if (result.status !== 'accepted') return;
+    // The order strip shows the new place, and a screen reader hears it. A save that was restored meanwhile is
+    // another game, so the answer no longer says anything about the one on screen.
+    const { game: answered } = result.result;
+    if (store.getState().game?.session_id !== answered.session_id) return;
+    const before = actsBefore(answered.view.encounter?.tactical, current);
+    if (before !== null)
+      announceResult(
+        `${memberName(current, ctx)} follows ${entityName(before, ctx)} in the order.`,
+        answered.revision,
+      );
   };
   const doSkip = () => skip?.();
 
@@ -222,10 +245,10 @@ export function TacticalActions() {
   useBattleShortcut({
     id: 'tactical.delay',
     keys: 'd',
-    label: "Delay the selected character's turn",
+    label: 'Act last with the selected character',
     group: GROUP,
     enabled: showEnd && canDelay,
-    run: delay,
+    run: () => void delay(),
   });
   useBattleShortcut({
     id: 'tactical.skip',
@@ -282,12 +305,13 @@ export function TacticalActions() {
           />
           {canDelay && (
             <BarButton
-              label="Delay"
+              label="Act last"
+              keepLabel
               keys="d"
               icon="hourglass"
               disabled={!ready || delayRefusal !== null}
               reason={delayReason}
-              onClick={delay}
+              onClick={() => void delay()}
             />
           )}
         </>

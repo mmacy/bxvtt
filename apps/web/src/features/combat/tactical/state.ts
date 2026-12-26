@@ -53,32 +53,59 @@ interface TacticalUiState {
   setPreviewSquare: (square: Square | null) => void;
   /** What a screen reader hears that the board itself doesn't say: the selection, a turn, or a refusal. */
   announcement: Announcement | null;
-  announce: (text: string, assertive?: boolean) => void;
+  /**
+   * Announces a text. Give the revision of the game that it's about when the text can follow a command's result in the
+   * same moment, so {@link TacticalUiState.announceResult} joins the two.
+   */
+  announce: (text: string, assertive?: boolean, revision?: number | null) => void;
   /**
    * Announces a turn that the game plays for a confused member. With reduced motion or after a skip, the next
    * announcement can follow in the same moment, and a screen reader would never hear this one. That announcement
    * then begins with this text.
    */
   announceTurn: (text: string) => void;
+  /**
+   * Announces what an accepted command did. The game's answer can start another turn in the same moment, and one text
+   * would replace the other. So the texts about one revision join, with this one first.
+   */
+  announceResult: (text: string, revision: number) => void;
 }
 
 interface Announcement {
   text: string;
   assertive: boolean;
   id: number;
-  /** When a confused member's turn was announced, in `performance.now()` milliseconds, or `null` for anything else. */
-  turnAt: number | null;
-}
-
-/** An announcement this many milliseconds after a confused member's turn is announced with it. */
-const SAME_MOMENT_MS = 250;
-
-/** Whether an announcement follows a confused member's turn in the same moment, so it has to include that turn. */
-function followsTurn(before: Announcement | null): before is Announcement {
-  return before !== null && before.turnAt !== null && performance.now() - before.turnAt < SAME_MOMENT_MS;
+  /** When it was announced, in `performance.now()` milliseconds. */
+  at: number;
+  /** Whether the next announcement in the same moment joins this one and doesn't replace it. */
+  stays: boolean;
+  /** The revision of the game that it's about, when only an announcement about the same one may join it. */
+  revision: number | null;
 }
 
 let counter = 0;
+
+/** Announcements this many milliseconds apart are in the same moment. */
+const SAME_MOMENT_MS = 250;
+
+const sameMoment = (before: Announcement | null): before is Announcement =>
+  before !== null && performance.now() - before.at < SAME_MOMENT_MS;
+
+/** The announcement that a text makes after another one: joined to it when that one has to stay, and alone otherwise. */
+function following(
+  before: Announcement | null,
+  next: { text: string; assertive: boolean; stays: boolean; revision: number | null },
+): Announcement {
+  const joins =
+    sameMoment(before) && before.stays && (before.revision === null || before.revision === next.revision);
+  return {
+    ...next,
+    text: joins ? `${before.text} ${next.text}` : next.text,
+    stays: joins || next.stays,
+    id: ++counter,
+    at: performance.now(),
+  };
+}
 
 export const useTacticalUi = create<TacticalUiState>()((set) => ({
   selected: null,
@@ -108,21 +135,24 @@ export const useTacticalUi = create<TacticalUiState>()((set) => ({
   previewSquare: null,
   setPreviewSquare: (previewSquare) => set({ previewSquare }),
   announcement: null,
-  announce: (text, assertive = false) =>
-    set(({ announcement: before }) => ({
-      announcement: followsTurn(before)
-        ? { text: `${before.text} ${text}`, assertive, id: ++counter, turnAt: before.turnAt }
-        : { text, assertive, id: ++counter, turnAt: null },
+  announce: (text, assertive = false, revision = null) =>
+    set(({ announcement }) => ({
+      announcement: following(announcement, { text, assertive, stays: false, revision }),
     })),
   announceTurn: (text) =>
-    set(({ announcement: before }) => ({
-      announcement: {
-        text: followsTurn(before) ? `${before.text} ${text}` : text,
-        assertive: false,
-        id: ++counter,
-        turnAt: performance.now(),
-      },
+    set(({ announcement }) => ({
+      announcement: following(announcement, { text, assertive: false, stays: true, revision: null }),
     })),
+  announceResult: (text, revision) =>
+    set(({ announcement: before }) => {
+      const next = { text, assertive: false, stays: true, revision };
+      return {
+        announcement:
+          sameMoment(before) && before.revision === revision
+            ? { ...before, ...next, text: `${text} ${before.text}`, id: ++counter, at: performance.now() }
+            : following(before, next),
+      };
+    }),
 }));
 
 /** Resets the shared state, when the battle ends and in tests. */

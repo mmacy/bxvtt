@@ -301,7 +301,7 @@ describe('Compendium rules', () => {
     const page = heading.closest('[data-entry-page]');
     if (page === null) throw new Error('No entry page.');
     expect(within(page as HTMLElement).getByText('Rules')).toBeInTheDocument();
-    expect(within(page as HTMLElement).getByRole('heading', { name: 'Delaying' })).toBeInTheDocument();
+    expect(within(page as HTMLElement).getByRole('heading', { name: 'Acting last' })).toBeInTheDocument();
     expect(page).toHaveTextContent(
       'The default rules use a grid of 5-foot squares and individual initiative.',
     );

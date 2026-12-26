@@ -416,7 +416,7 @@ describe('the forms for the other tactical commands', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(await within(dialog).findByRole('combobox', { name: /Member/ }));
     await user.click(await screen.findByRole('option', { name: first.name }));
-    await user.click(within(dialog).getByRole('checkbox', { name: /Delay/ }));
+    await user.click(within(dialog).getByRole('checkbox', { name: /Act last/ }));
     await user.click(within(dialog).getByRole('button', { name: 'End turn' }));
     await waitFor(() =>
       expect(api.sendCommand).toHaveBeenCalledWith(

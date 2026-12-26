@@ -1203,6 +1203,37 @@ describe('Give items', () => {
     expect(screen.getByRole('combobox', { name: 'From' })).toHaveTextContent('Wren');
     expect(await options(user, 'To')).toEqual(['Brenna', 'Osric', 'Tamsin']);
   });
+
+  it.each(['To', 'From'] as const)('asks for another member when the one in %s falls', async (field) => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'referee');
+    const { user, store } = renderWithTable(<ItemBar />, { snapshot, api });
+    await user.click(screen.getByRole('button', { name: 'Give items' }));
+    const choose = async (name: string, member: string) => {
+      await user.click(screen.getByRole('combobox', { name }));
+      await user.click(await screen.findByRole('option', { name: member }));
+    };
+    await choose('From', 'Wren');
+    await choose('To', 'Osric');
+    const gold = screen.getByRole('spinbutton', { name: 'Gold pieces' });
+    await user.clear(gold);
+    await user.type(gold, '1');
+    const give = screen.getByRole('button', { name: 'Give' });
+    await waitFor(() => expect(give).toBeEnabled());
+
+    const after = structuredClone(snapshot.game as GameState);
+    const id = after.view.party.find((m) => m.name === (field === 'To' ? 'Osric' : 'Wren'))?.id;
+    const encounter = after.view.encounter;
+    if (!encounter) throw new Error('No encounter in the fixture.');
+    encounter.declarers = encounter.declarers.filter((entry) => entry !== id);
+    act(() => store.setState({ game: after }));
+    expect(screen.getByRole('combobox', { name: field })).toHaveTextContent('Choose a party member');
+    expect(give).toHaveAttribute('aria-disabled', 'true');
+    expect(give).toHaveAccessibleDescription('Choose a party member.');
+    await user.click(give);
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
 });
 
 describe('fleeing', () => {
@@ -1780,6 +1811,96 @@ describe('Drop items', () => {
       expect.any(String),
       expect.objectContaining({ command_type: 'drop_items', item_ids: ['rope_50ft'] }),
       expect.any(Number),
+    );
+  });
+});
+
+describe('a choice that goes away while its popover is open', () => {
+  const potion = (id: string) => ({
+    instance_type: 'magic_item',
+    instance_id: id,
+    display: 'a potion',
+    template_id: 'potion_of_healing',
+    quantity: 1,
+  });
+
+  /** The encounter with a potion on Wren and one on Brenna, whom a referee acts for. */
+  function open() {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'referee');
+    const game = snapshot.game as GameState;
+    for (const [id, item] of [
+      ['character-0001', 'magic-item-0001'],
+      ['character-0002', 'magic-item-0002'],
+    ] as const) {
+      const member = game.view.party.find((m) => m.id === id);
+      if (member) member.inventory = { ...member.inventory, items: [potion(item)] as never };
+    }
+    const view = renderWithTable(<ItemBar />, { snapshot, api });
+    const change = (edit: (next: GameState) => void) => {
+      const next = structuredClone(view.store.getState().game as GameState);
+      edit(next);
+      act(() => view.store.setState({ game: next }));
+    };
+    const fall = (id: string) =>
+      change((next) => {
+        const encounter = next.view.encounter;
+        if (encounter) encounter.declarers = encounter.declarers.filter((entry) => entry !== id);
+      });
+    const choose = async (field: string, name: RegExp) => {
+      await view.user.click(screen.getByRole('combobox', { name: field }));
+      await view.user.click(await screen.findByRole('option', { name }));
+    };
+    return { ...view, api, change, fall, choose };
+  }
+
+  it.each(['Use an item', 'Drop items'])('asks who acts again when the member falls, in %s', async (name) => {
+    const { user, api, fall, choose } = open();
+    await user.click(screen.getByRole('button', { name }));
+    await choose('Who', /^Wren$/);
+    if (name === 'Drop items') await user.click(screen.getByRole('checkbox', { name: /potion/i }));
+    fall('character-0002');
+    expect(screen.getByRole('combobox', { name: 'Who' })).toHaveTextContent('Choose a party member');
+    const drop = screen.queryByRole('button', { name: 'Drop' });
+    if (name === 'Drop items') expect(drop).toHaveAccessibleDescription('Choose a party member.');
+    expect(screen.queryByRole('button', { name: /^Use a potion/ })).not.toBeInTheDocument();
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    await choose('Who', /^Brenna$/);
+    if (name === 'Use an item') expect(screen.getByRole('button', { name: /^Use a potion/ })).toBeEnabled();
+    else expect(screen.getByRole('checkbox', { name: /potion/i })).not.toBeChecked();
+  });
+
+  it('asks for another target when the one who would drink falls', async () => {
+    const { user, api, fall, choose } = open();
+    await user.click(screen.getByRole('button', { name: 'Use an item' }));
+    await choose('Who', /^Wren$/);
+    await choose('Who drinks it', /^Give it to Brenna$/);
+    fall('character-0001');
+    expect(screen.getByRole('combobox', { name: 'Who drinks it' })).toHaveTextContent('Choose a target');
+    const use = screen.getByRole('button', { name: /^Use a potion/ });
+    expect(use).toHaveAttribute('aria-disabled', 'true');
+    expect(use).toHaveAccessibleDescription('Choose a target.');
+    await user.click(use);
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it('asks for another item when the one on screen leaves the pack', async () => {
+    const { user, change, choose } = open();
+    change((next) => {
+      const wren = next.view.party.find((m) => m.id === 'character-0002');
+      (wren?.inventory.items as unknown[]).push(potion('magic-item-0003'));
+    });
+    await user.click(screen.getByRole('button', { name: 'Use an item' }));
+    await choose('Who', /^Wren$/);
+    change((next) => {
+      const wren = next.view.party.find((m) => m.id === 'character-0002');
+      (wren?.inventory.items as unknown[]).shift();
+    });
+    expect(screen.getByRole('combobox', { name: 'Item' })).toHaveTextContent('Choose an item');
+    expect(screen.getByRole('button', { name: /^Use/, description: 'Choose an item.' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
     );
   });
 });

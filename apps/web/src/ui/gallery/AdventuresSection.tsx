@@ -139,7 +139,7 @@ function Asking() {
         </AskCard>
         <AskCard
           icon="user"
-          detail="Let them in only if Ben has told you it's them."
+          detail="They take over Ben's place in this game."
           answers={[
             { label: 'Let Ben in', onClick: () => {} },
             { label: 'Decline', onClick: () => {} },

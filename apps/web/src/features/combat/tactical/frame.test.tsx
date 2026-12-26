@@ -525,7 +525,7 @@ describe('the key list', () => {
       'Choose or unchoose a target',
       "End the selected character's turn",
       "End the party's turn",
-      "Delay the selected character's turn",
+      'Act last with the selected character',
       'Nothing this round for the selected character',
       'Start the round',
       'Cancel, or skip ahead',
