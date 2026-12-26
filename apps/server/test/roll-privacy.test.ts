@@ -11,7 +11,7 @@ import {
   startServer,
 } from './helpers';
 
-/** The numbers behind a monster's roll that a player never receives. */
+/** The numbers behind a monster's attack or saving throw that a player never receives. */
 const MONSTER_ATTACK = ['roll', 'modifier', 'total', 'required', 'natural'];
 const ON_A_MONSTER = ['defender_ac', 'required', 'natural'];
 const MONSTER_SAVE = ['roll', 'modifier', 'required'];
@@ -29,7 +29,7 @@ function eventsIn(value: unknown, into: Record<string, unknown>[] = []): Record<
   return into;
 }
 
-/** The fields of a monster's roll that the events carry, as `event_type.field` strings. */
+/** The withheld fields about monsters that the events carry, as `event_type.field` strings. */
 function monsterNumbers(events: Record<string, unknown>[]): string[] {
   const found = new Set<string>();
   for (const event of events) {
@@ -70,30 +70,6 @@ function monsterNumbers(events: Record<string, unknown>[]): string[] {
       event.types.some((kind) => typeof kind === 'object' && kind !== null && 'threshold' in kind)
     )
       found.add('undead_turned.types.threshold');
-    // An initiative entry for the monsters' side, or for one monster, holds the monsters' roll. `order` says who
-    // acts first, and it stays.
-    if (event.event_type === 'initiative_rolled' && Array.isArray(event.entries)) {
-      const entries = event.entries.filter(
-        (entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null,
-      );
-      const ours = (record: Record<string, unknown>) =>
-        record.key === 'party' || String(record.key).startsWith('character-');
-      for (const record of entries) {
-        if (!ours(record)) {
-          for (const field of ['rolls', 'modifier', 'total'])
-            if (field in record) found.add(`initiative_rolled.entries.${field}`);
-          continue;
-        }
-        // A party entry's later rolls broke a tie. A tie with the monsters states their number: under side
-        // initiative only the two sides roll, and under individual initiative a roll-off is among equal totals, so
-        // it was with a monster when a monster's entry has the total or no other member's entry does.
-        if (!Array.isArray(record.rolls) || record.rolls.length < 2) continue;
-        const tied = (others: (other: Record<string, unknown>) => boolean) =>
-          entries.some((other) => other !== record && others(other) && other.total === record.total);
-        if (event.mode === 'side' || tied((other) => !ours(other)) || !tied(ours))
-          found.add('initiative_rolled.entries.tie');
-      }
-    }
     // What a slain victim becomes can name the true kind of a disguised undead.
     if (event.event_type === 'level_drained' && 'spawn_consequence' in event)
       found.add('level_drained.spawn_consequence');
@@ -135,7 +111,7 @@ function tableGetRoutes(tree: string): string[] {
   return routes;
 }
 
-describe("a player sees only the outcome of a monster's roll", () => {
+describe("a player sees only the outcome of a monster's attack or saving throw", () => {
   let server: TestServer;
   let referee: TestUser;
   let alice: TestUser;
@@ -242,9 +218,6 @@ describe("a player sees only the outcome of a monster's roll", () => {
       'attack_rolled.roll',
       'attack_rolled.total',
       'damage_dealt.rolls',
-      'initiative_rolled.entries.modifier',
-      'initiative_rolled.entries.rolls',
-      'initiative_rolled.entries.total',
       'monster_defeated.template_id',
       'monster_defeated.xp',
       'saving_throw_rolled.modifier',
@@ -362,7 +335,7 @@ describe('an initiative roll-off with a monster', () => {
     await server.close();
   });
 
-  it('leaves the roll-off out of everything a player receives, and keeps it for the referee', async () => {
+  it('reaches the players whole, and a monster’s attack still reaches them without its numbers', async () => {
     const referee = await createUser(server, 'Rhea');
     const alice = await createUser(server, 'Alice');
     const tableId = (await createTable(referee, [alice], 'Roll-off')).id;
@@ -376,7 +349,7 @@ describe('an initiative roll-off with a monster', () => {
       );
     }
     const aliceWs = await connect(server, alice, tableId);
-    // Seed 1: a fighter and the goblins both total 1, and their roll-off would state the goblins' total.
+    // Seed 1: a fighter and the goblins both total 1, so they roll off.
     await referee.client.startGame(tableId, { adventure_id: 'builtin-barrow', seed: 1 });
     await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'barrow' });
     for (const direction of ['east', 'east']) {
@@ -385,9 +358,13 @@ describe('an initiative roll-off with a monster', () => {
     await alice.client.sendCommand(tableId, { command_type: 'engage_battle' });
     await referee.client.resolveRound(tableId, true);
 
-    expect(monsterNumbers(eventsIn(await referee.client.getFeed(tableId, { limit: 50 })))).toContain(
-      'initiative_rolled.entries.tie',
-    );
+    const theirs = eventsIn(await referee.client.getFeed(tableId, { limit: 50 }));
+    const rollOf = (events: Record<string, unknown>[]) =>
+      events.filter((event) => event.event_type === 'initiative_rolled');
+    const [roll] = rollOf(theirs);
+    const entries = roll?.entries as Array<{ key: string; rolls: number[] }>;
+    expect(entries.some((entry) => !entry.key.startsWith('character-') && entry.rolls.length > 1)).toBe(true);
+    expect(monsterNumbers(theirs)).not.toEqual([]);
     const late = await connect(server, alice, tableId);
     late.close();
     aliceWs.close();
@@ -398,10 +375,11 @@ describe('an initiative roll-off with a monster', () => {
       aliceWs.messages,
       late.messages,
     ]);
-    expect(player.some((event) => event.event_type === 'initiative_rolled')).toBe(true);
+    expect(rollOf(player).length).toBeGreaterThan(0);
+    for (const each of rollOf(player)) expect(each).toEqual(roll);
     expect(monsterNumbers(player)).toEqual([]);
 
-    // An entry stored with the referee's numbers in it is still trimmed when a player reads it back.
+    // An entry stored with the referee's numbers in it still loses a monster's when a player reads it back.
     const { db } = server.server.ctx;
     for (const row of db.all(
       `SELECT seq, data_json, referee_json FROM feed WHERE table_id = ? AND kind = 'game'`,
@@ -413,7 +391,7 @@ describe('an initiative roll-off with a monster', () => {
       db.run('UPDATE feed SET data_json = ? WHERE seq = ?', JSON.stringify(stored), Number(row.seq));
     }
     const stale = eventsIn(await alice.client.getFeed(tableId, { limit: 50 }));
-    expect(stale.some((event) => event.event_type === 'initiative_rolled')).toBe(true);
+    expect(rollOf(stale)).toEqual([roll]);
     expect(monsterNumbers(stale)).toEqual([]);
   });
 });

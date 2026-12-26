@@ -83,6 +83,8 @@ export interface MonsterInfo {
   tableName?: string;
   /** The group the creature belongs to in the player view's encounter, such as `group-0001`. */
   groupId?: string;
+  /** Whether the creature is down at the event the text describes. Missing when nothing says. */
+  down?: boolean;
 }
 
 export interface TextContext {
@@ -1363,10 +1365,12 @@ function sideTotal(event: object, side: 'party' | 'monsters'): number | undefine
  * Who won an `initiative_rolled` or `tactical_initiative_rolled` event's roll, or `null` when a side has nobody who
  * rolled, or when the reader's copy doesn't say.
  *
- * Under side initiative, a player's copy states the `winner`, and the totals of the two sides say it in a referee's.
- * `order` can't say it, because a slow weapon puts the monsters first whoever won, so a copy with neither names no
- * winner. Under individual initiative, the first combatant in `order` that rolled decides. A player's copy of a roll on
- * a grid leaves out the monsters the party couldn't see, so it names a winner only when it lists a monster that rolled.
+ * Under side initiative, the totals of the two sides say it. A player's copy that was stored without the monsters' total
+ * can state the `winner` instead. `order` can't say it, because a slow weapon puts the monsters first whoever won, so a
+ * copy with neither names no winner. Under individual initiative, the first combatant in `order` that rolled decides.
+ *
+ * A player's copy of a roll on a grid leaves out the monsters the party couldn't see, so `monsters` can be empty when the
+ * monsters' side rolled.
  *
  * Winning isn't acting first: a group with a fixed place can act before the winners, and surprised monsters that win
  * don't act.
@@ -1381,16 +1385,16 @@ export function initiativeWin(
   const rolled = initiativeRollers(event);
   const party = (key: string) => key === 'party' || isMember(key);
   const monsters = rolled.filter((key) => !party(key));
+  const ours = sideTotal(event, 'party');
+  const theirs = sideTotal(event, 'monsters');
+  if (ours !== undefined && theirs !== undefined)
+    return ours === theirs ? null : { side: ours > theirs ? 'party' : 'monsters', monsters };
   const [first] = rolled;
   if (first === undefined || monsters.length === 0 || monsters.length === rolled.length) return null;
   if ('winner' in event && (event.winner === 'party' || event.winner === 'monsters'))
     return { side: event.winner, monsters };
-  if (!('mode' in event && event.mode === 'side'))
-    return { side: party(first) ? 'party' : 'monsters', monsters };
-  const ours = sideTotal(event, 'party');
-  const theirs = sideTotal(event, 'monsters');
-  if (ours === undefined || theirs === undefined || ours === theirs) return null;
-  return { side: ours > theirs ? 'party' : 'monsters', monsters };
+  if ('mode' in event && event.mode === 'side') return null;
+  return { side: party(first) ? 'party' : 'monsters', monsters };
 }
 
 /** True when a string has the form of an ID that osrlib allocates, such as `character-0003`. */

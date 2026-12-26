@@ -239,9 +239,7 @@ describe('group counts through a round', () => {
       unseen: [],
     });
     const entry: GameEntryLike = { command_type: 'declare_tactical_round', events: [roll], names };
-    expect(texts(entry)).toEqual([
-      'The goblins win initiative. A zombie comes last in the order without rolling.',
-    ]);
+    expect(texts(entry)).toEqual(["The goblins win initiative. A zombie doesn't roll for initiative."]);
     const named = extendContextWithEntryNames(emptyContext(), names);
     expect(named.monsters['monster-0002']?.groupId).toBe('group-0001');
     const counts = entryGroupCounts(names);
@@ -255,5 +253,76 @@ describe('group counts through a round', () => {
   it('has no counts for an entry without them', () => {
     expect(entryGroupCounts(undefined)).toBeUndefined();
     expect(entryGroupCounts(round(closeThenDeath, { after: 1, size: 2 }).names)).toBeUndefined();
+  });
+});
+
+describe('two groups of goblins that roll initiative, after a reload', () => {
+  const roll = event('initiative_rolled', 'combat.initiative.rolled', {
+    mode: 'individual',
+    order: ['group-0001', 'group-0002', 'character-0001'],
+    entries: [
+      { key: 'group-0001', rolls: [3], modifier: 0, total: 3 },
+      { key: 'group-0002', rolls: [4], modifier: 0, total: 4 },
+      { key: 'character-0001', rolls: [1], modifier: 0, total: 1 },
+    ],
+    fixed: [],
+  });
+  /** The detail of the roll, from the names that the round's entry recorded for the creatures in its events. */
+  const detail = (
+    counts: [before: number, size: number][],
+    monsters: Record<string, { name: string; group_id: string; defeated_before?: boolean }>,
+  ) =>
+    describeGameEntry(
+      {
+        command_type: 'resolve_battle_round',
+        events: [roll],
+        names: {
+          members,
+          groups: Object.fromEntries(
+            counts.map(([before, size], index) => [
+              `group-000${index + 1}`,
+              { ...goblins, count: before, count_before: before, size },
+            ]),
+          ),
+          monsters: Object.fromEntries(
+            Object.entries(monsters).map(([id, monster]) => [id, { ...goblins, ...monster }]),
+          ),
+          items: {},
+        },
+      } as GameEntryLike,
+      emptyContext(),
+      { only: 'player' },
+    )[0]?.detail;
+  const one = { name: 'Goblin 1', group_id: 'group-0001' };
+  const two = { name: 'Goblin 2', group_id: 'group-0001' };
+  const three = { name: 'Goblin 3', group_id: 'group-0002' };
+  const numbered =
+    'The first group of goblins rolled 3. The second group of goblins rolled 4. Fighter 1 rolled 1.';
+
+  it('credits a group’s roll to the group, and not to the one creature of it that the round names', () => {
+    expect(
+      detail(
+        [
+          [2, 2],
+          [2, 2],
+        ],
+        { 'monster-0001': one, 'monster-0003': three },
+      ),
+    ).toBe(numbered);
+  });
+
+  it('names the one creature that was alive, and never one that was down', () => {
+    const survivor: [number, number][] = [
+      [1, 2],
+      [1, 1],
+    ];
+    const named = 'Goblin 2 rolled 3. Goblin 3 rolled 4. Fighter 1 rolled 1.';
+    const down = { ...one, defeated_before: true };
+    expect(detail(survivor, { 'monster-0001': down, 'monster-0002': two, 'monster-0003': three })).toBe(
+      named,
+    );
+    expect(detail(survivor, { 'monster-0002': two, 'monster-0003': three })).toBe(named);
+    expect(detail(survivor, { 'monster-0001': down, 'monster-0003': three })).toBe(numbered);
+    expect(detail(survivor, { 'monster-0002': two })).toBe(numbered);
   });
 });

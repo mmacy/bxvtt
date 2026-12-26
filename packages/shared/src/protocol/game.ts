@@ -13,8 +13,8 @@ type BxapiEvent = CommandOutcome['events'][number];
 /**
  * One game event as the bxvtt server sends it. Each event has `event_type`, `code`, and `visibility`.
  *
- * It is bxapi's event, except that a player's copy leaves out the numbers behind a monster's roll, so a player
- * sees only its outcome. The server removes them from these events, and these fields are optional here:
+ * It is bxapi's event, except that a player's copy leaves out the numbers behind a monster's attack, saving throw, and
+ * damage, so a player sees only the outcome. The server removes them from these events, and these fields are optional here:
  *
  * - `attack_rolled`: an attack by a monster has no `roll`, `modifier`, `total`, `required`, or `natural`, and an
  *   attack on a monster has no `defender_ac`, `required`, or `natural`.
@@ -28,10 +28,10 @@ type BxapiEvent = CommandOutcome['events'][number];
  * - `damage_dealt`: a monster's damage has an empty `rolls`, so a player reads the amount and not the dice.
  * - `trap`: has no `trap_ref`, the authored ID of the trap. `area_handle` or `feature_id` stands in for it.
  * - `search_completed`: has no `found`, which lists authored IDs. `finds` stands in for it.
- * - `initiative_rolled`: the monsters' entries have no `rolls`, `modifier`, or `total`. Under side initiative, the
- *   copy has `winner`, the side that won the roll, when `order` lists a member and a monster that rolled.
- *   A copy stored before the field existed has it only when the server still holds the referee's copy.
- *   `tactical_initiative_rolled` is the same.
+ *
+ * A player's copy of `initiative_rolled` or `tactical_initiative_rolled` has every roll, the monsters' included. An older
+ * stored copy lacks the monsters' `rolls`, `modifier`, and `total`. Under side initiative it has `winner`, the side that won
+ * the roll, when the server still holds the referee's copy and `order` lists a member and a monster that rolled.
  *
  * A player's copy also leaves out what bxapi's own player copy hides about a companion whom the referee controls, in
  * bxapi's form: a `null` in the field, and a flag that says why. In `attack_rolled`, `attacker_sheet_hidden` has
@@ -39,7 +39,7 @@ type BxapiEvent = CommandOutcome['events'][number];
  * `saving_throw_rolled`, `target_sheet_hidden` has `modifier` and `required`. In `provisions`, `source_hidden` has
  * `from_id`. In `combatant_moved`, `sheet_hidden` has `movement_left`, with a `cost` of 0. In `member_added`, a
  * `shown_class_id` stands in `class_id`, with a `level` of 0. The companion's entry in an individual initiative roll
- * has no `rolls`, `modifier`, or `total`, as a monster's has none, which bxapi's copy keeps.
+ * has no `rolls`, `modifier`, or `total`, which bxapi's copy keeps (mmacy/osrlib-python#935).
  *
  * A referee's copy has every field.
  */

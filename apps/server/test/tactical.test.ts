@@ -675,25 +675,7 @@ describe('a tactical battle at a shared table', () => {
             : [],
         ),
       );
-      // The one difference is on purpose: the numbers behind a monster's initiative roll stay with the referee, and the
-      // copy names the side that won in their place.
-      const expected = engine.map((event) => {
-        if (event.event_type !== 'tactical_initiative_rolled') return event;
-        const entries = (event.entries as Array<Loose>).map((entry) => {
-          if (entry.key !== 'party')
-            return String(entry.key).startsWith('character-') ? entry : { key: entry.key };
-          const rolls = entry.rolls as number[];
-          return event.mode === 'side' && rolls.length > 1 ? { ...entry, rolls: rolls.slice(-1) } : entry;
-        });
-        const total = (key: string) =>
-          Number((event.entries as Array<Loose>).find((entry) => entry.key === key)?.total);
-        // Without an entry for the monsters, no monster that the party sees rolled, and the copy names no winner.
-        if (event.mode !== 'side' || !entries.some((entry) => entry.key === 'monsters'))
-          return { ...event, entries };
-        const winner = total('party') > total('monsters') ? 'party' : 'monsters';
-        return { ...event, entries, winner };
-      });
-      expect(received).toEqual(expected);
+      expect(received).toEqual(engine);
     });
   });
 });

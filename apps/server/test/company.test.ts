@@ -598,9 +598,31 @@ describe('a party with retainers and a companion of the referee', () => {
       expect(seenActing).toContain(MIREL);
       expect(endedByCaller).toBe(true);
       expect((await state(referee)).round_open).toBe(false);
-      // The round rolled Mirel's initiative, whose numbers the players don't read.
-      expect(JSON.stringify(await bob.client.getFeed(tableId))).toContain('tactical_initiative_rolled');
       await expectPlayersCopies(tableId);
+      table.bobWs.close();
+    }, 60_000);
+
+    it("shows players each combatant's initiative roll except the companion's", async () => {
+      const table = await company({ ruleset: { combat_mode: 'tactical', individual_initiative: true } });
+      const { tableId } = table;
+      await fight(table);
+      expect((await referee.client.openTacticalRound(tableId)).accepted).toBe(true);
+      const [roll] = (await bob.client.getFeed(tableId)).entries
+        .flatMap((entry) => (entry.kind === 'game' ? entry.events : []))
+        .flatMap((event) => (event.event_type === 'tactical_initiative_rolled' ? [event] : []));
+      expect(roll?.entries).toContainEqual({ key: MIREL });
+      const others = roll?.entries.filter((entry) => entry.key !== MIREL) ?? [];
+      expect(others.some((entry) => !entry.key.startsWith('character-'))).toBe(true);
+      for (const entry of others) expect(entry.total).toEqual(expect.any(Number));
+      await expectPlayersCopies(tableId);
+      const report = await comparePlayerCopies(
+        server,
+        (await referee.client.getGame(tableId)).session_id,
+        [WREN, ODO, HILD, BREE, MIREL],
+        [MIREL],
+      );
+      expect(report.types).toContain('tactical_initiative_rolled');
+      expect(report.problems).toEqual([]);
       table.bobWs.close();
     }, 60_000);
   });

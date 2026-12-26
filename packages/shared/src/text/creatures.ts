@@ -33,7 +33,8 @@ function idKey(id: string): [string, number] {
   return match === null ? [id, 0] : [match[1] ?? '', Number(match[2])];
 }
 
-function byId(a: string, b: string): number {
+/** Sorts IDs such as `monster-0012` by their number, which is the order the game made them in. */
+export function byId(a: string, b: string): number {
   const [kindA, numberA] = idKey(a);
   const [kindB, numberB] = idKey(b);
   if (kindA !== kindB) return kindA < kindB ? -1 : 1;

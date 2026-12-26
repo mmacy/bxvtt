@@ -1291,7 +1291,7 @@ describe('the playback on osrlib 2.18.0 (spec 218, section 2)', () => {
     const stored = { ...fixed, fixed: undefined };
     // The party rolled against nobody in the first, and against the group in the second.
     for (const [event, text, won] of [
-      [fixed, 'The monsters come last in the order without rolling.', null],
+      [fixed, "The monsters don't roll for initiative.", null],
       [stored, 'The party wins initiative.', 'party'],
     ] as const) {
       const beats = buildBeats([event], emptyContext(), { includeReferee: false, lookup: () => null });
