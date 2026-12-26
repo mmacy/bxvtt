@@ -98,7 +98,7 @@ With the board focused:
 | `Space` | Choose or unchoose a target when a spell or item takes several. |
 | `Shift+Arrow keys` | Pan the board. |
 | `+`, `-` | Zoom in, zoom out. |
-| `0` | Show the whole battlefield, or go back to the character or monster who acts. |
+| `0` | Switch between the whole battlefield and the close view. |
 | `C` | Centre on the selected character. |
 | `F` | Turn **Follow the fight** on or off. |
 

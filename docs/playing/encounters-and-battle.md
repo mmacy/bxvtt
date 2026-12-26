@@ -209,18 +209,18 @@ If you restore a save from the middle of a round, **Delay** can still appear ava
 
 ### Move the view
 
-A battle opens on the whole battlefield. When the first turn of round 1 starts, the board closes in on the character or monster who acts, with squares 48 pixels wide. A battlefield that fits the screen at that size or larger stays whole. If you open the game in the middle of a battle, the board starts close in.
+A battle opens with the whole battlefield in view. With **Follow the fight** on, the board zooms in to 48 pixels per square at the start of the first turn. A battlefield that already fits at that size or larger stays in full view. If you join during a turn, **Follow the fight** opens the view on the character or monster whose turn it is.
 
-From then on the board follows the fight. It pans when a turn starts out of view, and when someone walks or is attacked out of view. It keeps more room around a character you command. It never moves for something already in view, and it doesn't change the size of the squares. With reduced motion, or when you skip, it jumps instead of gliding. On a phone, it also pans when the **Battle** sheet opens over whoever acts.
+In the close view, the board pans only as far as it needs to show the figure whose turn starts, the end of a move, or the target of an attack. It leaves more room around a character you command at the start of their turn. On a phone, the board can pan to show the figure above the **Battle** sheet. The view jumps if you use reduced motion or select **Skip**.
 
-Two of the **Board view** buttons are switches:
+The two **Board view** switches work independently.
 
-- **Follow the fight** (`F`): While it's off, the board moves only when you move it. Turning it on shows whoever acts. Your browser remembers the choice for every battle.
-- **Show the whole battlefield** (`0`): While it's on, the board shows everything and stays still. Turning it off goes back to whoever acts, or to the selected character between rounds.
+- **Follow the fight** (`F`) is on by default. Turn it off and the board pans only when you move it or the keyboard cursor. Your browser remembers your choice across battles.
+- **Show the whole battlefield** (`0`) stops the board from following the action while you look over the battlefield. Press `0` again to return to the figure whose turn it is. Between rounds, you return to the selected character.
 
-When you zoom, the new size stays for the rest of the battle, and **Show the whole battlefield** turns off. **Centre on** followed by the character's name (`C`) also turns it off. Neither changes **Follow the fight**, and neither does dragging the board.
+Zoom to set the size of the squares for the rest of the battle. Press `C` to centre the view on the selected character. Both controls return you to the close view. Neither changes **Follow the fight**. You can also drag the board with either switch on or off.
 
-Each figure has a mark in the corner of its square. A party member has their initials, such as **JR** for Jo Reed, and a monster has the number in its name. When two party members have the same initials, the marks are the first two letters of their names, with a number after them when those match too. The marks don't show when a square is less than 24 pixels wide.
+On squares at least 24 pixels wide, the corner shows a monster's number or a party member's initials, such as **JR** for Jo Reed. If two members share initials, you see the first two letters of each name. If those match too, the board adds numbers in marching order. If Wren marches ahead of Wrath, you see **Wr1** for Wren and **Wr2** for Wrath.
 
 ### Watch the round
 
