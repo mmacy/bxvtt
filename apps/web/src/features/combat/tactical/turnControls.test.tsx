@@ -37,6 +37,24 @@ describe("a menu of a turn's controls", () => {
     expect(chosen).not.toHaveBeenCalled();
   });
 
+  it('drops the release of a press that began elsewhere', () => {
+    const { chosen, entry } = openMenu();
+    fireEvent.pointerUp(entry);
+    expect(chosen).not.toHaveBeenCalled();
+  });
+
+  it('takes a press on its own button that ends on an entry', () => {
+    const chosen = vi.fn();
+    render(
+      <TurnControls>
+        <DropdownMenu trigger={<Button>Attack</Button>} items={[{ label: 'Sword', onSelect: chosen }]} />
+      </TurnControls>,
+    );
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Attack' }), { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(screen.getByRole('menuitem', { name: 'Sword' }));
+    expect(chosen).toHaveBeenCalledOnce();
+  });
+
   it('takes Enter, and drops the repeats of one that is held', () => {
     const { chosen, entry } = openMenu();
     entry.focus();

@@ -377,7 +377,8 @@ export function TacticalActions() {
     <>
       {playing && skip && <BarButton label="Skip" keys="escape" icon="skip-forward" onClick={doSkip} />}
       {showStart && (
-        <BarButton
+        <TurnButton
+          key={`start:${round}`}
           label={`Start round ${round}`}
           keys="mod+enter"
           icon="play"

@@ -38,6 +38,7 @@ import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
 import { useCombatUi } from '../state';
 import { useTacticalUi } from './state';
+import { useTurnKeys } from './turnControls';
 import { actingSheet, type Scene } from './usePlayback';
 import { useAreaAnswer, useAreaRevision, usePickCommit } from './useActions';
 import { useTurnActions } from './useTurnActions';
@@ -66,6 +67,7 @@ function placeKey(place: Place): string | null {
 export interface SquareMenuState {
   entries: MenuEntry[];
   at: readonly [number, number];
+  byPress: boolean;
   close: () => void;
 }
 
@@ -129,11 +131,12 @@ export function useBoardInput({
   const [pointer, setPointer] = useState<Pointer | null>(null);
   // A touch needs two taps: the first shows what the second will do.
   const [armed, setArmed] = useState<string | null>(null);
-  // The first tap is for one character and one spell or item, so another choice of either needs a first tap of its own.
+  // The first tap is for one character's turn and one spell or item, so another of either needs a first tap of its own.
   const option = pick?.option;
-  const [tapper, setTapper] = useState({ selected, option });
-  if (tapper.selected !== selected || tapper.option !== option) {
-    setTapper({ selected, option });
+  const { member: turnKey } = useTurnKeys();
+  const [tapper, setTapper] = useState({ turnKey, option });
+  if (tapper.turnKey !== turnKey || tapper.option !== option) {
+    setTapper({ turnKey, option });
     setArmed(null);
   }
 
@@ -413,6 +416,7 @@ export function useBoardInput({
       openMenu({
         place: placeOf(context),
         at: [(box?.left ?? 0) + point[0], (box?.top ?? 0) + point[1]],
+        byPress: !context.keyboard,
       });
     },
     [pick, turn, selected, openMenu],
@@ -436,6 +440,7 @@ export function useBoardInput({
     return {
       entries,
       at: menuState.at,
+      byPress: menuState.byPress,
       close: () => {
         openMenu(null);
         // The menu opened from the board, so the keyboard goes back to it, on the square that the menu was for.

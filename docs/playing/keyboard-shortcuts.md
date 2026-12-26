@@ -106,7 +106,7 @@ The board announces what is at the cursor, where it is relative to the selected 
 
 When you can see the cursor, move the pointer to put it on another square. The next arrow key moves the cursor from there. If the board pans under a still pointer, the cursor stays on the same square. If a different square comes under the pointer, the next click selects that square without giving an order.
 
-During keyboard play, focus moves to the board when you start a round or your action removes the button in focus. The cursor moves to the next character you command. If you're reading the story or typing in a text box, focus stays there. Press `Shift+F10` for the choices on a square. Press `Esc` to close the menu and return to that square.
+During keyboard play, focus moves to the board when you start a round, or when a turn change or **Skip** removes the button in focus. The cursor moves to the next character you command. If you're reading the story or typing in a text box, focus stays there. Press `Shift+F10` for the choices on a square. Press `Esc` to close the menu and return to that square.
 
 ## Story and compendium
 

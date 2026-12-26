@@ -8,6 +8,7 @@ import type { Square } from './board';
 import { keyOfSquare } from './board/util';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
 import { usePickState } from './pick';
+import { useCombatUi } from '../state';
 import { useTacticalUi } from './state';
 
 /** The board, the action bar, and the Battle tab. */
@@ -39,6 +40,8 @@ export function useTurnFocusOnBoard(): void {
   const mine = useMyCombatants();
   const selected = useTacticalUi((s) => s.selected);
   const picking = usePickState((s) => s.pick !== null);
+  // Skip leaves the action bar when the board has played everything, also when nobody's turn changed.
+  const playing = useCombatUi((s) => s.playing);
   const now = useRef({ view, fresh, held, mine });
   const look = useRef<() => void>(() => undefined);
 
@@ -137,5 +140,5 @@ export function useTurnFocusOnBoard(): void {
   useEffect(() => {
     now.current = { view, fresh, held, mine };
     look.current();
-  }, [view, fresh, held, mine, selected, picking]);
+  }, [view, fresh, held, mine, selected, picking, playing]);
 }

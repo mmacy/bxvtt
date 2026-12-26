@@ -1317,6 +1317,24 @@ describe('asking for more choices', () => {
     board.destroy();
   });
 
+  it('opens no menu for a right-click during which the turn passes, when the menu comes with the release', () => {
+    const { board, canvas, onContext } = withHandlers();
+    const rightClick = (during: () => void = () => undefined) => {
+      for (const type of ['pointerdown', 'pointerup', 'contextmenu']) {
+        const event = new MouseEvent(type, { clientX: 100, clientY: 100, bubbles: true, button: 2 });
+        Object.defineProperty(event, 'pointerId', { value: 1 });
+        Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+        canvas.dispatchEvent(event);
+        if (type === 'pointerdown') during();
+      }
+    };
+    rightClick(() => board.setTurn('wren'));
+    expect(onContext).not.toHaveBeenCalled();
+    rightClick();
+    expect(onContext).toHaveBeenCalledOnce();
+    board.destroy();
+  });
+
   it('opens the menu on a right-click and does not count it as a click', () => {
     const { board, canvas, clicks, onContext } = withHandlers();
     const event = new MouseEvent('contextmenu', {

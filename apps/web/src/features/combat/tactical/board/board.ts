@@ -299,6 +299,8 @@ export class Board {
   private sleepers = new Set<Sleeper>();
   private frame: number | null = null;
   private pointers = new Map<number, Press>();
+  /** The turn in which the right button went down, until its menu comes. Some systems send that with the release. */
+  private rightPress: number | null = null;
   /** The turn that the board takes orders for, and how many it has had, so a turn that comes back is another one. */
   private turn = '';
   private turns = 0;
@@ -1355,6 +1357,7 @@ export class Board {
     on('pointerdown', (event) => {
       this.longPressed = false;
       // A right or middle button belongs to the context menu and the browser, not to a click or a pan.
+      this.rightPress = event.button === 2 ? this.turns : null;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       try {
         canvas.setPointerCapture(event.pointerId);
@@ -1450,7 +1453,10 @@ export class Board {
       if (this.longPressed) return;
       this.#cancelLongPress();
       this.longPressed = true;
-      if ([...this.pointers.values()].some((press) => press.turn !== this.turns)) return;
+      const began = [...this.pointers.values()].map((press) => press.turn);
+      if (this.rightPress !== null) began.push(this.rightPress);
+      this.rightPress = null;
+      if (began.some((turn) => turn !== this.turns)) return;
       const hit = this.hit(point(event), this.pressed ?? this.painted);
       const touch = (event as PointerEvent).pointerType === 'touch';
       if (!touch) this.#pointAt(hit);
