@@ -1,7 +1,7 @@
 import type { SpellModeView } from '@bxvtt/shared/bxapi';
 import type { CommandResult, StoredCharacter } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetMyCharacters } from '@/app';
 import { useCombatStage, useTableUi } from '@/app';
@@ -404,6 +404,52 @@ describe('the dead in the marching order', () => {
       command_type: 'reorder_party',
       order: [fourth.id, third.id, first.id, second.id],
     });
+  });
+
+  it('ends the drag of a member who dies on the way, so they take no place', async () => {
+    const api = createFakeApi();
+    const { snapshot, third, fourth } = withDead();
+    const { user, store } = renderWithTable(<PartyPanel />, { api, snapshot });
+    await user.click(screen.getByRole('button', { name: 'Change order' }));
+    const rowOf = (name: string) => screen.getByRole('button', { name }).closest('li') as HTMLElement;
+    const dataTransfer = { setData: () => {}, effectAllowed: '' };
+    fireEvent.dragStart(rowOf(fourth.name), { dataTransfer });
+    fireEvent.dragOver(rowOf(third.name), { dataTransfer });
+    const after = structuredClone(snapshot.game);
+    const fallen = after?.view.party.find((member) => member.id === fourth.id);
+    if (fallen) Object.assign(fallen, { current_hp: 0, conditions: ['dead'] });
+    act(() => store.setState({ game: after }));
+    fireEvent.drop(rowOf(third.name), { dataTransfer });
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it("announces a place once the server accepts it, and nothing when someone else's order came first", async () => {
+    const api = createFakeApi();
+    const { snapshot, third } = withDead();
+    api.sendCommand.mockRejectedValueOnce(new Error('No answer.'));
+    const { user } = renderWithTable(<PartyPanel />, { api, snapshot });
+    await user.click(screen.getByRole('button', { name: 'Change order' }));
+    const grip = () => screen.getByRole('button', { name: new RegExp(`^${third.name}, place 1 of 2`) });
+    grip().focus();
+    await user.keyboard('{End}');
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/moves to place/)).not.toBeInTheDocument();
+    api.sendCommand.mockResolvedValue(accepted(snapshot));
+    await waitFor(() => expect(grip()).toBeInTheDocument());
+    grip().focus();
+    await user.keyboard('{End}');
+    expect(
+      await screen.findByText(`${third.name} moves to place 2 in the marching order.`),
+    ).toBeInTheDocument();
+  });
+
+  it('says that everyone is dead when nobody has a place', () => {
+    const { snapshot, third, fourth } = withDead();
+    for (const member of [third, fourth]) Object.assign(member, { current_hp: 0, conditions: ['dead'] });
+    renderWithTable(<PartyPanel />, { snapshot });
+    expect(screen.getByRole('button', { name: 'Change order' })).toHaveAccessibleDescription(
+      'Everyone in the party is dead.',
+    );
   });
 
   it('offers no dead member as the recipient of a gift, and disables Give when everyone else is dead', async () => {

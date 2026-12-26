@@ -203,12 +203,15 @@ export function useIndividualInitiative(): boolean {
 /**
  * Keeps a member selected, and moves the selection on after a command. It picks the person's first acting member
  * when nothing valid is selected, and after an accepted command it waits for the new turn previews and then selects
- * the person's next member with something to do, as {@link nextMember} says.
+ * the person's next member with something to do, as {@link nextMember} says. Anyone in the party can be selected to read
+ * their card, also someone who is dead or left the battle. Only a person selects someone like that: when the selected
+ * member falls or leaves, the selection moves on.
  */
 export function useTacticalSelection(): void {
   const view = useTacticalView();
   const { state, fresh } = useTacticalSlice();
   const mine = useMyCombatants();
+  const fighters = useShownFighters();
   const workOf = useWorkOf();
   const phase = usePhase();
   const ctx = useTextContext();
@@ -218,6 +221,7 @@ export function useTacticalSelection(): void {
   const setReselect = useTacticalUi((s) => s.setReselect);
   const announce = useTacticalUi((s) => s.announce);
   const acted = useRef<readonly string[] | null>(null);
+  const fielded = useRef<ReadonlySet<string> | null>(null);
 
   useEffect(() => {
     if (view === null || !fresh || state === null) return;
@@ -225,6 +229,8 @@ export function useTacticalSelection(): void {
       ...view.combatants.filter((c) => c.side === 'party').map((c) => c.id),
       ...view.waiting,
     ]);
+    const fieldedBefore = fielded.current;
+    fielded.current = onField;
     const mineActing = view.acting.filter((id) => mine.includes(id));
     const before = acted.current;
     // A member who starts acting, after someone else's command or in a new round, takes the selection from one who isn't.
@@ -261,9 +267,30 @@ export function useTacticalSelection(): void {
       return;
     }
     if (selected !== null && onField.has(selected)) return;
+    // The person selected someone who was off the field already, to read their card.
+    const reading =
+      selected !== null &&
+      fieldedBefore !== null &&
+      !fieldedBefore.has(selected) &&
+      fighters.some(({ person }) => person.id === selected);
+    if (reading) return;
     const first = mineActing[0] ?? mine[0] ?? view.combatants.find((c) => c.side === 'party')?.id ?? null;
     if (first !== selected) setSelected(first);
-  }, [view, state, fresh, mine, workOf, phase, ctx, selected, reselect, setSelected, setReselect, announce]);
+  }, [
+    view,
+    state,
+    fresh,
+    mine,
+    fighters,
+    workOf,
+    phase,
+    ctx,
+    selected,
+    reselect,
+    setSelected,
+    setReselect,
+    announce,
+  ]);
 }
 
 // Commands --------------------------------------------------------------------------------------------------

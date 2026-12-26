@@ -177,6 +177,11 @@ export function PartyPanel() {
   // The dead come after the living, so a living person's index is their place in the marching order.
   const places = ordered.filter((person) => !person.dead).length;
   const crowded = company.length > FULL_ROWS;
+  // Someone who dies or leaves while a person drags their row has no place to take, so the drag is over.
+  if (dragging !== null && !ordered.slice(0, places).some((person) => person.id === dragging)) {
+    setDragging(null);
+    setDropIndex(null);
+  }
 
   // An arrow that takes someone to the first or the last place has nothing left to do, so focus goes to the other one.
   const list = useRef<HTMLOListElement>(null);
@@ -198,8 +203,12 @@ export function PartyPanel() {
   const commit = async (ids: string[], movedId: string, to: number) => {
     setOrder({ base: partyKey, ids });
     const name = company.find((m) => m.id === movedId)?.name ?? 'The character';
-    setAnnouncement(`${name} moves to place ${to + 1} in the marching order.`);
-    await send({ command_type: 'reorder_party', order: ids });
+    // A screen reader hears the same words again only when they come back.
+    setAnnouncement('');
+    const sent = await send({ command_type: 'reorder_party', order: ids });
+    // When someone else's order came first, or the game refused this one, nobody moved.
+    if (sent.status === 'accepted')
+      setAnnouncement(`${name} moves to place ${to + 1} in the marching order.`);
     // An accepted order is in the game by now, and a refused one never will be.
     setOrder((current) => (current?.ids === ids ? null : current));
   };
@@ -316,9 +325,11 @@ export function PartyPanel() {
               icon={editing ? 'check' : 'sort'}
               disabled={!reorderPermission.allowed || (places < 2 && !editing)}
               disabledReason={
-                reorderPermission.allowed
-                  ? `${ordered[0]?.name ?? 'This character'} is the only one in the marching order.`
-                  : reorderPermission.reason
+                !reorderPermission.allowed
+                  ? reorderPermission.reason
+                  : places === 0
+                    ? 'Everyone in the party is dead.'
+                    : `${ordered[0]?.name ?? 'This character'} is the only one in the marching order.`
               }
               onClick={() => setEditing((e) => !e)}
             >

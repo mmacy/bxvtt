@@ -666,7 +666,7 @@ export function TransferDialog({
               noRecipient
                 ? mode === 'take'
                   ? `None of your characters can take from ${member.name}.`
-                  : 'Nobody else in the party can take it.'
+                  : 'No one else can receive a gift.'
                 : 'Nothing is chosen.'
             }
             onClick={() => void submit()}
