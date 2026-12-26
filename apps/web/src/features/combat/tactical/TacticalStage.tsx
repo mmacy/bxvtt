@@ -29,6 +29,7 @@ import {
   useTacticalSelection,
   useTacticalSlice,
   useTacticalView,
+  useShownGame,
 } from './hooks';
 import { attackTargetIds } from './model';
 import { BattleKeys } from './BattleKeys';
@@ -121,19 +122,27 @@ function BoardView({
   const setWhole = useTacticalUi((s) => s.setWhole);
   const picking = usePickState((s) => s.pick !== null);
 
+  // Whose turn it is comes from the game that the panel shows, for the figures and the board's input too. The scene can
+  // be older, while the board plays a move that passes no turn.
+  const shownGame = useShownGame();
+  const inHand = useMemo<Scene>(() => {
+    if (shownView === null || shownGame === null) return scene;
+    const { party, companions, encounter, marching_order: marchingOrder } = shownGame.view;
+    return { ...scene, view: shownView, party, companions, groups: encounter?.groups, marchingOrder };
+  }, [scene, shownView, shownGame]);
+
   const turn = useMemo(() => {
     if (!interactive || !fresh || !state || selected === null) return undefined;
-    if (!mine.includes(selected) || !scene.view.acting.includes(selected)) return undefined;
+    if (!mine.includes(selected) || !inHand.view.acting.includes(selected)) return undefined;
     const preview = state.turns[selected];
     return preview && !preview.rejection ? preview : undefined;
-  }, [interactive, fresh, state, selected, mine, scene.view.acting]);
+  }, [interactive, fresh, state, selected, mine, inHand]);
 
   const attackTargets = useMemo(() => new Set(attackTargetIds(turn)), [turn]);
-  const input = useBoardInput({ scene, turn, selected, attackTargets });
+  const input = useBoardInput({ scene: inHand, turn, selected, attackTargets });
   const targets = input.targets;
 
-  // While events play, the figures keep the marks they had when playback began, so a change of selection never
-  // resets a figure in mid-walk.
+  // While events play, new figures would reset one in mid-walk, so a change of the marks goes to the figures on the board.
   const [marks, setMarks] = useState({ selected, targets });
   if (settled && (marks.selected !== selected || marks.targets !== targets)) setMarks({ selected, targets });
 
@@ -156,6 +165,12 @@ function BoardView({
       }),
     [scene, hitDiceOf, marks],
   );
+  const board = useTacticalUi((s) => s.board);
+  useEffect(() => {
+    if (settled || board === null) return;
+    for (const { id } of board.tokens.values())
+      board.patchToken(id, { selected: id === selected, target: targets.has(id) });
+  }, [settled, board, tokens, selected, targets]);
   useLensFraming(scene.referee?.battle?.grid != null, tokens);
   useTurnCamera(scene.view, settled, mine);
   const bodies = useMemo(
@@ -173,7 +188,7 @@ function BoardView({
     [scene.view.effects],
   );
 
-  const tipInput = useTipInput({ scene, turn, selected, tokens, input });
+  const tipInput = useTipInput({ scene: inHand, turn, selected, tokens, input });
 
   // Someone who is dead or left has a card to read and no figure to centre on.
   const figure = scene.view.combatants.find((combatant) => combatant.id === selected);

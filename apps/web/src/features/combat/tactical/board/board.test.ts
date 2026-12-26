@@ -42,6 +42,13 @@ function pointer(canvas: HTMLCanvasElement, type: string, at: readonly [number, 
   canvas.dispatchEvent(event);
 }
 
+/** A point just inside the bottom left corner of a square, which no figure covers. */
+function cornerOf(board: Board, square: [number, number]): [number, number] {
+  const [x, y] = board.pointOf(square) ?? [0, 0];
+  const half = 12 * board.camera.scale;
+  return [x - half + 1, y + half - 1];
+}
+
 /** A board with a hall and a selected member on the square 2, 2. */
 function setup() {
   const canvas = sizedCanvas();
@@ -361,6 +368,33 @@ describe('the pointer', () => {
     pointer(canvas, 'pointerup', at);
     expect(clicks).toHaveLength(1);
     expect(clicks[0]).toMatchObject({ cell: [4, 3], square: [4, 3], keyboard: false, touch: false });
+  });
+
+  it('takes the whole square of a figure for the figure, as Enter does', () => {
+    const { board, canvas, clicks, handlers } = setup();
+    // The bottom left corner of the square is beside the feet.
+    const corner = cornerOf(board, [2, 2]);
+    pointer(canvas, 'pointermove', corner);
+    expect(handlers.onHover).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tokenId: 'wren', cell: [2, 2] }),
+    );
+    pointer(canvas, 'pointerdown', corner);
+    pointer(canvas, 'pointerup', corner);
+    expect(clicks.at(-1)).toMatchObject({ tokenId: 'wren', cell: [2, 2] });
+  });
+
+  it.each([-1, 1])('makes no click when the press ends on another square, %s pixel over the edge', (side) => {
+    const { board, canvas, clicks } = setup();
+    const [x, y] = board.pointOf([5, 3]) ?? [0, 0];
+    const edge = x + (side * 24 * board.camera.scale) / 2;
+    const from: [number, number] = [edge - side, y];
+    const to: [number, number] = [edge + side, y];
+    pointer(canvas, 'pointerdown', from);
+    pointer(canvas, 'pointerup', to);
+    expect(clicks).toEqual([]);
+    pointer(canvas, 'pointerdown', from);
+    pointer(canvas, 'pointerup', from);
+    expect(clicks.at(-1)?.cell).toEqual([5, 3]);
   });
 
   it('pans on a drag and sends no click', () => {
@@ -781,6 +815,19 @@ describe('following the fight', () => {
     expect(shows(board, [33, 20])).toBe(true);
     expect(board.pointOf([33, 20])?.[1]).toBeLessThan(200 - 24);
     expect(board.camera.scale).toBe(2);
+  });
+
+  it('shows the stored target of a pick above a sheet that took the focus', () => {
+    const { board, canvas } = battle();
+    vi.spyOn(canvas, 'matches').mockReturnValue(true);
+    board.setHandlers({ cursorStart: () => [33, 20] });
+    board.startTurn('orc', 2);
+    board.setStill(true);
+    canvas.focus();
+    canvas.blur();
+    board.setCovered(0, 400);
+    expect(shows(board, [33, 20])).toBe(true);
+    expect(board.pointOf([33, 20])?.[1]).toBeLessThan(200 - 24);
   });
 
   it('starts a glide from where the view is when a frame began before it', () => {

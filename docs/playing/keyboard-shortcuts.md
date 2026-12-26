@@ -104,9 +104,9 @@ With the board focused:
 
 The board announces what is at the cursor, where it is relative to the selected character, and what `Enter` does, such as "Goblin 1, 2 squares north and 1 east of Wren. Enter attacks with the sword." The cursor's square also shows the tip that the pointer shows there.
 
-The mouse and the cursor share one target square. While the cursor shows, moving the mouse over the board takes the cursor to the square under it, and an arrow key goes on from there. When the board pans under a mouse at rest, the target stays the same, and a click on another square only chooses that square.
+When you can see the cursor, move the pointer to put it on another square. The next arrow key moves the cursor from there. If the board pans under a still pointer, the cursor stays on the same square. If a different square comes under the pointer, the next click selects that square without giving an order.
 
-When you start a round from the keyboard, or press a button that goes away, focus moves to the board and the cursor goes to your next character. Focus stays where it is if you're in the story or a text box. When you close the menu of choices, the cursor returns to the square you opened it from.
+During keyboard play, focus moves to the board when you start a round or your action removes the button in focus. The cursor moves to the next character you command. If you're reading the story or typing in a text box, focus stays there. Press `Shift+F10` for the choices on a square. Press `Esc` to close the menu and return to that square.
 
 ## Story and compendium
 

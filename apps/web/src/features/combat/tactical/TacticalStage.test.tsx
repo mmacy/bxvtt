@@ -520,9 +520,19 @@ describe('a turn that passes while the board plays', () => {
       api,
       board,
       user,
+      store,
       square: [move.square[0], move.square[1]] as [number, number],
       land: () => land(),
     };
+  }
+
+  /** The mouse on the middle of a square of the board. */
+  function mouse(type: string, square: readonly [number, number]) {
+    const [clientX, clientY] = useTacticalUi.getState().board?.pointOf([square[0], square[1]]) ?? [0, 0];
+    const event = new MouseEvent(type, { bubbles: true, clientX, clientY });
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+    Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+    act(() => void screen.getByRole('application').dispatchEvent(event));
   }
 
   /** Whose turn each part of the screen shows: the strip, the yellow figure, the badge, the action bar, and the announcement. */
@@ -616,6 +626,92 @@ describe('a turn that passes while the board plays', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
     await waitFor(() => expect(board.cursor).toEqual(squareOf('character-0002')));
+  });
+
+  it('drops a press that began in the turn before, on the board', async () => {
+    let square: [number, number] = [0, 0];
+    const { api, board, land } = await passing('before', () => {
+      const stage = useTacticalUi.getState().board;
+      stage?.setFollow(false);
+      const move = fixtureSnapshot('tactical-round', 'player').tactical?.turns['character-0002']?.moves[0];
+      square = [move?.square[0] ?? 0, move?.square[1] ?? 0];
+      stage?.centreOn(square);
+      mouse('pointerdown', square);
+    });
+    await act(async () => land());
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    mouse('pointerup', square);
+    expect(board.camera.scale).toBeGreaterThan(0);
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    mouse('pointerdown', square);
+    mouse('pointerup', square);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+  });
+
+  it('drops a press of Space that began in the turn before, on a button', async () => {
+    const { api, user, land } = await passing('before', () => endButton().focus());
+    // Space presses a button when it lifts.
+    await user.keyboard('{ >}');
+    await act(async () => land());
+    await waitFor(() => expect(endButton()).toBeEnabled());
+    act(() => endButton().focus());
+    await user.keyboard('{/ }');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it('closes a menu of the turn before', async () => {
+    const { board, land } = await passing('before', () => {
+      const place = { square: [17, 23], cell: [17, 23], exitEdge: null, tokenId: null };
+      usePickState.getState().openMenu({ place: place as never, at: [0, 0] });
+    });
+    await act(async () => land());
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    expect(board).toBe(useTacticalUi.getState().board);
+    expect(usePickState.getState().menu).toBeNull();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it("shows the member who acts and takes their orders while the board still plays someone else's move", async () => {
+    const { api, board, store, land } = await passing();
+    const from = board.tokens.get('character-0002')?.square ?? [0, 0];
+    const at: [number, number] = [from[0], from[1] + 1];
+    let arrive: () => void = () => undefined;
+    vi.spyOn(board, 'walk').mockReturnValue(new Promise((done) => (arrive = done)));
+    // Wren moves from another browser, and still has the turn.
+    const game = structuredClone(store.getState().game as GameState);
+    const tactical = structuredClone(store.getState().tactical as TacticalState);
+    game.revision += 1;
+    const wren = game.view.encounter?.tactical?.combatants.find(({ id }) => id === 'character-0002');
+    if (wren) wren.square = at;
+    act(() => {
+      store.getState().receive({
+        type: 'feed',
+        entry: {
+          ...letGo(game, (store.getState().feed.at(-1)?.seq ?? 0) + 1),
+          command_type: 'move_combatant',
+          events: [
+            {
+              event_type: 'combatant_moved',
+              code: 'tactical.combatant.moved',
+              visibility: 'player',
+              combatant_id: 'character-0002',
+              path: [from, at],
+            },
+          ],
+        } as unknown as FeedEntry,
+      });
+      store.getState().receiveGame(game);
+      store.getState().receiveTactical({ ...tactical, revision: game.revision });
+    });
+    await act(async () => land());
+    await waitFor(() => expect(board.walk).toHaveBeenCalled());
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    const next = tactical.turns['character-0002']?.moves[0]?.square;
+    chooseSquare([next?.[0] ?? 0, next?.[1] ?? 0]);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ character_id: 'character-0002' });
+    await act(async () => arrive());
   });
 
   it('drops the clicks and the keys that come before the turn does', async () => {
@@ -922,6 +1018,16 @@ describe("the cursor of a spell's pick", () => {
     enter();
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
     expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ action: { targets: ['monster-0002'] } });
+  });
+
+  it('marks the target while the focus is off the board', async () => {
+    await casting({ kind: 'condition', condition: 'asleep' }, FOES);
+    const board = useTacticalUi.getState().board;
+    if (!board) throw new Error('The stage has no board.');
+    const highlights = vi.spyOn(board, 'setHighlights');
+    arrow('ArrowDown');
+    act(() => screen.getByRole('application').blur());
+    expect(highlights.mock.lastCall?.[0].hover).toEqual([16, 19]);
   });
 
   it('keeps the aim when the board loses focus and takes it again', async () => {

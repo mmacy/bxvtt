@@ -4,7 +4,7 @@
  * decides whose turn it is. The view says that, and a referee's grid adds the monsters that the party can't see.
  */
 import type { TacticalBattle, TacticalView } from '@bxvtt/shared/bxapi';
-import type { GameEvent } from '@bxvtt/shared/protocol';
+import type { GameEvent, GameState } from '@bxvtt/shared/protocol';
 import { PHASES, asPhase, type Phase } from './tactics';
 
 /** Where a combatant or a side stands in the round. */
@@ -163,7 +163,11 @@ function sideSegments(input: StripInput): Segment[] {
 export function buildStrip(input: StripInput): Strip {
   const label = stripLabel(input.view);
   if (!input.view.round_open) return { kind: 'none', label };
-  if (input.individual) return { kind: 'order', label, entries: orderEntries(input) };
+  if (input.individual) {
+    // While the round opens on the board, its initiative isn't rolled yet.
+    const entries = orderEntries(input);
+    return entries.length === 0 ? { kind: 'none', label } : { kind: 'order', label, entries };
+  }
   return { kind: 'sides', label, segments: sideSegments(input) };
 }
 
@@ -221,6 +225,14 @@ export function viewSoFar(view: TacticalView, played: PlayedTurns | null): Tacti
       turn_over: ended.includes(combatant.id) || (!opens && combatant.turn_over),
     })),
   };
+}
+
+/** The game from before some turns, with the turns that the board has played since, so the next turn starts from there. */
+export function gameSoFar(game: GameState, played: PlayedTurns | null): GameState {
+  const { encounter } = game.view;
+  if (played === null || !encounter?.tactical) return game;
+  const tactical = viewSoFar(encounter.tactical, played);
+  return { ...game, view: { ...game.view, encounter: { ...encounter, tactical } } };
 }
 
 /** What a screen reader hears for an entry of the strip: "Wren, acting". */

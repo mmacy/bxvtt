@@ -49,15 +49,15 @@ function fitPlaces(scroller: HTMLElement): void {
 }
 
 /**
- * Fixes the height of the wrapped places when a round starts, so the board never changes its height while combatants fall.
+ * Fixes the height of the wrapped places when a round's order shows, so the board never changes its height while combatants fall.
  * The height changes within a round only with the strip's width. Monsters that the lens adds can take more lines, and the
  * strip then scrolls.
  *
  * @param host - The strip's scroller.
  * @param wraps - Whether the places wrap. Where they don't, the strip is one line high.
- * @param round - What the height is for: the round, and whether its order is known.
+ * @param round - The last round whose order has shown, or 0 before the first.
  */
-function useRoundHeight(host: React.RefObject<HTMLDivElement | null>, wraps: boolean, round: string): void {
+function useRoundHeight(host: React.RefObject<HTMLDivElement | null>, wraps: boolean, round: number): void {
   useLayoutEffect(() => {
     const element = host.current;
     if (!element || !wraps) return;
@@ -275,8 +275,11 @@ export function OrderStrip({ view: shown, referee }: { view: TacticalView; refer
   const { label } = strip;
   const freeBadge = free && strip.kind === 'order';
   const wraps = !useCompactBattle();
-  // Between rounds the strip keeps the height of the last round, so the board stays in place.
-  useRoundHeight(host, wraps, `${view.round}`);
+  // The strip takes the height of a round once its order shows, and keeps it until the next order does, so the board
+  // stays in place between rounds and while the initiative rolls.
+  const [ordered, setOrdered] = useState(0);
+  if (strip.kind !== 'none' && ordered !== view.round) setOrdered(view.round);
+  useRoundHeight(host, wraps, ordered);
   const clip = useKeepInView(host, wraps, `${label}:${acting ?? ''}:${view.phase ?? ''}`);
 
   return (

@@ -33,7 +33,7 @@ import {
   type Choice,
   type Place,
 } from './choices';
-import { pressedEarly } from './earlyInput';
+import { pressIsOver } from './earlyInput';
 import { useTacticalCommands } from './hooks';
 import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
@@ -118,6 +118,7 @@ export function useBoardInput({
   const previewSquare = useTacticalUi((s) => s.previewSquare);
   const pick = usePickState((s) => s.pick);
   const aim = usePickState((s) => s.aim);
+  const at = usePickState((s) => s.at);
   const setAim = usePickState((s) => s.setAim);
   const setAt = usePickState((s) => s.setAt);
   const setPicks = usePickState((s) => s.setPicks);
@@ -164,7 +165,8 @@ export function useBoardInput({
 
   const highlights = useMemo<BoardHighlights>(() => {
     if (pick) {
-      if (pick.kind !== 'aim') return {};
+      // The target stays marked while the focus is off the board, such as on the battle sheet.
+      if (pick.kind !== 'aim') return at ? { hover: at } : {};
       const marked = pick.start ?? aim;
       return { area: answer.result?.squares ?? [], aim: marked };
     }
@@ -175,7 +177,7 @@ export function useBoardInput({
     const focus = pointer?.place.square ?? null;
     const shown = focus && moves.has(keyOfSquare(focus)) ? focus : null;
     return { moves, ...(shown ? { path: pathTo(turn, shown), hover: shown } : {}) };
-  }, [pick, aim, answer.result, turn, pointer, previewSquare]);
+  }, [pick, aim, at, answer.result, turn, pointer, previewSquare]);
 
   const targets = useMemo<ReadonlySet<string>>(() => {
     if (!pick) return attackTargets;
@@ -319,7 +321,7 @@ export function useBoardInput({
 
   const onClick = useCallback(
     (click: BoardClick) => {
-      if (!click.keyboard && pressedEarly()) return;
+      if (!click.keyboard && pressIsOver()) return;
       const place = placeOf(click);
       openMenu(null);
       if (click.touch) setPointer({ place, point: click.point, touch: true });

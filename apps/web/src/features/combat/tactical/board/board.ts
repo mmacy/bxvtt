@@ -298,8 +298,8 @@ export class Board {
   private byKeys = false;
   /** Whether the cursor is away because the pointer went where it can't be, so it comes back with the pointer. */
   private cursorAway = false;
-  /** Whether the press that is down only points, because the view had moved another square under the pointer. */
-  private onlyPoints = false;
+  /** The square that the press began on, and whether it only points, because the view had moved that square there. */
+  private pressedOn: { square: string | null; points: boolean } | null = null;
   /** Which of the pointer and the keyboard cursor moved last, which decides whose figure shows its name. */
   private lastPointed: 'hover' | 'cursor' = 'hover';
   private stopRatio: (() => void) | null = null;
@@ -817,8 +817,13 @@ export class Board {
     this.redraw();
     if (!opened || this.strayed || this.view.kind !== 'close') return;
     // A sheet that covered part of the view can be why it closed in on a battlefield that fits.
-    if (this.following && !this.scaled && this.#fits()) this.fit();
-    else if (this.still && this.cursorSquare) this.#showNow(this.cursorSquare, CURSOR_MARGIN);
+    if (this.following && !this.scaled && this.#fits()) {
+      this.fit();
+      return;
+    }
+    // The control that moves the sheet takes the focus, and the cursor with it, but the pick keeps its target.
+    const target = this.still ? (this.cursorSquare ?? this.handlers.cursorStart?.()) : null;
+    if (target) this.#showNow(target, CURSOR_MARGIN);
     else this.#showSubject(true);
   }
 
@@ -1332,12 +1337,12 @@ export class Board {
       }
       this.pointers.set(event.pointerId, point(event));
       this.pressed = this.painted;
-      this.onlyPoints = false;
+      const hit = this.hit(point(event), this.painted);
+      this.pressedOn = { square: hit.cell && keyOfSquare(hit.cell), points: false };
       if (event.pointerType !== 'touch') {
         const target = this.cursorSquare ?? this.hovered;
-        const hit = this.hit(point(event), this.painted);
         if (target && hit.cell && keyOfSquare(target) !== keyOfSquare(hit.cell)) {
-          this.onlyPoints = true;
+          this.pressedOn.points = true;
           this.#pointAt(hit);
         }
         this.rest = [event.clientX, event.clientY];
@@ -1394,13 +1399,19 @@ export class Board {
       if (this.pointers.size === 0) this.drag = null;
       this.#cancelLongPress();
       const clicked = onBoard && event.type === 'pointerup' && drag?.kind === 'pan' && !drag.moved;
-      if (clicked && !this.longPressed && !this.onlyPoints) {
-        const hit = this.hit(where, this.pressed);
+      const hit = this.hit(where, this.pressed);
+      const on = this.pressedOn;
+      // A click is on one square: where the press began, and where it lifts.
+      const same = on !== null && on.square === (hit.cell && keyOfSquare(hit.cell));
+      if (clicked && !this.longPressed && same && !on.points) {
         const touch = event.pointerType === 'touch';
         if (touch) this.#bringCursor(hit.cell);
         this.handlers.onClick?.({ ...hit, touch, keyboard: false });
       }
-      if (this.pointers.size === 0) this.pressed = null;
+      if (this.pointers.size === 0) {
+        this.pressed = null;
+        this.pressedOn = null;
+      }
       this.#proceed();
     };
     on('pointerup', (event) => release(event));
@@ -1566,9 +1577,9 @@ export class Board {
     if (!this.field) return { square: null, cell: null, exitEdge: null, tokenId: null, point };
     const hit = hitTest(point, camera ?? this.cam, this.field, this.placed.values());
     const figure = hit.tokenId === null ? undefined : this.placed.get(hit.tokenId);
-    if (!figure) return { ...hit, exitEdge: this.#exitEdge(hit.cell) };
-    const cell: Square = [figure.square[0], figure.square[1]];
-    return { ...hit, square: this.#inField(cell) ? cell : null, cell, exitEdge: this.#exitEdge(cell) };
+    // The rest of a square is its figure's too, so a click there means what Enter means there.
+    if (!figure) return hit.cell ? { ...this.#placeOf(hit.cell), point } : hit;
+    return { ...this.#placeOf([figure.square[0], figure.square[1]]), tokenId: figure.id, point };
   }
 
   /** The exit that a square lies just past, by its edge key. */

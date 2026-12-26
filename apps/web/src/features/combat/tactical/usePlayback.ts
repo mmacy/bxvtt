@@ -56,6 +56,7 @@ import { trackTurn, useFrame, type GameMoment } from './frame';
 import { useMyCombatants } from './hooks';
 import { useTacticalUi } from './state';
 import { monsterBadges, monsterLook, type TokenInput } from './tokens';
+import { gameSoFar } from './order';
 import { eventsPassTurn, turnPasses } from './turnHold';
 import {
   markOpeningPlayed,
@@ -260,6 +261,32 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
 
   // The game from before the newest one, which an entry that arrives after its game holds.
   const earlier = useRef<GameMoment | null>(null);
+  // One game can bring several turns, such as after a reconnection. It is the game from before each of them, so the turns
+  // that have played go into it, by its revision.
+  const reached = useRef<GameMoment | null>(null);
+  const caughtUp = useCallback((moment: GameMoment | null): GameMoment | null => {
+    const known = reached.current?.game;
+    return known?.revision === moment?.game.revision && known?.session_id === moment?.game.session_id
+      ? (reached.current ?? moment)
+      : moment;
+  }, []);
+  /** Notes the turns of an entry that has played, for the entries after it that hold the same game. */
+  const keepPlayed = useCallback(
+    (entry: GameEntry) => {
+      const { before, played } = useFrame.getState();
+      if (before === null || played === null || before.game.revision >= entry.revision) return;
+      reached.current = { ...before, game: gameSoFar(before.game, played) };
+      queue.current = queue.current.map((item) => ({ ...item, before: caughtUp(item.before) }));
+      const next = queue.current.find((item) => item.before !== null)?.before;
+      if (next == null || next !== reached.current) return;
+      // The figure and the panel go on to the member whose turn plays next.
+      const { selected, setSelected } = useTacticalUi.getState();
+      const acting = next.game.view.encounter?.tactical?.acting ?? [];
+      const member = acting.find((id) => live.current.mine.includes(id));
+      if (member !== undefined && (selected === null || !acting.includes(selected))) setSelected(member);
+    },
+    [caughtUp],
+  );
   const store = useTableStoreApi();
   useLayoutEffect(() => {
     let grace: ReturnType<typeof setTimeout> | undefined;
@@ -368,6 +395,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
           // The board shows the settled scene when the playback ends, so an entry that it can't play stops nothing.
           reportError(error);
         }
+        keepPlayed(item.entry);
         const { seq } = item.entry;
         setTold((now) => (seq <= now.done ? now : { done: seq, partial: null }));
       }
@@ -383,7 +411,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
       setProgress(null, false);
       if (covered.current >= (live.current.revision ?? 0)) release();
     }
-  }, [boardRef, holdPanel, playEntry, release, setMonstersActing, setProgress]);
+  }, [boardRef, holdPanel, keepPlayed, playEntry, release, setMonstersActing, setProgress]);
 
   // New game entries join the queue.
   useEffect(() => {
@@ -420,13 +448,13 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
       const holds = live.current.speed > 0 && (waited !== null || passes);
       covered.current = Math.max(covered.current, entry.revision);
       if (waited !== null && covered.current >= waited.revision) awaited.current = null;
-      queue.current.push({ entry, before: holds ? before : null });
+      queue.current.push({ entry, before: holds ? caughtUp(before) : null });
     }
     setCoveredRevision(covered.current);
     holdPanel();
     if (skipped.current) boardRef.current?.rush();
     void pump();
-  }, [feed, sessionId, pump, holdPanel, boardRef, store]);
+  }, [feed, sessionId, pump, holdPanel, caughtUp, boardRef, store]);
 
   // The entry that opened the battle plays once, when the screen mounts. The board comes a moment after the screen,
   // once its canvas is in place, so the entry waits for it.

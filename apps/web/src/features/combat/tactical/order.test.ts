@@ -226,6 +226,15 @@ describe('the strip while an entry plays', () => {
     ];
   };
 
+  it('has no order until the round that opened has rolled its initiative', () => {
+    const played = [opened].reduce<PlayedTurns | null>(playedTurn, null);
+    const view = viewSoFar(viewOf({ order: ids }), played);
+    expect(buildStrip({ view, individual: true, phases: false, playing: null })).toEqual({
+      kind: 'none',
+      label: 'Round 3',
+    });
+  });
+
   it('shows the turn that ended as done while a monster acts', () => {
     const view = viewOf({ order: ids, acting: ['character-0001'] });
     const events = [turn('character-0001', 'ended'), turn('monster-0001', 'started')];

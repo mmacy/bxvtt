@@ -71,6 +71,7 @@ const panel: {
   hp: number | undefined;
   fresh: boolean;
   held: boolean;
+  acting: readonly string[] | undefined;
 }[] = [];
 
 function Panel() {
@@ -83,6 +84,7 @@ function Panel() {
     hp: sheet?.current_hp,
     fresh,
     held,
+    acting: view?.acting,
   });
   return null;
 }
@@ -656,6 +658,37 @@ describe('tactical playback', () => {
       expect(panel.at(-1)).toMatchObject({ revision: next.revision, fresh: true, held: false });
       expect(panel.some((shown) => shown.held)).toBe(false);
     });
+
+    it.each(['before', 'after'])(
+      'names whoever acts in each turn when two turns come in one game, with the entries %s it',
+      async (order) => {
+        const { board, finish, current } = gatedBoard();
+        const { game, send, receive, receiveTactical } = mount(board, { acting: ['character-0001'] });
+        const middle = turnOf(game, 'character-0002');
+        const next = turnOf(middle, 'character-0001');
+        const [first = '', second = ''] = ['character-0001', 'character-0002'];
+        useTacticalUi.setState({ selected: first });
+        const entries = [
+          entryAt(middle, [step(first), turn(first, 'ended'), turn(second, 'started')]),
+          entryAt(next, [step(second), turn(second, 'ended'), turn(first, 'started')]),
+        ];
+        const games = () => {
+          receive(next);
+          receiveTactical(next.revision);
+        };
+        if (order === 'after') games();
+        entries.forEach(send);
+        if (order === 'before') games();
+        await waitFor(() => expect(current()).toBe('walk'));
+        expect(panel.at(-1)?.acting).toEqual([first]);
+        finish();
+        await waitFor(() => expect(current()).toBe('walk'));
+        expect(panel.at(-1)).toMatchObject({ acting: [second], fresh: false });
+        expect(useTacticalUi.getState().selected).toBe(second);
+        finish();
+        await waitFor(() => expect(panel.at(-1)).toMatchObject({ acting: [first], fresh: true }));
+      },
+    );
 
     it('never waits with reduced motion', () => {
       const { board } = gatedBoard();
