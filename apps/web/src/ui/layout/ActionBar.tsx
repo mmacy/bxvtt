@@ -23,6 +23,7 @@ import {
 import { ariaKeyShortcuts } from '../components/Kbd';
 import { Tooltip } from '../components/Popover';
 import type { IconName } from '../icons/Icon';
+import { useMenuPress } from '../lib/menuPress';
 import styles from './TableLayout.module.css';
 
 /** What the bar's overflow menu needs to list an `ActionBarMenu` as a submenu. */
@@ -489,6 +490,7 @@ export function ActionBarMenu({
   }, [bar, label, icon, items, disabled, disabledReason]);
 
   const dismissed = useRef(false);
+  const press = useMenuPress();
   const unavailable = disabled && typeof disabledReason === 'string' && disabledReason !== '';
 
   const button = (
@@ -535,6 +537,7 @@ export function ActionBarMenu({
           align={align}
           sideOffset={4}
           collisionPadding={MENU_GUTTER}
+          {...press}
           // The menu's own Escape and a press outside it aren't acts. Everything else that closes it is a choice.
           onKeyDownCapture={(event) => {
             dismissed.current = event.key === 'Escape';

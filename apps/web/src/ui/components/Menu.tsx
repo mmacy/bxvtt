@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
+import { useMenuPress } from '../lib/menuPress';
 import { Kbd, ariaKeyShortcuts } from './Kbd';
 import { Tooltip } from './Popover';
 import styles from './Menu.module.css';
@@ -636,6 +637,11 @@ export interface DropdownMenuProps {
   onOpenChange?: (open: boolean) => void;
   /** Runs as the menu goes, just before its trigger takes focus back. */
   onClosed?: () => void;
+  /**
+   * Whether a press outside the trigger opened the menu, such as a right-click on a map. That press may then end on an
+   * entry and choose it. A press that began on the trigger always may.
+   */
+  openedByPress?: boolean;
 }
 
 /**
@@ -666,7 +672,8 @@ function focusChecked(content: HTMLDivElement | null): void {
 
 /**
  * A menu of actions that opens from a button. Arrow keys move, type-ahead jumps, Escape closes. A menu taller than the
- * room on screen scrolls inside itself, and a menu of radio entries opens on its checked entry.
+ * room on screen scrolls inside itself, and a menu of radio entries opens on its checked entry. A press that began
+ * outside the menu and its trigger chooses nothing when it ends on an entry.
  */
 export function DropdownMenu({
   trigger,
@@ -676,7 +683,9 @@ export function DropdownMenu({
   open,
   onOpenChange,
   onClosed,
+  openedByPress,
 }: DropdownMenuProps) {
+  const press = useMenuPress(openedByPress);
   return (
     <DropdownPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DropdownPrimitive.Trigger asChild disabled={triggerDisabled(trigger)}>
@@ -691,6 +700,7 @@ export function DropdownMenu({
           collisionPadding={MENU_GUTTER}
           ref={focusChecked}
           onCloseAutoFocus={onClosed}
+          {...press}
         >
           <Entries entries={items} parts={dropdownParts} />
         </DropdownPrimitive.Content>

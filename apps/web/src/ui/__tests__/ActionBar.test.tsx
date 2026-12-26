@@ -1,5 +1,5 @@
 import './cleanup';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from '../components/Button';
@@ -109,6 +109,63 @@ describe('ActionBar when room runs out', () => {
     const torch = await screen.findByRole('menuitem', { name: 'Wren lights a torch' });
     await waitFor(() => expect(torch).toHaveFocus());
     await user.keyboard('{Enter}');
+    expect(onTorch).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a press that ends on an entry of a menu in the bar', () => {
+  /** A bar that shows Search and **More actions**, beside a button that isn't in it. */
+  function show(available = 100) {
+    fakeLayout(available);
+    const onRest = vi.fn();
+    const onTorch = vi.fn();
+    render(
+      <>
+        <button type="button">Elsewhere</button>
+        <Bar onRest={onRest} onTorch={onTorch} />
+      </>,
+    );
+    return { onRest, onTorch, user: userEvent.setup() };
+  }
+  const settled = () => new Promise((done) => setTimeout(done, 20));
+  const mouse = { button: 0, ctrlKey: false, pointerType: 'mouse' };
+
+  it('chooses nothing in "More actions" when it began outside the menu', async () => {
+    const { user, onRest, onTorch } = show();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Elsewhere' }), mouse);
+    screen.getByRole('button', { name: 'More actions' }).focus();
+    await user.keyboard('{Enter}');
+    fireEvent.pointerUp(await screen.findByRole('menuitem', { name: 'Rest' }), mouse);
+    await settled();
+    expect(onRest).not.toHaveBeenCalled();
+    // Nor in a submenu.
+    screen.getByRole('menuitem', { name: 'Light' }).focus();
+    await user.keyboard('{ArrowRight}');
+    fireEvent.pointerUp(await screen.findByRole('menuitem', { name: 'Wren lights a torch' }), mouse);
+    expect(onTorch).not.toHaveBeenCalled();
+    // The next press on the entry chooses it.
+    await user.click(screen.getByRole('menuitem', { name: 'Wren lights a torch' }));
+    expect(onTorch).toHaveBeenCalledOnce();
+  });
+
+  it('chooses the entry when it began on the button of the menu', async () => {
+    const { onRest } = show();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions' }), mouse);
+    fireEvent.pointerUp(await screen.findByRole('menuitem', { name: 'Rest' }), mouse);
+    await waitFor(() => expect(onRest).toHaveBeenCalledOnce());
+  });
+
+  it("does the same in a menu of the bar's own", async () => {
+    const { user, onTorch } = show(400);
+    const light = screen.getByRole('button', { name: 'Light' });
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Elsewhere' }), mouse);
+    light.focus();
+    await user.keyboard('{Enter}');
+    fireEvent.pointerUp(await screen.findByRole('menuitem', { name: 'Wren lights a torch' }), mouse);
+    expect(onTorch).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    fireEvent.pointerDown(light, mouse);
+    fireEvent.pointerUp(await screen.findByRole('menuitem', { name: 'Wren lights a torch' }), mouse);
     expect(onTorch).toHaveBeenCalledOnce();
   });
 });

@@ -236,7 +236,7 @@ function BoardView({
             cursorStart={input.cursorStart}
           />
           {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
-          <TurnControls key={turnKey} opened={input.menu?.byPress}>
+          <TurnControls key={turnKey}>
             <SquareMenu menu={input.menu} />
           </TurnControls>
           <ViewControls ref={controls} selectedName={selectedName} />
