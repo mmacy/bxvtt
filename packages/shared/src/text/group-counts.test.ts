@@ -4,6 +4,8 @@ import {
   describeGameEntry,
   emptyContext,
   entryGroupCounts,
+  extendContextWithEntryNames,
+  withGroupCounts,
   type GameEntryLike,
 } from './index';
 
@@ -210,6 +212,44 @@ describe('group counts through a round', () => {
       },
     };
     expect(texts(entry)).toEqual(["The goblin's morale breaks.", 'The goblin is now 10 feet away.']);
+  });
+
+  it('knows the group of each monster when the encounter is gone, and moves it when the group splits', () => {
+    const zombies = { label: 'zombie', label_plural: 'zombies' };
+    const names = {
+      members,
+      groups: {
+        'group-0001': { ...goblins, count_before: 2, size: 2 },
+        'group-0002': { ...zombies, count_before: 1, size: 1 },
+        'group-0003': goblins,
+      },
+      monsters: {
+        'monster-0001': { ...goblins, name: 'Goblin 1', group_id: 'group-0001' },
+        'monster-0002': { ...goblins, name: 'Goblin 2', group_id: 'group-0001', group_after: 'group-0003' },
+        'monster-0003': { ...zombies, name: 'Zombie', group_id: 'group-0002' },
+      },
+      items: {},
+    };
+    const roll = event('tactical_initiative_rolled', 'combat.initiative.rolled', {
+      mode: 'side',
+      order: ['monster-0001', 'character-0001', 'monster-0003'],
+      fixed: [{ key: 'monster-0003', place: 'last' }],
+      entries: [{ key: 'party', rolls: [2], modifier: 0, total: 2 }, { key: 'monsters' }],
+      winner: 'monsters',
+      unseen: [],
+    });
+    const entry: GameEntryLike = { command_type: 'declare_tactical_round', events: [roll], names };
+    expect(texts(entry)).toEqual([
+      'The goblins win initiative. A zombie comes last in the order without rolling.',
+    ]);
+    const named = extendContextWithEntryNames(emptyContext(), names);
+    expect(named.monsters['monster-0002']?.groupId).toBe('group-0001');
+    const counts = entryGroupCounts(names);
+    if (counts === undefined) throw new Error('The entry has no counts.');
+    const after = advanceGroupCounts(counts, [
+      event('monster_fled', 'battle.side.fled', { group_id: 'group-0003' }),
+    ]);
+    expect(withGroupCounts(named, after).monsters['monster-0002']?.groupId).toBe('group-0003');
   });
 
   it('has no counts for an entry without them', () => {

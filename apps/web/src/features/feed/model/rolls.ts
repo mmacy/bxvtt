@@ -4,11 +4,14 @@
  */
 import type { GameEntry, Seat } from '@bxvtt/shared/protocol';
 import {
+  advanceGroupCounts,
   describeRoll,
+  entryGroupCounts,
   extendContextWithEntryNames,
   type RollOwner,
   type RollRow,
   type TextContext,
+  withGroupCounts,
 } from '@bxvtt/shared/text';
 import { readerEntry } from './narrate';
 
@@ -21,7 +24,8 @@ export interface EngineRoll extends RollRow {
 }
 
 /**
- * The engine rolls of a game entry, in the order they happened.
+ * The engine rolls of a game entry, in the order they happened. Each row names a group as it stood at its roll, as the
+ * story does.
  *
  * @param entry - The game entry.
  * @param base - The text context. The entry's recorded names are added to it.
@@ -30,9 +34,12 @@ export interface EngineRoll extends RollRow {
 export function engineRolls(entry: GameEntry, base: TextContext, lens: boolean): EngineRoll[] {
   const ctx = extendContextWithEntryNames(base, entry.names);
   const rolls: EngineRoll[] = [];
+  let counts = entryGroupCounts(entry.names);
   readerEntry(entry, lens, ctx).events.forEach((event, index) => {
+    const before = counts;
+    counts = before && advanceGroupCounts(before, [event]);
     if (!lens && (event as { visibility?: string }).visibility === 'referee') return;
-    const row = describeRoll(event, ctx);
+    const row = describeRoll(event, before === undefined ? ctx : withGroupCounts(ctx, before));
     if (row !== null) rolls.push({ ...row, key: `${entry.seq}-r${index}` });
   });
   return rolls;

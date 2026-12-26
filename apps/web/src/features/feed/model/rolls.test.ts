@@ -102,6 +102,42 @@ describe('the engine rolls of an entry', () => {
     expect(on[2]?.refereeOnly).toBe(true);
   });
 
+  it('names the groups that rolled initiative after a reload, as they stood at the roll', () => {
+    const goblins = { label: 'goblin', label_plural: 'goblins' };
+    const zombies = { label: 'zombie', label_plural: 'zombies' };
+    const entry: GameEntry = {
+      ...round([
+        {
+          event_type: 'tactical_initiative_rolled',
+          code: 'combat.initiative.rolled',
+          visibility: 'player',
+          mode: 'side',
+          entries: [{ key: 'party', rolls: [2], modifier: 0, total: 2 }, { key: 'monsters' }],
+          winner: 'monsters',
+          order: ['monster-0001', 'monster-0002', 'character-0001', 'monster-0003'],
+          fixed: [{ key: 'monster-0003', place: 'last' }],
+          unseen: [],
+        },
+        { event_type: 'death', code: 'combat.death', visibility: 'player', target_id: 'monster-0001' },
+      ]),
+      names: {
+        members: {},
+        groups: {
+          'group-0001': { ...goblins, count: 1, size: 2, count_before: 2 },
+          'group-0002': { ...zombies, count: 1, size: 1, count_before: 1 },
+        },
+        monsters: {
+          'monster-0001': { ...goblins, name: 'Goblin 1', group_id: 'group-0001' },
+          'monster-0002': { ...goblins, name: 'Goblin 2', group_id: 'group-0001' },
+          'monster-0003': { ...zombies, name: 'Zombie', group_id: 'group-0002' },
+        },
+        items: {},
+      },
+    };
+    const [roll] = engineRolls(entry, emptyContext(), false);
+    expect(roll).toMatchObject({ label: 'Initiative against the goblins', badge: 'Enemy won' });
+  });
+
   it('reads the game lines the same way with the lens off', () => {
     const lines = narrateEntry(fight, ctx, { lens: false }).items.flatMap((item) =>
       item.kind === 'line' ? [item.line.detail] : [],

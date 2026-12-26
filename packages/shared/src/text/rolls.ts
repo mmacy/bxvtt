@@ -17,7 +17,7 @@ import {
   memberName,
   type TextContext,
 } from './context';
-import { describeEvent } from './events';
+import { describeEvent, rollersAudience } from './events';
 import { classLabel, saveVersus } from './labels';
 import type { GameEvent, LooseEvent } from './types';
 
@@ -140,7 +140,8 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
         ? null
         : initiativeWin(event, (id) => id in ctx.members || idKind(id) === 'character');
       return row({
-        label: 'Initiative',
+        // A player's copy has no numbers for the monsters, so only the label can name the groups that rolled.
+        label: win === null ? 'Initiative' : `Initiative against ${rollersAudience(win.monsters, ctx).text}`,
         ...(win === null ? {} : { badge: win.side === 'party' ? 'Party won' : 'Enemy won' }),
         owner: { kind: 'initiative' },
       });
