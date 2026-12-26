@@ -55,6 +55,43 @@ export function monsterBadges(groups: readonly EncounterGroupView[] | undefined)
   return badges;
 }
 
+/** The first two letters of a name, such as "Wr" for Wren. */
+function shortName(name: string): string {
+  const letters = Array.from(name.replace(/[^\p{L}\p{N}]/gu, '')).slice(0, 2);
+  return letters.length === 0 ? '?' : (letters[0] ?? '').toUpperCase() + (letters[1] ?? '').toLowerCase();
+}
+
+/**
+ * The mark each person of the party carries in the corner of their square, by their ID: their initials, such as JR for
+ * Jo Reed. People with the same initials have the first two letters of their names instead, and a number after them when
+ * those match too.
+ *
+ * @param people - Everyone in the party, the dead included, so no mark changes as people fall.
+ * @param order - The marching order, which numbers the marks that match.
+ */
+export function partyMarks(
+  people: readonly { id: string; name: string }[],
+  order: readonly string[] = [],
+): Map<string, string> {
+  const place = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+  const ranked = [...people].sort((a, b) => place(a.id) - place(b.id));
+  const sharing = (marks: ReadonlyMap<string, string>, mark: string | undefined) =>
+    ranked.filter(({ id }) => marks.get(id)?.toLowerCase() === mark?.toLowerCase());
+  const initials = new Map(ranked.map(({ id, name }) => [id, initialsForName(name)]));
+  const short = new Map(
+    ranked.map(({ id, name }) => {
+      const mark = initials.get(id) ?? '';
+      return [id, sharing(initials, mark).length > 1 ? shortName(name) : mark];
+    }),
+  );
+  return new Map(
+    [...short].map(([id, mark]) => {
+      const same = sharing(short, mark);
+      return [id, same.length > 1 ? `${mark}${same.findIndex((person) => person.id === id) + 1}` : mark];
+    }),
+  );
+}
+
 /** Names a creature that the referee sees and the party doesn't, from its template. */
 export function templateName(instance: MonsterInstance): string {
   const name = instance.template.name;
@@ -103,6 +140,8 @@ export interface TokenInput {
   groups: readonly EncounterGroupView[] | undefined;
   /** The referee's state, for a referee with the lens on, and `null` for everyone else. */
   referee: RefereeState | null;
+  /** The party's marching order, which numbers people whose marks would match. */
+  marchingOrder?: readonly string[];
   /** The hit dice of a monster by its family or template ID, from the rules catalog. */
   hitDiceOf?: (familyId: string | undefined) => number | undefined;
   /** The member the person selected. */
@@ -153,6 +192,7 @@ export function tacticalTokens(input: TokenInput): BoardToken[] {
   const { view, party, groups, referee, hitDiceOf } = input;
   const names = new Map(creatureNames(groups).map((creature) => [creature.id, creature.name]));
   const badges = monsterBadges(groups);
+  const marks = partyMarks([...party, ...(input.companions ?? [])], input.marchingOrder);
   const monsters = new Map((referee?.monsters ?? []).map((monster) => [monster.id, monster]));
   const targets = input.targets ?? new Set<string>();
   const tokens: BoardToken[] = [];
@@ -181,6 +221,7 @@ export function tacticalTokens(input: TokenInput): BoardToken[] {
       tokens.push({
         ...base,
         name: person?.name ?? 'Party member',
+        badge: marks.get(combatant.id),
         sprite: spriteFor({ side: 'party', classId: person?.class_id }),
         hp: sheet ? { current: sheet.current_hp, max: sheet.max_hp } : null,
       });

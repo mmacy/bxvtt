@@ -22,6 +22,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A page on designing adventures for play with no referee (docs):** [Design an adventure for play with no referee](adventures/designing-for-no-referee.md) covers choices, people, room texts, danger, and endings.
 - **`by_itself` in the request that opens a round on a grid (`@bxvtt/server`, `@bxvtt/shared`):** A client that opens a round without the user asking sends `by_itself: true` to `POST /api/tables/{t}/game/tactical/round`, or passes `byItself` to `openTacticalRound`. If the round is already open, the server doesn't send the user a `table_changed` notice.
 
+### Changed
+
+- **A shorter wait on your turn (`@bxvtt/server`):** When you play with friends and no referee, the game marks you as away after 1 minute without input on your turn in a battle on a grid with individual initiative. A friend who is present can then give orders for your characters. The limit for other waits for input stays at 2 minutes.
+- **The board follows the fight (`@bxvtt/web`):** In a battle on a grid, the board closes in when the first turn starts, with squares 48 pixels wide, and pans when a turn, a walk, or an attack is out of view. **Follow the fight** is on by default, and this browser remembers it. **Show the whole battlefield** is now a switch, and a second press goes back to whoever acts. A drag, a zoom, or **Centre on** no longer turns **Follow the fight** off. Before, the board opened on the whole room, and a view you had zoomed moved to the middle of any figure that walked near its edge.
+- **Party members have their initials on the board (`@bxvtt/web`):** In a battle on a grid, each party member has a mark in the corner of their square, such as **JR** for Jo Reed, where a monster has its number. The marks are larger, and they also show on smaller squares.
+
 ### Fixed
 
 - **Without a map, each side acts together (`@bxvtt/shared`, `@bxvtt/web`):** With individual initiative, the story, the round summary, and **Rolls** show which side wins initiative. Previously, the story listed combatants in an order they didn't follow. The story also identifies monsters that come first or last in the order without rolling.

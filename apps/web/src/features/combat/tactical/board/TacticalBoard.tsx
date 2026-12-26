@@ -40,6 +40,10 @@ export interface TacticalBoardProps {
   speed?: number;
   /** The width at the canvas's right edge that the screen covers, in CSS pixels. The view fits beside it. Defaults to 0. */
   covered?: number;
+  /** The height at the canvas's bottom that the screen covers for a while, in CSS pixels. Defaults to 0. */
+  coveredBottom?: number;
+  /** Whether the camera follows the fight. Defaults to false. */
+  follow?: boolean;
   /** The canvas's accessible name. Defaults to the instructions for the keys of the battle screen. */
   ariaLabel?: string;
   /**
@@ -59,8 +63,8 @@ export interface TacticalBoardProps {
   onHover?: (hit: BoardHit) => void;
   /** A click, a tap, or Enter on the keyboard cursor's square. */
   onClick?: (click: BoardClick) => void;
-  /** The user moved the camera. */
-  onCamera?: () => void;
+  /** The camera began to show the whole battlefield, or stopped. */
+  onCamera?: (whole: boolean) => void;
   /** The keyboard cursor appeared or moved, or went away (`null`). */
   onCursor?: (cursor: BoardCursor | null) => void;
   /** Escape, with the keyboard cursor showing. */
@@ -131,7 +135,7 @@ export function TacticalBoard(props: TacticalBoardProps) {
     board.setHandlers({
       onHover: (hit) => latest.current.onHover?.(hit),
       onClick: (click) => latest.current.onClick?.(click),
-      onCamera: () => latest.current.onCamera?.(),
+      onCamera: (whole) => latest.current.onCamera?.(whole),
       onCancel: () => latest.current.onCancel?.(),
       onContext: (context) => latest.current.onContext?.(context),
       onChoose: (cursor) => latest.current.onChoose?.(cursor) ?? false,
@@ -153,7 +157,10 @@ export function TacticalBoard(props: TacticalBoardProps) {
   useEffect(() => {
     board?.setSpeed(props.speed ?? 1);
   }, [board, props.speed]);
-  useEffect(() => board?.setCovered(props.covered ?? 0), [board, props.covered]);
+  useEffect(
+    () => board?.setCovered(props.covered ?? 0, props.coveredBottom ?? 0),
+    [board, props.covered, props.coveredBottom],
+  );
   useEffect(() => board?.setField(field), [board, field]);
   useEffect(() => board?.setTokens(tokens), [board, tokens]);
   useEffect(() => board?.setBodies(bodies), [board, bodies]);
@@ -164,6 +171,7 @@ export function TacticalBoard(props: TacticalBoardProps) {
     if (props.described != null) sayAgain.current?.();
   }, [props.described, selected]);
   useEffect(() => board?.setHighlights(highlights), [board, highlights]);
+  useEffect(() => board?.setFollow(props.follow ?? false), [board, props.follow]);
 
   return (
     <div className={[styles.root, props.className].filter(Boolean).join(' ')}>

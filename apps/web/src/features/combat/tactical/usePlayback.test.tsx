@@ -26,11 +26,8 @@ function gatedBoard() {
   const calls: string[] = [];
   const board = {
     tokens: new Map(),
-    follow: false,
-    followed: null,
-    sees: () => true,
-    reveal: () => undefined,
-    frameOn: () => undefined,
+    show: () => undefined,
+    startTurn: () => undefined,
     hasToken: () => true,
     addToken: () => undefined,
     addBody: () => undefined,

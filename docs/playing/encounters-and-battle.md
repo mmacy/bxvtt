@@ -207,6 +207,21 @@ With individual initiative, select **Delay** (`D`) to move your character's turn
 
 If you restore a save from the middle of a round, **Delay** can still appear available after a move. The game refuses the delay and tells you why.
 
+### Move the view
+
+A battle opens on the whole battlefield. When the first turn of round 1 starts, the board closes in on the character or monster who acts, with squares 48 pixels wide. A battlefield that fits the screen at that size or larger stays whole. If you open the game in the middle of a battle, the board starts close in.
+
+From then on the board follows the fight. It pans when a turn starts out of view, and when someone walks or is attacked out of view. It keeps more room around a character you command. It never moves for something already in view, and it doesn't change the size of the squares. With reduced motion, or when you skip, it jumps instead of gliding.
+
+Two of the **Board view** buttons are switches:
+
+- **Follow the fight** (`F`): While it's off, the board moves only when you move it. Turning it on shows whoever acts. Your browser remembers the choice for every battle.
+- **Show the whole battlefield** (`0`): While it's on, the board shows everything and stays still. Turning it off goes back to whoever acts, or to the selected character between rounds.
+
+When you zoom, the new size stays for the rest of the battle, and **Show the whole battlefield** turns off. **Centre on** followed by the character's name (`C`) also turns it off. Neither changes **Follow the fight**, and neither does dragging the board.
+
+Each figure has a mark in the corner of its square. A party member has their initials, such as **JR** for Jo Reed, and a monster has the number in its name. When two party members have the same initials, the marks are the first two letters of their names, with a number after them when those match too. The marks don't show when a square is less than 24 pixels wide.
+
 ### Watch the round
 
 The board plays each move and action, whoever takes it. You don't have to wait for the party's own moves and actions: the **Battle** tab and the action bar are ready for the next one while the board still plays.

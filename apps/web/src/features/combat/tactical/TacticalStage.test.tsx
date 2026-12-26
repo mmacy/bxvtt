@@ -1,7 +1,7 @@
 import type { FeedEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ShownModeProvider, useCombatStage, useHeldMode } from '@/app';
+import { ShownModeProvider, useCombatStage, useHeldMode, usePreferences } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { StoryProvider } from '../../feed';
@@ -75,6 +75,33 @@ function round(role: 'player' | 'referee' = 'player', api = createFakeApi()) {
   useTacticalUi.setState({ selected: 'character-0001' });
   return { api, snapshot };
 }
+
+describe('the board view', () => {
+  const press = (name: string) => act(() => screen.getByRole('button', { name }).click());
+  const control = (name: string) => screen.getByRole('button', { name });
+
+  it('starts close in when the browser opens in the middle of a battle', async () => {
+    const { api, snapshot } = round();
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    await waitFor(() =>
+      expect(control('Show the whole battlefield')).toHaveAttribute('aria-pressed', 'false'),
+    );
+    expect(control('Follow the fight')).toHaveAttribute('aria-pressed', 'true');
+    press('Show the whole battlefield');
+    expect(control('Show the whole battlefield')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps Follow the fight as the person left it, whatever moves the view', () => {
+    const { api, snapshot } = round();
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    press('Zoom in');
+    press('Show the whole battlefield');
+    expect(control('Follow the fight')).toHaveAttribute('aria-pressed', 'true');
+    press('Follow the fight');
+    expect(control('Follow the fight')).toHaveAttribute('aria-pressed', 'false');
+    expect(usePreferences.getState().followFight).toBe(false);
+  });
+});
 
 /** The stage with the story folded away, as the play screen has it. */
 function StoryStage() {

@@ -4,7 +4,7 @@
  * Battle tab's content. It opens to the peek when a character of the person's takes a turn, and expanded between
  * rounds when one of them has something to declare.
  */
-import { useEffect } from 'react';
+import { useEffect, type Ref } from 'react';
 import { Badge, IconButton, useMediaQuery, breakpoints } from '@/ui';
 import { conditionLabel } from '@bxvtt/shared/text';
 import { BattleBody, BattleHeading } from './BattleTab';
@@ -99,7 +99,7 @@ function useSheetState(): void {
 }
 
 /** The sheet. It renders nothing at widths where the dock is beside the stage. */
-export function BattleSheet() {
+export function BattleSheet({ ref }: { ref?: Ref<HTMLElement> }) {
   const compact = useCompactBattle();
   const view = useTacticalView();
   const expanded = useFrame((s) => s.sheetExpanded);
@@ -107,7 +107,7 @@ export function BattleSheet() {
   useSheetState();
   if (!compact || view === null) return null;
   return (
-    <section className={styles.sheet} aria-label="Battle" data-expanded={expanded || undefined}>
+    <section ref={ref} className={styles.sheet} aria-label="Battle" data-expanded={expanded || undefined}>
       <div className={styles.sheetHead}>
         <div className={styles.sheetMain}>
           <BattleHeading withRound={false} />

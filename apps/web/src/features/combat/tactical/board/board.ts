@@ -10,14 +10,17 @@
  * away, and the board releases all of them.
  */
 import {
+  betweenCameras,
+  centreCamera,
   feetOf,
   fitCamera,
+  fitScale,
   frameCamera,
-  revealCamera,
-  seesSquares,
+  showCamera,
   squareCentre,
   zoomCamera,
   type Camera,
+  type Viewport,
 } from './camera';
 import {
   canStandOn,
@@ -31,7 +34,7 @@ import {
   ARROW_STEPS,
 } from './cursor';
 import { hitTest, tokenBox } from './hit';
-import { TILE_H, TILE_W } from './metrics';
+import { CLOSE_SCALE, TILE_H, TILE_W } from './metrics';
 import { drawUnseenMark, drawUnseenShade } from './lens';
 import { drawPlayedMark } from './playedMark';
 import { barTop, NAME_ABOVE_HEAD, NAME_BELOW_FEET, nameSide } from './labels';
@@ -89,6 +92,12 @@ const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
 /** How far, in screen pixels, a Shift and arrow key press moves the camera. */
 const PAN_STEP = 72;
+/** How many squares the keyboard cursor keeps between itself and the edge of the view. */
+const CURSOR_MARGIN = 2;
+/** How long the view glides to a square, in milliseconds at normal speed, which is a beat of the playback. */
+const GLIDE_MS = 250;
+/** The smallest square, in CSS pixels, that shows the mark in its corner. */
+const MARKED_SQUARE = 24;
 /** How long a finger stays down, without moving, to ask for the menu of choices. */
 const LONG_PRESS_MS = 500;
 
@@ -201,18 +210,46 @@ type Drag =
   | { kind: 'pan'; start: Point; last: Point; moved: boolean }
   | { kind: 'pinch'; spread: { distance: number; centre: Point } };
 
+/**
+ * What the camera shows: the whole battlefield, a group of squares that the screen framed, or a view that stays where the
+ * turns and the user take it.
+ */
+type View =
+  { kind: 'whole' } | { kind: 'squares'; squares: readonly Square[]; maxScale: number } | { kind: 'close' };
+
+/** The size of `--text-2xs`, the kit's smallest text, in CSS pixels. */
+function smallestText(): number {
+  const root = getComputedStyle(document.documentElement);
+  const rem = parseFloat(root.getPropertyValue('--text-2xs')) || 0.6875;
+  return rem * (parseFloat(root.fontSize) || 16);
+}
+
 export class Board {
   readonly canvas: HTMLCanvasElement;
   private currentSpeed = 1;
   /** Set by `rush` and cleared by the next change of speed. While set, every animation and pause is instant. */
   private rushing = false;
-  /** While set, the camera keeps the squares it was last asked to frame in view, whatever size the canvas becomes. */
-  follow = true;
-  followed: Square[] | null = null;
-  /** Set while the camera shows the whole battlefield. The user's own pan or zoom clears it and `follow`. */
-  framed = false;
-  /** How much of the canvas's right edge the screen covers, in CSS pixels. Set with `setCovered`. */
+  private following = false;
+  private view: View = { kind: 'whole' };
+  /** The scale of the close view, which the user's zoom sets. */
+  private closeScale = CLOSE_SCALE;
+  /** Whether the battle's first turn has yet to start, which is when the view closes in by itself. */
+  private opening = true;
+  /** Whether the user chose the scale of the view by hand. */
+  private scaled = false;
+  /** Whether the user moved the view since the camera last went anywhere by itself. */
+  private strayed = false;
+  /** Whose turn started last, and how many squares to keep around them, or null between rounds. */
+  private subject: { id: string; margin: number } | null = null;
+  /** Where the camera is going, while it glides there or waits for the pointer to lift. */
+  private goal: Camera | null = null;
+  private glide: Tween | null = null;
+  /** How much of the canvas's right edge and of its bottom the screen covers, in CSS pixels. Set with `setCovered`. */
   private covered = 0;
+  private coveredBottom = 0;
+  /** The size of the canvas when the camera was last laid out in it, in CSS pixels. */
+  private laidOut = { width: 0, height: 0 };
+  private markText = 11;
 
   private readonly context: CanvasRenderingContext2D;
   private readonly scene = new OffscreenCanvas(1, 1);
@@ -239,6 +276,8 @@ export class Board {
   /** Whether the press that is down, or just lifted, was a long press, so it makes no click. */
   private longPressed = false;
   private pointed: string | null = null;
+  /** Where a mouse rests on the canvas, or null. */
+  private hoverPoint: Point | null = null;
   /** Which of the pointer and the keyboard cursor moved last, which decides whose figure shows its name. */
   private lastPointed: 'hover' | 'cursor' = 'hover';
   private stopRatio: (() => void) | null = null;
@@ -353,8 +392,8 @@ export class Board {
   // Scene
 
   /**
-   * Set the battlefield. Setting the same one again does nothing. A new size reframes the camera when it was showing
-   * the whole battlefield.
+   * Set the battlefield. Setting the same one again does nothing. The camera shows all of a new one when it was showing
+   * the whole battlefield, and otherwise stays where it is.
    */
   setField(field: BoardField): void {
     const origin = field.origin ?? [0, 0];
@@ -371,16 +410,14 @@ export class Board {
       Boolean(field.derived),
     ]);
     if (signature === this.signature) return;
-    const first = !this.field;
-    const sizeChanged = !this.field || this.field.width !== field.width || this.field.height !== field.height;
+    const before = this.field?.origin ?? origin;
     this.field = fieldOf({ ...field, origin });
     this.unseen = field.unseen ?? [];
     this.plan = planScenery(this.field);
     this.signature = signature;
     this.scenery = buildScenery(this.plan);
-    if (sizeChanged && !this.follow) this.framed = true;
-    // The first battlefield shows whole until the screen frames something or the user moves the camera.
-    if (first && !this.followed) this.framed = true;
+    // The battlefield can grow to the north or the west as the party sees more, and what is in view stays where it is.
+    this.#shift((origin[0] - before[0]) * TILE_W, (origin[1] - before[1]) * TILE_H);
     this.#resize();
     // A cursor that is now off the battlefield comes back to it, and the screen hears of it.
     if (this.cursorSquare && !canStandOn(this.field, this.cursorSquare)) {
@@ -730,22 +767,28 @@ export class Board {
 
   // Camera
 
-  #viewport(): { width: number; height: number; covered: number } {
-    return { width: this.canvas.clientWidth, height: this.canvas.clientHeight, covered: this.covered };
+  #viewport(): Viewport {
+    const { covered, coveredBottom } = this;
+    return { width: this.canvas.clientWidth, height: this.canvas.clientHeight, covered, coveredBottom };
   }
 
-  /** Say how much of the canvas's right edge the screen covers, in CSS pixels, so the view fits beside it. */
-  setCovered(px: number): void {
-    if (this.covered === px) return;
-    this.covered = px;
+  /**
+   * Say how much of the canvas's right edge and of its bottom the screen covers, in CSS pixels. The whole battlefield fits
+   * beside what covers the right edge, and the close view shows a square clear of both.
+   */
+  setCovered(right: number, bottom = 0): void {
+    this.coveredBottom = bottom;
+    if (this.covered === right) return;
+    this.covered = right;
     this.#refit();
     this.redraw();
   }
 
-  /** Fit the view again, unless the user has moved it. */
+  /** Lay out again a view that the canvas's size decides, unless the user has moved it. */
   #refit(): void {
-    if (this.follow && this.followed && this.field) this.frameOn(this.followed);
-    else if (this.framed && this.field) this.fit();
+    if (this.strayed) return;
+    if (this.view.kind === 'whole') this.fit();
+    else if (this.view.kind === 'squares') this.frameOn(this.view.squares, this.view.maxScale);
   }
 
   #resize(): void {
@@ -755,41 +798,233 @@ export class Board {
     if (width === 0 || height === 0) return;
     this.canvas.width = Math.round(width * ratio);
     this.canvas.height = Math.round(height * ratio);
-    this.#refit();
+    this.markText = smallestText();
+    const was = this.laidOut;
+    if (this.field) {
+      const resized = was.width !== width || was.height !== height;
+      if (resized) this.strayed = false;
+      this.laidOut = { width, height };
+      this.#refit();
+      if (this.view.kind === 'close' && was.width === 0) this.#closeIn(false);
+      else if (this.view.kind === 'close' && resized) {
+        // The close view keeps its middle and its scale, and shows the acting figure again.
+        this.#finishGlide();
+        this.cam = {
+          ...this.cam,
+          x: this.cam.x + (width - was.width) / 2,
+          y: this.cam.y + (height - was.height) / 2,
+        };
+        this.#showSubject(false);
+      }
+    }
     this.redraw();
+  }
+
+  /** Whether the camera shows the whole battlefield, and no turn moves it. */
+  get whole(): boolean {
+    return this.view.kind === 'whole';
+  }
+
+  /** Say whether the camera follows the fight. Turning it on shows the acting figure. */
+  setFollow(follow: boolean): void {
+    if (this.following === follow) return;
+    this.following = follow;
+    if (follow) this.#showSubject(true);
+  }
+
+  #setView(view: View): void {
+    const was = this.whole;
+    this.view = view;
+    if (this.whole !== was) this.handlers.onCamera?.(this.whole);
   }
 
   /** Show the whole battlefield. */
   fit(): void {
-    if (!this.field) return;
+    this.#fit(false);
+  }
+
+  #fit(glide: boolean): void {
+    this.#setView({ kind: 'whole' });
     const view = this.#viewport();
-    if (view.width === 0) return;
-    this.cam = fitCamera(this.field, view);
-    this.framed = true;
-    this.follow = false;
-    this.redraw();
+    if (this.field && view.width > 0) this.#moveTo(fitCamera(this.field, view), glide);
+  }
+
+  /** Show the whole battlefield, or go back to the acting figure in the close view. */
+  toggleWhole(): void {
+    this.scaled = true;
+    if (this.whole) this.#closeIn(true);
+    else this.#fit(true);
   }
 
   /**
    * Show a group of squares with room around them, no nearer than `maxScale` and no farther than the whole
-   * battlefield. The camera then follows them until the user moves it.
+   * battlefield. The camera keeps them in view as the canvas changes size, until a turn or the user moves it.
    */
   frameOn(squares: readonly Square[], maxScale = 3): void {
     if (squares.length === 0) return;
     // The squares are kept even before the canvas has a size, so the first layout frames them.
-    this.follow = true;
-    this.followed = squares.map((square) => [square[0], square[1]]);
-    this.framed = false;
+    this.#setView({ kind: 'squares', squares: squares.map(([x, y]) => [x, y]), maxScale });
     const view = this.#viewport();
-    if (!this.field || view.width === 0) return;
-    this.cam = frameCamera(this.field, view, squares, maxScale);
+    if (this.field && view.width > 0) this.#moveTo(frameCamera(this.field, view, squares, maxScale), false);
+  }
+
+  /** Put a square in the middle of the close view. A battlefield that fits at the close scale shows whole instead. */
+  centreOn(square: Square): void {
+    this.scaled = true;
+    this.#close(square, true, false);
+  }
+
+  /**
+   * Note whose turn starts, and show them when the camera follows the fight. The first turn of the battle closes in from
+   * the whole battlefield, unless the user chose a scale. A creature that the party can't see moves nothing.
+   *
+   * @param id - The combatant, or null between rounds, when the selected member stands in for them.
+   * @param margin - How many squares to keep between them and the edge of the view.
+   * @param glide - Whether the view glides there. It jumps when the board opens in the middle of a battle.
+   */
+  startTurn(id: string | null, margin = 0, glide = true): void {
+    this.subject = id === null ? null : { id, margin };
+    if (id === null) return;
+    if (!this.following) this.opening = false;
+    else if (!this.opening || (this.scaled && !this.whole)) {
+      this.opening = false;
+      this.#showSubject(glide);
+    } else if (this.#squareOf(id)) {
+      this.opening = false;
+      if (!this.#fits()) this.#closeIn(glide);
+    }
+  }
+
+  /**
+   * Show a square of the fight, by the smallest pan that puts it `margin` squares inside the view. It does nothing while the
+   * camera doesn't follow the fight or shows the whole battlefield, or for a square the party hasn't seen.
+   */
+  show(square: Square, margin: number, glide = true): void {
+    if (!this.field || !this.following || this.whole || !this.#seen(square)) return;
+    // A view that the user is dragging is theirs.
+    if (this.drag?.kind === 'pinch' || (this.drag?.kind === 'pan' && this.drag.moved)) return;
+    const now = this.goal ?? this.cam;
+    const next = showCamera(now, this.field, this.#viewport(), square, margin);
+    if (next === now) return;
+    this.#setView({ kind: 'close' });
+    this.#moveTo(next, glide);
+  }
+
+  #showSubject(glide: boolean): void {
+    const square = this.#subjectSquare();
+    if (square) this.show(square, this.subject?.margin ?? CURSOR_MARGIN, glide);
+  }
+
+  /** Where the acting figure stands, or the selected member when no turn is under way. */
+  #subjectSquare(): Square | null {
+    const acting = this.subject && this.#squareOf(this.subject.id);
+    if (acting) return acting;
+    for (const token of this.placed.values())
+      if (token.selected && this.#seen(token.square)) return token.square;
+    return null;
+  }
+
+  /** The square of a figure that the board draws, or null. */
+  #squareOf(id: string): Square | null {
+    const square = this.placed.get(id)?.square;
+    return square && this.#seen(square) ? square : null;
+  }
+
+  /** Whether a square is on the battlefield and the party has seen it, so a figure on it is drawn. */
+  #seen([x, y]: Point): boolean {
+    if (!this.field || !this.plan) return true;
+    const [ox, oy] = this.field.origin;
+    const [column, row] = [Math.round(x) - ox, Math.round(y) - oy];
+    return this.plan.inside(column, row) && this.plan.seen(column, row);
+  }
+
+  /** Go to the close view of the acting figure. */
+  #closeIn(glide: boolean): void {
+    if (!this.field) return;
+    const [ox, oy] = this.field.origin;
+    const middle: Square = [ox + Math.floor(this.field.width / 2), oy + Math.floor(this.field.height / 2)];
+    this.#close(this.#subjectSquare() ?? middle, glide, true);
+  }
+
+  /** Whether all of the battlefield fits at the close scale or larger, so there is no closer view to go to. */
+  #fits(): boolean {
+    const view = this.#viewport();
+    return this.field !== null && view.width > 0 && fitScale(this.field, view) >= this.closeScale;
+  }
+
+  #close(square: Square, glide: boolean, within: boolean): void {
+    if (!this.field) return;
+    const view = this.#viewport();
+    if (this.#fits()) {
+      this.#fit(glide);
+      return;
+    }
+    this.#setView({ kind: 'close' });
+    if (view.width > 0)
+      this.#moveTo(centreCamera(this.field, view, square, this.closeScale, { within }), glide);
+  }
+
+  /** Move the camera, over a beat of the playback or at once. */
+  #moveTo(goal: Camera, glide: boolean): void {
+    this.#stopGlide();
+    this.goal = null;
+    this.strayed = false;
+    const from = this.cam;
+    if (goal.scale === from.scale && goal.x === from.x && goal.y === from.y) return;
+    if (!glide || this.instant || this.destroyed) {
+      this.cam = goal;
+      if (glide) this.#pointAgain();
+      this.redraw();
+      return;
+    }
+    this.goal = goal;
+    // A press lands on what it was aimed at, so the view waits until the pointer lifts.
+    if (this.pointers.size === 0) this.#startGlide(goal);
+  }
+
+  #startGlide(goal: Camera): void {
+    const from = this.cam;
+    const view = this.#viewport();
+    this.glide = {
+      start: performance.now(),
+      duration: GLIDE_MS * this.currentSpeed,
+      step: (t) => (this.cam = t >= 1 ? goal : betweenCameras(from, goal, t * (2 - t), view)),
+      done: () => {
+        this.glide = null;
+        this.goal = null;
+        this.#pointAgain();
+      },
+    };
+    this.tweens.add(this.glide);
     this.redraw();
   }
 
-  /** Whether every one of the squares is in view, at least `margin` squares from the edge. */
-  sees(squares: readonly Square[], margin = 1): boolean {
-    if (!this.field) return true;
-    return seesSquares(this.cam, this.field, this.#viewport(), squares, margin);
+  /** Stop the view where it is on its way. `goal` still says where it was going. */
+  #stopGlide(): void {
+    if (this.glide) this.tweens.delete(this.glide);
+    this.glide = null;
+  }
+
+  /** Take the view to the end of its way at once. */
+  #finishGlide(): void {
+    this.#stopGlide();
+    if (this.goal) this.cam = this.goal;
+    this.goal = null;
+  }
+
+  /** Report the square under a resting mouse, or the cursor's, after the view moved beneath it. */
+  #pointAgain(): void {
+    if (this.destroyed) return;
+    if (this.cursorSquare && this.lastPointed === 'cursor') this.#announceCursor(this.cursorSquare);
+    else if (this.hoverPoint) this.handlers.onHover?.(this.hit(this.hoverPoint));
+  }
+
+  /** Move the world under the camera by a distance in units of the art. */
+  #shift(dx: number, dy: number): void {
+    if (dx === 0 && dy === 0) return;
+    this.#finishGlide();
+    const { scale, x, y } = this.cam;
+    this.cam = { scale, x: x + dx * scale, y: y + dy * scale };
   }
 
   /** The point of the canvas over a square's middle, or over a figure's head. */
@@ -802,32 +1037,23 @@ export class Board {
     return [box.feetX * this.cam.scale + this.cam.x, box.head * this.cam.scale + this.cam.y];
   }
 
+  /** Zoom by hand. The new scale is the close view's from then on. */
   zoom(factor: number, centre?: Point): void {
     const { width, height } = this.#viewport();
+    this.#finishGlide();
     this.cam = zoomCamera(this.cam, factor, centre ?? [width / 2, height / 2]);
-    this.#freed();
+    this.closeScale = this.cam.scale;
+    this.scaled = true;
+    this.#setView({ kind: 'close' });
     this.redraw();
   }
 
-  /** Move the camera by a number of screen pixels. */
+  /** Move the camera by hand, by a number of screen pixels. */
   pan(dx: number, dy: number): void {
+    this.#finishGlide();
     this.cam = { ...this.cam, x: this.cam.x + dx, y: this.cam.y + dy };
-    this.#freed();
-    this.redraw();
-  }
-
-  #freed(): void {
-    const was = this.follow || this.framed;
-    this.framed = false;
-    this.follow = false;
-    if (was) this.handlers.onCamera?.();
-  }
-
-  /** Bring a square into the middle of the view when it's near the edge or off it. */
-  reveal(square: Square): void {
-    if (!this.field) return;
-    this.cam = revealCamera(this.cam, this.field, this.#viewport(), square);
-    this.framed = false;
+    this.strayed = true;
+    if (this.view.kind === 'squares') this.#setView({ kind: 'close' });
     this.redraw();
   }
 
@@ -876,18 +1102,13 @@ export class Board {
     this.redraw();
   }
 
-  /** Bring the cursor's square into view the way the screen does for a square it names. */
-  #keepInView(square: Square): void {
-    if (this.sees([square], 1)) return;
-    if (this.follow && this.followed) this.frameOn([...this.followed, square]);
-    else this.reveal(square);
-  }
-
   #cursorMoved(): void {
     const square = this.cursorSquare;
     if (!square || !this.field) return;
     this.lastPointed = 'cursor';
-    this.#keepInView(square);
+    // The user moved the cursor, so the view goes with it, whether or not it follows the fight.
+    this.#finishGlide();
+    this.cam = showCamera(this.cam, this.field, this.#viewport(), square, CURSOR_MARGIN);
     this.#announceCursor(square);
   }
 
@@ -965,6 +1186,8 @@ export class Board {
       // The pointer is in use, so the keyboard cursor steps aside until the next arrow key.
       this.#hideCursor();
       this.pointers.set(event.pointerId, point(event));
+      // The press is on what the view shows now, so a view on its way stops until the pointer lifts.
+      this.#stopGlide();
       if (this.pointers.size === 1) {
         this.drag = { kind: 'pan', start: point(event), last: point(event), moved: false };
         if (event.pointerType === 'touch') this.#startLongPress(point(event));
@@ -976,6 +1199,7 @@ export class Board {
     on('pointermove', (event) => {
       const at = point(event);
       if (!this.pointers.has(event.pointerId)) {
+        this.hoverPoint = at;
         this.handlers.onHover?.(this.hit(at));
         return;
       }
@@ -997,6 +1221,9 @@ export class Board {
       if (!drag.moved && Math.hypot(dx, dy) > 6) {
         drag.moved = true;
         this.#cancelLongPress();
+        // The view is the user's now. It drops where it was going, but not the scale it was going to.
+        if (this.goal) this.cam = zoomCamera(this.cam, this.goal.scale / this.cam.scale, at);
+        this.goal = null;
       }
       if (drag.moved) this.pan(at[0] - drag.last[0], at[1] - drag.last[1]);
       drag.last = at;
@@ -1015,6 +1242,7 @@ export class Board {
           keyboard: false,
         });
       }
+      if (this.goal && this.pointers.size === 0) this.#startGlide(this.goal);
     };
     on('pointerup', release);
     on('contextmenu', (event) => {
@@ -1033,6 +1261,7 @@ export class Board {
     on('pointerleave', (event) => {
       // A finger leaves the board each time it lifts, and what it tapped stays the thing pointed at.
       if (event.pointerType !== 'touch') {
+        this.hoverPoint = null;
         this.handlers.onHover?.({ square: null, cell: null, exitEdge: null, tokenId: null, point: null });
       }
     });
@@ -1093,7 +1322,7 @@ export class Board {
   /**
    * Handle a key on the focused board and return whether it was used. The arrow keys move the cursor, and Shift and
    * an arrow key pan. Enter chooses the cursor's square when it is showing, and Escape takes the cursor away. Plus and minus zoom, and
-   * zero shows the whole battlefield. Every other key, and every key with Ctrl, Cmd, or Alt, goes on to the screen.
+   * zero shows the whole battlefield or goes back from it. Every other key, and every key with Ctrl, Cmd, or Alt, goes on to the screen.
    */
   #key(event: KeyboardEvent): boolean {
     if (event.metaKey || event.ctrlKey || event.altKey || !this.field) return false;
@@ -1138,7 +1367,7 @@ export class Board {
     }
     if (key === '+' || key === '=') this.zoom(1.25);
     else if (key === '-' || key === '_') this.zoom(0.8);
-    else if (key === '0') this.fit();
+    else if (key === '0') this.toggleWhole();
     else return false;
     return true;
   }
@@ -1659,14 +1888,11 @@ export class Board {
     // A name takes more room than a square has, so only the figure under the pointer shows its name. The rest
     // show a short badge in the corner of their square.
     const size = Math.max(11, Math.min(14, Math.round(scale * 4.4)));
+    const markSize = Math.max(this.markText, size - 2);
     const [ox, oy] = field.origin;
     const sideColour: Record<Side, string> = { party: '#eef3f8', monsters: '#ffd9d4' };
     // The figures on the board that a name could cover: every other figure that shows.
-    const showing = (token: Placed): boolean => {
-      const x = Math.round(token.pos[0]) - ox;
-      const y = Math.round(token.pos[1]) - oy;
-      return !this.plan || (this.plan.inside(x, y) && this.plan.seen(x, y));
-    };
+    const showing = (token: Placed): boolean => this.#seen(token.pos);
     const others = (self: Placed): Placed[] =>
       [...this.placed.values()].filter((token) => token !== self && showing(token));
     for (const token of this.placed.values()) {
@@ -1691,9 +1917,9 @@ export class Board {
         main.lineWidth = 3.5;
         main.strokeText(token.name, x, y);
         main.fillText(token.name, x, y);
-      } else if (token.badge && scale >= 1.25) {
+      } else if (token.badge && scale * TILE_W >= MARKED_SQUARE - 0.01) {
         const [x, y] = place((token.pos[0] - ox + 1) * TILE_W - 1, (token.pos[1] - oy + 1) * TILE_H - 1);
-        main.font = `700 ${size - 2}px ${FONT}`;
+        main.font = `700 ${markSize}px ${FONT}`;
         main.textAlign = 'right';
         main.textBaseline = 'bottom';
         main.lineWidth = 3;
