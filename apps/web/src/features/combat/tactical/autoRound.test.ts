@@ -1,5 +1,5 @@
 import type { TacticalState } from '@bxvtt/shared/protocol';
-import { act, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
@@ -87,8 +87,15 @@ describe('nothingToDeclare', () => {
 });
 
 describe('useAutoRound', () => {
+  /** A server that stores every guard. */
+  const storing = () => {
+    const api = createFakeApi();
+    api.declareTactical.mockResolvedValue({ ...step('avert'), refusals: [] });
+    return api;
+  };
+
   /** A game with no referee whose round has nothing to declare, with the reader away or here. */
-  function mount(away: boolean, friend?: 'online' | 'away' | 'gone') {
+  function mount(away: boolean, friend?: 'online' | 'away' | 'gone', api = storing()) {
     const snapshot = fixtureSnapshot('tactical-declare', 'player');
     const { table, user } = snapshot;
     if (!table || !user) throw new Error('The fixture has no table.');
@@ -105,13 +112,8 @@ describe('useAutoRound', () => {
       seat.user_id = FRIEND;
       snapshot.tactical = { ...step(), refusals: [] };
     }
-    const api = createFakeApi();
-    api.declareTactical.mockResolvedValue(snapshot.tactical);
     api.openTacticalRound.mockRejectedValue(new Error('stop here'));
-    const Auto = () => {
-      useAutoRound();
-      return null;
-    };
+    const Auto = () => (useAutoRound() ? 'starts by itself' : 'waits for a person');
     const { store } = renderWithTable(createElement(Auto), { snapshot, api });
     if (away)
       act(() =>
@@ -155,6 +157,14 @@ describe('useAutoRound', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('leaves the start to a person when a guard could not be stored', async () => {
+    const api = createFakeApi();
+    api.declareTactical.mockRejectedValue(new Error('down'));
+    mount(false, undefined, api);
+    expect(await screen.findByText('waits for a person')).toBeInTheDocument();
+    expect(api.openTacticalRound).not.toHaveBeenCalled();
   });
 
   it("keeps up the reader's guard while they are here", async () => {

@@ -115,8 +115,8 @@ export function useNothingToDeclare(): boolean {
  * A guard that a browser sends counts as its person being back, so the browser of someone who is away sends nothing. A
  * friend who is here keeps up the guards of the members of whoever is away.
  *
- * @returns Whether the round starts by itself now, so the action bar has no **Start round**. It is `false` after a start
- *   that failed, so someone can try again.
+ * @returns Whether the round starts by itself now, so the action bar has no **Start round**. It is `false` after a guard
+ *   or a start that failed, so someone can start it.
  */
 export function useAutoRound(): boolean {
   const noReferee = useNoReferee();
@@ -147,12 +147,17 @@ export function useAutoRound(): boolean {
     next === null || latest === null
       ? null
       : `${latest.revision}:${next.memberId}:${next.body.gaze_defense ?? ''}`;
+  const latestRevision = latest?.revision ?? null;
+  // The revision at which a guard wasn't stored or a start failed.
+  const [failedAt, setFailedAt] = useState<number | null>(null);
   const tried = useRef<string | null>(null);
   useEffect(() => {
     if (next === null || nextKey === null || pending || tried.current === nextKey) return;
     tried.current = nextKey;
-    void store(next.memberId, next.body);
-  }, [next, nextKey, pending, store]);
+    void store(next.memberId, next.body).then((result) => {
+      if (result.status === 'failed') setFailedAt(latestRevision);
+    });
+  }, [next, nextKey, latestRevision, pending, store]);
 
   const options = latest?.options ?? null;
   const setGuardChoices = useTacticalUi((s) => s.setGuardChoices);
@@ -163,7 +168,6 @@ export function useAutoRound(): boolean {
     );
   }, [noReferee, options, setGuardChoices]);
 
-  const [failedAt, setFailedAt] = useState<number | null>(null);
   const revision = state?.revision ?? null;
   const starts = nothing && revision !== null && failedAt !== revision;
   const due =

@@ -277,7 +277,7 @@ A tab reports the time since the last input in each heartbeat, and the server pi
 
 - **In a battle without a grid:** one of their members has no declaration, or has one that `bxapi` refuses, and another person who is present has nothing left to declare.
 - **In a battle on a grid:** one of their members is acting and has something to do in the earliest phase in which any acting member has something to do. `bxapi`'s turn previews say what each member can still do. A fighter who saves a blow for the melee phase doesn't hold up the game while someone else can still cast a spell. When no acting member has anything left to do, the game waits for everyone who is acting. In a turn without phases, it also waits for everyone who is acting. While the server has no turn previews for the current state, it doesn't mark anyone away for this reason.
-- **Anywhere in the game:** they can act for the party, another person who is present can't, and everyone who can has done nothing for 2 minutes. This happens when a player's character is dead and the friends who still have characters left a tab open.
+- **Anywhere in the game:** they can act for the party, another person who is present can't, and everyone who can has done nothing for 2 minutes. This happens when a player's character is dead and the friends who still have characters left a tab open. The server doesn't apply this rule while a round on a grid is open, because the rule for a battle on a grid covers that round.
 
 When several people do nothing, the server marks the one who has been idle longest first and leaves one person present. A person who is the only member of a game is never away.
 

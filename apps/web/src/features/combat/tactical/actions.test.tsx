@@ -1,12 +1,12 @@
 import type { TacticalMagicOption } from '@bxvtt/shared/bxapi';
 import type { CommandResult, GameState, TacticalAreaResult } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
 import { ActionBar } from '@/ui';
 import { BattleTab } from './BattleTab';
-import { ConfirmHost } from './ConfirmHost';
+import { ConfirmHost, NEW_WORDS_MS } from './ConfirmHost';
 import { usePickState, resetPickState } from './pick';
 import { PickKeys } from './PickKeys';
 import { resetTacticalUi, useTacticalUi } from './state';
@@ -92,6 +92,9 @@ async function confirmNext(
   await user.click(buttons[buttons.length - 1] as HTMLElement);
 }
 
+/** Waits until a dialog answers for the words that took the place of others. */
+const readNewWords = () => act(() => new Promise((resolve) => setTimeout(resolve, NEW_WORDS_MS + 20)));
+
 function sent(api: FakeApi, at = 0) {
   return api.sendCommand.mock.calls[at]?.[1];
 }
@@ -108,12 +111,25 @@ describe('a confirmation that leads to another', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Turn undead' }));
     await confirmNext(user, 'Turn undead?');
+    await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ });
+    await readNewWords();
     await confirmNext(user, /^End the .* phases?\?$/);
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
     expect(sent(api)).toMatchObject({
       command_type: 'take_tactical_action',
       action: { character_id: BRENNA, action: 'turn_undead' },
     });
+  });
+
+  it('leaves the second unanswered by the second click of a double click', async () => {
+    const { user, api } = turnOf({
+      magic: [option({ action: 'turn_undead', accepted_untargeted: true })],
+    });
+    await user.click(screen.getByRole('button', { name: 'Turn undead' }));
+    const first = await screen.findByRole('alertdialog', { name: 'Turn undead?' });
+    await user.dblClick(within(first).getByRole('button', { name: 'Turn undead' }));
+    expect(await screen.findByRole('alertdialog', { name: /^End the .* phases?\?$/ })).toBeInTheDocument();
+    expect(api.sendCommand).not.toHaveBeenCalled();
   });
 
   it('sends nothing when the second is cancelled', async () => {
@@ -193,6 +209,47 @@ describe('a question while the battle goes on', () => {
     });
     await waitFor(() => expect(dialog.textContent).not.toBe(before));
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  it('waits for a click that comes after its new words', async () => {
+    const { api, user, dialog, change, snapshot } = await asked();
+    const other = Object.keys(snapshot.tactical?.turns ?? {}).find((id) => id !== BRENNA) ?? '';
+    const before = dialog.textContent;
+    change((turns) => {
+      Object.assign(turns[other] ?? {}, { moves: [], attacks: [], magic: [], body_attacks: [] });
+    });
+    expect(dialog.textContent).not.toBe(before);
+    const give = within(dialog).getByRole('button', { name: 'Give' });
+    await user.click(give);
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    expect(give).toBeInTheDocument();
+    await readNewWords();
+    await user.click(give);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+  });
+
+  it('takes no click while it closes', async () => {
+    // Radix keeps a closing dialog on the page while an animation plays.
+    const styleOf = window.getComputedStyle.bind(window);
+    const styles = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = styleOf(element, pseudo);
+      if (element.getAttribute('role') === 'alertdialog')
+        Object.defineProperty(style, 'animationName', { get: () => element.getAttribute('data-state') });
+      return style;
+    });
+    try {
+      const { api, user, dialog, change } = await asked();
+      const give = within(dialog).getByRole('button', { name: 'Give' });
+      change((turns) => {
+        Object.assign(turns[BRENNA] ?? {}, { magic: [] });
+      });
+      expect(dialog).toHaveAttribute('data-state', 'closed');
+      expect(give).toBeInTheDocument();
+      await user.click(give);
+      expect(api.sendCommand).not.toHaveBeenCalled();
+    } finally {
+      styles.mockRestore();
+    }
   });
 
   it('closes when its action is no longer offered, and sends nothing', async () => {

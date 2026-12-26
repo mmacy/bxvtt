@@ -408,6 +408,27 @@ describe('a person is away', () => {
     expect(awayIds(open.alice)).toEqual([bob.id]);
   });
 
+  it('on a grid, not for waiting while everyone does nothing, although someone here has no character', async () => {
+    const { id, tabs: open } = await fight('tactical');
+    const blow = { target_id: 'monster-0001', weapon_id: 'sword', kind: 'melee' };
+    const step = { square: [1, 1], via: [0, 0], cost: 1 };
+    const turn = { moves: [], attacks: [], magic: [], rejection: null };
+    vi.spyOn(server.server.ctx.game.tactical, 'heldTurns').mockReturnValue({
+      [WREN]: { ...turn, moves: [step] },
+      [ODO]: { ...turn, attacks: [blow] },
+    } as never);
+    open.bob.busy = false;
+    await pass(10 * SECOND);
+    open.alice.busy = false;
+    await pass(100 * SECOND);
+    // The round starts by itself, and waits for Wren to move. Odo holds a blow.
+    await alice.client.openTacticalRound(id, undefined, true);
+    await pass(110 * SECOND);
+    expect(awayIds(open.cass)).toEqual([]);
+    await pass(20 * SECOND);
+    expect(awayIds(open.cass)).toEqual([alice.id]);
+  });
+
   it('but never alone, and the last of two who both do nothing stays', async () => {
     const { id, tabs: open } = await fight('tactical');
     await cass.client.leaveTable(id);

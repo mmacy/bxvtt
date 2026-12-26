@@ -517,7 +517,8 @@ export class AwayService {
       })
       .sort((a, b) => a.person.inputAt - b.person.inputAt);
     if (round?.settled === true) this.computeRound(game, live, seats, round, here, idle, now);
-    this.computeParty(live, seats, here, idle, now);
+    // A round on a grid has its own wait for each person it needs, so nobody becomes away here for waiting their turn.
+    if (round?.grid !== true) this.computeParty(live, seats, here, idle, now);
   }
 
   /**
