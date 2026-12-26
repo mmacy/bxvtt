@@ -270,13 +270,17 @@ describe('PartyPanel', () => {
     game.seats = game.seats.map((seat) => (seat.member_id === osric.id ? { ...seat, user_id: null } : seat));
     renderWithTable(<PartyPanel />, { snapshot });
     const rows = screen.getAllByRole('button', { description: /Opens the character sheet/ });
-    game.view.party.forEach((member, index) => {
+    // The dead come last.
+    const listed = [...game.view.party.filter((member) => member !== brenna), brenna];
+    listed.forEach((member, index) => {
       expect(rows[index]).toHaveAccessibleName(member.name);
       expect(rows[index]?.textContent).toBe(member.name);
     });
-    expect(rows[0]).toHaveAccessibleDescription(/0 of \d+ hit points, armour class -?\d+, dead\./);
-    expect(rows[1]).toHaveAccessibleDescription(/unconscious/);
-    expect(rows[2]).toHaveAccessibleDescription(/^empty seat, .*paralysed/);
+    expect(rows[listed.length - 1]).toHaveAccessibleDescription(
+      /0 of \d+ hit points, armour class -?\d+, dead\./,
+    );
+    expect(rows[0]).toHaveAccessibleDescription(/unconscious/);
+    expect(rows[1]).toHaveAccessibleDescription(/^empty seat, .*paralysed/);
   });
 
   it('says once that the party is fatigued, and shows a dead character as dead alone', () => {
@@ -353,6 +357,75 @@ describe('PartyPanel', () => {
       store.getState().tableId,
       { command_type: 'reorder_party', order: [ids[1], ids[0], ...ids.slice(2)] },
       snapshot.game?.revision,
+    );
+  });
+});
+
+describe('the dead in the marching order', () => {
+  /** The exploring fixture with its first two members dead, as bxapi leaves them: still first in the party. */
+  function withDead() {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const party = snapshot.game?.view.party ?? [];
+    const [first, second, third, fourth] = party;
+    if (!first || !second || !third || !fourth || party.length !== 4) throw new Error('The party changed.');
+    for (const member of [first, second]) Object.assign(member, { current_hp: 0, conditions: ['dead'] });
+    return { snapshot, first, second, third, fourth };
+  }
+  const rows = () =>
+    within(screen.getByRole('list', { name: 'Marching order' }))
+      .getAllByRole('listitem')
+      .map(
+        (row) => within(row).getByRole('button', { description: /Opens the character sheet/ }).textContent,
+      );
+
+  it('lists the living with their places, and then the dead with none', () => {
+    const { snapshot, first, second, third, fourth } = withDead();
+    renderWithTable(<PartyPanel />, { snapshot });
+    expect(rows()).toEqual([third.name, fourth.name, first.name, second.name]);
+    const places = screen.getByRole('list', { name: 'Marching order' }).querySelectorAll('[class*="rank"]');
+    expect([...places].map((place) => place.textContent)).toEqual(['1', '2', '', '']);
+  });
+
+  it('counts places among the living, gives the dead no controls, and sends the dead last', async () => {
+    const api = createFakeApi();
+    const { snapshot, first, second, third, fourth } = withDead();
+    api.sendCommand.mockResolvedValue(accepted(snapshot));
+    const { user } = renderWithTable(<PartyPanel />, { api, snapshot });
+    await user.click(screen.getByRole('button', { name: 'Change order' }));
+    expect(screen.getAllByRole('button', { name: /place \d of/ })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: `Move ${first.name} back` })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Move ${fourth.name} back` })).toHaveAccessibleDescription(
+      `${fourth.name} is already last in the marching order.`,
+    );
+    screen.getByRole('button', { name: new RegExp(`^${third.name}, place 1 of 2`) }).focus();
+    await user.keyboard('{End}');
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({
+      command_type: 'reorder_party',
+      order: [fourth.id, third.id, first.id, second.id],
+    });
+  });
+
+  it('offers no dead member as the recipient of a gift, and disables Give when everyone else is dead', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const [giver, ...others] = snapshot.game?.view.party ?? [];
+    const last = others.pop();
+    if (!giver || !last || others.length === 0) throw new Error('The party is too small.');
+    for (const member of others) Object.assign(member, { current_hp: 0, conditions: ['dead'] });
+    const sheet = <CharacterSheet memberId={giver.id} onClose={() => {}} />;
+    const { user, unmount } = renderWithTable(sheet, { snapshot });
+    await user.click(await screen.findByRole('tab', { name: 'Inventory' }));
+    await user.click(screen.getByRole('button', { name: 'Give' }));
+    const dialog = await screen.findByRole('dialog', { name: /Give from/ });
+    await user.click(within(dialog).getByRole('combobox'));
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([last.name]);
+    unmount();
+
+    last.conditions = ['dead'];
+    const alone = renderWithTable(sheet, { snapshot });
+    await alone.user.click(await screen.findByRole('tab', { name: 'Inventory' }));
+    expect(screen.getByRole('button', { name: 'Give' })).toHaveAccessibleDescription(
+      'Nobody else in the party can take it.',
     );
   });
 });

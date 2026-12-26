@@ -228,6 +228,35 @@ describe('members and spectators', () => {
     expect(screen.getByText("You don't have a character in this battle.")).toBeInTheDocument();
   });
 
+  it("lists the dead last, and lets a person whose characters are all dead read a friend's card", async () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const view = viewOf(snapshot);
+    const party = snapshot.game?.view.party ?? [];
+    const userId = snapshot.user?.id;
+    const dead = party.filter((member) =>
+      snapshot.game?.seats.some((seat) => seat.member_id === member.id && seat.user_id === userId),
+    );
+    const living = party.filter((member) => !dead.includes(member));
+    expect(party.indexOf(dead[0] as (typeof party)[number])).toBe(0);
+    for (const member of dead) Object.assign(member, { current_hp: 0, conditions: ['dead'] });
+    const fell = new Set(dead.map((member) => member.id));
+    view.combatants = view.combatants.filter((combatant) => !fell.has(combatant.id));
+    view.acting = view.acting.filter((id) => !fell.has(id));
+    const { user } = renderWithTable(<BattleTab />, { snapshot });
+    expect(screen.queryByText("You don't have a character in this battle.")).not.toBeInTheDocument();
+    const list = within(screen.getByRole('region', { name: 'Party' }));
+    expect(
+      list
+        .getAllByRole('button', { name: /character sheet$/ })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual([...living, ...dead].map((member) => `Open ${member.name}'s character sheet`));
+    const friend = living[0]?.name ?? '';
+    await user.click(list.getByRole('button', { name: new RegExp(`^${friend}`) }));
+    const card = within(screen.getByRole('region', { name: `${friend}'s turn` }));
+    expect(card.getByRole('heading', { name: friend })).toBeInTheDocument();
+    expect(card.queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('has no row of chips, and each Party row selects its member with the status badge on the row', async () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     useTacticalUi.setState({ selected: 'character-0001' });
