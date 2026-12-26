@@ -58,11 +58,19 @@ export function PickKeys() {
     if (started === null || board === null) return;
     let timer = 0;
     let tries = 0;
+    let asked = false;
     const take = () => {
       const current = usePickState.getState().pick;
       if (!current || `${current.memberId}|${current.kind}|${current.name}` !== started) return;
       if (document.querySelector('[role="alertdialog"]') && tries < 40) {
         tries += 1;
+        asked = true;
+        timer = window.setTimeout(take, 30);
+        return;
+      }
+      // The confirmation returns focus a moment after it leaves the page.
+      if (asked) {
+        asked = false;
         timer = window.setTimeout(take, 30);
         return;
       }

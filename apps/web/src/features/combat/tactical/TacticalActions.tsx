@@ -6,8 +6,7 @@
  * Hook points: the confirmations C1 (Start round), C2 (End the party's turn), and C5 (End turn) go in front of the
  * `run` of the matching command below.
  */
-import type { TacticalView } from '@bxvtt/shared/bxapi';
-import { orderSeat, turnsEndedTogether } from '@bxvtt/shared/protocol';
+import { orderSeat, turnsEndedTogether, type GameState } from '@bxvtt/shared/protocol';
 import { describeRejection, entityName, memberName } from '@bxvtt/shared/text';
 import { useEffect, useLayoutEffect, useRef, type ComponentProps, type Ref, type RefObject } from 'react';
 import {
@@ -17,6 +16,7 @@ import {
   useCanActForParty,
   useIsReferee,
   useNoReferee,
+  useRefereeLens,
   useTableStoreApi,
   useTextContext,
 } from '@/app';
@@ -40,14 +40,16 @@ import { useFrame } from './frame';
 import { useFriendOrders, useTakeOrders } from './friendOrders';
 import { useUndirectedTurn } from './frameHooks';
 import { roundToShow } from './model';
+import { fieldOrder } from './order';
 import { turnButton, usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useTurnKeys, useTurnPress } from './turnControls';
 import { focusBoardForRound } from './turnFocus';
-import { useStatusSentence, useWaitingForOthers, waitingToStart } from './statusSentence';
+import { useSheetLine, useWaitingForOthers, waitingToStart } from './statusSentence';
 import { useAutoRound } from './autoRound';
 import { hasWork } from './tactics';
 import styles from '../combat.module.css';
+import { unseenMonsters } from './tokens';
 import { useBattleShortcut } from '../useBattleShortcut';
 
 const GROUP = 'Battle';
@@ -156,12 +158,28 @@ function useTurnFocus(
   return hadFocus;
 }
 
-/** The combatant on the field whose place in the order is directly before a member's, or `null` when there is none. */
-function actsBefore(view: TacticalView | null | undefined, id: string): string | null {
-  if (!view) return null;
-  const there = new Set(view.combatants.map((one) => one.id));
-  const order = view.order.filter((one) => there.has(one) && !view.left.includes(one));
-  return order[order.indexOf(id) - 1] ?? null;
+/**
+ * The combatants who come directly before and after a member in the order that the strip shows, each `null` when there is
+ * none.
+ *
+ * @param lens - Whether the referee's lens is on, which adds the monsters that the party can't see.
+ */
+function neighboursOf(
+  game: GameState | null,
+  lens: boolean,
+  id: string,
+): { before: string | null; after: string | null } {
+  const view = game?.view.encounter?.tactical;
+  if (!view) return { before: null, after: null };
+  const referee = lens ? game?.referee : null;
+  const grid = referee?.battle?.grid ?? null;
+  const seen = new Set(view.combatants.map((one) => one.id));
+  const unseen = new Set(unseenMonsters(grid, referee?.monsters, seen).map(({ instance }) => instance.id));
+  const order = fieldOrder(view, grid, unseen);
+  const at = order.indexOf(id);
+  return at === -1
+    ? { before: null, after: null }
+    : { before: order[at - 1] ?? null, after: order[at + 1] ?? null };
 }
 
 /** The commands of a battle on the grid. */
@@ -181,12 +199,13 @@ export function TacticalActions() {
   const undirected = useUndirectedTurn();
   const skip = useCombatUi((s) => s.skip);
   const waiting = useWaitingForOthers();
-  const sheetLine = useStatusSentence();
+  const sheetLine = useSheetLine();
   const compact = useCompactBattle();
   const sheetExpanded = useFrame((s) => s.sheetExpanded);
   const sheetAtRest = compact && !sheetExpanded;
   const game = useShownGame();
   const isReferee = useIsReferee();
+  const lens = useRefereeLens();
   const noReferee = useNoReferee();
   const startsItself = useAutoRound();
   const ask = usePickState((s) => s.ask);
@@ -194,6 +213,7 @@ export function TacticalActions() {
   const moved = useMoved();
   const store = useTableStoreApi();
   const announceResult = useTacticalUi((s) => s.announceResult);
+  const setResult = useTacticalUi((s) => s.setResult);
   const orders = useFriendOrders();
   const takeOrders = useTakeOrders();
 
@@ -225,10 +245,10 @@ export function TacticalActions() {
   };
   const startRound = () => {
     if (!between || !ready || unavailable || startReason !== null || busy) return;
-    // C1 names the other people who haven't decided for a member with something to declare.
+    // C1 names the other people who are undecided about a member with something to declare.
     askOrRun(
       (at) =>
-        at.view.round_open || roundToShow(at.view) !== round || at.undecided.length === 0
+        at.view.round_open || roundToShow(at.view) !== round || at.undecided.members.length === 0
           ? null
           : confirm.startRound(round, at.undecided),
       async () => {
@@ -271,20 +291,23 @@ export function TacticalActions() {
           ? 'tactical.turn.already_acting'
           : null;
   const canDelay = individual && current !== null;
+  const isLast =
+    current !== null &&
+    view?.order.includes(current) === true &&
+    neighboursOf(game, lens, current).after === null;
   const delay = async () => {
-    if (!canDelay || delayRefusal !== null || !ready || busy) return;
+    if (!canDelay || isLast || delayRefusal !== null || !ready || busy) return;
     const result = await commands.delay(current);
     if (result.status !== 'accepted') return;
     // The order strip shows the new place, and a screen reader hears it. A save that was restored meanwhile is
     // another game, so the answer no longer says anything about the one on screen.
     const { game: answered } = result.result;
     if (store.getState().game?.session_id !== answered.session_id) return;
-    const before = actsBefore(answered.view.encounter?.tactical, current);
-    if (before !== null)
-      announceResult(
-        `${memberName(current, ctx)} follows ${entityName(before, ctx)} in the order.`,
-        answered.revision,
-      );
+    const { before } = neighboursOf(answered, lens, current);
+    if (before === null) return;
+    const text = `${memberName(current, ctx)} follows ${entityName(before, ctx)} in the order.`;
+    announceResult(text, answered.revision);
+    setResult({ memberId: current, text });
   };
   const doSkip = () => skip?.();
 
@@ -360,9 +383,11 @@ export function TacticalActions() {
   const endReason = preview?.rejection
     ? describeRejection({ code: preview.rejection.code, params: toParamMap(preview.rejection.params) }, ctx)
     : null;
-  const delayReason = delayRefusal
-    ? describeRejection({ code: delayRefusal, params: { character: current } }, ctx)
-    : null;
+  const delayReason = isLast
+    ? `${memberName(current, ctx)} is already last.`
+    : delayRefusal
+      ? describeRejection({ code: delayRefusal, params: { character: current } }, ctx)
+      : null;
 
   let sentence: string | null = null;
   if (between && !actForParty.allowed) {
@@ -371,7 +396,7 @@ export function TacticalActions() {
     sentence = waiting;
   }
   // The battle sheet at rest sits directly above the bar and shows the same line.
-  if (sheetAtRest && sheetLine === sentence) sentence = null;
+  if (sheetAtRest && sheetLine?.text === sentence) sentence = null;
 
   return (
     <>
@@ -409,7 +434,7 @@ export function TacticalActions() {
               keepLabel
               keys="d"
               icon="hourglass"
-              disabled={!ready || delayRefusal !== null}
+              disabled={!ready || delayReason !== null}
               reason={delayReason}
               onClick={() => void delay()}
             />

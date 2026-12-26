@@ -326,6 +326,10 @@
   font-size: var(--text-md);
 }
 
+.peek .peekRefusal {
+  color: var(--color-danger);
+}
+
 .peekLine {
   margin: 0;
   font-size: var(--text-sm);

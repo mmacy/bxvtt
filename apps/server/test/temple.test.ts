@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { GameState } from '@bxvtt/shared/protocol';
+import type { GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { findRepoRoot } from '../src/config';
 import type { TestServer, TestUser } from './helpers';
 import { createCharacter, createTable, createUser, startServer } from './helpers';
@@ -144,6 +144,22 @@ describe('buying healing at the temple', () => {
         spell_mode: 'cure_paralysis',
       }),
     ).toEqual([['town.healing.no_effect', 'not_paralysed']]);
+  });
+
+  it('records who is dead when the marching order changes, for everyone who reads the story', async () => {
+    const order = (await game()).view.party.map((member) => member.id);
+    await send(alice, { command_type: 'reorder_party', order });
+    for (const user of [alice, referee]) {
+      const { entries } = await user.client.getFeed(tableId, { limit: 50 });
+      const entry = entries.findLast(
+        (one): one is GameEntry =>
+          one.kind === 'game' && one.events.some((event) => event.event_type === 'party_reordered'),
+      );
+      expect(entry?.events).toContainEqual(expect.objectContaining({ order }));
+      expect(entry?.dead_members).toEqual([flargId]);
+      // No other entry has the field, the one of the death included.
+      expect(entries.filter((one) => 'dead_members' in one)).toHaveLength(1);
+    }
   });
 
   it("refuses raise dead that the party's purses can't pay for", async () => {

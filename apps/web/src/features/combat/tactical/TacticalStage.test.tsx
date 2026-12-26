@@ -1,3 +1,4 @@
+import type { TacticalMagicOption } from '@bxvtt/shared/bxapi';
 import type { FeedEntry, GameState, TacticalState } from '@bxvtt/shared/protocol';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -153,6 +154,151 @@ describe('the board in a round', () => {
     expect(command).toMatchObject({ command_type: 'move_combatant', character_id: 'character-0001' });
     const path = (command as unknown as { path: number[][] }).path;
     expect(path.at(-1)).toEqual([...move.square]);
+  });
+
+  it('heads the choices that end the turn in the menu of a square with bodies, after the move', async () => {
+    const { api, snapshot } = round();
+    const preview = snapshot.tactical?.turns['character-0001'];
+    const view = snapshot.game?.view.encounter?.tactical;
+    const move = preview?.moves[0];
+    if (!preview || !view || !move) throw new Error('The fixture offers no move.');
+    const square: [number, number] = [move.square[0], move.square[1]];
+    // Nobody else has something to do in an earlier phase, so the blow asks nothing.
+    view.acting = ['character-0001'];
+    view.bodies = ['monster-0001', 'monster-0002'].map((id) => ({ id, group_id: 'group-0001', square }));
+    preview.body_attacks = view.bodies.map(({ id }) => ({
+      target_id: id,
+      weapon_id: 'dagger',
+      kind: 'missile' as const,
+    }));
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    const board = useTacticalUi.getState().board;
+    act(() => board?.setCursor(square));
+    act(() => {
+      screen
+        .getByRole('application')
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }));
+    });
+    const menu = await screen.findByRole('menu');
+    const [first, label, ...rest] = Array.from(menu.children, (entry) => entry.textContent);
+    expect([first, label]).toEqual(['Move here', 'Ends the turn']);
+    expect(rest).toHaveLength(2);
+    for (const text of rest) expect(text).toMatch(/^Throw the dagger at .+ body$/);
+    expect(new Set(rest).size).toBe(2);
+    expect(within(menu).getAllByRole('menuitem')).toHaveLength(3);
+    act(() => within(menu).getAllByRole('menuitem')[2]?.click());
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
+      command_type: 'take_tactical_action',
+      action: { targets: ['monster-0002'] },
+    });
+  });
+
+  it('attacks the figure that stands over a body with a click, and lists the body in the menu', async () => {
+    const { api, snapshot } = round();
+    const preview = snapshot.tactical?.turns['character-0001'];
+    const view = snapshot.game?.view.encounter?.tactical;
+    const goblin = view?.combatants.find(({ id }) => id === 'monster-0002');
+    if (!preview || !view || !goblin) throw new Error('The fixture has no second goblin.');
+    const square: [number, number] = [goblin.square[0], goblin.square[1]];
+    view.acting = ['character-0001'];
+    view.combatants = view.combatants.filter(({ id }) => id !== 'monster-0001');
+    view.bodies = [{ id: 'monster-0001', group_id: 'group-0001', square }];
+    preview.attacks = [{ target_id: 'monster-0002', weapon_id: 'sword', kind: 'melee' }] as never;
+    preview.body_attacks = [{ target_id: 'monster-0001', weapon_id: 'sword', kind: 'melee' }];
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    act(() => useTacticalUi.getState().board?.setCursor(square));
+    act(() => {
+      screen
+        .getByRole('application')
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }));
+    });
+    const menu = await screen.findByRole('menu');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Attack with the sword', "Strike Goblin 1's body with the sword"]);
+  });
+
+  it('attacks the figure over a body with a click anywhere on its square', async () => {
+    sizeCanvas();
+    const { api, snapshot } = round();
+    const preview = snapshot.tactical?.turns['character-0001'];
+    const view = snapshot.game?.view.encounter?.tactical;
+    const goblin = view?.combatants.find(({ id }) => id === 'monster-0002');
+    if (!preview || !view || !goblin) throw new Error('The fixture has no second goblin.');
+    const square: [number, number] = [goblin.square[0], goblin.square[1]];
+    view.acting = ['character-0001'];
+    view.combatants = view.combatants.filter(({ id }) => id !== 'monster-0001');
+    view.bodies = [{ id: 'monster-0001', group_id: 'group-0001', square }];
+    preview.attacks = [{ target_id: 'monster-0002', weapon_id: 'sword', kind: 'melee' }] as never;
+    preview.body_attacks = [{ target_id: 'monster-0001', weapon_id: 'sword', kind: 'melee' }];
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    const board = useTacticalUi.getState().board;
+    if (!board) throw new Error('The stage has no board.');
+    act(() => {
+      board.setFollow(false);
+      board.centreOn(square);
+    });
+    // A press is read against what the last frame drew.
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    const [x, y] = board.pointOf(square) ?? [0, 0];
+    const [right] = board.pointOf([square[0] + 1, square[1]]) ?? [0, 0];
+    // Two pixels inside the square's edge, past the figure's own outline.
+    for (const type of ['pointerdown', 'pointerup']) {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x + (right - x) / 2 - 2, clientY: y });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+      act(() => void screen.getByRole('application').dispatchEvent(event));
+    }
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ action: { targets: ['monster-0002'] } });
+  });
+
+  it('gives a spell the body under a standing figure when the spell can target only the body', async () => {
+    const { api, snapshot } = round();
+    const view = snapshot.game?.view.encounter?.tactical;
+    const preview = snapshot.tactical?.turns['character-0001'];
+    const goblin = view?.combatants.find(({ id }) => id === 'monster-0002');
+    if (!view || !goblin || !preview) throw new Error('The fixture has no second goblin.');
+    const square: [number, number] = [goblin.square[0], goblin.square[1]];
+    view.acting = ['character-0001'];
+    view.combatants = view.combatants.filter(({ id }) => id !== 'monster-0001');
+    view.bodies = [{ id: 'monster-0001', group_id: 'group-0001', square }];
+    const option = {
+      ...preview.magic[0],
+      action: 'cast',
+      spell_id: 'magic_missile',
+      item_id: null,
+      targets: ['monster-0001'],
+      rejection: null,
+    } as unknown as TacticalMagicOption;
+    preview.magic = [option];
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    act(() =>
+      usePickState.getState().startPick({
+        kind: 'target',
+        memberId: 'character-0001',
+        option,
+        name: 'Magic Missile',
+        base: { character_id: 'character-0001', action: 'cast', spell_id: 'magic_missile' },
+        candidates: ['monster-0001'],
+        standing: [],
+        want: null,
+        repeat: false,
+        picks: [],
+        start: null,
+        aimKind: null,
+      }),
+    );
+    act(() => useTacticalUi.getState().board?.setCursor(square));
+    // The tip names the target that the command sends, not the figure over it.
+    const [first] = screen.getByTestId('pointer-tip').querySelectorAll('span');
+    expect(first).toHaveTextContent('Body of Goblin 1');
+    chooseSquare(square);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ action: { targets: ['monster-0001'] } });
   });
 
   it('attacks a creature that the preview lists with the weapon it lists', async () => {
@@ -1009,6 +1155,27 @@ describe('the keyboard in a battle', () => {
     expect(board?.cursor).toEqual(board?.tokens.get(selected ?? '')?.square);
   });
 
+  it('takes the focus after a dialog that gives it back once it has closed', async () => {
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('role', 'dialog');
+    await starting();
+    expect(screen.getByRole('application')).not.toHaveFocus();
+    const opener = within(screen.getByRole('toolbar')).getAllByRole('button')[0];
+    // The page is busy until the board looks for the dialog again, and the dialog gives focus back a moment later.
+    const until = performance.now() + 60;
+    while (performance.now() < until);
+    dialog.remove();
+    const returned = new Promise<void>((done) =>
+      setTimeout(() => {
+        act(() => opener?.focus());
+        done();
+      }, 0),
+    );
+    await act(() => returned);
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+    expect(screen.getByRole('application')).toHaveFocus();
+  });
+
   it('leaves the focus with the story when it starts the round', async () => {
     await starting(() => screen.getByRole('log').focus());
     expect(screen.getByRole('log')).toHaveFocus();
@@ -1126,7 +1293,7 @@ describe('a finger that lifts when the round is over', () => {
 
   it('declares nothing', () => {
     const { api, click } = between();
-    const [nothing] = screen.getAllByRole('button', { name: /^Nothing this round/ });
+    const [nothing] = screen.getAllByRole('button', { name: /^Declare nothing/ });
     if (!nothing) throw new Error('Nobody has anything to declare.');
     click(nothing);
     expect(api.declareTactical).not.toHaveBeenCalled();

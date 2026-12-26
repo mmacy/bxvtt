@@ -58,7 +58,7 @@ describe('monstersAccount', () => {
   });
 
   it('says that monsters who neither moved nor attacked did nothing', () => {
-    expect(account([turn], ctx)).toEqual(['The goblins did nothing.']);
+    expect(account([turn], ctx)).toEqual(['Goblin 1 did nothing.']);
   });
 
   it('says that a blow which can harm no one had no effect', () => {
@@ -69,7 +69,7 @@ describe('monstersAccount', () => {
     } as GameEvent;
     expect(account([turn, attack(true), absorbed], ctx)[0]).toBe('Goblin 1 attacked and had no effect.');
     expect(account([turn, attack(true), absorbed, attack(true), absorbed], ctx)[0]).toBe(
-      'The goblins attacked twice and had no effect.',
+      'Goblin 1 attacked twice and had no effect.',
     );
   });
 
@@ -77,10 +77,10 @@ describe('monstersAccount', () => {
     expect(account([turn, attack(true)], ctx)[0]).toBe('Goblin 1 attacked and hit.');
     expect(account([turn, attack(false)], ctx)[0]).toBe('Goblin 1 attacked and missed.');
     expect(account([turn, attack(false), attack(false)], ctx)[0]).toBe(
-      'The goblins attacked twice and missed every time.',
+      'Goblin 1 attacked twice and missed every time.',
     );
     expect(account([turn, attack(true), attack(true)], ctx)[0]).toBe(
-      'The goblins attacked twice and hit every time.',
+      'Goblin 1 attacked twice and hit every time.',
     );
     expect(
       account([turn, attack(true), attack(false), attack(false, 'character-0001', 'monster-0002')], ctx)[0],
@@ -95,10 +95,17 @@ describe('monstersAccount', () => {
     );
   });
 
+  it('names a group in the plural when one of its two attackers has fallen since', () => {
+    const after = structuredClone(ctx);
+    after.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 1 };
+    const events = [turn, attack(false), attack(false, 'character-0001', 'monster-0002')];
+    expect(account(events, after)[0]).toBe('The goblins attacked twice and missed every time.');
+  });
+
   it('counts a blow on a helpless member as a hit', () => {
     const blow = { ...attack(true), code: 'combat.attack.auto_hit' } as GameEvent;
     expect(account([turn, blow], ctx)[0]).toBe('Goblin 1 attacked and hit.');
-    expect(account([turn, blow, attack(false)], ctx)[0]).toBe('The goblins attacked twice and hit once.');
+    expect(account([turn, blow, attack(false)], ctx)[0]).toBe('Goblin 1 attacked twice and hit once.');
   });
 
   it('counts an NPC adventurer on the monsters side as a monster', () => {
@@ -265,7 +272,7 @@ describe('monstersAccount', () => {
         ],
         ctx,
       );
-      expect(lines).toEqual(['The goblins attacked twice and hit every time.', 'Wren lost 11 hit points.']);
+      expect(lines).toEqual(['Goblin 1 attacked twice and hit every time.', 'Wren lost 11 hit points.']);
     });
 
     it("leaves out a level drain without damage and a party member's blow", () => {

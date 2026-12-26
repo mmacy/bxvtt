@@ -23,6 +23,7 @@ import {
 import { toParamMap } from '@/app/params';
 import { spellUsages } from '@/app/spellUsages';
 import { memberGear, type ActingMember, type ItemKind } from '../model';
+import { ammunitionName, type Naming } from './model';
 import { wantsTargets, usable, type Phase } from './tactics';
 
 /** The text of a rejection, in the game's terms. */
@@ -136,6 +137,9 @@ export function wakeTargets(preview: TacticalTurnPreview): { option: TacticalMag
     .filter((option) => option.action === 'wake')
     .flatMap((option) => option.targets.map((target) => ({ option, target })));
 }
+
+/** What heads the choices that end a member's turn, in the turn panel and in a square's menu. */
+export const ENDS_THE_TURN = 'Ends the turn';
 
 /**
  * Whether the member can use a button of the turn panel that ends their turn: an attack, an action, or an exit. bxapi ends
@@ -300,13 +304,22 @@ export function isUnidentified(
 
 // Bodies, doors, exits --------------------------------------------------------------------------------------
 
-/** The label of a blow at a body in the turn panel's menu: `Torch on the troll's body`. */
+/**
+ * The label of a blow at a body in the turn panel's menu: `Torch on the troll's body`, or `Short bow on the troll's body,
+ * arrows` for a weapon that fires several kinds of ammunition.
+ *
+ * @param naming - How the menu tells the blow from the others.
+ */
 export function bodyAttackLabel(
-  attack: Pick<TacticalBodyAttackOption, 'target_id' | 'weapon_id'>,
+  attack: Pick<TacticalBodyAttackOption, 'target_id' | 'weapon_id' | 'ammunition_id'>,
   ctx: TextContext,
+  naming: Naming = {},
 ): string {
-  const weapon = attack.weapon_id ? capitalizeFirst(itemNoun(attack.weapon_id, ctx)) : 'Unarmed';
-  return `${weapon} on ${possessiveBody(attack.target_id, ctx)}`;
+  const noun = attack.weapon_id ? itemNoun(attack.weapon_id, ctx) : 'unarmed';
+  const weapon = capitalizeFirst(naming.weaponNth ? `${naming.weaponNth} ${noun}` : noun);
+  const blow = `${weapon} on ${possessiveBody(attack.target_id, ctx)}`;
+  const stack = ammunitionName(attack, ctx, naming);
+  return stack ? `${blow}, ${stack}` : blow;
 }
 
 /** `the troll's body`, or `Goblin 2's body` for a numbered monster. */
