@@ -6,8 +6,10 @@ import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { StoryProvider } from '../../feed';
 import { Stage } from '../../table/Stage';
+import { BattleTab } from './BattleTab';
 import { installCanvas } from './board/testSupport';
 import { resetPickState, usePickState } from './pick';
+import { PickKeys } from './PickKeys';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalStage } from './TacticalStage';
 
@@ -290,5 +292,120 @@ describe('the end of the battle', () => {
     expect(useCombatStage.getState().aftermath).toBeNull();
     expect(shown).toHaveBeenCalledTimes(1);
     expect(useTacticalUi.getState().ended).toBe(false);
+  });
+});
+
+describe("the cursor of a spell's pick", () => {
+  const PARTY = ['character-0001', 'character-0002'];
+  const FOES = ['monster-0001', 'monster-0002'];
+
+  /** Brenna's cast of a spell with the given effect at the given creatures, with the cursor where the pick puts it. */
+  async function casting(
+    effect: Record<string, unknown>,
+    targets: string[],
+    aim: { kind: 'point'; range_feet: number } | null = null,
+    pointed: [number, number] | null = null,
+  ) {
+    // Someone who plays by keyboard: the board shows its cursor as soon as it takes focus.
+    vi.spyOn(HTMLCanvasElement.prototype, 'matches').mockReturnValue(true);
+    const { api, snapshot } = round();
+    const turn = snapshot.tactical?.turns['character-0001'];
+    const tactical = snapshot.game?.view.encounter?.tactical;
+    if (!turn || !tactical) throw new Error('The fixture has no turn for Brenna.');
+    // Nobody else has anything left to do, so no question comes first.
+    tactical.acting = ['character-0001'];
+    turn.moves = [];
+    turn.attacks = [];
+    turn.magic = [
+      {
+        action: 'cast',
+        spell_id: 'spell',
+        spell_mode: 'cast',
+        reversed: false,
+        item_id: null,
+        accepted_untargeted: false,
+        targets,
+        aim,
+        rejection: null,
+        puts_away: [],
+      },
+    ];
+    api.fullCatalog.mockResolvedValue({
+      catalog: 'spells',
+      total: 1,
+      items: [
+        { id: 'spell', name: 'Spell', modes: [{ key: 'cast', effect, save: null }], reversed_form: null },
+      ],
+    } as never);
+    api.previewTacticalArea.mockResolvedValue({
+      revision: snapshot.game?.revision ?? 0,
+      rejections: [],
+      squares: [],
+      affected: [],
+      unavailable: false,
+    });
+    const { user } = renderWithTable(
+      <>
+        <TacticalStage />
+        <PickKeys />
+        <BattleTab />
+      </>,
+      { snapshot, api },
+    );
+    await waitFor(() => expect(api.fullCatalog).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: /^Cast / }));
+    await waitFor(() => expect(usePickState.getState().pick).not.toBeNull());
+    if (pointed) act(() => usePickState.getState().setAim(pointed));
+    await waitFor(() => expect(screen.getByTestId('board-announcement')).not.toBeEmptyDOMElement());
+    const enter = () =>
+      act(() => {
+        screen
+          .getByRole('application')
+          .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+    return { api, enter, cursor: () => useTacticalUi.getState().board?.cursor };
+  }
+
+  it('starts a harmful spell on a monster, and Enter casts it there', async () => {
+    const { api, enter, cursor } = await casting({ kind: 'condition', condition: 'asleep' }, [
+      ...PARTY,
+      ...FOES,
+    ]);
+    expect(cursor()).toEqual([16, 18]);
+    enter();
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ action: { targets: ['monster-0001'] } });
+  });
+
+  it('starts a healing spell on a friend', async () => {
+    const { cursor } = await casting({ kind: 'heal' }, [...PARTY, ...FOES]);
+    expect(cursor()).toEqual([16, 24]);
+  });
+
+  it.each([
+    ['a harmful area on the nearest monster', { kind: 'damage' }, [16, 19]],
+    ['a helpful area on the nearest friend', { kind: 'attach_only' }, [17, 24]],
+  ])("starts %s, and not on the caster's own square", async (_, effect, square) => {
+    const { cursor } = await casting(effect, [], { kind: 'point', range_feet: 240 });
+    await waitFor(() => expect(cursor()).toEqual(square));
+    expect(usePickState.getState().aim).toEqual(square);
+  });
+
+  it('keeps an aim chosen before the board takes focus', async () => {
+    const { cursor } = await casting({ kind: 'damage' }, [], { kind: 'point', range_feet: 240 }, [16, 21]);
+    expect(usePickState.getState().aim).toEqual([16, 21]);
+    expect(cursor() ?? [16, 21]).toEqual([16, 21]);
+  });
+
+  it('promises no cast, and Enter sends nothing, on a monster the spell does not reach', async () => {
+    const { api, enter, cursor } = await casting({ kind: 'damage' }, PARTY);
+    expect(cursor()).toEqual([16, 19]);
+    const announcement = screen.getByTestId('board-announcement');
+    expect(announcement).toHaveTextContent(/goblin/i);
+    expect(announcement).not.toHaveTextContent(/Enter|cast/i);
+    enter();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    expect(usePickState.getState().pick).not.toBeNull();
   });
 });

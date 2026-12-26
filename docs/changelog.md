@@ -26,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **The Scout kit has 20 sling stones (`@bxvtt/web`):** It had one. In a battle on a grid, the turn panel also says when a character holds a bow or a sling with nothing to shoot, such as "Poppy has nothing to shoot from the sling."
 - **A spell for one target names every creature it can reach (`@bxvtt/web`):** When you choose a target for *sleep* on a grid, the tip and the cursor's announcement list the creatures within its reach. Before, "Enter casts Sleep on Giant rat 3." named one creature, and the spell put four to sleep.
 - **Start round says what an undecided caster loses (`@bxvtt/web`):** In a battle on a grid, **Start round 2?** adds "Elowen won't get to cast a spell this round." for a character who has a spell to declare.
+- **A spell's cursor starts on the side the spell is meant for (`@bxvtt/web`):** In a battle on a grid, the keyboard cursor starts on a monster for a harmful spell, such as *sleep*, and on a party member for a helpful one, such as *cure light wounds*, *bless*, or *haste*. Before, one press of `Enter` could put your own party to sleep, and an area aimed with the keyboard, such as *fire ball*, started on the caster. If a harmful spell can't reach any monster, the cursor starts on the nearest one, and `Enter` does nothing there.
+- **Spells that kill are cast at monsters (`@bxvtt/web`):** In a battle without a grid, the **Cast** tab offers monsters as targets for *disintegrate*, *finger of death*, and the use of *raise dead* that destroys undead, and party members for *invisibility*. Before, it offered each of them only to the other side.
 
 ## [0.27.0] - 2026-12-25
 

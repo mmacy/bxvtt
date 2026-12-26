@@ -1,5 +1,10 @@
 import type { CompanionView, EncounterGroupView, EncounterView, PlayerView } from '@bxvtt/shared/bxapi';
-import type { CandidateRejection, DeclarationBody, PreviewCandidate } from '@bxvtt/shared/protocol';
+import {
+  spellSide,
+  type CandidateRejection,
+  type DeclarationBody,
+  type PreviewCandidate,
+} from '@bxvtt/shared/protocol';
 import {
   conditionLabel,
   describeRejection,
@@ -1469,12 +1474,10 @@ function SpellTargets({
   const modeOptions = usageOptions(modes, name);
   // The catalog's usage of the same key, for its words and its effect.
   const prose = form?.modes.find((m) => m.key === mode.key);
-  // A spell that harms or hinders goes at monsters, and any other at the party. The session still checks it. No
-  // view field says which side a usage aims at (mmacy/osrlib-python#421). Read that field and delete this guess
-  // once the engine adds it.
-  const effect = prose?.effect?.kind ?? null;
-  const atMonsters = effect === 'damage' || effect === 'condition';
-  const atParty = !atMonsters || effect === null;
+  // The panel offers the side the spell is meant for, and the party when the catalog doesn't tell. The session still
+  // checks the target.
+  const atMonsters = spellSide(prose) === 'monsters';
+  const atParty = !atMonsters;
   // A view recorded before osrlib 2.12 has no counts, and the composer then leaves the count to bxapi.
   const missiles = memberMissileCount(member, spellId, reversed, mode);
   const plan = targetPlan(mode, missiles);

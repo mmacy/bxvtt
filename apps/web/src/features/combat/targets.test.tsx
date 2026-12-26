@@ -647,3 +647,79 @@ describe('declaring for a confused member in a battle by range', () => {
     expect(badges).toEqual([true, false, false]);
   });
 });
+
+describe('the side a spell for chosen creatures is offered at', () => {
+  /** A usage that takes one creature, as the rules catalog states it. */
+  const usage = (effect: Record<string, unknown>, save: Record<string, unknown> | null = null) => ({
+    key: 'cast',
+    display_name: 'Cast',
+    prose: '',
+    targeting: { mode: 'single' },
+    effect,
+    save,
+  });
+  const against = { category: 'spells', effect: 'negates' };
+  const none = usage({ kind: 'heal' });
+
+  it.each([
+    ['disintegrate', false, usage({ kind: 'kill' }, against), 'Enemies'],
+    ['finger of death', true, usage({ kind: 'kill' }, against), 'Enemies'],
+    ['charm person', false, usage({ kind: 'condition', condition: 'charmed' }, against), 'Enemies'],
+    ['invisibility', false, usage({ kind: 'condition', condition: 'invisible' }), 'Party members'],
+    ['cure light wounds', false, usage({ kind: 'heal' }), 'Party members'],
+  ])('offers %s at the creatures it is meant for', async (name, reversed, mode, side) => {
+    const api = createFakeApi();
+    api.rules.mockImplementation(
+      async (path: string) => ({ id: path, abilities: [], progression: [] }) as never,
+    );
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(candidates, () => null),
+    );
+    api.fullCatalog.mockResolvedValue({
+      catalog: 'spells',
+      total: 1,
+      items: [
+        {
+          id: 'spell',
+          name,
+          spell_list: 'magic_user',
+          level: 1,
+          range: '60’',
+          duration: 'Instant',
+          intro: '',
+          modes: [reversed ? none : mode],
+          reversed_form: reversed ? { name, modes: [mode] } : null,
+        },
+      ],
+    } as never);
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const view = (snapshot.game as GameState).view;
+    const wren = view.party.find((m) => m.name === 'Wren');
+    if (!wren) throw new Error('No Wren.');
+    Object.assign(wren, {
+      class_id: 'magic_user',
+      reverses_at: 'memorize',
+      spell_slots: [1, 0, 0, 0, 0, 0],
+      memorized_spells: [{ spell_id: 'spell', reversed }],
+    });
+    const stated = {
+      ...areaUsage('none'),
+      key: 'cast',
+      display_name: 'Cast',
+      targeting: 'single' as const,
+      min_targets: 1,
+      max_targets: 1,
+    };
+    view.spell_names = { spell: name };
+    view.spell_levels = { spell: 1 };
+    view.spell_modes = { spell: [stated] };
+    view.reversed_spell_names = reversed ? { spell: name } : {};
+    view.reversed_spell_modes = reversed ? { spell: [stated] } : {};
+    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    const composer = await openActions(user, 'Wren');
+    await user.click(within(composer).getByRole('radio', { name: 'Cast' }));
+    expect(await within(composer).findByRole('group', { name: side })).toBeInTheDocument();
+    const other = side === 'Enemies' ? 'Party members' : 'Enemies';
+    expect(within(composer).queryByRole('group', { name: other })).not.toBeInTheDocument();
+  });
+});

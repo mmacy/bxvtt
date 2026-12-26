@@ -3,8 +3,14 @@
  * spell or an item. The pick, the menu of choices at a square, and the confirmation that waits for a yes live here,
  * apart from the battle's own interface state, because they belong to this browser and to this one member's turn.
  */
-import type { TacticalMagicOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
-import type { TacticalActionBody, TacticalAreaResult } from '@bxvtt/shared/protocol';
+import type { SpellModeView, TacticalMagicOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import {
+  spellSide,
+  type CatalogUsage,
+  type SpellSide,
+  type TacticalActionBody,
+  type TacticalAreaResult,
+} from '@bxvtt/shared/protocol';
 import { joinList, entityName, type TextContext } from '@bxvtt/shared/text';
 import { create } from 'zustand';
 import { why } from './actions';
@@ -251,27 +257,46 @@ export function targetEnterSentence(
 }
 
 /**
- * The square the keyboard cursor starts on when a pick begins: the first creature a target pick offers, or for an aim
- * the nearest monster, which is where an area is aimed in nearly every case. The member's own square when there is
- * none. The server's preview still decides whether the cursor's square works.
+ * The side a pick starts on: the side its spell is meant for. When the catalog doesn't tell or hasn't loaded, an area
+ * that the player view says covers allies only starts on the party, and any other pick on the monsters, because one
+ * press of Enter casts.
+ *
+ * @param pick - The pick.
+ * @param stated - The usage in the player view.
+ * @param usage - The usage in the rules catalog.
+ */
+export function pickSide(
+  pick: Pick,
+  stated: SpellModeView | undefined,
+  usage: CatalogUsage | undefined,
+): SpellSide {
+  const alliesOnly = pick.kind === 'aim' && stated?.targeting === 'area' && stated.target_group === 'none';
+  return spellSide(usage) ?? (alliesOnly ? 'party' : 'monsters');
+}
+
+/**
+ * The square the keyboard cursor starts on when a pick begins: the first creature the pick offers on the side it
+ * starts on. For an aim, or when the pick offers nobody on that side, it is the nearest creature of the side. That
+ * monster may not be one the pick offers, and Enter then does nothing there, which is better than a harmful spell that
+ * starts on a friend. A pick for the party with nobody else in it starts on the member's own square, and one for
+ * monsters with none in sight has no start.
  */
 export function pickStartSquare(
   pick: Pick,
   combatants: readonly { id: string; side: string; square: Square }[],
+  side: SpellSide,
 ): Square | null {
+  const there = combatants.filter((entry) => entry.side === side);
+  const offered = pick.kind === 'aim' ? [] : pick.candidates;
+  const first = offered.map((id) => there.find((entry) => entry.id === id)).find(Boolean);
+  if (first) return first.square;
   const own = combatants.find((entry) => entry.id === pick.memberId)?.square ?? null;
-  if (pick.kind !== 'aim') {
-    const first = pick.candidates.map((id) => combatants.find((entry) => entry.id === id)).find(Boolean);
-    return first?.square ?? own;
-  }
   if (!own) return null;
   const distance = (square: Square) => Math.max(Math.abs(square[0] - own[0]), Math.abs(square[1] - own[1]));
-  const foes = combatants.filter((entry) => entry.side === 'monsters');
-  const nearest = foes.reduce<(typeof foes)[number] | null>(
-    (best, entry) => (best === null || distance(entry.square) < distance(best.square) ? entry : best),
-    null,
-  );
-  return nearest?.square ?? own;
+  const [nearest] = there
+    .filter((entry) => entry.id !== pick.memberId)
+    .sort((a, b) => distance(a.square) - distance(b.square));
+  return nearest?.square ?? (side === 'party' ? own : null);
 }
 
 /** What Enter does at the aimed square: "Enter casts here." for a spell, and "Enter uses the wand here." for an item. */
