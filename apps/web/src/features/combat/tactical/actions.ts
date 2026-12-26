@@ -23,6 +23,7 @@ import {
 import { toParamMap } from '@/app/params';
 import { spellUsages } from '@/app/spellUsages';
 import { memberGear, type ActingMember, type ItemKind } from '../model';
+import { ammunitionName, type Naming } from './model';
 import { wantsTargets, usable, type Phase } from './tactics';
 
 /** The text of a rejection, in the game's terms. */
@@ -307,18 +308,17 @@ export function isUnidentified(
  * The label of a blow at a body in the turn panel's menu: `Torch on the troll's body`, or `Short bow on the troll's body,
  * arrows` for a weapon that fires several kinds of ammunition.
  *
- * @param ammunition - Whether to name the ammunition.
- * @param nth - The ordinal that tells the weapon from one named alike, such as "first".
+ * @param naming - How the menu tells the blow from the others.
  */
 export function bodyAttackLabel(
   attack: Pick<TacticalBodyAttackOption, 'target_id' | 'weapon_id' | 'ammunition_id'>,
   ctx: TextContext,
-  ammunition = false,
-  nth: string | null = null,
+  naming: Naming = {},
 ): string {
   const noun = attack.weapon_id ? itemNoun(attack.weapon_id, ctx) : 'unarmed';
-  const blow = `${capitalizeFirst(nth ? `${nth} ${noun}` : noun)} on ${possessiveBody(attack.target_id, ctx)}`;
-  const stack = ammunition && attack.ammunition_id ? itemNoun(attack.ammunition_id, ctx, 2) : null;
+  const weapon = capitalizeFirst(naming.weaponNth ? `${naming.weaponNth} ${noun}` : noun);
+  const blow = `${weapon} on ${possessiveBody(attack.target_id, ctx)}`;
+  const stack = ammunitionName(attack, ctx, naming);
   return stack ? `${blow}, ${stack}` : blow;
 }
 

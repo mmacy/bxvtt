@@ -110,7 +110,7 @@ Between rounds, the **Battle** tab shows **Declare round 2**, or the number of t
 - **Movement in melee:** Choose **Stay**, **Fighting withdrawal**, or **Retreat**. A character next to an enemy sees this field, because that character can't move at all without a fighting withdrawal or a retreat.
 - **Guard against a gaze:** Open this field to choose **No guard**, **Avert eyes**, or **Use a mirror**. It matters only against a monster with a gaze.
 
-To give up a character's choices for the round, choose **Declare nothing** or select the character and press `N`. The character can still move and act on their turn. The row shows **Declared nothing**. Select **Change** to reopen the choices. If you chose an action, select the clear button, such as **Clear Wren's action**, to return to **Not decided**.
+Choose **Declare nothing** or select the character and press `N`. The row shows **Declared nothing**. Your character still takes a turn. In melee, they can't leave without a fighting withdrawal or retreat. Select **Change** to reopen the choices. If you chose an action, select the clear button, such as **Clear Wren's action**, to return to **Not decided**.
 
 If your character has no choices, the row reads **Nothing to declare**. At a table with a referee, you see **Guard against a gaze** alone, with no **Declare nothing** button, if that's your only choice. The round can start without a guard.
 
@@ -120,7 +120,9 @@ If the row shows **Won't work:**, read the reason beside it. **Start round** sta
 
 As caller or referee, choose **Start round** in the action bar or press `Ctrl+Enter` (`Cmd+Enter` on macOS). If **Who moves the party** is **Anyone with a character**, any player with a seated character can start the round. At a table with a referee, the round never starts on its own. If you can't start it, the action bar shows who you're waiting for.
 
-If you start before another player finishes giving orders, the game asks you to confirm. A question such as **Start round 2?** lists the players who still have choices and what their characters give up. A character might give up casting a spell, reading a scroll, attacking with a slow weapon, making a fighting withdrawal or retreating. At a table with a referee, the question names the referee for a companion whose orders the referee gives. In a game with no referee, it lists what a character whom nobody plays gives up and names no player for them. If you play alone, it never appears. The question skips characters who **Declared nothing** and those whose only choice is a guard against a gaze.
+If you start before another player finishes giving orders, the game asks you to confirm. A question such as **Start round 2?** lists who still has choices and what each character gives up. A character might give up casting a spell, reading a scroll, attacking with a slow weapon, making a fighting withdrawal or retreating. The question skips confused characters, characters who **Declared nothing** and those whose only choice is a guard against a gaze.
+
+As a player, you don't see the choices of a companion the referee controls. If you play with friends and no referee, the warning includes characters without a player. If you play alone without a referee, the round starts without a warning.
 
 In a game with no referee, a round in which nobody has anything to declare starts by itself. A guard against a gaze doesn't hold it up: the character keeps the guard from the round before, and you change it with **Guard against a gaze** under **More** in the turn panel.
 
@@ -178,11 +180,13 @@ The tip's lines say why a square doesn't work, such as "Out of Wren's reach this
 
 A melee attack reaches the eight squares around the attacker, but not through a wall or around a corner. A missile attack needs a target farther than 5 feet away, within the weapon's range, and in the attacker's line of sight. A thrown flask and a spell need the same line of sight. The board shows every monster that isn't invisible, so it can show a monster that the selected character can't see from where they stand, such as one around a corner. The turn panel offers no attack on that monster.
 
-In the turn panel, choose the attack for your target, such as **Attack Goblin 2**. If you can use several weapons, choose one from the menu. Missile weapons show the range band, as in **Sling, short range**. If you carry more than one kind of ammunition for a weapon, the menu has an entry for each kind. If you hold a bow or a sling with nothing to shoot, the panel says so, such as "Poppy has nothing to shoot from the sling." When two different weapons have the same name, the buttons and menus number them in character sheet order, such as **First dagger** and **Second dagger**.
+In the turn panel, choose the attack for your target, such as **Attack Goblin 2**. If you can use several weapons, choose one from the menu. Missile weapons show the range band, as in **Sling, short range**. If you carry more than one kind of ammunition for a weapon, the menu has an entry for each kind. If you hold a bow or a sling with nothing to shoot, the panel says so, such as "Poppy has nothing to shoot from the sling." When two different weapons have the same name, the buttons and menus number them in character sheet order, such as **First dagger** and **Second dagger**. Two stacks of ammunition with the same name are numbered too, as in **Short bow, first arrows, long range**.
 
 Click a monster on the board to attack with the first weapon the game lists. To see your choices, right-click the square, press and hold on a touch screen or press `Shift+F10`. The menu lists **Move here** first when you can move there. Under **Ends the turn**, you might see **Attack with the sword**, **Shoot with the sling** or **Throw the dagger**. The tip for a missile attack includes the range band, as in "Shoot with the sling, short range".
 
-On a square with a body and no standing figure, a click or `Enter` moves you there if you can move. If you can strike the body but can't move there, the same click or key strikes it. To choose a body and a weapon, open the square's menu and select an attack by name, such as **Throw the dagger at Goblin 1's body**. If a figure stands over the body, the menu lists the attacks on the figure and then those on the body, and a click or `Enter` never strikes the body. **Strike a body** in the turn panel opens a menu of every body you can strike and each weapon you can use on it.
+Click a square with a body and no standing figure or press `Enter` there. You move there if you can. If you can't move there but can strike the body, you strike it.
+
+To choose a body and a weapon, open the square's menu and select an attack by name, such as **Throw the dagger at Goblin 1's body**. If a monster stands over the body, the menu lists attacks on the monster before attacks on the body. Click the monster or press `Enter` on its square to attack it. If someone in your party stands over the body, the menu lists the attacks on the body too. While you aim a spell or an item that can target only the body, a click on that square takes the body, and the tip names it. **Strike a body** in the turn panel lists every body you can strike and each weapon you can use on it.
 
 When your thief can back-stab, the **Back-stab** button or its menu shows the reason beside each weapon. If all the weapons share a reason, you see it on the button before you open the menu.
 
@@ -256,9 +260,9 @@ The board plays each move and action, whoever takes it. You don't have to wait f
 
 The game takes the turns of the monsters, of NPC adventurers, and of characters whom confusion controls. The board plays them one at a time, after the action that came before them. Until it's done, the **Battle** tab and the action bar show the battle as it was before that action, and you can't act. During each of these turns, the **Battle** tab shows only a heading, such as **The goblins are acting**, and the action bar shows only **Skip**. Select **Skip** (`Esc`) to go on at once.
 
-After the monsters act or you choose **Skip**, open the **Battle** tab to read what happened. Under **Enemy actions**, the account names who attacked, as in "Goblin 1 attacked and missed.", and reports losses, such as "Wren lost 4 hit points." A monster can lose its nerve and stay on the field. You might read "Goblin 2's morale broke." If it escapes, you might read "The goblin got away."
+After the monsters act or you choose **Skip**, open the **Battle** tab. Under **Enemy actions**, you see who attacked and how many hit points each character lost. You might read "Goblin 1 attacked and missed." or "Wren lost 4 hit points." A monster can lose its nerve and stay on the field. You might read "Goblin 2's morale broke." If it escapes, you might read "The goblin got away."
 
-Your screen reader announces the account once. It stays on the tab until you select **Close**, the monsters act again or the next round starts.
+Your screen reader announces the account once. The account stays on the tab until you select **Close**, the monsters act again or the next round starts.
 
 ### Wait for other players
 

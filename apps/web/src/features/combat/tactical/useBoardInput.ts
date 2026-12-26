@@ -80,6 +80,8 @@ export interface BoardInput {
   choices: (place: Place) => Choice[];
   /** The area sentence while an area is aimed, for the tip. */
   aiming: string | null;
+  /** The creature under the pointer that a pick would take: the figure, or a body under it. It's `null` with no pick. */
+  target: string | null;
   /** Whom else a spell or an item can reach from the creature under the pointer, for the tip. */
   reach: string | null;
   /** What {@link BoardInput.describeCursor} reads: whose turn it is, the turn's and the pick's choices, and what the preview said last. */
@@ -520,6 +522,7 @@ export function useBoardInput({
     pointer,
     choices,
     aiming,
+    target: pick === null ? null : under,
     reach,
     previewed,
     picking: pick !== null,

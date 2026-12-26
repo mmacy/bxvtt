@@ -301,12 +301,28 @@ export function phaseOfAttack(option: TacticalAttackOption): Phase {
   return attackPhase(option);
 }
 
-/** The name of the stack a missile option fires, in the plural: "silver-tipped arrows". */
+/** How a menu tells an option's weapon and ammunition from the others it lists. */
+export interface Naming {
+  /** Whether to name the ammunition, for a weapon that fires more than one kind. */
+  ammunition?: boolean;
+  /** The ordinal that tells the weapon from another named alike, such as "first". */
+  weaponNth?: string | null;
+  /** The ordinal that tells the ammunition from another stack named alike. */
+  ammunitionNth?: string | null;
+}
+
+/**
+ * The name of the stack a missile option fires, in the plural: "silver-tipped arrows", or "second arrows". It's `null`
+ * when the menu doesn't name it.
+ */
 export function ammunitionName(
   option: Pick<TacticalAttackOption, 'ammunition_id'>,
   ctx: TextContext,
+  { ammunition = false, ammunitionNth = null }: Naming,
 ): string | null {
-  return option.ammunition_id ? itemNoun(option.ammunition_id, ctx, 2) : null;
+  if (!ammunition || !option.ammunition_id) return null;
+  const noun = itemNoun(option.ammunition_id, ctx, 2);
+  return ammunitionNth ? `${ammunitionNth} ${noun}` : noun;
 }
 
 const STAB_REASONS: Record<NonNullable<TacticalAttackOption['back_stab']>, string> = {
@@ -326,19 +342,14 @@ export function backStabReason(option: TacticalAttackOption): string | null {
  * long range". A back-stab says what makes it legal: "Dagger, from hiding". Two weapons that read alike are told apart
  * by an ordinal: "First dagger".
  *
- * @param ammunition - Whether to name the ammunition.
- * @param nth - The ordinal that tells this weapon from one named alike, such as "first".
+ * @param naming - How the menu tells the option from the others.
  */
-export function weaponLabel(
-  option: TacticalAttackOption,
-  ctx: TextContext,
-  ammunition = false,
-  nth: string | null = null,
-): string {
+export function weaponLabel(option: TacticalAttackOption, ctx: TextContext, naming: Naming = {}): string {
+  const nth = naming.weaponNth;
   const noun = option.weapon_id ? itemNoun(option.weapon_id, ctx) : null;
   const weapon = noun === null ? 'Unarmed' : capital(nth ? `${nth} ${noun}` : noun);
   const parts = [weapon];
-  const stack = ammunition ? ammunitionName(option, ctx) : null;
+  const stack = ammunitionName(option, ctx, naming);
   if (stack) parts.push(stack);
   if (option.kind === 'missile' && option.range_band) parts.push(rangeBandLabel(option.range_band));
   const stab = backStabReason(option);
@@ -403,15 +414,16 @@ export function sheetItemOrder(inventory: unknown): string[] {
 /**
  * The options a menu lists, each with its label. Two options that send the same command are one choice, and the menu
  * lists the first. A missile from a weapon that fires several kinds of ammunition names the ammunition. When two
- * different choices would read the same, such as two daggers that are not the same item, each takes an ordinal in
- * the order the character sheet lists the items: "First dagger", "Second dagger".
+ * different choices would read the same, each item that differs takes an ordinal in the order the character sheet lists
+ * the items: "First dagger" and "Second dagger" for two daggers that aren't the same item, or "first arrows" and "second
+ * arrows" for two stacks that one bow fires.
  *
- * @param text - The label of an option, given whether it names the ammunition and its ordinal, if it needs one.
+ * @param text - The label of an option, given how it's told from the others.
  * @param order - The IDs of the character's items in the order the sheet lists them.
  */
 export function attackEntries<T extends TacticalAttackOption | TacticalBodyAttackOption>(
   options: readonly T[],
-  text: (option: T, ammunition: boolean, nth: string | null) => string,
+  text: (option: T, naming: Naming) => string,
   order: readonly string[] = [],
 ): { option: T; label: string }[] {
   const seen = new Set<string>();
@@ -422,19 +434,28 @@ export function attackEntries<T extends TacticalAttackOption | TacticalBodyAttac
     seen.add(key);
     unique.push(option);
   }
-  const plain = unique.map((option) => text(option, firesSeveralKinds(option, options), null));
-  const rank = (option: T) => {
-    const at = order.indexOf(option.weapon_id ?? '');
-    return at === -1 ? order.length : at;
+  const plain = unique.map((option) => text(option, { ammunition: firesSeveralKinds(option, options) }));
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+  /** The ordinal of an item among those of options that read alike, or `null` when they all have the same one. */
+  const nthOf = (id: string | null | undefined, alike: readonly (string | null | undefined)[]) => {
+    const items = [...new Set(alike.map((one) => one ?? ''))].sort((a, b) => rank(a) - rank(b));
+    return items.length < 2 ? null : ordinalWord(items.indexOf(id ?? '') + 1);
   };
   return unique.map((option, index) => {
     const same = unique.filter((_, other) => plain[other] === plain[index]);
     if (same.length < 2) return { option, label: plain[index] ?? '' };
-    const ranked = [...same].sort((a, b) => rank(a) - rank(b));
-    return {
-      option,
-      label: text(option, firesSeveralKinds(option, options), ordinalWord(ranked.indexOf(option) + 1)),
+    const naming: Naming = {
+      ammunition: firesSeveralKinds(option, options),
+      weaponNth: nthOf(
+        option.weapon_id,
+        same.map((one) => one.weapon_id),
+      ),
+      ammunitionNth: nthOf(
+        option.ammunition_id,
+        same.map((one) => one.ammunition_id),
+      ),
     };
+    return { option, label: text(option, naming) };
   });
 }
 

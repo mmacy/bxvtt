@@ -277,7 +277,7 @@ export function OtherActions({
   );
   const blows: MenuEntry[] = attackEntries(
     preview.body_attacks,
-    (attack, ammunition, nth) => bodyAttackLabel(attack, ctx, ammunition, nth),
+    (attack, naming) => bodyAttackLabel(attack, ctx, naming),
     sheetItemOrder(member.inventory),
   ).map(({ option, label }) => ({ label, onSelect: () => turn.strikeBody(option) }));
   const wakes = wakeTargets(preview);

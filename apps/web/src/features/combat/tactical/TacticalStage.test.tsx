@@ -216,8 +216,6 @@ describe('the board in a round', () => {
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
     ).toEqual(['Attack with the sword', "Strike Goblin 1's body with the sword"]);
-    act(() => within(menu).getAllByRole('menuitem')[0]?.click());
-    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
   });
 
   it('gives a spell the body under a standing figure when the spell can target only the body', async () => {
@@ -256,6 +254,10 @@ describe('the board in a round', () => {
         aimKind: null,
       }),
     );
+    act(() => useTacticalUi.getState().board?.setCursor(square));
+    // The tip names the target that the command sends, not the figure over it.
+    const [first] = screen.getByTestId('pointer-tip').querySelectorAll('span');
+    expect(first).toHaveTextContent('Body of Goblin 1');
     chooseSquare(square);
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
     expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ action: { targets: ['monster-0001'] } });

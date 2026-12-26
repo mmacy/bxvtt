@@ -56,6 +56,7 @@ import {
   sheetItemOrder,
   STATUS_LABELS,
   weaponLabel,
+  type Naming,
 } from './model';
 import { usePartyInPhases } from './frameHooks';
 import { ENDS_THE_TURN, endsTurn } from './actions';
@@ -90,8 +91,7 @@ function AttackButtons({
 }) {
   const ctx = useTextContext();
   const target = capitalizeFirst(entityName(targetId, ctx));
-  const text = (option: TacticalAttackOption, ammunition: boolean, nth: string | null) =>
-    weaponLabel(option, ctx, ammunition, nth);
+  const text = (option: TacticalAttackOption, naming: Naming) => weaponLabel(option, ctx, naming);
   const buttons = [
     {
       label: `Attack ${target}`,

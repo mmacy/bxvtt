@@ -40,7 +40,12 @@ function Keys() {
   );
 }
 
-function screenOf(snapshot: Snapshot, api = createFakeApi(), beside: ReactNode = null) {
+function screenOf(
+  snapshot: Snapshot,
+  api = createFakeApi(),
+  beside: ReactNode = null,
+  preferences: { refereeLens?: boolean } = {},
+) {
   return renderWithTable(
     <>
       <BattleTab />
@@ -50,7 +55,7 @@ function screenOf(snapshot: Snapshot, api = createFakeApi(), beside: ReactNode =
       </ActionBar>
       {beside}
     </>,
-    { snapshot, api },
+    { snapshot, api, preferences },
   );
 }
 
@@ -717,17 +722,34 @@ describe('starting a round with someone undecided', () => {
     expect(api.openTacticalRound).toHaveBeenCalledTimes(1);
   });
 
-  it("names the referee for the referee's companion", async () => {
-    const snapshot = withCompany('tactical-declare', 'player');
-    const { table, tactical } = snapshot;
-    const [first] = tactical?.options?.members ?? [];
-    if (!table || !tactical?.options || !first) throw new Error('The fixture has no declare step.');
-    table.settings.party_control = 'anyone';
-    tactical.options.members = [{ ...first, character_id: MIREL, moves: ['fighting_withdrawal', 'retreat'] }];
-    const dialog = await questionOf(screenOf(snapshot));
+  it("names the referee for a member in an empty player's seat", async () => {
+    const empty = declareOf('player', ({ game, tactical, table }) => {
+      if (!game || !tactical?.options || !table) throw new Error('The fixture has no declare step.');
+      table.settings.party_control = 'anyone';
+      const seat = game.seats.find(({ name }) => name === 'Osric');
+      if (!seat) throw new Error('The fixture has no seat for Osric.');
+      seat.user_id = null;
+      const { options } = tactical;
+      options.members = options.members.filter((entry) => entry.character_id === seat.member_id);
+    });
+    const dialog = await questionOf(empty);
     expect(
       dialog.getByText(
-        "The referee hasn't finished giving orders. Mirel won't get to make a fighting withdrawal or retreat this round.",
+        "The referee hasn't finished giving orders. Osric won't get to make a fighting withdrawal or retreat this round.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('tells a referee with the lens off that they still have a companion to declare for', async () => {
+    const snapshot = withCompany('tactical-declare', 'referee');
+    const options = snapshot.tactical?.options;
+    const [first] = options?.members ?? [];
+    if (!options || !first) throw new Error('The fixture has no declare step.');
+    options.members = [{ ...first, character_id: MIREL, moves: ['fighting_withdrawal', 'retreat'] }];
+    const dialog = await questionOf(screenOf(snapshot, undefined, null, { refereeLens: false }));
+    expect(
+      dialog.getByText(
+        "You haven't finished giving orders. Mirel won't get to make a fighting withdrawal or retreat this round.",
       ),
     ).toBeInTheDocument();
   });

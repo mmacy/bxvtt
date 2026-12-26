@@ -16,7 +16,7 @@ import { itemName, itemNoun, memberName, type TextContext } from '@bxvtt/shared/
 import { exitLabel, possessiveBody, why } from './actions';
 import type { Square } from './board';
 import { keyOfSquare } from './board/util';
-import { ammunitionName, attackEntries, backStabReason, rangeBandLabel } from './model';
+import { ammunitionName, attackEntries, backStabReason, rangeBandLabel, type Naming } from './model';
 import { attackVerb, beyond, exitSide, type DoorwayEnd, type ExitEnds } from './tactics';
 
 /** What the board reports for a place: a click, a hover, or the keyboard cursor. */
@@ -66,8 +66,9 @@ export function exitAtPlace(preview: TacticalTurnPreview, place: Place): Tactica
 
 /**
  * Every choice at a place, in the order a click takes the first. A figure of the party takes a gift or a wake, a monster
- * takes an attack, and the menu of either adds a blow at each body under it. A square takes a move, then a blow at each body on it, or an exit when no move ends there. The
- * move comes before the blow, because a person who points at a highlighted square wants to walk there.
+ * takes an attack, and the menu of either adds a blow at each body under it. A square takes a move, then a blow at each
+ * body on it, or an exit when no move ends there. The move comes before the blow, because a person who points at a
+ * highlighted square wants to walk there.
  */
 export function choicesAt(
   preview: TacticalTurnPreview,
@@ -119,24 +120,22 @@ function theWeapon(
  * ammunition, a missile without any is thrown.
  *
  * @param band - Whether to name the range band.
- * @param ammunition - Whether to name the ammunition, for a weapon that fires several kinds.
- * @param nth - The ordinal that tells a weapon from another named alike, such as "first".
+ * @param naming - How the menu tells the option from the others.
  */
 export function attackText(
   option: TacticalAttackOption,
   ctx: TextContext,
   band = true,
-  ammunition = false,
-  nth: string | null = null,
+  naming: Naming = {},
 ): string {
-  const weapon = theWeapon(option.weapon_id, ctx, nth);
+  const weapon = theWeapon(option.weapon_id, ctx, naming.weaponNth);
   const reason = backStabReason(option);
   if (reason !== null) return `${weapon ? `Back-stab with ${weapon}` : 'Back-stab'}, ${reason}`;
   if (option.kind === 'missile') {
     const verb = attackVerb(option);
     const base =
       verb === 'Shoot' ? (weapon ? `Shoot with ${weapon}` : 'Shoot') : weapon ? `Throw ${weapon}` : 'Throw';
-    const stack = ammunition ? ammunitionName(option, ctx) : null;
+    const stack = ammunitionName(option, ctx, naming);
     const named = stack ? `${base}, ${stack}` : base;
     return band && option.range_band ? `${named}, ${rangeBandLabel(option.range_band)}` : named;
   }
@@ -148,31 +147,29 @@ export function attackText(
  * Goblin 1's body with the sling". The verb comes from the option, as {@link attackText} says.
  *
  * @param body - The body as a phrase, such as "Goblin 1's body", or "the body" where the text around it names it.
- * @param ammunition - Whether to name the ammunition, for a weapon that fires several kinds.
- * @param nth - The ordinal that tells a weapon from another named alike, such as "first".
+ * @param naming - How the menu tells the blow from the others.
  */
 function bodyText(
   option: TacticalBodyAttackOption,
   body: string,
   ctx: TextContext,
-  ammunition = false,
-  nth: string | null = null,
+  naming: Naming = {},
 ): string {
-  const weapon = theWeapon(option.weapon_id, ctx, nth);
+  const weapon = theWeapon(option.weapon_id, ctx, naming.weaponNth);
   const verb = attackVerb(option);
   if (verb === 'Throw' && weapon) return `Throw ${weapon} at ${body}`;
   const base = `${verb === 'Shoot' ? 'Shoot' : 'Strike'} ${body}${weapon ? ` with ${weapon}` : ''}`;
-  const stack = ammunition ? ammunitionName(option, ctx) : null;
+  const stack = ammunitionName(option, ctx, naming);
   return stack ? `${base}, ${stack}` : base;
 }
 
 /** The label of a choice in the menu of every choice at a place. */
-export function choiceLabel(choice: Choice, ctx: TextContext, ammunition = false): string {
+export function choiceLabel(choice: Choice, ctx: TextContext): string {
   switch (choice.kind) {
     case 'move':
       return 'Move here';
     case 'attack':
-      return attackText(choice.option, ctx, false, ammunition);
+      return attackText(choice.option, ctx, false);
     case 'body':
       return bodyText(choice.option, possessiveBody(choice.option.target_id, ctx), ctx);
     case 'give':
@@ -186,9 +183,8 @@ export function choiceLabel(choice: Choice, ctx: TextContext, ammunition = false
 
 /**
  * The entries of the menu of every choice at a place. Attacks that send the same command are one choice, on a creature or
- * on a body. A shot from
- * a weapon that fires several kinds of ammunition names the ammunition, and two different weapons that read the same
- * take an ordinal in the order the character sheet lists them, such as "Throw the first dagger".
+ * on a body. A shot from a weapon that fires several kinds of ammunition names the ammunition, and two different items
+ * that read the same take an ordinal in the order the character sheet lists them, such as "Throw the first dagger".
  *
  * @param order - The IDs of the selected member's items in the order the sheet lists them.
  */
@@ -201,15 +197,10 @@ export function menuChoices(
   const blows = choices.flatMap((choice) => (choice.kind === 'body' ? [choice.option] : []));
   const named = new Map<TacticalAttackOption | TacticalBodyAttackOption, string>(
     [
-      ...attackEntries(
-        attacks,
-        (option, ammunition, nth) => attackText(option, ctx, false, ammunition, nth),
-        order,
-      ),
+      ...attackEntries(attacks, (option, naming) => attackText(option, ctx, false, naming), order),
       ...attackEntries(
         blows,
-        (option, ammunition, nth) =>
-          bodyText(option, possessiveBody(option.target_id, ctx), ctx, ammunition, nth),
+        (option, naming) => bodyText(option, possessiveBody(option.target_id, ctx), ctx, naming),
         order,
       ),
     ].map((entry) => [entry.option, entry.label]),
