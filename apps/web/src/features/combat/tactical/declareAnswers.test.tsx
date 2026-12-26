@@ -85,8 +85,14 @@ it.each(['store', 'clear', 'chooseGuard'] as const)(
     const { store, user } = renderWithTable(<Declare />, { snapshot, api });
     await user.click(screen.getByRole('button', { name: 'Declare' }));
     await waitFor(() => expect(store.getState().pendingDeclaration).toBe(false));
-    const [sent] = calls.flatMap((call) => call.mock.calls as unknown[][]);
-    expect(JSON.stringify(sent)).toContain(String(tactical.revision));
+    const { tableId } = store.getState();
+    expect(calls.flatMap((call) => call.mock.calls as unknown[][])).toEqual([
+      {
+        store: [tableId, WREN, {}, tactical.revision],
+        clear: [tableId, WREN, tactical.revision],
+        chooseGuard: [tableId, WREN, null, tactical],
+      }[act_],
+    ]);
     expect(said).not.toHaveBeenCalled();
     said.mockRestore();
   },
