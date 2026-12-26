@@ -196,9 +196,10 @@ const EFFECT_NAMES: Record<BoardEffect['kind'], string> = {
   burning_oil_pool: 'Burning oil',
 };
 
-/** The name a screen reader hears for a figure, with the mark on it. */
+/** The name a screen reader hears for a figure, with the mark on it, and that a monster can't fight. */
 function nameOf(token: CursorToken): string {
   const name = token.name ?? (token.badge ? `Monster ${token.badge}` : 'Creature');
+  if (token.side === 'monsters' && token.able === false) return `${name}, helpless`;
   return token.played ? `${name}, takes no orders` : name;
 }
 

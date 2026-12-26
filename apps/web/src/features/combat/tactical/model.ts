@@ -308,10 +308,22 @@ export function ammunitionName(
   return option.ammunition_id ? itemNoun(option.ammunition_id, ctx, 2) : null;
 }
 
+const STAB_REASONS: Record<NonNullable<TacticalAttackOption['back_stab']>, string> = {
+  surprise: 'by surprise',
+  hiding: 'from hiding',
+  engaged: 'from behind',
+};
+
+/** What makes a back-stab legal, after its weapon: "from hiding". It's `null` for any other attack. */
+export function backStabReason(option: TacticalAttackOption): string | null {
+  return option.back_stab == null ? null : STAB_REASONS[option.back_stab];
+}
+
 /**
  * The word for a weapon option in a menu: a melee weapon alone, a missile with its range band, and a missile from a
  * weapon that fires more than one kind of ammunition with the ammunition between: "Short bow, silver-tipped arrows,
- * long range". Two weapons that read alike are told apart by an ordinal: "First dagger".
+ * long range". A back-stab says what makes it legal: "Dagger, from hiding". Two weapons that read alike are told apart
+ * by an ordinal: "First dagger".
  *
  * @param ammunition - Whether to name the ammunition.
  * @param nth - The ordinal that tells this weapon from one named alike, such as "first".
@@ -328,6 +340,8 @@ export function weaponLabel(
   const stack = ammunition ? ammunitionName(option, ctx) : null;
   if (stack) parts.push(stack);
   if (option.kind === 'missile' && option.range_band) parts.push(rangeBandLabel(option.range_band));
+  const stab = backStabReason(option);
+  if (stab) parts.push(stab);
   return parts.join(', ');
 }
 

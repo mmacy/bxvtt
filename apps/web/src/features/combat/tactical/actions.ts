@@ -137,6 +137,27 @@ export function wakeTargets(preview: TacticalTurnPreview): { option: TacticalMag
     .flatMap((option) => option.targets.map((target) => ({ option, target })));
 }
 
+/**
+ * Whether the member can use a button of the turn panel that ends their turn: an attack, an action, or an exit. bxapi ends
+ * the turn after every accepted `take_tactical_action` and after a move across an exit. An action that the session
+ * refuses has a button with the reason, and it doesn't count.
+ *
+ * @param free - Whether readying is free, so the member's card offers it and it isn't an action.
+ */
+export function endsTurn(preview: TacticalTurnPreview, free: boolean): boolean {
+  return (
+    preview.can_hide ||
+    [preview.attacks, preview.body_attacks, preview.doors, preview.exits].some(
+      (options) => options.length > 0,
+    ) ||
+    preview.magic.some((option) => {
+      if (option.action === 'give_item' || option.action === 'wake') return option.targets.length > 0;
+      if (option.rejection !== null && !startable(option)) return false;
+      return option.action !== 'ready_item' || !free;
+    })
+  );
+}
+
 /** The spell or item a group names, as a button reads it: `Sleep`, `scroll of light`. */
 export function magicName(group: MagicGroup, ctx: TextContext): string {
   if (group.kind === 'cast') return spellFormName(group.option.spell_id, group.option.reversed, ctx);

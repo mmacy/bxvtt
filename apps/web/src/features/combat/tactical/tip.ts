@@ -19,6 +19,8 @@ export interface TipToken {
   /** A monster's hit points, which the board gives only to a referee with the lens on. */
   hp?: { current: number; max: number } | null;
   unseen?: boolean;
+  /** `false` for a figure that is asleep, paralysed, or turned to stone. The view doesn't say which. */
+  able?: boolean;
   /** Whether the game plays the member's turn this round. */
   played?: boolean;
   /** Whether the referee's state lists the invisible condition on the monster, for an unseen one. */
@@ -82,6 +84,8 @@ export function tipLines(input: TipInput): string[] {
 
   if (token) {
     lines.push(token.name);
+    // A member's conditions have a line of their own.
+    if (token.side === 'monsters' && token.able === false) lines.push('Helpless');
     if (input.reach) lines.push(input.reach);
     if (token.side === 'monsters') {
       const attack = choices.find((choice) => choice.kind === 'attack');

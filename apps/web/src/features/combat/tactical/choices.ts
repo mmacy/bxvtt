@@ -16,7 +16,7 @@ import { itemName, itemNoun, memberName, type TextContext } from '@bxvtt/shared/
 import { bodyAttackLabel, exitLabel, why } from './actions';
 import type { Square } from './board';
 import { keyOfSquare } from './board/util';
-import { ammunitionName, attackEntries, rangeBandLabel } from './model';
+import { ammunitionName, attackEntries, backStabReason, rangeBandLabel } from './model';
 import { attackVerb, beyond, exitSide, type DoorwayEnd, type ExitEnds } from './tactics';
 
 /** What the board reports for a place: a click, a hover, or the keyboard cursor. */
@@ -116,8 +116,8 @@ function theWeapon(
 
 /**
  * The menu line and the tip line of an attack: "Attack with the sword", "Shoot with the sling, short range", "Throw
- * the dagger, short range", "Back-stab with the dagger". The verb comes from the option: a shot names ammunition, a
- * missile without any is thrown.
+ * the dagger, short range", "Back-stab with the dagger, from hiding". The verb comes from the option: a shot names
+ * ammunition, a missile without any is thrown.
  *
  * @param band - Whether to name the range band.
  * @param ammunition - Whether to name the ammunition, for a weapon that fires several kinds.
@@ -131,7 +131,8 @@ export function attackText(
   nth: string | null = null,
 ): string {
   const weapon = theWeapon(option.weapon_id, ctx, nth);
-  if (option.back_stab != null) return weapon ? `Back-stab with ${weapon}` : 'Back-stab';
+  const reason = backStabReason(option);
+  if (reason !== null) return `${weapon ? `Back-stab with ${weapon}` : 'Back-stab'}, ${reason}`;
   if (option.kind === 'missile') {
     const verb = attackVerb(option);
     const base =
