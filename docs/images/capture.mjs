@@ -57,8 +57,9 @@ const LISTED_ADVENTURES = [
 const SESSION_SEED = 1981;
 /** The rules of a battle without a map and by side initiative, which a new game doesn't have. */
 const WITHOUT_A_MAP = { combat_mode: 'abstract', individual_initiative: false };
-// The grid table's seed opens its fight with the goblins 30 feet away.
-const GRID_SEED = 3;
+// The grid table's seed opens its fight with the goblins 30 feet away, and in round 1 Mazpar, Clarence, and Flarg act
+// before any goblin does.
+const GRID_SEED = 7;
 // The third table's seed, under which both of the town's people for hire take their offers.
 const COMPANY_SEED = 7;
 // Seeds for the games with no referee: the party that the server rolls, the dice of a game that meets the goblins on
@@ -1019,9 +1020,6 @@ async function playTheGrid() {
   const tableId = table.id;
   for (const player of [sam, priya, theo])
     await player.call('POST', '/join', { invite_code: table.invite_code });
-  // The pictures of the grid show the party's turn in phases, which needs side initiative.
-  await ruth.call('PATCH', `/tables/${tableId}`, { settings: { ruleset: { individual_initiative: false } } });
-
   const create = (person, spec) => createCharacter(tableId, person, spec);
   await create(sam, {
     name: 'Flarg',
@@ -1144,12 +1142,35 @@ async function playTheGrid() {
   await apis.theo.declareTactical(ids.Mazpar, {});
   await samPage.getByRole('button', { name: 'Start round 1' }).click();
   await samPage.getByRole('heading', { name: 'Round 1', exact: true }).waitFor();
-  await samPage.getByRole('list', { name: "Phases of the party's turn" }).waitFor();
+  await samPage.getByRole('list', { name: 'Turn order, round 1' }).waitFor();
+
+  // Mazpar acts first and aims the wand. The cursor goes up the corridor until the fire ball catches every goblin,
+  // then one square east, onto bare floor, so that no name shows over a goblin.
+  await theoPage.getByRole('button', { name: /^Use / }).click();
+  await theoPage.getByRole('heading', { name: /^Aim / }).waitFor();
+  const catchesAll = /Catches Goblin 1, Goblin 2, and Goblin 3\./;
+  await cursorUntil(theoPage, 'ArrowUp', catchesAll);
+  await theoPage.keyboard.press('ArrowRight');
+  await cursorSays(theoPage)
+    .filter({ hasText: /^Floor/ })
+    .first()
+    .waitFor({ state: 'attached' });
+  await theoPage.getByText(catchesAll).first().waitFor();
+  await sleep(800);
+  await snap(theoPage, 'grid-area');
+  await theoPage.getByRole('button', { name: /^Cancel/ }).click();
+
+  // Mazpar and Clarence end their turns, and Flarg's begins.
+  await apis.theo.send({ command_type: 'end_tactical_turn', character_id: ids.Mazpar });
+  await apis.priya.send({ command_type: 'end_tactical_turn', character_id: ids.Clarence });
+  await samPage.getByRole('button', { name: "End Flarg's turn" }).waitFor();
+  // Following the fight zooms in at the first turn, which cuts off the end of the corridor.
+  await samPage.getByRole('button', { name: 'Show the whole battlefield' }).click();
   await sleep(1500);
   await snap(samPage, 'grid-battle');
 
   // The referee's lens shows a hit point bar over every goblin.
-  await ruthPage.getByRole('heading', { name: /^Round 1/ }).waitFor();
+  await ruthPage.getByRole('button', { name: "End Flarg's turn" }).waitFor();
   await sleep(1200);
   await snap(ruthPage, 'grid-lens');
 
@@ -1161,26 +1182,6 @@ async function playTheGrid() {
   await phonePage.getByRole('button', { name: 'Show the whole battlefield' }).click();
   await sleep(1200);
   await snap(phonePage, 'grid-phone');
-
-  // Mazpar aims the wand. The cursor goes to the far goblin, and the board shades what the fireball covers.
-  await theoPage
-    .getByRole('button', { name: /^Mazpar/ })
-    .first()
-    .click();
-  await theoPage.getByRole('button', { name: /^Use / }).click();
-  // Using the wand in the movement phase ends that phase for the whole party, so the table asks first.
-  await theoPage
-    .getByRole('alertdialog', { name: 'End the movement phase?' })
-    .getByRole('button', { name: 'Use' })
-    .click();
-  await theoPage.getByRole('heading', { name: /^Aim / }).waitFor();
-  await cursorUntil(theoPage, 'ArrowUp', /Catches Goblin 1, Goblin 2, and Goblin 3\./);
-  await theoPage
-    .getByText(/^Catches Goblin 1, Goblin 2, and Goblin 3\./)
-    .first()
-    .waitFor();
-  await sleep(800);
-  await snap(theoPage, 'grid-area');
 }
 
 /**
