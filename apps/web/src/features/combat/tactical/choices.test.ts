@@ -347,7 +347,7 @@ describe('the sentences that say what Enter does', () => {
     });
     const out = choicesAt(turn, at({ cell: [-1, 3], exitEdge: '0,3:west' }), [], party);
     expect(out.map((choice) => choice.kind)).toEqual(['exit']);
-    expect(enterSentence(enterChoice(out), 'Brenna', ctx)).toBe('Enter takes Brenna out of the battle.');
+    expect(enterSentence(enterChoice(out), 'Brenna', ctx)).toBe('Press Enter to try this exit.');
     const body = choicesAt(
       turn,
       at({ square: [3, 3], cell: [3, 3] }),

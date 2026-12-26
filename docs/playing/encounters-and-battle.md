@@ -142,11 +142,12 @@ The turn panel shows, from top to bottom:
 
 1. **The character's card:** The name, the class and level, a hit point bar, its conditions, and badges for what the character declared.
 2. **A move hint:** "Select a highlighted square to move." When a move ends next to an enemy, the hint adds "A move ends next to an enemy." A character who can't move shows the game's reason instead. Once the party's turn has passed the movement phase, the panel shows no hint, because the order strip shows the phase.
-3. **Attacks:** One button for each target the game accepts.
-4. **Magic and items:** One button for each spell, scroll, wand, potion, flask, or other item use the game accepts, and **Turn undead** and **Wake** where they apply.
-5. **Other actions:** You can **Hide in shadows**, use a door or exit, **Strike a body**, **Give an item** or **Ready an item** when the turn allows it. **Ready an item** lists items in your pack and shows what you put away for each. If you can't ready an item, its row shows why. If the same reason rules out every item, as when you cast a spell, the button stays unavailable. Choosing an item here ends your turn.
+3. **Exits:** One button for each exit the character can try to reach.
+4. **Attacks:** One button for each target the game accepts.
+5. **Magic and items:** One button for each spell, scroll, wand, potion, flask, or other item use the game accepts, and **Turn undead** and **Wake** where they apply.
+6. **Other actions:** You can **Hide in shadows**, use a door, **Strike a body**, **Give an item** or **Ready an item** when the turn allows it. **Ready an item** lists items in your pack and shows what you put away for each. If you can't ready an item, its row shows why. If the same reason rules out every item, as when you cast a spell, the button stays unavailable. Choosing an item here ends your turn.
 
-The turn panel groups actions and exits under **Ends the turn**, below the move hint. While you choose a target for a spell, an item, or a blow, the heading stays above the prompt. If you can only move, you won't see this heading, even if the panel lists items you can't ready. Crossing an exit ends your turn. If an invisible monster blocks the way, you stop short and your turn continues.
+The turn panel groups actions under **Ends the turn**, below the move hint and the exits. While you choose a target for a spell, an item, or a blow, the heading stays above the prompt. If you can only move or try an exit, you won't see this heading, even if the panel lists items you can't ready. Crossing an exit ends your turn. If an invisible monster blocks the way, you stop short and your turn continues.
 
 At a table where **Readying takes an action** is off, **Ready an item** sits on the character's card instead of under **Other actions**. Readying from the card takes no time, so the character keeps their move and their action, and the character stays selected. It's there until the character acts or ends the turn.
 
@@ -213,7 +214,7 @@ Select **Cancel** or press `Esc` to back out of a pick. Using **Turn undead** wh
 
 A character beside a door can open or close it, with **Open the north door** or **Close the north door**, naming the door's side. A locked door opens only for the character who carries its key, and a stuck door stays shut, because nobody forces a door in a battle. A door action ends the turn.
 
-**Leave by the west exit** takes the character out of the battle. The game asks **Leave the battle?** first, because the character takes no further part in it. When every character who can still move has left, the party flees, and the monsters may pursue. When the battlefield has more than one exit on a side, the buttons add where the exit lies on that side, such as **Leave by the west exit (north)**, **(middle)**, or **(south)**. The word comes from all the exits of the battlefield, not only the ones the character can reach this turn, so an exit keeps its word from turn to turn. Focus or point at a button, and the board highlights its square.
+**Leave by the west exit** takes the character out of the battle, unless a monster they can't see blocks the way. The game asks **Leave the battle?** first, because a character who leaves takes no further part in it. On the board, right-click the exit for the same choice, or move the cursor to it and press `Enter`. When every character who can still move has left, the party flees, and the monsters may pursue. When the battlefield has more than one exit on a side, the buttons add where the exit lies on that side, such as **Leave by the west exit (north)**, **(middle)**, or **(south)**. The word comes from all the exits of the battlefield, not only the ones the character can reach this turn, so an exit keeps its word from turn to turn. Focus or point at a button, and the board highlights its square.
 
 ### Take a deserter's or a companion's turn
 

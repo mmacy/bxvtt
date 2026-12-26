@@ -194,6 +194,25 @@ describe('the board in a round', () => {
     });
   });
 
+  it('lists an exit in the menu of a square without saying that it ends the turn', async () => {
+    const { api, snapshot } = round();
+    const preview = snapshot.tactical?.turns['character-0001'];
+    const view = snapshot.game?.view.encounter?.tactical;
+    if (!preview || !view) throw new Error('The fixture has no turn.');
+    view.acting = ['character-0001'];
+    preview.exits = [{ exit: '0,3:west', square: [0, 3], cost: 2, movement_left: 4 }] as never;
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    act(() =>
+      usePickState.getState().openMenu({
+        place: { square: null, cell: [-1, 3], exitEdge: '0,3:west', tokenId: null },
+        at: [0, 0],
+        byPress: false,
+      }),
+    );
+    const menu = await screen.findByRole('menu');
+    expect(Array.from(menu.children, (entry) => entry.textContent)).toEqual(['Leave by the west exit']);
+  });
+
   it('attacks the figure that stands over a body with a click, and lists the body in the menu', async () => {
     const { api, snapshot } = round();
     const preview = snapshot.tactical?.turns['character-0001'];

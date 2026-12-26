@@ -60,7 +60,7 @@ import {
 } from './model';
 import { usePartyInPhases } from './frameHooks';
 import { ENDS_THE_TURN, endsTurn } from './actions';
-import { ActionSections } from './ActionSections';
+import { ActionSections, Exits } from './ActionSections';
 import { keptGuard } from './autoRound';
 import { GuardSelect } from './GuardSelect';
 import { PickPanel } from './PickPanel';
@@ -223,6 +223,7 @@ function Choices({
           {hint}
         </p>
       )}
+      <Exits member={member} preview={preview} />
       {empty && (
         <p className={styles.hint}>
           {describeRejection(

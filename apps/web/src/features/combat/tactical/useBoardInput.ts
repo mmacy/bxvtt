@@ -431,12 +431,14 @@ export function useBoardInput({
     const listed = menuChoices(found, ctx, itemOrder);
     const entriesOf = (picked: typeof listed): MenuEntry[] =>
       picked.map(({ choice, label }) => ({ label, onSelect: () => run(choice) }));
-    const moves = listed.filter(({ choice }) => choice.kind === 'move');
-    const others = listed.filter(({ choice }) => choice.kind !== 'move');
+    // A move leaves the turn open, and so does an exit when a monster that the member can't see blocks the way.
+    const open = ({ choice }: (typeof listed)[number]) => choice.kind === 'move' || choice.kind === 'exit';
+    const ways = listed.filter(open);
+    const others = listed.filter((entry) => !open(entry));
     const entries: MenuEntry[] =
       found.length > 0
         ? [
-            ...entriesOf(moves),
+            ...entriesOf(ways),
             ...(others.length > 0 ? [{ type: 'label', label: ENDS_THE_TURN } as const] : []),
             ...entriesOf(others),
           ]
