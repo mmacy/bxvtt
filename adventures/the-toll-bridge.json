@@ -1274,11 +1274,24 @@
                   "alignment": "neutral",
                   "aware": false,
                   "stance": "indifferent",
-                  "hoard": false
+                  "hoard": false,
+                  "party_aware": true
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "toll_gate",
+                      "state": "gone"
+                    },
+                    "text": "A squat stone arch closes the west end of Crookback Bridge, with a striped pole to bar the road. Nobody sits on the three upturned barrels under the arch. A slate by the pole reads: ONE GOLD A HEAD. NO ARGUING."
+                  }
+                ]
               },
               {
                 "id": "kennel",
@@ -1338,7 +1351,19 @@
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "kennel",
+                      "state": "gone"
+                    },
+                    "text": "Straw, gnawed bones, and the rank smell of animals."
+                  }
+                ]
               },
               {
                 "id": "bunkroom",
@@ -1394,7 +1419,8 @@
                   "alignment": null,
                   "aware": false,
                   "stance": null,
-                  "hoard": false
+                  "hoard": false,
+                  "party_aware": true
                 },
                 "features": [
                   {
@@ -1420,7 +1446,19 @@
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "bunkroom",
+                      "state": "gone"
+                    },
+                    "text": "Six bunks, all of them empty. Boots, dice, and empty wine jugs cover the floor, and a battered sea chest sits under the window."
+                  }
+                ]
               },
               {
                 "id": "counting_room",
@@ -1494,7 +1532,17 @@
                   "aware": false,
                   "stance": "indifferent",
                   "hoard": false,
-                  "description": "The clerk does not look up from his column of figures. The bandit at his shoulder watches your hands."
+                  "description": "The clerk does not look up from his column of figures. The bandit at his shoulder watches your hands.",
+                  "description_when": [
+                    {
+                      "condition": {
+                        "condition_type": "flag_equals",
+                        "key": "bridge.clerk",
+                        "value": "beaten"
+                      },
+                      "text": "The bandit watches your hands."
+                    }
+                  ]
                 },
                 "features": [
                   {
@@ -1616,7 +1664,27 @@
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "counting_room",
+                      "state": "gone"
+                    },
+                    "text": "A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. The chair behind the desk is empty. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "bridge.clerk",
+                      "value": "beaten"
+                    },
+                    "text": "A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. The chair behind the desk is empty, and a bandit with a crossbow stands beside it. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above."
+                  }
+                ]
               },
               {
                 "id": "captains_loft",
@@ -1723,7 +1791,35 @@
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "captains_loft",
+                      "state": "gone"
+                    },
+                    "text": "The top room of the toll tower, with arrow slits on four sides and a view down the whole gorge. Mag Corrie, who called herself captain of the bridge, furnished it with a stolen carpet and a curtained bed."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "bridge.captain",
+                      "value": "beaten"
+                    },
+                    "text": "The top room of the toll tower, with arrow slits on four sides and a view down the whole gorge. Mag Corrie, who called herself captain of the bridge, furnished it with a stolen carpet and a curtained bed. Her bodyguard, a huge bare-chested man with a meat cleaver, is still here."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "bridge.bodyguard",
+                      "value": "beaten"
+                    },
+                    "text": "The top room of the toll tower, with arrow slits on four sides and a view down the whole gorge. Mag Corrie, who calls herself captain of the bridge, wears a mail shirt even in bed and has furnished it with a stolen carpet and a curtained bed."
+                  }
+                ]
               },
               {
                 "id": "east_gatehouse",
@@ -1779,11 +1875,32 @@
                   "alignment": null,
                   "aware": false,
                   "stance": null,
-                  "hoard": false
+                  "hoard": false,
+                  "party_aware": true
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "east_gatehouse",
+                      "state": "gone"
+                    },
+                    "text": "The rusted portcullis at the east end of the bridge stands raised, worked from this room by a great winch."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "bridge.portcullis",
+                      "value": "raised"
+                    },
+                    "text": "The rusted portcullis at the east end of the bridge stands raised, worked from this room by a great winch. The bandit on watch was dozing by the winch with a crossbow across his knees."
+                  }
+                ]
               },
               {
                 "id": "far_road",
@@ -2030,7 +2147,19 @@
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "shingle_beach",
+                      "state": "gone"
+                    },
+                    "text": "A beach of grey stones under the west end of the gorge, strewn with driftwood and with what is left of travellers who would not pay. A goat path climbs the cliff to the road above."
+                  }
+                ]
               }
             ],
             "features": [],
@@ -2391,11 +2520,24 @@
                   "alignment": null,
                   "aware": false,
                   "stance": null,
-                  "hoard": false
+                  "hoard": false,
+                  "party_aware": true
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 2,
+                      "area_id": "pier_undercroft",
+                      "state": "gone"
+                    },
+                    "text": "A dark chamber inside the central pier of the bridge, reached by an iron ladder from the deck. The river roars somewhere below. Bat droppings make the floor treacherous."
+                  }
+                ]
               },
               {
                 "id": "smugglers_hole",
@@ -2466,7 +2608,8 @@
                       "affects": "triggerer",
                       "sprung_text": "The wire pulls taut, a bowstring snaps behind the bundle, and iron hisses out of the crack.",
                       "found_text": "The wire runs back to a small crossbow wedged in the crack and aimed at whoever opens the bundle."
-                    }
+                    },
+                    "description_emptied": "The oilcloth lies open on the shelf, with nothing left in it."
                   }
                 ],
                 "trap": null,
@@ -3135,6 +3278,35 @@
         }
       },
       {
+        "id": "bodyguard_falls",
+        "when": {
+          "pattern_type": "monster_defeated",
+          "template_id": "mags_bodyguard"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "bridge.bodyguard",
+            "value": "beaten"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
         "id": "gate_surrenders",
         "when": {
           "pattern_type": "area_entered",
@@ -3147,6 +3319,13 @@
             "condition_type": "flag_equals",
             "key": "bridge.captain",
             "value": "beaten"
+          },
+          {
+            "condition_type": "keyed_group",
+            "dungeon_id": "bridge",
+            "level_number": 1,
+            "area_id": "toll_gate",
+            "state": "present"
           }
         ],
         "repeatable": false,
@@ -3156,6 +3335,13 @@
             "source": null,
             "outcome": "parley",
             "resolve_area": true
+          },
+          {
+            "command_type": "resolve_area",
+            "source": null,
+            "dungeon_id": "bridge",
+            "level_number": 1,
+            "area_id": "toll_gate"
           }
         ],
         "narrative": {

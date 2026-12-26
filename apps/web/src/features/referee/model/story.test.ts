@@ -52,10 +52,16 @@ describe('flagCatalog', () => {
   it('lists every flag of The Drowned Bell by key, each with its values and what uses them', () => {
     const flags = flagCatalog(adventure, gates, []);
     expect(flags.map((f) => f.key)).toEqual([
+      'priory.altar',
+      'priory.coffin',
       'priory.gashnak',
+      'priory.hand',
+      'priory.niche',
       'priory.pilgrim',
       'priory.prior',
       'priory.sluice',
+      'priory.tongue',
+      'priory.vestment_chest',
       'quest.bell',
     ]);
     const sluice = entry(flags, 'priory.sluice');

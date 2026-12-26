@@ -21,12 +21,19 @@ import {
   section,
   transition,
   trap,
+  trapState,
   valuable,
   wanderingTable,
 } from '../tools/lib.mjs';
 import { named } from './named-monsters.mjs';
 
 const DUNGEON = 'priory';
+
+// Each of these texts holds in two states: once the creature is beaten, and once a referee clears the room.
+const GASHNAK_GONE =
+  'A cramped room with a real bed and a carved chair. This was the cell of Gashnak One-Ear, the hobgoblin who led the Red Thumbs. An iron-bound chest stands at the foot of the bed.';
+const HOARD_UNGUARDED =
+  'Rotten bags lie in the black water beside the bell, and a round shield shows under the surface.';
 
 // Level 1: the undercroft beneath the ruined cloister.
 const level1 = new LevelBuilder({
@@ -150,6 +157,12 @@ level1
     name: 'Guardroom',
     description:
       'Straw pallets, a cookfire built from broken pews, and a war banner nailed to the wall: a red thumbprint on grey sacking. The goblins who call themselves the Red Thumbs keep a watch here, when they remember to. Doors lead north and east.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 1, 'guardroom', 'gone'),
+        text: 'Straw pallets, a cookfire built from broken pews, and a war banner nailed to the wall: a red thumbprint on grey sacking. The goblins of the Red Thumbs kept a watch here, when they remembered to. Doors lead north and east.',
+      },
+    ],
     referee_notes:
       "At the far end of the passage east of this room, a secret door opens into the warden's cell. It is the goblins' bolt-hole.",
     encounter: monsters([['goblin', 2]]),
@@ -175,6 +188,12 @@ level1
     name: 'Chapel of Saint Corvane',
     description:
       'A narrow chapel that the looters never reached. Dust lies thick on the altar, and two silver candlesticks still stand on it. Above the altar, an empty niche in the shape of a raised hand is lined with faded blue velvet.',
+    description_when: [
+      {
+        condition: flagEquals('priory.altar', 'emptied'),
+        text: 'A narrow chapel that the looters never reached. Dust lies thick on the altar. Above the altar, an empty niche in the shape of a raised hand is lined with faded blue velvet.',
+      },
+    ],
     referee_notes:
       'The looters never found the secret door from the chapter house. The bronze doors on the south side open to any holy water poured into the font, including a vial bought in town. The empty niche above the altar held the Hand of Saint Corvane before the flood.',
     features: [
@@ -185,10 +204,11 @@ level1
           'The two stoppered flasks hold holy water. The clay bottle in the altar cloth holds the potion of healing.',
         description:
           'Two silver candlesticks stand on the altar beside two small stoppered flasks and a clay bottle wrapped in an altar cloth.',
+        description_emptied: 'A crumpled altar cloth lies on the bare altar.',
         item_ids: ['holy_water', 'holy_water'],
         magic_item_ids: ['potion_of_healing'],
         valuables: [
-          valuable('jewellery', 'Silver altar candlestick', 60, 20),
+          valuable('jewellery', 'Silver altar candlestick', 60, 20, undefined, 'altar_candlestick'),
           valuable('jewellery', 'Silver altar candlestick', 60, 20),
         ],
       },
@@ -207,6 +227,12 @@ level1
     name: 'Kitchen',
     description:
       'Two great bread ovens gape in the south wall. The floor is littered with cracked crocks and the empty husks of beetles. Something deep in the ovens gives off a steady red glow.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 1, 'kitchen', 'gone'),
+        text: 'Two great bread ovens gape in the south wall. The floor is littered with cracked crocks and the empty husks of beetles. The ovens are dark.',
+      },
+    ],
     encounter: monsters([['fire_beetle', 2]]),
   })
   .area('S', {
@@ -230,12 +256,19 @@ level1
     name: 'Dorter',
     description:
       "The brothers' sleeping hall is now the goblins' den. Stolen nets, fish bones, and sour bedding fill the alcoves, and red thumbprints are daubed along the walls at goblin height.",
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 1, 'dorter', 'gone'),
+        text: "The goblins made their den in the brothers' sleeping hall. Stolen nets, fish bones, and sour bedding fill the alcoves, and red thumbprints are daubed along the walls at goblin height.",
+      },
+    ],
     encounter: monsters([['goblin', 4]]),
     features: [
       {
         id: 'goblin_loot',
         kind: 'treasure_cache',
         description: 'A greasy sack lies knotted shut in the deepest alcove. It clinks when you nudge it.',
+        description_emptied: 'A greasy sack lies open and empty in the deepest alcove.',
         coins: { sp: 340, cp: 600 },
       },
     ],
@@ -245,6 +278,16 @@ level1
     name: "Warden's cell",
     description:
       'A cramped room with a real bed and a carved chair. Gashnak One-Ear, the hobgoblin who leads the Red Thumbs, keeps his best plunder here. An iron-bound chest stands at the foot of the bed.',
+    description_when: [
+      {
+        condition: flagEquals('priory.gashnak', 'dead'),
+        text: GASHNAK_GONE,
+      },
+      {
+        condition: keyedGroup(DUNGEON, 1, 'wardens_cell', 'gone'),
+        text: GASHNAK_GONE,
+      },
+    ],
     referee_notes:
       "While his goblins can see him, Gashnak offers no terms. Alone and hurt, he bargains: he offers the iron key from his chest, which he can't use, for his life. Osric Penn, a pilgrim, lies roped and gagged under the bed. He joins the party when Gashnak dies. If the party finds him while Gashnak lives, add him to the party yourself.",
     encounter: monsters([
@@ -258,6 +301,8 @@ level1
         referee_notes:
           "The key's bow is shaped like a bell. It opens the iron-banded oak door with the bell-shaped keyhole on level 2.",
         description: 'A heavy hasp holds the lid shut, and blade marks score the iron around it.',
+        description_emptied:
+          'The lid stands open on an empty chest, and blade marks score the iron around its hasp.',
         item_ids: ['priors_iron_key'],
         coins: { gp: 120, ep: 40 },
         valuables: [valuable('gem', 'Moonstone', 50)],
@@ -270,6 +315,12 @@ level1
     name: 'Scriptorium',
     description:
       'Writing desks stand in rows under a ceiling that has partly fallen in. Loose blocks hang over the room, held up by roots from the ground above. Torn pages lie pasted to the floor by damp.',
+    description_when: [
+      {
+        condition: trapState(DUNGEON, 1, 'scriptorium', 'sprung'),
+        text: 'Writing desks stand in rows under a ceiling that has partly fallen in. The loose blocks lie among the desks where they fell, and torn roots hang from the ground above. Torn pages lie pasted to the floor by damp.',
+      },
+    ],
     referee_notes:
       "The loose blocks are the room's trap. When it springs, they fall on the first character in the marching order. The pages on the floor are the priory's accounts, ruined by damp and worth nothing.",
     trap: trap({
@@ -287,6 +338,8 @@ level1
         kind: 'treasure_cache',
         description:
           'Under a fallen desk lies a psalter with covers of gilded silver. The pages are ruined, but the covers are worth something.',
+        description_emptied:
+          'Under a fallen desk lie the ruined pages of a psalter, stripped of their covers.',
         valuables: [valuable('jewellery', 'Pair of gilt psalter covers', 80, 30)],
       },
     ],
@@ -296,14 +349,21 @@ level1
     name: 'Well chamber',
     description:
       'A round chamber built around a wide stone well. Cold air rises from the shaft, and the walls are streaked white with droppings. Leathery things hang in clusters from the vault.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 1, 'well_chamber', 'gone'),
+        text: 'A round chamber built around a wide stone well. Cold air rises from the shaft, and the walls are streaked white with droppings.',
+      },
+    ],
     referee_notes:
       "The well drops straight to the mere, and nothing climbs out of it. The stuck door in the middle of the east wall opens on a crawl to the Drain Folk's warren, and the kobolds come this way for water.",
-    encounter: monsters([['stirge', 3]]),
+    encounter: monsters([['stirge', 3]], { party_aware: true }),
     features: [
       {
         id: 'stirge_nest',
         kind: 'treasure_cache',
         description: 'In a crack above the well, among bones and feathers, lies a polished bloodstone.',
+        description_emptied: 'Bones and feathers fill a crack above the well.',
         valuables: [valuable('gem', 'Bloodstone', 50)],
       },
     ],
@@ -313,6 +373,12 @@ level1
     name: 'Drain Folk warren',
     description:
       'A low cave dug out of the old drains of the priory and hung with eel traps and drying fish. Small fires smoke in clay pots. The kobolds who live here are thin and frightened, and they watch you with their spears held low.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 1, 'drain_warren', 'gone'),
+        text: 'A low cave dug out of the old drains of the priory and hung with eel traps and drying fish. Small fires smoke in clay pots. The kobolds who lived here are gone.',
+      },
+    ],
     referee_notes:
       "The Drain Folk talk to a party that doesn't attack them at once, and they trade what they know for food or for the goblins' defeat. The hoard is the tribe's savings, scraped from drowned boats over many years.",
     encounter: monsters([['kobold', 6]], {
@@ -391,6 +457,7 @@ level1
         kind: 'treasure_cache',
         referee_notes: 'The scroll is rolled inside a bone case.',
         description: 'A satchel of oiled leather lies on the ledge beyond the crack, its flap buckled shut.',
+        description_emptied: 'A satchel of oiled leather lies on the ledge beyond the crack, open and empty.',
         cell: [1, 7],
         item_ids: ['rope'],
         magic_item_ids: ['spell_scroll_1'],
@@ -502,6 +569,12 @@ level2
     name: "Brothers' crypt",
     description:
       'A long gallery lined from floor to vault with burial niches, three high. Many niches have been broken open from the inside and stand empty. Something rattles in the dark at the far end.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 2, 'brothers_crypt', 'gone'),
+        text: 'A long gallery lined from floor to vault with burial niches, three high. Many niches have been broken open from the inside and stand empty.',
+      },
+    ],
     referee_notes: 'The open niches hold nothing: the brothers were buried with nothing.',
     encounter: monsters([['skeleton', 3]], { stance: 'attacks' }),
   })
@@ -510,6 +583,12 @@ level2
     name: "Founders' tomb",
     description:
       "Three stone coffins stand on a dais under a ceiling painted with stars. Two of the lids have been pushed aside from within. The third coffin, carved with an abbot's crook, is still sealed.",
+    description_when: [
+      {
+        condition: flagEquals('priory.coffin', 'opened'),
+        text: "Three stone coffins stand open on a dais under a ceiling painted with stars. Two of the lids have been pushed aside from within. The third coffin is carved with an abbot's crook.",
+      },
+    ],
     referee_notes:
       "The abbot never rose, because lead seals his coffin. The door in the east wall leads to the prior's study, and only the prior's iron key from Gashnak's chest opens it.",
     encounter: monsters([['zombie', 2]], { stance: 'attacks' }),
@@ -520,8 +599,12 @@ level2
         referee_notes:
           'Inside the sealed coffin, a skeleton in rotted vestments wears the gold ring. A purse of old coins lies under its folded hands.',
         description: "The sealed coffin's lid is carved with an abbot's crook, and lead fills its seams.",
+        description_emptied:
+          "The lid, carved with an abbot's crook, lies beside the open coffin. Broken lead hangs from the seams.",
         coins: { gp: 60 },
-        valuables: [valuable('jewellery', "Abbot's gold ring", 150, 0, "the abbot's gold ring")],
+        valuables: [
+          valuable('jewellery', "Abbot's gold ring", 150, 0, "the abbot's gold ring", 'abbots_ring'),
+        ],
       },
     ],
   })
@@ -554,6 +637,12 @@ level2
     name: 'Relic vault',
     description:
       'A small vault walled in blue tile. On a marble shelf sits a casket of silver and crystal, and inside it is a withered hand wrapped in gold wire. A heavy chest stands below the shelf.',
+    description_when: [
+      {
+        condition: flagEquals('priory.hand', 'taken'),
+        text: 'A small vault walled in cracked blue tile. On a marble shelf sits an empty casket of silver and crystal. A heavy chest stands below the shelf.',
+      },
+    ],
     referee_notes:
       "Opening or forcing either door of the vault can spring its trap, a heavy dart from a hole between the tiles. It strikes the first character in the marching order, or the character who forced the door. Opening the casket can spring its own trap, a jet of scalding steam from the pipe in the shelf. Taking the Hand out brings three skeletons, the vault's last guardians, out of the walls. The door in the south wall isn't locked.",
     trap: trap({ kind: 'room', trigger: 'open', damage_dice: '1d8', save: save('wands') }),
@@ -583,6 +672,12 @@ level2
     name: 'Sunken flagstones',
     description:
       'The processional way dips here, and the flagstones sag toward the middle, as if the ground beneath them has washed away.',
+    description_when: [
+      {
+        condition: trapState(DUNGEON, 2, 'sunken_flags', 'sprung'),
+        text: 'The processional way dips here, and the flagstones in the middle have dropped into a shallow pit where the ground beneath them washed away.',
+      },
+    ],
     referee_notes:
       'The ground under the flagstones has washed away. When the trap springs, the floor drops the first character in the marching order into a shallow pit.',
     trap: trap({ kind: 'room', trigger: 'enter', damage_dice: '1d4', fall_feet: 10 }),
@@ -592,6 +687,12 @@ level2
     name: 'Midden',
     description:
       'A reeking pit under the refectory, where the brothers threw their kitchen waste. A square of grey light shows high overhead. Long-bodied things move through the refuse.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 2, 'midden', 'gone'),
+        text: 'A reeking pit under the refectory, where the brothers threw their kitchen waste. A square of grey light shows high overhead.',
+      },
+    ],
     referee_notes:
       'A party that comes down the trapdoor from the refectory lands here, in the refuse among the centipedes.',
     encounter: monsters([['centipede_giant', 2]]),
@@ -601,6 +702,12 @@ level2
     name: 'Cistern',
     description:
       'A vaulted cistern flooded knee-deep with black water. The floor is slimy underfoot, and a broken chute high in the north wall drips into the pool. Big pale shapes float at the surface, watching you.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 2, 'cistern', 'gone'),
+        text: 'A vaulted cistern flooded knee-deep with black water. The floor is slimy underfoot, and a broken chute high in the north wall drips into the pool.',
+      },
+    ],
     referee_notes:
       'The chute from the broken stair drops into this pool. The locked gate in the west wall opens when the sluice runs.',
     encounter: monsters([['toad_giant', '1d3']]),
@@ -609,6 +716,7 @@ level2
         id: 'drowned_purse',
         kind: 'treasure_cache',
         description: 'A purse lies on the bottom of the cistern, its strings still knotted.',
+        description_emptied: 'An empty purse lies on the bottom of the cistern, its strings loose.',
         coins: { sp: 200 },
       },
     ],
@@ -618,6 +726,12 @@ level2
     name: 'Sluice room',
     description:
       'A great wooden winch fills this room. Its chains run down through a slot in the floor, and you can hear water moving below. The iron pawl that holds the winch is rusted almost through.',
+    description_when: [
+      {
+        condition: flagEquals('priory.sluice', 'open'),
+        text: 'A great wooden winch fills this room. Its chains have run out through a slot in the floor, and you can hear water moving below. The iron pawl that held the winch has snapped.',
+      },
+    ],
     referee_notes:
       "The sluice runs the moment the party walks in: the rotten pawl gives way, the flooded stair drains, and the gate to the cistern opens. The party can't stop it or undo it.",
   })
@@ -633,6 +747,12 @@ level2
     name: 'Flooded stair',
     description:
       'A square landing at the head of a stair that goes down into black water. The water stands level with the top step and never ripples. Tide marks on the walls show where it once stood higher, and lower.',
+    description_when: [
+      {
+        condition: flagEquals('priory.sluice', 'open'),
+        text: 'A square landing at the head of a stair that goes down into the dark. The water has drained away, and weed hangs from the wet walls. Tide marks show how high the water once stood.',
+      },
+    ],
     referee_notes:
       'This is the stair to the Drowned Belfry, flooded to the roof. It stays full until the sluice runs, and nobody can swim down it.',
   })
@@ -641,6 +761,12 @@ level2
     name: 'Gnawed niche',
     description:
       'A low burial chamber that stinks of rot. Bones lie cracked open and sucked clean. Coins glint among them.',
+    description_when: [
+      {
+        condition: flagEquals('priory.niche', 'emptied'),
+        text: 'A low burial chamber that stinks of rot. Bones lie cracked open and sucked clean.',
+      },
+    ],
     referee_notes:
       "The ghoul isn't a brother of the priory. The bell doesn't call it, and it doesn't crumble when the prior falls. It came for the dead and stayed to feed.",
     encounter: monsters([['ghoul', 1]]),
@@ -649,9 +775,10 @@ level2
         id: 'gnawed_bones',
         kind: 'treasure_cache',
         description: "Among the bones: scattered gold, a sapphire, and a dagger whose blade hasn't rusted.",
+        description_emptied: 'The bones are cracked and sucked clean, and nothing glints among them.',
         coins: { gp: 150 },
         magic_item_ids: ['dagger_plus_1'],
-        valuables: [valuable('gem', 'Sapphire', 100)],
+        valuables: [valuable('gem', 'Sapphire', 100, 0, undefined, 'niche_sapphire')],
       },
     ],
   })
@@ -735,6 +862,7 @@ level2
     kind: 'treasure_cache',
     cell: [22, 8],
     description: 'A dead goblin lies curled in the passage with a pouch still tied at its belt.',
+    description_emptied: 'A dead goblin lies curled in the passage with an empty pouch at its belt.',
     coins: { sp: 30 },
   })
   .transition({
@@ -785,21 +913,39 @@ level3
     name: 'Foot of the flooded stair',
     description:
       'The stair ends in a chamber still ankle-deep in water. Weed and drowned rushes cling to every surface. You can hear the bell clearly now, slow and patient, somewhere to the south.',
+    description_when: [
+      {
+        condition: flagEquals('priory.prior', 'laid_to_rest'),
+        text: 'The stair ends in a chamber still ankle-deep in water. Weed and drowned rushes cling to every surface. The bell to the south is silent.',
+      },
+    ],
   })
   .area('N', {
     id: 'drowned_nave',
     name: 'Drowned nave',
     description:
       'The lower church of the priory, sunk when the tower fell. Water stands knee-deep between thick pillars. Pews float upside down, and robed figures stand among them in the water, motionless, facing the altar.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 3, 'drowned_nave', 'gone'),
+        text: 'The lower church of the priory, sunk when the tower fell. Water stands knee-deep between thick pillars, and pews float upside down in it.',
+      },
+    ],
     referee_notes:
       'The robed figures are drowned brothers. They stand facing the altar until the party comes in, then turn and wade toward the party.',
-    encounter: monsters([['zombie', 3]], { stance: 'attacks' }),
+    encounter: monsters([['zombie', 3]], { stance: 'attacks', party_aware: true }),
   })
   .area('C', {
     id: 'sacristy',
     name: 'Sacristy',
     description:
       'The vestry where the priests robed for the lower church. A tall chest of carved oak stands against the wall, its doors swollen shut. Moths have eaten the vestments that hang beside it.',
+    description_when: [
+      {
+        condition: flagEquals('priory.vestment_chest', 'opened'),
+        text: 'The vestry where the priests robed for the lower church. A tall chest of carved oak stands open against the wall. Moths have eaten the vestments that hang beside it.',
+      },
+    ],
     features: [
       {
         id: 'vestment_chest',
@@ -807,9 +953,10 @@ level3
         referee_notes:
           'The contents lie under folded altar linen. The gold is in a bag, and the mace is flanged and wrapped in oilcloth.',
         description: "The chest's doors are swollen in their frames, and its hinges are crusted green.",
+        description_emptied: "The chest's swollen doors hang open, and its hinges are crusted green.",
         coins: { gp: 100 },
         magic_item_ids: ['mace_plus_1'],
-        valuables: [valuable('jewellery', 'Silver chalice', 250, 10)],
+        valuables: [valuable('jewellery', 'Silver chalice', 250, 10, undefined, 'sacristy_chalice')],
         trap: trap({
           kind: 'treasure',
           trigger: 'open',
@@ -882,6 +1029,20 @@ level3
     name: 'The bell pit',
     description:
       'The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age, her tongue still hanging inside her. Robed shapes stand around her in the water, and one of them wears the silver chain of a prior.',
+    description_when: [
+      {
+        condition: flagEquals('priory.tongue', 'taken'),
+        text: 'The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age and empty inside.',
+      },
+      {
+        condition: keyedGroup(DUNGEON, 3, 'bell_pit', 'gone'),
+        text: 'The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age, her tongue still hanging inside her.',
+      },
+      {
+        condition: flagEquals('priory.prior', 'laid_to_rest'),
+        text: 'The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age, her tongue still hanging inside her. Robed shapes stand around her in the water.',
+      },
+    ],
     referee_notes:
       'The prior is ready for the party when it comes in. He fights until he is destroyed, and when he falls, the bell stops for good.',
     encounter: monsters(
@@ -897,6 +1058,7 @@ level3
         kind: 'treasure_cache',
         description:
           "The tongue of the bell, an iron clapper as long as a man's arm, hangs from a rusted staple. It comes free with a hard pull.",
+        description_emptied: 'A rusted staple hangs empty inside the bell.',
         item_ids: ['tongue_of_mercy'],
       },
       {
@@ -906,6 +1068,17 @@ level3
           'The shield has a lantern boss. The chain of office is the one the drowned prior wears.',
         description:
           "Rotten bags lie in the black water at the drowned prior's feet, and a round shield shows under the surface.",
+        description_emptied: 'Empty bags rot in the black water beside the bell.',
+        description_when: [
+          {
+            condition: flagEquals('priory.prior', 'laid_to_rest'),
+            text: HOARD_UNGUARDED,
+          },
+          {
+            condition: keyedGroup(DUNGEON, 3, 'bell_pit', 'gone'),
+            text: HOARD_UNGUARDED,
+          },
+        ],
         coins: { gp: 600, sp: 1000 },
         magic_item_ids: ['shield_plus_1'],
         valuables: [valuable('jewellery', "Prior's chain of office", 400, 20, "the prior's chain of office")],
@@ -1097,6 +1270,14 @@ const triggerSpec = (id, when, consequences, beats, extra = {}) => ({
   narrative: narrative(beats),
   ...extra,
 });
+// A trigger that sets a flag when the party takes an item, or a valuable with an id, and tells nobody.
+const takenSpec = (id, item_id, key, value) =>
+  triggerSpec(
+    id,
+    { pattern_type: 'item_acquired', item_id },
+    [{ command_type: 'set_flag', source: null, key, value }],
+    {},
+  );
 
 const payload = {
   name: 'The Drowned Bell',
@@ -1543,6 +1724,7 @@ const payload = {
           distance_feet: 20,
         },
         { command_type: 'check_loyalty', source: null, member_id: '@retainers', modifier: 0 },
+        { command_type: 'set_flag', source: null, key: 'priory.hand', value: 'taken' },
       ],
       {
         fired:
@@ -1574,6 +1756,13 @@ const payload = {
           'The drowned prior sinks into the black water, and for the first time since you landed, the bell is silent.',
       },
     ),
+    // Each of these five sets a flag that a room's text reads once the party has taken what the room showed. They
+    // have no text, because the players know what they took.
+    takenSpec('altar_emptied', 'altar_candlestick', 'priory.altar', 'emptied'),
+    takenSpec('coffin_opened', 'abbots_ring', 'priory.coffin', 'opened'),
+    takenSpec('niche_emptied', 'niche_sapphire', 'priory.niche', 'emptied'),
+    takenSpec('vestment_chest_opened', 'sacristy_chalice', 'priory.vestment_chest', 'opened'),
+    takenSpec('tongue_taken', 'tongue_of_mercy', 'priory.tongue', 'taken'),
   ],
   // The quest that ends the adventure comes last, so that when one return to town completes
   // several quests, the others pay out before the session ends in victory.

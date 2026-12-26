@@ -12,6 +12,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Rooms in the sample adventures stay true (adventures):** In The Drowned Bell and The Toll at Crookback Bridge, a room no longer describes monsters that have died, fled, or left, treasure the party has taken, or a trap that has sprung. The raised portcullis, the winch, the drained stair, and the silent bell have their own text too. Games that have begun keep the adventure they began with.
+- **Creatures at rest don't surprise the party (adventures):** Where a room's text shows its creatures asleep, dozing, or at rest in plain sight, the party is never surprised by them. The snoring bandits in the bunkroom of The Toll at Crookback Bridge are one example.
+- **The toll collectors leave once Mag Corrie is beaten (adventures):** In The Toll at Crookback Bridge, collectors who had let the party by still sat on their barrels after the journal said that they ran. They now leave the room, as they already did when they were hostile. When they are already gone, the journal no longer says that they throw down their cudgels.
+- **The referee reads what the players read (`@bxvtt/web`):** The **Now** tab and the key show the text that the players see in each room they have entered, and for each thing they know. Before, they showed the adventure's first text, such as candlesticks on an altar that the party had emptied. A room that the party hasn't entered shows the adventure's first text. The adventure module shows the adventure as written.
+
 ## [0.26.0] - 2026-12-24
 
 This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later. The minimums were `bxapi` 0.24.0 and `osrlib` 2.36.0. The file `.bxapi-version` names the release `v0.25.1`. Games that began on an earlier version go on with the rule choices they began with. The changes below apply to them too, unless an entry says otherwise.

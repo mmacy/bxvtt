@@ -98,6 +98,14 @@ export const keyedGroup = (dungeon_id, level_number, area_id, state) => ({
   area_id,
   state,
 });
+// Holds while the party knows the room trap of an area to be `found`, `sprung`, or `removed` (osrlib 2.38.0).
+export const trapState = (dungeon_id, level_number, area_id, state) => ({
+  condition_type: 'trap_state',
+  dungeon_id,
+  level_number,
+  area_id,
+  state,
+});
 
 export function trapEffect(spec = {}) {
   return {
@@ -191,7 +199,9 @@ export function feature(spec) {
 // `phrase` is what the player view calls the piece in the middle of a sentence. Leave it out when the default reads
 // right: osrlib lowers the first letter of `name` and puts `a` or `an` in front. Set it for a proper name
 // ("Ossor's Eye"), for a name that takes `the` (a possessive, such as "the abbot's gold ring"), and for a plural.
-export const valuable = (kind, name, value_gp, weight_coins = 0, phrase = undefined) => ({
+// Set `id` when a trigger or a condition names the piece. No other valuable or item can have the same one.
+export const valuable = (kind, name, value_gp, weight_coins = 0, phrase = undefined, id = undefined) => ({
+  ...(id === undefined ? {} : { id }),
   kind,
   name,
   value_gp,

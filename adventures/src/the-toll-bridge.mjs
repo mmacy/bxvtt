@@ -71,15 +71,27 @@ level
     name: 'Toll gate',
     description:
       'A squat stone arch closes the west end of Crookback Bridge, and a striped pole is lowered across the road. Under the arch, three bandits in odd pieces of armour lounge on upturned barrels with cudgels across their knees. A slate by the pole reads: ONE GOLD A HEAD. NO ARGUING.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 1, 'toll_gate', 'gone'),
+        text: 'A squat stone arch closes the west end of Crookback Bridge, with a striped pole to bar the road. Nobody sits on the three upturned barrels under the arch. A slate by the pole reads: ONE GOLD A HEAD. NO ARGUING.',
+      },
+    ],
     referee_notes:
       'The collectors would rather take a bribe than fight. Once Mag Corrie is beaten, they give up the next time the party comes to the gate.',
-    encounter: monsters([['bandit', 3]], { alignment: 'neutral', stance: 'indifferent' }),
+    encounter: monsters([['bandit', 3]], { alignment: 'neutral', stance: 'indifferent', party_aware: true }),
   })
   .area('K', {
     id: 'kennel',
     name: 'Kennel',
     description:
       'Straw, gnawed bones, and the rank smell of animals. A lean grey wolf, bought as a cub from a trapper and kept hungry ever since, rises out of the straw with its hackles up.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 1, 'kennel', 'gone'),
+        text: 'Straw, gnawed bones, and the rank smell of animals.',
+      },
+    ],
     referee_notes: 'The wolf is starved. Meat thrown to it holds its attention for as long as it eats.',
     encounter: monsters([['normal_wolf', 1]], { stance: 'attacks' }),
   })
@@ -88,7 +100,13 @@ level
     name: 'Bunkroom',
     description:
       'Six bunks, two of them full of snoring bandits. Boots, dice, and empty wine jugs cover the floor, and a battered sea chest sits under the window.',
-    encounter: monsters([['bandit', 2]]),
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 1, 'bunkroom', 'gone'),
+        text: 'Six bunks, all of them empty. Boots, dice, and empty wine jugs cover the floor, and a battered sea chest sits under the window.',
+      },
+    ],
+    encounter: monsters([['bandit', 2]], { party_aware: true }),
     features: [
       {
         id: 'sea_chest',
@@ -106,6 +124,16 @@ level
     name: 'Counting room',
     description:
       'A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. A wizened man in an ink-stained robe sits behind the desk, and a bandit with a crossbow stands at his shoulder. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 1, 'counting_room', 'gone'),
+        text: 'A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. The chair behind the desk is empty. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above.',
+      },
+      {
+        condition: flagEquals('bridge.clerk', 'beaten'),
+        text: 'A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. The chair behind the desk is empty, and a bandit with a crossbow stands beside it. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above.',
+      },
+    ],
     referee_notes:
       "The clerk, Ambrose Tew, is a hedge-wizard. The ledgers name every traveller who paid, and one entry, three weeks old, reads: Aske, miller, refused. Cart in river, box to the captain. The trapdoor drops to the ledge under the arch, and the ladder climbs to the captain's loft. If the party buys him, the bandit goes along with the deal. End the encounter, clear the room, and add Ambrose Tew to the party. The players see him as a normal human while you control him.",
     encounter: monsters(
@@ -117,6 +145,12 @@ level
         stance: 'indifferent',
         description:
           'The clerk does not look up from his column of figures. The bandit at his shoulder watches your hands.',
+        description_when: [
+          {
+            condition: flagEquals('bridge.clerk', 'beaten'),
+            text: 'The bandit watches your hands.',
+          },
+        ],
       },
     ),
     features: [
@@ -165,6 +199,20 @@ level
     name: "Captain's loft",
     description:
       'The top room of the toll tower, with arrow slits on four sides and a view down the whole gorge. Mag Corrie, who calls herself captain of the bridge, wears a mail shirt even in bed and has furnished it with a stolen carpet and a curtained bed. Her bodyguard, a huge bare-chested man with a meat cleaver, never leaves her side.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 1, 'captains_loft', 'gone'),
+        text: 'The top room of the toll tower, with arrow slits on four sides and a view down the whole gorge. Mag Corrie, who called herself captain of the bridge, furnished it with a stolen carpet and a curtained bed.',
+      },
+      {
+        condition: flagEquals('bridge.captain', 'beaten'),
+        text: 'The top room of the toll tower, with arrow slits on four sides and a view down the whole gorge. Mag Corrie, who called herself captain of the bridge, furnished it with a stolen carpet and a curtained bed. Her bodyguard, a huge bare-chested man with a meat cleaver, is still here.',
+      },
+      {
+        condition: flagEquals('bridge.bodyguard', 'beaten'),
+        text: 'The top room of the toll tower, with arrow slits on four sides and a view down the whole gorge. Mag Corrie, who calls herself captain of the bridge, wears a mail shirt even in bed and has furnished it with a stolen carpet and a curtained bed.',
+      },
+    ],
     referee_notes:
       "Mag Corrie bargains for her life once she is hurt, and she lies about where the tolls are. Her bodyguard fights until he drops. Miller Aske's strongbox is in her chest, still locked.",
     encounter: monsters(
@@ -193,9 +241,19 @@ level
     name: 'East gatehouse',
     description:
       'The east end of the bridge is closed by a rusted portcullis, worked from this room by a great winch. A bandit dozes by the winch with a crossbow across his knees.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 1, 'east_gatehouse', 'gone'),
+        text: 'The rusted portcullis at the east end of the bridge stands raised, worked from this room by a great winch.',
+      },
+      {
+        condition: flagEquals('bridge.portcullis', 'raised'),
+        text: 'The rusted portcullis at the east end of the bridge stands raised, worked from this room by a great winch. The bandit on watch was dozing by the winch with a crossbow across his knees.',
+      },
+    ],
     referee_notes:
       'Walking into this room raises and unlocks the east portcullis at once, whatever becomes of the bandit at the winch.',
-    encounter: monsters([['bandit', 1]]),
+    encounter: monsters([['bandit', 1]], { party_aware: true }),
   })
   .area('F', {
     id: 'far_road',
@@ -221,6 +279,12 @@ level
     name: 'Shingle beach',
     description:
       'A beach of grey stones under the west end of the gorge, strewn with driftwood and with what is left of travellers who would not pay. A goat path climbs the cliff to the road above. Something pale and many-legged sits very still among the rocks.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 1, 'shingle_beach', 'gone'),
+        text: 'A beach of grey stones under the west end of the gorge, strewn with driftwood and with what is left of travellers who would not pay. A goat path climbs the cliff to the road above.',
+      },
+    ],
     encounter: monsters([['crab_spider', 1]]),
     features: [
       {
@@ -239,9 +303,15 @@ pier
     name: 'Pier undercroft',
     description:
       'A dark chamber inside the central pier of the bridge, reached by an iron ladder from the deck. The river roars somewhere below. Bats hang in the vault, and their droppings make the floor treacherous.',
+    description_when: [
+      {
+        condition: keyedGroup(DUNGEON, 2, 'pier_undercroft', 'gone'),
+        text: 'A dark chamber inside the central pier of the bridge, reached by an iron ladder from the deck. The river roars somewhere below. Bat droppings make the floor treacherous.',
+      },
+    ],
     referee_notes:
       "Three ways lead out: the iron ladder up to the roadway, the passage in the east wall to the ledge under the arch, and a secret door in the west wall to the smugglers' hole.",
-    encounter: monsters([['giant_bat', 2]]),
+    encounter: monsters([['giant_bat', 2]], { party_aware: true }),
   })
   .area('S', {
     id: 'smugglers_hole',
@@ -258,6 +328,7 @@ pier
           'A small crossbow is fixed behind the bundle and aimed outward. Opening the bundle fires it.',
         description:
           'An oilcloth bundle sits on the shelf, tied with wire that runs back into a crack in the stone.',
+        description_emptied: 'The oilcloth lies open on the shelf, with nothing left in it.',
         coins: { gp: 75 },
         valuables: [valuable('gem', 'Piece of amber', 100)],
         magic_item_ids: ['potion_of_healing'],
@@ -762,12 +833,32 @@ const payload = {
       consequences: [{ command_type: 'set_flag', source: null, key: 'bridge.clerk', value: 'beaten' }],
       narrative: narrative(),
     },
+    // The loft's text reads this flag when Mag is left without her bodyguard. It has no text of its own either.
+    {
+      id: 'bodyguard_falls',
+      when: { pattern_type: 'monster_defeated', template_id: 'mags_bodyguard' },
+      conditions: [],
+      repeatable: false,
+      consequences: [{ command_type: 'set_flag', source: null, key: 'bridge.bodyguard', value: 'beaten' }],
+      narrative: narrative(),
+    },
     {
       id: 'gate_surrenders',
       when: areaEntered('toll_gate'),
-      conditions: [flagEquals('bridge.captain', 'beaten')],
+      // Collectors who are dead or gone can't throw down their cudgels.
+      conditions: [flagEquals('bridge.captain', 'beaten'), keyedGroup(DUNGEON, 1, 'toll_gate', 'present')],
       repeatable: false,
-      consequences: [{ command_type: 'end_encounter', source: null, outcome: 'parley', resolve_area: true }],
+      consequences: [
+        { command_type: 'end_encounter', source: null, outcome: 'parley', resolve_area: true },
+        // Collectors who parted calmly from the party open no encounter, so there is none to end.
+        {
+          command_type: 'resolve_area',
+          source: null,
+          dungeon_id: DUNGEON,
+          level_number: 1,
+          area_id: 'toll_gate',
+        },
+      ],
       narrative: narrative({
         fired:
           'The toll collectors give up without a fight. Their encounter ends and the gate is clear for good.',

@@ -54,6 +54,8 @@ function record(partial: Partial<PlayRecord> = {}): PlayRecord {
     alertedAreas: none,
     explored: none,
     doors: {},
+    areaTexts: new Map(),
+    featureTexts: new Map(),
     ...partial,
   };
 }

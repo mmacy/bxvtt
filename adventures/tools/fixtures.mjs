@@ -9,6 +9,7 @@ import {
   hasItem,
   monsters,
   narrative,
+  valuable,
   wanderingTable,
 } from './lib.mjs';
 
@@ -263,6 +264,20 @@ export const hiddenAndCounted = () =>
         objective('take_water', { pattern_type: 'item_acquired', item_id: 'holy_water' }),
       ]),
     ],
+  });
+
+// A valuable with an id of its own, in a cache, and a trigger that waits for the party to take it.
+export const valuableTaken = () =>
+  adventure('Valuable taken', {
+    hallFeatures: [
+      {
+        id: 'shelf',
+        kind: 'treasure_cache',
+        description: 'A stone shelf.',
+        valuables: [valuable('jewellery', 'Brass cup', 10, 0, undefined, 'brass_cup')],
+      },
+    ],
+    triggers: [trigger('cup_taken', { pattern_type: 'item_acquired', item_id: 'brass_cup' })],
   });
 
 const featureUsed = (feature_id) => ({

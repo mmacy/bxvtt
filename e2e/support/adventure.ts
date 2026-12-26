@@ -69,3 +69,22 @@ export function adventureFile({ name = 'The Lantern in the Reeds', ...rest }: Ad
   };
   return JSON.stringify({ kind: 'adventure', schema_version: 5, engine_version: '2.36.0', payload });
 }
+
+/**
+ * A copy of a dungeon under another ID, to add to the same adventure. The IDs of its valuables are left out, because
+ * an adventure's valuables can't share one.
+ */
+export function copyOfDungeon<T extends { id: string; name: string }>(
+  dungeon: T,
+  id: string,
+  name: string,
+): T {
+  const copy = JSON.parse(
+    JSON.stringify(dungeon, (key, value: unknown) =>
+      key === 'valuables' && Array.isArray(value)
+        ? value.map((valuable: Record<string, unknown>) => ({ ...valuable, id: '' }))
+        : value,
+    ),
+  ) as T;
+  return { ...copy, id, name };
+}

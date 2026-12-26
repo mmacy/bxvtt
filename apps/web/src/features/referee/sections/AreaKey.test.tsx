@@ -2,7 +2,7 @@ import { within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { useTableUi } from '@/app';
-import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { fromRefereeView } from '@/map/model';
 import type { Adventure, AreaSpec } from '../model/adventure';
@@ -28,10 +28,14 @@ function area(areas: AreaSpec[], id: string): AreaSpec {
 /** The panel loads an adventure once per game, so each render plays a game of its own. */
 let games = 0;
 
-async function renderKey(adventure: Adventure) {
+async function renderKey(
+  adventure: Adventure,
+  edit: (game: NonNullable<Snapshot['game']>) => void = () => {},
+) {
   const api = refereeApi();
   api.getAdventureDocument.mockResolvedValue(adventure as unknown as Record<string, unknown>);
   const snapshot = fixtureSnapshot('exploring', 'referee');
+  if (snapshot.game) edit(snapshot.game);
   if (snapshot.game) snapshot.game.session_id = `key-${(games += 1)}`;
   const rendered = renderWithTable(<SectionAlone section={AreaKey} />, { snapshot, api });
   const view = within(rendered.container);
@@ -132,6 +136,20 @@ describe('the Key tab’s find', () => {
       'Édouard',
       'larder',
     ]);
+  });
+
+  it('finds a room by the text its players read, and not by a text that no longer holds', async () => {
+    const { user, field, view } = await renderKey(bellWith(), (game) => {
+      const stair = game.view.explored[0]?.areas.find((a) => a.id === 'gatehouse_stair');
+      if (!stair) throw new Error('The fixture lacks the stair.');
+      stair.description = 'Brass lamps burn on the clear steps.';
+    });
+    await user.type(field, 'brass lamps');
+    expect(roomHeadings(view)).toHaveLength(1);
+    expect(view.getByText(/burn on the clear steps/)).toBeVisible();
+    await user.clear(field);
+    await user.type(field, 'roofless');
+    expect(roomHeadings(view)).toEqual([]);
   });
 
   it('matches a straight apostrophe to a curly one', async () => {

@@ -24,7 +24,7 @@ import { doorRow, openScene, restCard, scenePanel } from './support/map';
 
 /** The seed for each character's ability roll, chosen so each class qualifies with useful scores. */
 const ROLLS = { Flarg: 56, Clarence: 34, Mazpar: 27, Elfy: 9 } as const;
-const SESSION_SEED = 1981;
+const SESSION_SEED = 1987;
 
 interface WizardChoices {
   name: keyof typeof ROLLS;

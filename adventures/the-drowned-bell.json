@@ -2824,7 +2824,19 @@
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "guardroom",
+                      "state": "gone"
+                    },
+                    "text": "Straw pallets, a cookfire built from broken pews, and a war banner nailed to the wall: a red thumbprint on grey sacking. The goblins of the Red Thumbs kept a watch here, when they remembered to. Doors lead north and east."
+                  }
+                ]
               },
               {
                 "id": "chapter_house",
@@ -3072,6 +3084,7 @@
                     },
                     "valuables": [
                       {
+                        "id": "altar_candlestick",
                         "kind": "jewellery",
                         "name": "Silver altar candlestick",
                         "value_gp": 60,
@@ -3084,11 +3097,22 @@
                         "weight_coins": 20
                       }
                     ],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "A crumpled altar cloth lies on the bare altar."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.altar",
+                      "value": "emptied"
+                    },
+                    "text": "A narrow chapel that the looters never reached. Dust lies thick on the altar. Above the altar, an empty niche in the shape of a raised hand is lined with faded blue velvet."
+                  }
+                ]
               },
               {
                 "id": "refectory",
@@ -3356,7 +3380,19 @@
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "kitchen",
+                      "state": "gone"
+                    },
+                    "text": "Two great bread ovens gape in the south wall. The floor is littered with cracked crocks and the empty husks of beetles. The ovens are dark."
+                  }
+                ]
               },
               {
                 "id": "cellarers_store",
@@ -3613,11 +3649,24 @@
                       "cp": 600
                     },
                     "valuables": [],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "A greasy sack lies open and empty in the deepest alcove."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "dorter",
+                      "state": "gone"
+                    },
+                    "text": "The goblins made their den in the brothers' sleeping hall. Stolen nets, fish bones, and sour bedding fill the alcoves, and red thumbprints are daubed along the walls at goblin height."
+                  }
+                ]
               },
               {
                 "id": "wardens_cell",
@@ -3771,11 +3820,32 @@
                         "manual": null
                       },
                       "affects": "triggerer"
-                    }
+                    },
+                    "description_emptied": "The lid stands open on an empty chest, and blade marks score the iron around its hasp."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.gashnak",
+                      "value": "dead"
+                    },
+                    "text": "A cramped room with a real bed and a carved chair. This was the cell of Gashnak One-Ear, the hobgoblin who led the Red Thumbs. An iron-bound chest stands at the foot of the bed."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "wardens_cell",
+                      "state": "gone"
+                    },
+                    "text": "A cramped room with a real bed and a carved chair. This was the cell of Gashnak One-Ear, the hobgoblin who led the Red Thumbs. An iron-bound chest stands at the foot of the bed."
+                  }
+                ]
               },
               {
                 "id": "scriptorium",
@@ -3897,7 +3967,8 @@
                         "weight_coins": 30
                       }
                     ],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "Under a fallen desk lie the ruined pages of a psalter, stripped of their covers."
                   }
                 ],
                 "trap": {
@@ -3924,7 +3995,19 @@
                   "sprung_text": "Roots tear overhead, and the loose blocks come down.",
                   "found_text": "The roots that hold the loose blocks have rotted almost through. One heavy step beneath them would bring the blocks down."
                 },
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "trap_state",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "scriptorium",
+                      "state": "sprung"
+                    },
+                    "text": "Writing desks stand in rows under a ceiling that has partly fallen in. The loose blocks lie among the desks where they fell, and torn roots hang from the ground above. Torn pages lie pasted to the floor by damp."
+                  }
+                ]
               },
               {
                 "id": "well_chamber",
@@ -3980,7 +4063,8 @@
                   "alignment": null,
                   "aware": false,
                   "stance": null,
-                  "hoard": false
+                  "hoard": false,
+                  "party_aware": true
                 },
                 "features": [
                   {
@@ -4006,11 +4090,24 @@
                         "weight_coins": 0
                       }
                     ],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "Bones and feathers fill a crack above the well."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "well_chamber",
+                      "state": "gone"
+                    },
+                    "text": "A round chamber built around a wide stone well. Cold air rises from the shaft, and the walls are streaked white with droppings."
+                  }
+                ]
               },
               {
                 "id": "drain_warren",
@@ -4212,7 +4309,19 @@
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 1,
+                      "area_id": "drain_warren",
+                      "state": "gone"
+                    },
+                    "text": "A low cave dug out of the old drains of the priory and hung with eel traps and drying fish. Small fires smoke in clay pots. The kobolds who lived here are gone."
+                  }
+                ]
               },
               {
                 "id": "night_stair",
@@ -4330,7 +4439,8 @@
                       "cp": 0
                     },
                     "valuables": [],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "A satchel of oiled leather lies on the ledge beyond the crack, open and empty."
                   }
                 ],
                 "trap": {
@@ -6857,7 +6967,19 @@
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 2,
+                      "area_id": "brothers_crypt",
+                      "state": "gone"
+                    },
+                    "text": "A long gallery lined from floor to vault with burial niches, three high. Many niches have been broken open from the inside and stand empty."
+                  }
+                ]
               },
               {
                 "id": "founders_tomb",
@@ -6977,6 +7099,7 @@
                     },
                     "valuables": [
                       {
+                        "id": "abbots_ring",
                         "kind": "jewellery",
                         "name": "Abbot's gold ring",
                         "value_gp": 150,
@@ -6984,11 +7107,22 @@
                         "phrase": "the abbot's gold ring"
                       }
                     ],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "The lid, carved with an abbot's crook, lies beside the open coffin. Broken lead hangs from the seams."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.coffin",
+                      "value": "opened"
+                    },
+                    "text": "Three stone coffins stand open on a dais under a ceiling painted with stars. Two of the lids have been pushed aside from within. The third coffin is carved with an abbot's crook."
+                  }
+                ]
               },
               {
                 "id": "priors_study",
@@ -7218,7 +7352,17 @@
                   },
                   "affects": "triggerer"
                 },
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.hand",
+                      "value": "taken"
+                    },
+                    "text": "A small vault walled in cracked blue tile. On a marble shelf sits an empty casket of silver and crystal. A heavy chest stands below the shelf."
+                  }
+                ]
               },
               {
                 "id": "sunken_flags",
@@ -7263,7 +7407,19 @@
                   },
                   "affects": "triggerer"
                 },
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "trap_state",
+                      "dungeon_id": "priory",
+                      "level_number": 2,
+                      "area_id": "sunken_flags",
+                      "state": "sprung"
+                    },
+                    "text": "The processional way dips here, and the flagstones in the middle have dropped into a shallow pit where the ground beneath them washed away."
+                  }
+                ]
               },
               {
                 "id": "midden",
@@ -7351,7 +7507,19 @@
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 2,
+                      "area_id": "midden",
+                      "state": "gone"
+                    },
+                    "text": "A reeking pit under the refectory, where the brothers threw their kitchen waste. A square of grey light shows high overhead."
+                  }
+                ]
               },
               {
                 "id": "cistern",
@@ -7470,11 +7638,24 @@
                       "cp": 0
                     },
                     "valuables": [],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "An empty purse lies on the bottom of the cistern, its strings loose."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 2,
+                      "area_id": "cistern",
+                      "state": "gone"
+                    },
+                    "text": "A vaulted cistern flooded knee-deep with black water. The floor is slimy underfoot, and a broken chute high in the north wall drips into the pool."
+                  }
+                ]
               },
               {
                 "id": "sluice_room",
@@ -7566,7 +7747,17 @@
                 "encounter": null,
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.sluice",
+                      "value": "open"
+                    },
+                    "text": "A great wooden winch fills this room. Its chains have run out through a slot in the floor, and you can hear water moving below. The iron pawl that held the winch has snapped."
+                  }
+                ]
               },
               {
                 "id": "fungus_gallery",
@@ -7698,7 +7889,17 @@
                 "encounter": null,
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.sluice",
+                      "value": "open"
+                    },
+                    "text": "A square landing at the head of a stair that goes down into the dark. The water has drained away, and weed hangs from the wet walls. Tide marks show how high the water once stood."
+                  }
+                ]
               },
               {
                 "id": "gnawed_niche",
@@ -7764,17 +7965,29 @@
                     },
                     "valuables": [
                       {
+                        "id": "niche_sapphire",
                         "kind": "gem",
                         "name": "Sapphire",
                         "value_gp": 100,
                         "weight_coins": 0
                       }
                     ],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "The bones are cracked and sucked clean, and nothing glints among them."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.niche",
+                      "value": "emptied"
+                    },
+                    "text": "A low burial chamber that stinks of rot. Bones lie cracked open and sucked clean."
+                  }
+                ]
               },
               {
                 "id": "lower_ossuary",
@@ -8065,7 +8278,8 @@
                   "cp": 0
                 },
                 "valuables": [],
-                "trap": null
+                "trap": null,
+                "description_emptied": "A dead goblin lies curled in the passage with an empty pouch at its belt."
               }
             ],
             "transitions": [
@@ -9648,7 +9862,17 @@
                 "encounter": null,
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.prior",
+                      "value": "laid_to_rest"
+                    },
+                    "text": "The stair ends in a chamber still ankle-deep in water. Weed and drowned rushes cling to every surface. The bell to the south is silent."
+                  }
+                ]
               },
               {
                 "id": "drowned_nave",
@@ -9904,11 +10128,24 @@
                   "alignment": null,
                   "aware": false,
                   "stance": "attacks",
-                  "hoard": false
+                  "hoard": false,
+                  "party_aware": true
                 },
                 "features": [],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 3,
+                      "area_id": "drowned_nave",
+                      "state": "gone"
+                    },
+                    "text": "The lower church of the priory, sunk when the tower fell. Water stands knee-deep between thick pillars, and pews float upside down in it."
+                  }
+                ]
               },
               {
                 "id": "sacristy",
@@ -9986,6 +10223,7 @@
                     },
                     "valuables": [
                       {
+                        "id": "sacristy_chalice",
                         "kind": "jewellery",
                         "name": "Silver chalice",
                         "value_gp": 250,
@@ -10013,11 +10251,22 @@
                         "manual": null
                       },
                       "affects": "party"
-                    }
+                    },
+                    "description_emptied": "The chest's swollen doors hang open, and its hinges are crusted green."
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.vestment_chest",
+                      "value": "opened"
+                    },
+                    "text": "The vestry where the priests robed for the lower church. A tall chest of carved oak stands open against the wall. Moths have eaten the vestments that hang beside it."
+                  }
+                ]
               },
               {
                 "id": "last_refuge",
@@ -10587,7 +10836,8 @@
                       "cp": 0
                     },
                     "valuables": [],
-                    "trap": null
+                    "trap": null,
+                    "description_emptied": "A rusted staple hangs empty inside the bell."
                   },
                   {
                     "id": "priors_hoard",
@@ -10615,7 +10865,28 @@
                         "phrase": "the prior's chain of office"
                       }
                     ],
-                    "trap": null
+                    "trap": null,
+                    "description_when": [
+                      {
+                        "condition": {
+                          "condition_type": "flag_equals",
+                          "key": "priory.prior",
+                          "value": "laid_to_rest"
+                        },
+                        "text": "Rotten bags lie in the black water beside the bell, and a round shield shows under the surface."
+                      },
+                      {
+                        "condition": {
+                          "condition_type": "keyed_group",
+                          "dungeon_id": "priory",
+                          "level_number": 3,
+                          "area_id": "bell_pit",
+                          "state": "gone"
+                        },
+                        "text": "Rotten bags lie in the black water beside the bell, and a round shield shows under the surface."
+                      }
+                    ],
+                    "description_emptied": "Empty bags rot in the black water beside the bell."
                   },
                   {
                     "id": "mercy",
@@ -10637,7 +10908,35 @@
                   }
                 ],
                 "trap": null,
-                "treasure": null
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.tongue",
+                      "value": "taken"
+                    },
+                    "text": "The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age and empty inside."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "priory",
+                      "level_number": 3,
+                      "area_id": "bell_pit",
+                      "state": "gone"
+                    },
+                    "text": "The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age, her tongue still hanging inside her."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "priory.prior",
+                      "value": "laid_to_rest"
+                    },
+                    "text": "The tower fell here and drove its bell through the floor of the church. Mercy lies on her side in a pool of black water: a bronze bell as tall as two men, green with age, her tongue still hanging inside her. Robed shapes stand around her in the water."
+                  }
+                ]
               }
             ],
             "features": [],
@@ -11313,6 +11612,12 @@
             "source": null,
             "member_id": "@retainers",
             "modifier": 0
+          },
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.hand",
+            "value": "taken"
           }
         ],
         "narrative": {
@@ -11384,6 +11689,151 @@
           "completion": "",
           "failure": "",
           "journal": "The drowned prior sinks into the black water, and for the first time since you landed, the bell is silent.",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "altar_emptied",
+        "when": {
+          "pattern_type": "item_acquired",
+          "item_id": "altar_candlestick"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.altar",
+            "value": "emptied"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "coffin_opened",
+        "when": {
+          "pattern_type": "item_acquired",
+          "item_id": "abbots_ring"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.coffin",
+            "value": "opened"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "niche_emptied",
+        "when": {
+          "pattern_type": "item_acquired",
+          "item_id": "niche_sapphire"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.niche",
+            "value": "emptied"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "vestment_chest_opened",
+        "when": {
+          "pattern_type": "item_acquired",
+          "item_id": "sacristy_chalice"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.vestment_chest",
+            "value": "opened"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "tongue_taken",
+        "when": {
+          "pattern_type": "item_acquired",
+          "item_id": "tongue_of_mercy"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "priory.tongue",
+            "value": "taken"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
           "guidance": "",
           "speaker": ""
         }

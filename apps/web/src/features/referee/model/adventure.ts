@@ -4,7 +4,7 @@
  * and resolved encounters. Everything here looks data up. None of it decides what the rules allow.
  */
 import type { components } from '@bxvtt/shared/bxapi';
-import type { RefereeState } from '@bxvtt/shared/protocol';
+import type { PlayerView, RefereeState } from '@bxvtt/shared/protocol';
 import { townCards, type TownCard } from '@/features/town';
 import { classCatalogName, classInLabel, classLabel, hiddenWayRef } from '@bxvtt/shared/text';
 
@@ -274,14 +274,48 @@ export interface PlayRecord {
   alertedAreas: ReadonlySet<string>;
   explored: ReadonlySet<string>;
   doors: Record<string, DoorState>;
+  /**
+   * What the players read in each room they have entered, by area reference. An adventure can write other texts for a
+   * room, and the engine chooses the one that holds in play.
+   */
+  areaTexts: ReadonlyMap<string, string>;
+  /** What the players read about each feature they know, by feature reference. A feature of the town is `town:{id}`. */
+  featureTexts: ReadonlyMap<string, string>;
 }
 
-/** Builds a {@link PlayRecord} from the referee state. */
-export function playRecord(state: RefereeState): PlayRecord {
+/**
+ * Builds a {@link PlayRecord} from the referee state.
+ *
+ * @param state - The referee state.
+ * @param view - The players' view of the same game, which has the texts the players read. Without it, the record has none.
+ */
+export function playRecord(
+  state: RefereeState,
+  view: Pick<PlayerView, 'explored' | 'town_features'> | null = null,
+): PlayRecord {
   const d = state.dungeon_state;
   const explored = new Set<string>();
   for (const [level, cells] of Object.entries(d.explored ?? {})) {
     for (const cell of cells) explored.add(`${level}:${cell[0]},${cell[1]}`);
+  }
+  const levels = view?.explored ?? [];
+  const areaTexts = new Map(
+    levels.flatMap((level) =>
+      (level.areas ?? []).map(
+        (area) => [areaRef(level.dungeon_id, level.level_number, area.id), area.description ?? ''] as const,
+      ),
+    ),
+  );
+  // The players' view names a feature by its handle, and the referee state has the handle of each feature.
+  const textByHandle = new Map(
+    [...levels.flatMap((level) => level.features ?? []), ...(view?.town_features ?? [])].map(
+      (feature) => [feature.id, feature.description ?? ''] as const,
+    ),
+  );
+  const featureTexts = new Map<string, string>();
+  for (const [ref, handle] of Object.entries(state.feature_handles ?? {})) {
+    const text = textByHandle.get(handle);
+    if (text !== undefined) featureTexts.set(ref, text);
   }
   return {
     foundTraps: new Set(d.found_traps ?? []),
@@ -299,6 +333,8 @@ export function playRecord(state: RefereeState): PlayRecord {
     alertedAreas: new Set(state.exploration.alerted_areas ?? []),
     explored,
     doors: d.doors ?? {},
+    areaTexts,
+    featureTexts,
   };
 }
 

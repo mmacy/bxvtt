@@ -200,6 +200,34 @@ test.describe('referee tools', () => {
     await screenshot(ruth.page, 'referee-notes');
   });
 
+  test('the referee reads the text that the players read once they have taken a treasure', async ({
+    crew,
+  }) => {
+    const { ruth, sam, tableId } = await bellTable(crew);
+    await placeParty(ruth.client, tableId, { dungeon: 'priory', level: 1, x: 17, y: 12 });
+    const before = 'two silver candlesticks still stand on it';
+    const emptied = 'A crumpled altar cloth lies on the bare altar.';
+    const now = await openRefereeSection(ruth.page, 'now');
+    await expect(now).toContainText(before);
+
+    const { view } = await sam.client.getGame(tableId);
+    const [altar] = view.features_here;
+    if (altar === undefined) throw new Error('The party stands at no treasure.');
+    await send(sam.client, tableId, { command_type: 'take_treasure', feature_id: altar });
+    const scene = scenePanel(sam.page);
+    await openScene(sam.page);
+    await expect(scene.getByText(emptied)).toBeVisible();
+    await expect(now).toContainText(emptied);
+    await expect(now).not.toContainText('silver candlesticks');
+
+    // The key of the whole adventure has the same texts.
+    const key = await openRefereeSection(ruth.page, 'key');
+    await key.getByRole('searchbox', { name: 'Find in the adventure key' }).fill('crumpled altar cloth');
+    await expect(key.getByRole('heading', { name: /Chapel of Saint Corvane/ })).toBeVisible();
+    await expect(key).toContainText(emptied);
+    await expect(key).not.toContainText(before);
+  });
+
   test('the referee disarms a room trap and arms it again, and the player’s scene follows', async ({
     crew,
   }) => {
@@ -1097,7 +1125,7 @@ test.describe('the story', () => {
       .getByRole('searchbox', { name: 'Search quests, flags, gates, and triggers' })
       .fill('priory.prior');
     const flags = storySection(story, 'Flags');
-    await expect(flags.getByText('1 of 5', { exact: true })).toBeVisible();
+    await expect(flags.getByText('1 of 11', { exact: true })).toBeVisible();
     await flags.getByRole('button', { name: /^priory\.prior/ }).click();
     await expect(flags.getByText('Fires the trigger Bell quiets.')).toBeVisible();
     await screenshot(ruth.page, 'referee-story-flag');

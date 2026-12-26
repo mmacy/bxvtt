@@ -14,6 +14,7 @@ import {
   type Adventure,
   type DungeonSpec,
   type LevelSpec,
+  type PlayRecord,
 } from '../model/adventure';
 import { dungeonLabel, type LevelNames } from '../model/levelNames';
 import type { RefereeData } from '../useReferee';
@@ -96,7 +97,7 @@ function TownServices({ town }: { town: Adventure['town'] }) {
 }
 
 /** The people and things in town, each with what the players read and the referee's notes. */
-function TownPeople({ town }: { town: Adventure['town'] }) {
+function TownPeople({ town, record }: { town: Adventure['town']; record: PlayRecord }) {
   const people = townPeople(town);
   if (people.length === 0) return null;
   return (
@@ -105,7 +106,7 @@ function TownPeople({ town }: { town: Adventure['town'] }) {
       <ul className={styles.featureList}>
         {people.map((feature) => (
           <li key={feature.id} className={styles.feature}>
-            <PlayerTextSlip text={feature.description} />
+            <PlayerTextSlip text={record.featureTexts.get(`town:${feature.id}`) ?? feature.description} />
             <RefereeNotesBlock text={feature.referee_notes} marker="label" />
           </li>
         ))}
@@ -203,7 +204,7 @@ export function HereNow({ data }: { data: RefereeData }) {
         <Hooks hooks={adventure.hooks} inJournal={state.hooks_in_journal} />
         <PeopleForHire data={data} />
         <Companions data={data} />
-        <TownPeople town={town} />
+        <TownPeople town={town} record={record} />
         <TownServices town={town} />
       </div>
     );
