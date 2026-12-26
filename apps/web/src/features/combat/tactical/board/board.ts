@@ -17,6 +17,7 @@ import {
   fitScale,
   frameCamera,
   showCamera,
+  showsSquare,
   squareCentre,
   zoomCamera,
   type Camera,
@@ -252,7 +253,7 @@ export class Board {
   private goal: Goal | null = null;
   /** Whether a pick is open, so the camera goes nowhere by itself. */
   private still = false;
-  /** Whether Follow went off while the view was closing in, so the scale is on the way to the close one. */
+  /** Whether the view stopped on its way to the close scale, so the next turn goes on closing in. */
   private cutShort = false;
   private glide: Tween | null = null;
   /** How much of the canvas's right edge and of its bottom the screen covers, in CSS pixels. Set with `setCovered`. */
@@ -295,6 +296,10 @@ export class Board {
   private cursorSquare: Square | null = null;
   private destroyed = false;
   private cam: Camera = { scale: 1, x: 0, y: 0 };
+  /** The camera of the last frame on screen, which is what the user aims at. */
+  private painted: Camera | null = null;
+  /** The camera on screen when the press began, which the click is read against. */
+  private pressed: Camera | null = null;
   // Flames flicker and marks pulse, unless the user asked their system for less motion. A figure moves only when it
   // acts.
   private readonly ambient: boolean;
@@ -851,16 +856,11 @@ export class Board {
   setFollow(follow: boolean): void {
     if (this.following === follow) return;
     this.following = follow;
-    if (follow) {
-      if (this.cutShort) this.#closeIn(true);
-      else this.#showSubject(true);
-      return;
+    if (follow) this.#showSubject(true);
+    else if (this.goal?.auto) {
+      this.#dropGoal();
+      this.#pointAgain();
     }
-    if (!this.goal?.auto) return;
-    this.cutShort = this.goal.camera.scale !== this.cam.scale;
-    this.#stopGlide();
-    this.goal = null;
-    this.#pointAgain();
   }
 
   #setView(view: View): void {
@@ -936,11 +936,13 @@ export class Board {
   show(square: Square, margin: number, glide = true): void {
     if (!this.field || !this.following || this.whole || !this.#seen(square)) return;
     // A view that the user is dragging is theirs.
-    if (this.drag?.kind === 'pinch' || (this.drag?.kind === 'pan' && this.drag.moved)) return;
+    if (this.#dragging()) return;
     const now = this.goal?.camera ?? this.cam;
-    const framed = this.view.kind === 'squares';
-    const view = framed ? { ...this.#viewport(), coveredBottom: 0 } : this.#viewport();
-    const next = showCamera(now, this.field, view, square, framed ? 0 : margin);
+    if (this.view.kind === 'squares') {
+      if (showsSquare(now, this.field, this.#viewport(), square)) return;
+      this.opening = false;
+    }
+    const next = showCamera(now, this.field, this.#viewport(), square, margin);
     if (next === now) return;
     this.#setView({ kind: 'close' });
     this.#moveTo(next, glide, true);
@@ -949,7 +951,15 @@ export class Board {
   #showSubject(glide: boolean): void {
     // While a creature that nobody sees acts, the view goes nowhere.
     const square = this.subject ? this.#squareOf(this.subject.id) : this.#subjectSquare();
-    if (square) this.show(square, this.subject?.margin ?? CURSOR_MARGIN, glide);
+    if (!square) return;
+    if (this.cutShort && this.following && this.view.kind === 'close' && !this.#dragging())
+      this.#closeIn(glide, true);
+    else this.show(square, this.subject?.margin ?? CURSOR_MARGIN, glide);
+  }
+
+  /** Whether the user is moving the view with a pointer. */
+  #dragging(): boolean {
+    return this.drag?.kind === 'pinch' || (this.drag?.kind === 'pan' && this.drag.moved);
   }
 
   /** Where the acting figure stands, or the selected member when no turn is under way. */
@@ -1059,6 +1069,12 @@ export class Board {
   /** Take a view that is on its way to its end at once, and drop a move that waits. */
   #settle(): void {
     if (this.glide && this.goal) this.cam = this.goal.camera;
+    this.#dropGoal();
+  }
+
+  /** Stop the view where it is, and forget where it was going. */
+  #dropGoal(): void {
+    if (this.goal && this.goal.camera.scale !== this.cam.scale) this.cutShort = true;
     this.#stopGlide();
     this.goal = null;
   }
@@ -1077,6 +1093,8 @@ export class Board {
     if (this.glide) this.#settle();
     const moved = ({ scale, x, y }: Camera): Camera => ({ scale, x: x + dx * scale, y: y + dy * scale });
     this.cam = moved(this.cam);
+    if (this.painted) this.painted = moved(this.painted);
+    if (this.pressed) this.pressed = moved(this.pressed);
     if (this.goal) this.goal = { ...this.goal, camera: moved(this.goal.camera) };
   }
 
@@ -1170,8 +1188,9 @@ export class Board {
     const square = this.cursorSquare;
     if (!square || !this.field) return;
     this.lastPointed = 'cursor';
-    // The user moved the cursor, so the view goes with it, whether or not it follows the fight.
-    this.#settle();
+    // The user moved the cursor, so the view goes with it, whether or not it follows the fight. A move that waits for a
+    // pick to end still comes after it.
+    if (this.glide) this.#settle();
     this.cam = showCamera(this.cam, this.field, this.#viewport(), square, CURSOR_MARGIN);
     this.#announceCursor(square);
   }
@@ -1253,6 +1272,7 @@ export class Board {
       // The pointer is in use, so the keyboard cursor steps aside until the next arrow key.
       this.#hideCursor();
       this.pointers.set(event.pointerId, point(event));
+      this.pressed = this.painted;
       // The press is on what the view shows now, so a view on its way stops until the pointer lifts.
       this.#stopGlide();
       if (this.pointers.size === 1) {
@@ -1267,7 +1287,7 @@ export class Board {
       const at = point(event);
       if (!this.pointers.has(event.pointerId)) {
         this.hoverPoint = at;
-        this.handlers.onHover?.(this.hit(at));
+        this.handlers.onHover?.(this.hit(at, this.painted));
         return;
       }
       this.pointers.set(event.pointerId, at);
@@ -1295,23 +1315,24 @@ export class Board {
       if (drag.moved) this.pan(at[0] - drag.last[0], at[1] - drag.last[1]);
       drag.last = at;
     });
-    const release = (event: PointerEvent): void => {
+    const release = (event: PointerEvent, onBoard = true): void => {
       if (!this.pointers.has(event.pointerId)) return;
       const where = point(event);
       this.pointers.delete(event.pointerId);
       const drag = this.drag;
       if (this.pointers.size === 0) this.drag = null;
       this.#cancelLongPress();
-      if (event.type === 'pointerup' && drag?.kind === 'pan' && !drag.moved && !this.longPressed) {
+      if (onBoard && event.type === 'pointerup' && drag?.kind === 'pan' && !drag.moved && !this.longPressed) {
         this.handlers.onClick?.({
-          ...this.hit(where),
+          ...this.hit(where, this.pressed),
           touch: event.pointerType === 'touch',
           keyboard: false,
         });
       }
+      if (this.pointers.size === 0) this.pressed = null;
       this.#proceed();
     };
-    on('pointerup', release);
+    on('pointerup', (event) => release(event));
     on('contextmenu', (event) => {
       event.preventDefault();
       // A long press on a phone can raise this event too, after the board's own timer has answered it.
@@ -1319,12 +1340,14 @@ export class Board {
       this.#cancelLongPress();
       this.longPressed = true;
       this.handlers.onContext?.({
-        ...this.hit(point(event)),
+        ...this.hit(point(event), this.pressed ?? this.painted),
         touch: (event as PointerEvent).pointerType === 'touch',
         keyboard: false,
       });
     });
-    on('pointercancel', release);
+    on('pointercancel', (event) => release(event));
+    // The browser can take the pointer away without a release, and this event also follows each release.
+    on('lostpointercapture', (event) => release(event));
     on('pointerleave', (event) => {
       // A finger leaves the board each time it lifts, and what it tapped stays the thing pointed at.
       if (event.pointerType !== 'touch') {
@@ -1363,6 +1386,14 @@ export class Board {
       };
       win.addEventListener('keydown', capture, true);
       this.cleanup.push(() => win.removeEventListener('keydown', capture, true));
+      // A press that the canvas couldn't capture can end outside it, where it makes no click.
+      const outside = (event: PointerEvent): void => {
+        if (event.target !== canvas) release(event, false);
+      };
+      for (const type of ['pointerup', 'pointercancel'] as const) {
+        win.addEventListener(type, outside, true);
+        this.cleanup.push(() => win.removeEventListener(type, outside, true));
+      }
     }
   }
 
@@ -1372,7 +1403,7 @@ export class Board {
     this.longPress = setTimeout(() => {
       this.longPress = null;
       this.longPressed = true;
-      this.handlers.onContext?.({ ...this.hit(at), touch: true, keyboard: false });
+      this.handlers.onContext?.({ ...this.hit(at, this.pressed), touch: true, keyboard: false });
     }, LONG_PRESS_MS);
   }
 
@@ -1447,10 +1478,13 @@ export class Board {
    * Return what's under a point of the canvas: `square` is the battlefield's square there, or null off the
    * battlefield. `cell` is the square the grid would have there either way, which is how a click just past an exit is
    * told from a click on nothing.
+   *
+   * @param point - The point, in CSS pixels.
+   * @param camera - The camera to read it against, such as the one on screen. Without one, it's the camera as it is now.
    */
-  hit(point: Point): BoardHit {
+  hit(point: Point, camera: Camera | null = null): BoardHit {
     if (!this.field) return { square: null, cell: null, exitEdge: null, tokenId: null, point };
-    const hit = hitTest(point, this.cam, this.field, this.placed.values());
+    const hit = hitTest(point, camera ?? this.cam, this.field, this.placed.values());
     return { ...hit, exitEdge: this.#exitEdge(hit.cell) };
   }
 
@@ -1489,6 +1523,7 @@ export class Board {
   }
 
   #draw(now: number): void {
+    this.painted = this.cam;
     const main = this.context;
     const ratio = window.devicePixelRatio || 1;
     const { width: clientWidth, height: clientHeight } = this.#viewport();

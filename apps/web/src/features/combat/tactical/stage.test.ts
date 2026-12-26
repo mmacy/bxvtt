@@ -112,6 +112,21 @@ describe('stageEvents', () => {
     expect(views).toEqual(['turn monster-0001 2', 'show 1,1 2', 'show 0,0 2', 'turn character-0001 4']);
   });
 
+  it.each([1, 3])('shows whom the spell of an unseen caster hurts, with %d hurt', async (count) => {
+    const hurt = ['character-0001', 'character-0002', 'character-0003'].slice(0, count);
+    const { board, views } = recordingBoard(Object.fromEntries(hurt.map((id, x) => [id, [x, 0]])));
+    await stageEvents(
+      board,
+      [
+        event({ event_type: 'spell_cast', caster_id: null, spell_id: 'magic_missile', reversed: false }),
+        ...hurt.map((id) => event({ event_type: 'damage_dealt', target_id: id, amount: 2 })),
+        event({ event_type: 'damage_dealt', target_id: 'monster-0009', amount: 2 }),
+      ],
+      helpers,
+    );
+    expect(views).toEqual(hurt.map((_, x) => `show ${x},0 2`));
+  });
+
   it('walks a move along its path and turns the figure', async () => {
     const { board, calls } = recordingBoard({ 'character-0001': [0, 0] });
     await stageEvents(

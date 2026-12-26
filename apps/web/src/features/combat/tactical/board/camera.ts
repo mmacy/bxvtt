@@ -183,6 +183,14 @@ export function showCamera(
   return Math.abs(x - camera.x) < SLACK && Math.abs(y - camera.y) < SLACK ? camera : { scale, x, y };
 }
 
+/** Whether a square shows whole beside what covers the right edge of the canvas. What covers its bottom doesn't count. */
+export function showsSquare(camera: Camera, field: FieldBox, viewport: Viewport, square: Square): boolean {
+  const { width, height } = clearView(viewport);
+  const [x, y] = squareCentre(camera, field, square);
+  const half = (TILE_W / 2) * camera.scale - SLACK;
+  return x >= half && y >= half && x <= width - half && y <= height - half;
+}
+
 /**
  * The camera at `scale` with a square in the middle of the clear part of the canvas. With `within`, the view stops at the
  * battlefield's edge, and along an axis where all of the battlefield fits, the battlefield is in the middle instead.

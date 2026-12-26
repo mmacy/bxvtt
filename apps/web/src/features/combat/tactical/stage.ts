@@ -104,13 +104,15 @@ function reportAfter(events: readonly GameEvent[], index: number, id: string): R
  * go down by the damage.
  */
 function wound(board: Board, id: string, amount: number, after: Report | undefined): void {
+  const hurt = board.tokens.get(id);
+  // An attack has shown its target already. A spell can come from a caster whom nobody sees.
+  if (hurt) board.show(hurt.square, FIGHT_MARGIN);
   board.floater(id, `-${amount}`, HARM);
   if (after !== undefined) {
     report(board, after);
     return;
   }
-  const token = board.tokens.get(id);
-  if (token?.hp) board.patchToken(id, { hp: { ...token.hp, current: token.hp.current - amount } });
+  if (hurt?.hp) board.patchToken(id, { hp: { ...hurt.hp, current: hurt.hp.current - amount } });
 }
 
 /** Shows everything one spell did to many creatures in a single beat. */

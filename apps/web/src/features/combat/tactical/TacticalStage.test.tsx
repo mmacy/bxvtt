@@ -76,17 +76,33 @@ function round(role: 'player' | 'referee' = 'player', api = createFakeApi()) {
   return { api, snapshot };
 }
 
+/** Gives the canvas a size of 300 by 300 pixels, so the board places its camera. */
+function sizeCanvas(): void {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+}
+
 describe('the board view', () => {
   const press = (name: string) => act(() => screen.getByRole('button', { name }).click());
   const control = (name: string) => screen.getByRole('button', { name });
 
-  it('starts close in when the browser opens in the middle of a battle', async () => {
+  it('starts close in on whoever acts when the browser opens in the middle of a battle', async () => {
+    sizeCanvas();
     const { api, snapshot } = round();
     renderWithTable(<TacticalStage />, { snapshot, api });
     await waitFor(() =>
       expect(control('Show the whole battlefield')).toHaveAttribute('aria-pressed', 'false'),
     );
     expect(control('Follow the fight')).toHaveAttribute('aria-pressed', 'true');
+    const board = useTacticalUi.getState().board;
+    const brenna = board?.tokens.get('character-0001');
+    if (!board || !brenna) throw new Error('The stage has no figure for Brenna.');
+    expect(board.camera.scale).toBe(2);
+    // The figure's whole square of 48 pixels is inside a canvas of 300.
+    for (const at of board.pointOf(brenna.square) ?? [NaN]) {
+      expect(at).toBeGreaterThanOrEqual(24);
+      expect(at).toBeLessThanOrEqual(300 - 24);
+    }
     press('Show the whole battlefield');
     expect(control('Show the whole battlefield')).toHaveAttribute('aria-pressed', 'true');
   });
@@ -251,8 +267,7 @@ describe('an area aimed on the board', () => {
   };
 
   it('keeps the aim of a spell when a turn starts out of view', () => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    sizeCanvas();
     const { api, snapshot } = round();
     const preview = snapshot.tactical?.turns['character-0001'];
     if (!preview) throw new Error('The fixture has no preview.');
