@@ -419,6 +419,10 @@ describe('friends', () => {
     );
     await user.click(button('More actions for Wren'));
     await user.click(screen.getByRole('menuitem', { name: 'Give to Ben' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Give Wren to Ben?' });
+    expect(ask).toHaveAccessibleDescription("Ben gives Wren's orders from then on.");
+    expect(api.setRosterPlayer).not.toHaveBeenCalled();
+    await user.click(within(ask).getByRole('button', { name: 'Give Wren' }));
     expect((await screen.findAllByText("Couldn't give Wren to Ben")).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Ben plays Wren.').length).toBeGreaterThan(0);
   });

@@ -5,7 +5,14 @@
  */
 import type { MemberView, PlayerView } from '@bxvtt/shared/bxapi';
 import { useCallback, useMemo, useState } from 'react';
-import { canSendCommand, useParty, usePermissionContext, usePlayerView, useSendCommand } from '@/app';
+import {
+  canSendCommand,
+  useBoardBehind,
+  useParty,
+  usePermissionContext,
+  usePlayerView,
+  useSendCommand,
+} from '@/app';
 
 /** One way to wake a sleeper: a member who wakes them, and the viewer may act for. */
 export interface WakePair {
@@ -42,14 +49,20 @@ export interface Waking {
   wake: (pair: WakePair) => Promise<void>;
 }
 
-/** The ways to wake a sleeper now, for the party panel and the encounter panel. */
+/**
+ * The ways to wake a sleeper now, for the party panel and the encounter panel. There are none while the board is behind the
+ * game, so they never tell who a round puts to sleep or that the fight is over.
+ */
 export function useWaking(): Waking {
   const party = useParty();
   const view = usePlayerView();
   const permissions = usePermissionContext();
   const { send } = useSendCommand();
   const [waking, setWaking] = useState<string | null>(null);
-  const map: PlayerView['wake_member_rejections'] | undefined = view?.wake_member_rejections;
+  const behind = useBoardBehind();
+  const map: PlayerView['wake_member_rejections'] | undefined = behind
+    ? undefined
+    : view?.wake_member_rejections;
   const pairs = useMemo(
     () => wakePairs(map, party, (id) => canSendCommand(permissions, 'wake_member', id).allowed),
     [map, party, permissions],

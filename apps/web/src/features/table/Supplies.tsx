@@ -6,7 +6,7 @@
  */
 import type { MemberView, SuppliesView } from '@bxvtt/shared/bxapi';
 import { ROUNDS_PER_TURN, count, joinList } from '@bxvtt/shared/text';
-import { isUnlit, partyLightFrom, useHungerRule, usePartyDaylit, usePlayerView, useShownGame } from '@/app';
+import { isUnlit, partyLightFrom, useHungerRule, usePartyDaylit, useShownGame } from '@/app';
 import { useMapFeedback } from '@/features/explore';
 import { Badge, Popover, SectionLabel, Tooltip, type BadgeTone } from '@/ui';
 import { useShownClock } from './clock';
@@ -207,7 +207,7 @@ function SupplyBadges({ popover = false }: { popover?: boolean }) {
 
 /** Whether the player view states supplies that the badges show now. */
 function useShowsSupplies(): boolean {
-  const view = usePlayerView();
+  const { view } = useShownGame();
   return (
     view !== null &&
     view.supplies !== null &&

@@ -173,7 +173,7 @@ test('a battle leaves the story at its newest line, and the next monsters have t
   const wren = await crew.person('Wren');
   const { client, page } = wren;
   // The party beats the goblins, and giant rats come on its eighth rest.
-  const { tableId } = await gameInThePriory({ starter: wren, seed: 13 });
+  const { tableId } = await gameInThePriory({ starter: wren, seed: 13, wide: true });
   await meetTheGoblins(client, tableId);
   // The answer to a person's act can come well before the same news on the socket, so the test holds that news back.
   let holds = false;

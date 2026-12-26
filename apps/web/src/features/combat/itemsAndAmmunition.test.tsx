@@ -117,6 +117,74 @@ describe('reading a scroll reversed (spec B-10)', () => {
   });
 });
 
+describe('the weapon the Attack tab starts on', () => {
+  const weapon = (id: string, name: string, qualities: string[]) => ({
+    instance_type: 'item',
+    template: { item_type: 'weapon', id, name, qualities },
+    quantity: 1,
+  });
+  const CLUB = weapon('club', 'Club', ['melee', 'blunt']);
+  const SWORD = weapon('sword', 'Sword', ['melee']);
+  const SLING = weapon('sling', 'Sling', ['missile']);
+
+  /** Opens Wren's actions with some weapons in hand, of which bxapi accepts an attack only with some. */
+  async function attackWith(wielded: unknown[], accepts: (body: Record<string, unknown>) => boolean) {
+    const api = createFakeApi();
+    quietRules(api);
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(
+        candidates,
+        (c) =>
+          c.declaration.action === 'attack' && accepts(c.declaration)
+            ? null
+            : { code: 'combat.attack.out_of_reach', params: { character: c.member_id } },
+        'melee',
+      ),
+    );
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const wren = snapshot.game?.view.party.find((m) => m.name === 'Wren');
+    if (!wren) throw new Error('No Wren.');
+    wren.inventory = { wielded, items: [] };
+    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    const composer = await openActions(user, 'Wren');
+    const list = within(composer).getByRole('combobox', { name: 'Weapon' });
+    const strike = () =>
+      user.click(within(composer).getByRole('button', { name: /: the goblins, 30 feet away$/ }));
+    const declared = () => api.declare.mock.lastCall?.[2];
+    return { user, list, strike, declared };
+  }
+
+  it('is named, and is the one the attack sends', async () => {
+    const { user, list, strike, declared } = await attackWith([CLUB, SWORD], () => true);
+    expect(list).toHaveTextContent('Club');
+    await user.click(list);
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'Club',
+      'Sword',
+    ]);
+    await user.click(screen.getByRole('option', { name: 'Sword' }));
+    await strike();
+    expect(declared()).toMatchObject({ action: 'attack', weapon_id: 'sword' });
+  });
+
+  it('is the first one bxapi accepts, from where the member stands before after closing in', async () => {
+    const { list, strike, declared } = await attackWith(
+      [CLUB, SLING],
+      (body) => body.weapon_id === 'sling' || body.move === 'close',
+    );
+    await vi.waitFor(() => expect(list).toHaveTextContent('Sling'));
+    await strike();
+    expect(declared()).toEqual({ action: 'attack', weapon_id: 'sling', target_group_id: 'group-0001' });
+  });
+
+  it('closes in with the melee weapon when bxapi accepts nothing else', async () => {
+    const { list, strike, declared } = await attackWith([SLING, CLUB], (body) => body.move === 'close');
+    await vi.waitFor(() => expect(list).toHaveTextContent('Club'));
+    await strike();
+    expect(declared()).toMatchObject({ weapon_id: 'club', move: 'close' });
+  });
+});
+
 describe('tiles judged with the chosen ammunition (spec B-3)', () => {
   const shortBow = {
     instance_type: 'item',

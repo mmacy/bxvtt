@@ -72,7 +72,7 @@ A walk opens closed doors that the party has already been through. When it knows
 - The game refuses a move.
 - Someone else acts for the party.
 
-**Width** in the **Party** tab's **Marching order** section sets how many members stand side by side at most, from **As the space allows** to the widest the game accepts. A narrow space can make the rows narrower still. The party can change it in town and while exploring, and it is unavailable during an encounter, with the reason.
+**Width** in the **Party** tab's **Marching order** section sets how many members stand side by side at most, from **As the space allows** to the widest the game accepts. A game with no referee starts at **2 abreast**, or at **As the space allows** when the party has one member. A game with a referee starts at **As the space allows**, which puts the whole party in the front rank in an open space. A narrow space can make the rows narrower still. The party can change it in town and while exploring, and it is unavailable during an encounter, with the reason.
 
 The party moves at the speed of its slowest member. A member who carries too much to move can't move at all, so the whole party can't move. The **Party** tab then shows **Can't move** and an **Overloaded** marker on each such member, and a move is refused with a sentence that names them. Open the marker's inventory and give coins or gear to a member who can carry more, or drop some. You can't exchange coins outside town.
 
@@ -125,7 +125,7 @@ Step toward a closed door to open it (see [Move, turn, and track time](#move-tur
 - **Open door** or **Close door** for unlocked, unstuck doors.
 - **Force door** to have a party member shoulder a stuck door. The menu lists each member's `X in 6` chance, the best first.
 - **Pick lock** to have a thief attempt a locked door with thieves' tools. It stays on every closed door until the party learns the door isn't locked, because the game doesn't say whether a door has a lock. A thief who tries a door with no lock is told so. A thief who failed to pick a lock can't try it again until they gain a level, and the entry says so. A thief who can't try, such as one without thieves' tools or one who can't see or can't act, is unavailable, with the reason, and when none is left the entry is unavailable and says why.
-- **Listen at door** to spend a turn listening for monsters beyond. A character who already listened at this door is unavailable, with the reason.
+- **Listen at door** to spend a turn listening for monsters beyond. A character who already listened at this door is unavailable, with the reason. The door's row says whether someone heard a noise. When nobody has, it names the characters who listened, as in "Sorrel heard nothing at the door." Something can still be beyond a quiet door. The line goes when the door opens.
 - **Wedge shut with a spike** or **Wedge open with a spike** using iron spikes.
 
 In a game with no referee, a door that the game refuses to open gets a **Stuck** or **Locked** badge in the room's list. Everyone in the game sees the badge until the door opens or the party learns otherwise.

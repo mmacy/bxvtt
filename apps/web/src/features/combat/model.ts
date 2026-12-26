@@ -531,6 +531,67 @@ export function attackOptions(
   return options;
 }
 
+/**
+ * The attacks of the Attack tab. A member with two or more weapons in hand attacks with the one its **Weapon** list
+ * names. A member with fewer has no list, and each attack that {@link attackOptions} lists is open to them. A member with no
+ * melee weapon can always strike unarmed instead, as with one weapon.
+ *
+ * @param member - The attacking member.
+ * @param encounter - The encounter view.
+ * @param gear - The member's gear.
+ * @param weaponId - The weapon the list names, or `null` for a member with no list.
+ * @param backStab - Whether every attack is a back-stab.
+ */
+export function weaponAttacks(
+  member: ActingMember,
+  encounter: EncounterView,
+  gear: MemberGear,
+  weaponId: string | null,
+  backStab = false,
+): AttackOption[] {
+  const named = attackOptions(member, encounter, gear, weaponId, backStab);
+  if (weaponId === null || meleeWeapon(gear) !== null) return named;
+  const unarmed = attackOptions(member, encounter, gear, null, backStab).filter(
+    (option) => option.weapon === null,
+  );
+  return [...named, ...unarmed];
+}
+
+/**
+ * The weapon the Attack tab's list starts on: the first one with an attack that bxapi accepts at any group. The weapon of
+ * the saved attack comes first. After it come an attack from where the member stands, with the melee weapon and then with
+ * each missile weapon, and an attack after closing in. When bxapi accepts none, or hasn't answered, it's the saved weapon
+ * or the first in that order.
+ *
+ * @param gear - The member's gear.
+ * @param saved - The weapon the member's saved attack names, or `null`.
+ * @param attacksWith - The attacks with a weapon.
+ * @param accepted - Whether bxapi accepts an attack at any group.
+ * @returns The weapon's ID, or `null` for a member with fewer than two weapons in hand, who has no list.
+ */
+export function startingWeapon(
+  gear: MemberGear,
+  saved: string | null,
+  attacksWith: (weaponId: string) => readonly AttackOption[],
+  accepted: (option: AttackOption) => boolean,
+): string | null {
+  if (gear.wielded.length < 2) return null;
+  const melee = meleeWeapon(gear);
+  const ids = [
+    ...(melee === null ? [] : [melee]),
+    ...gear.wielded.filter((weapon) => weapon.missile),
+    ...gear.wielded,
+  ].map((weapon) => weapon.id);
+  const kept = saved !== null && ids.includes(saved) ? saved : null;
+  const works = (id: string, close?: boolean) =>
+    attacksWith(id).some(
+      (option) =>
+        option.weapon?.id === id && (close === undefined || option.close === close) && accepted(option),
+    );
+  if (kept !== null && works(kept)) return kept;
+  return ids.find((id) => works(id, false)) ?? ids.find((id) => works(id, true)) ?? kept ?? ids[0] ?? null;
+}
+
 /** How an attack would go, from the option and the preview's `attack_kinds`. */
 export type AttackManner = 'strike' | 'throw' | 'shoot';
 

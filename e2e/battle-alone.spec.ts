@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { battleBoard, declarationRow, encounterChoices, encounterPanel } from './support/combat';
 import { expect, test, type Actor } from './support/fixtures';
-import { gameInThePriory, meetTheGoblins, openGame, playRound } from './support/game';
+import { gameInThePriory, meetTheGoblins, openGame, playRound, widenParty } from './support/game';
 import { dungeonMap } from './support/map';
 import { ADVENTURES, enterDungeon, send, waitForGame } from './support/table';
 
@@ -96,6 +96,8 @@ for (const { size, height } of [
     const wren = await crew.person('Wren', { suggestActions: false, startPaused: true });
     const { client, page } = wren;
     const tableId = await partyInThePriory(wren, size, 7);
+    // Only the front rank can attack hand to hand.
+    await widenParty(client, tableId);
     await meetTheGoblins(client, tableId);
     await send(client, tableId, { command_type: 'engage_battle' });
     await openGame(page, tableId);
@@ -194,7 +196,7 @@ test('the autosave from before a battle brings everyone back, and the next summa
   const wren = await crew.person('Wren', { playbackSpeed: 'fastest' });
   const { client, page } = wren;
   // On this seed the goblins surprise the party, and one member dies in their free round.
-  const { tableId, game: start } = await gameInThePriory({ starter: wren, seed: 66 });
+  const { tableId, game: start } = await gameInThePriory({ starter: wren, seed: 66, wide: true });
   const lost = (await walkNorth(client, tableId)).view.party.filter((member) => member.current_hp <= 0);
   expect(lost).toHaveLength(1);
   await openGame(page, tableId);

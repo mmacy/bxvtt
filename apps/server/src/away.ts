@@ -93,7 +93,8 @@ function openRound(ctx: Context, live: LiveGame): OpenRound | null {
 /**
  * Decides who is away from each game with no referee, so that nobody's absence stops it. A person is away when they
  * chose to step away, when the server has heard nothing from their browsers for {@link GONE_MS}, or when the game waits
- * for them and they have done nothing for {@link IDLE_MS}. The game waits for the people whom a round needs, for the
+ * for them and they have done nothing for {@link IDLE_MS}. In a round, and for a question, that time starts no earlier
+ * than the wait. The game waits for the people whom a round needs, for the
  * people who can act for the party while someone here can't, and for the people who haven't answered an open question
  * about restoring a save or a friend's question about an order. A person who is alone in a game is never away.
  *
@@ -565,8 +566,16 @@ export class AwayService {
     const undecided = new Set(players.values());
     const waitsForPerson = (userId: string) =>
       undecided.has(userId) && [...here].some((id) => id !== userId && (round.grid || !undecided.has(id)));
+    // The time counts from the moment the round began to wait for the person, so the time they spent waiting for the
+    // others in the round before isn't held against them.
+    const waitedSince = (userId: string) =>
+      Math.min(
+        ...[...game.waits].flatMap(([memberId, { since }]) =>
+          players.get(memberId) === userId ? [since] : [],
+        ),
+      );
     for (const { id, person } of idle) {
-      if (!waitsForPerson(id)) continue;
+      if (!waitsForPerson(id) || !this.idle(person, waitedSince(id))) continue;
       person.idleAt = now;
       here.delete(id);
     }

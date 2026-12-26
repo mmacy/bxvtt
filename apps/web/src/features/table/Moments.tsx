@@ -26,7 +26,7 @@ import { LevelGainRows, useRecordPartyLevels, type LevelGain } from '@/features/
 import { isFromEntry, useMoments, type JournalMoment, type PersonMoment } from './momentsStore';
 import styles from './moments.module.css';
 
-/** The modes of a fight, which closes the party card as it starts. */
+/** The modes of a fight, which closes the level card and the party card as it starts. */
 const FIGHT_MODES: ReadonlySet<string> = new Set(['encounter', 'battle', 'tactical']);
 
 /** Reads new feed entries into the moments store as they arrive. */
@@ -43,7 +43,9 @@ function useTrackMoments(storyShown: boolean): void {
   useEffect(() => useMoments.getState().reset(), []);
   useEffect(() => useMoments.getState().remember(company), [company]);
   useEffect(() => {
-    if (fighting) useMoments.getState().closePeople();
+    if (!fighting) return;
+    useMoments.getState().closeLevels();
+    useMoments.getState().closePeople();
   }, [fighting]);
   useEffect(() => {
     update({ tableId, feed, ctx, selfId, playing, storyShown });
@@ -149,7 +151,7 @@ function focusStage(from: HTMLElement | null): void {
 }
 
 /**
- * The level card: every character who gained a level since it opened, until the viewer closes it.
+ * The level card: every character who gained a level since it opened, until the viewer closes it or a fight starts.
  *
  * @param except - The `seq` of a feed entry whose levels another card shows.
  */

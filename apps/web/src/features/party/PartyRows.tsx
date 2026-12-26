@@ -1,6 +1,7 @@
 import type { Member, RosterEntry } from '@bxvtt/shared/protocol';
 import { useState, type ReactNode } from 'react';
 import { getApi, useMembers, useMyCharacters, useTableDetail, useTableUser } from '@/app';
+import { GiveDialog } from '@/features/friends';
 import { CreationRulesMark, useMarchingOrder, useTableRequest } from '@/features/lobby';
 import { StoredCharacterCard } from '@/features/sheet';
 import { DropdownMenu, IconButton, PlayerChip, Skeleton, toast, type MenuEntry } from '@/ui';
@@ -31,6 +32,7 @@ function PartyRow({
   const myCharacters = useMyCharacters();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [giftTo, setGiftTo] = useState<Member | null>(null);
   if (table === null) return null;
   const player = playerOf(entry, members);
   const mine = player !== null && player.user_id === me;
@@ -44,10 +46,11 @@ function PartyRow({
     request(() => getApi().removeFromRoster(table.id, entry.id), {
       errorTitle: `Couldn't remove ${entry.name} from the party`,
     });
-  const give = (friend: Member) =>
-    request(() => getApi().setRosterPlayer(table.id, entry.id, friend.user_id), {
+  const give = async (friend: Member) => {
+    await request(() => getApi().setRosterPlayer(table.id, entry.id, friend.user_id), {
       errorTitle: `Couldn't give ${entry.name} to ${friend.name}`,
     });
+  };
   // strings-ui.md has no title for taking a character that fails, so the problem's own title stands.
   const take = async (userId: string) => {
     const result = await request(() => getApi().setRosterPlayer(table.id, entry.id, userId), {
@@ -76,7 +79,7 @@ function PartyRow({
         items.push({
           label: `Give to ${friend.name}`,
           icon: 'user',
-          onSelect: () => void give(friend),
+          onSelect: () => setGiftTo(friend),
         });
   if (changeable)
     items.push(
@@ -116,6 +119,14 @@ function PartyRow({
                 />
               }
               items={items}
+            />
+          )}
+          {giftTo !== null && (
+            <GiveDialog
+              character={entry.name}
+              friend={giftTo.name}
+              onGive={() => give(giftTo)}
+              onClose={() => setGiftTo(null)}
             />
           )}
           {renaming && <RenameDialog entry={entry} onClose={() => setRenaming(false)} />}

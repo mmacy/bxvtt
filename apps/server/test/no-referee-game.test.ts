@@ -180,6 +180,66 @@ describe('a game with no referee', () => {
     ).toEqual({ n: 1, copies: 0 });
   });
 
+  it('starts two abreast without a word in the feed, and a table with a referee as the space allows', async () => {
+    const party = async (tableId: string, names: readonly string[]) => {
+      for (const [index, name] of names.entries())
+        await alice.client.addToRoster(
+          tableId,
+          (await createCharacter(alice, name, 'fighter', 21 + index)).id,
+        );
+    };
+    const names = ['Wren', 'Odo', 'Tamsin'];
+    const game = await createGame(alice);
+    await party(game.id, names);
+    const ws = await connect(server, alice, game.id);
+    const started = await alice.client.startGame(game.id, { adventure_id: BARROW, seed: 7 });
+    expect(started.view).toMatchObject({ party_columns: 2, rank_width: 2 });
+    // Nobody receives the game as it was before the width.
+    await waitFor(() => ws.messages.some((message) => message.type === 'game' && message.game !== null));
+    const widths = ws.messages.flatMap((message) =>
+      message.type === 'game' && message.game !== null ? [message.game.view.party_columns] : [],
+    );
+    expect(new Set(widths)).toEqual(new Set([2]));
+    ws.close();
+    const { entries } = await alice.client.getFeed(game.id);
+    expect(entries.map((entry) => (entry.kind === 'system' ? entry.code : entry.kind))).toEqual(
+      expect.arrayContaining(['game_started']),
+    );
+    expect(entries.filter((entry) => entry.kind === 'game')).toEqual([]);
+
+    const table = await createTable(alice, []);
+    await party(table.id, names);
+    const refereed = await alice.client.startGame(table.id, { adventure_id: BARROW, seed: 7 });
+    expect(refereed.view.party_columns).toBeNull();
+  });
+
+  it('starts all the same when the game service refuses the width or fails', async () => {
+    const { ctx } = server.server;
+    const begin = async (names: readonly string[]) => {
+      const game = await createGame(alice);
+      for (const name of names)
+        await alice.client.addToRoster(game.id, (await createCharacter(alice, name, 'fighter', 21)).id);
+      return alice.client.startGame(game.id, { adventure_id: BARROW, seed: 7 });
+    };
+    // bxapi takes no width above the number of members.
+    const refused = vi.spyOn(ctx.log, 'info');
+    expect((await begin(['Wren'])).view.party_columns).toBeNull();
+    expect(refused.mock.calls.map(([, message]) => message)).toContain(
+      'bxapi refused the starting marching width',
+    );
+    const { request } = ctx.bxapi;
+    vi.spyOn(ctx.bxapi, 'request').mockImplementation((method, path, options) =>
+      path.endsWith('/commands') && method === 'POST'
+        ? Promise.reject(new BxapiProblem(500, { code: 'internal_error', detail: '', status: 500 }, null))
+        : request.call(ctx.bxapi, method, path, options),
+    );
+    const failed = vi.spyOn(ctx.log, 'warn');
+    expect((await begin(['Wren', 'Odo'])).view.party_columns).toBeNull();
+    expect(failed.mock.calls.map(([, message]) => message)).toContain(
+      'could not set the starting marching width',
+    );
+  });
+
   it('never passes on what the game service says about the adventure when a start fails', async () => {
     const { ctx } = server.server;
     const game = await createGame(alice);

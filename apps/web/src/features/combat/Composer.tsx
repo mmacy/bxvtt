@@ -72,12 +72,14 @@ import {
   turningRejections,
   memberGap,
   spellRangeText,
+  startingWeapon,
   stealthLists,
   launcherOf,
   putAwayNote,
   readyOptions,
   readyTitle,
   usableItems,
+  weaponAttacks,
   withAmmunition,
   withClass,
   type ActingMember,
@@ -204,7 +206,7 @@ function giveBody(itemId: string): DeclarationBody {
 
 /**
  * Every candidate on a member's menu, for bxapi to judge at each target the view lists when the composer opens:
- * each attack with each weapon choice and each kind of ammunition it fires, with and without a back-stab when the member
+ * each attack with each weapon and each kind of ammunition it fires, with and without a back-stab when the member
  * may back-stab, each close in, each targeted usage of each memorized spell, each use or hand-over of an item at the
  * groups or allies it can aim at, and each sleeper to wake.
  *
@@ -1147,7 +1149,6 @@ function AttackChoices({
   judged: JudgementLookup;
   ctx: TextContext;
 }) {
-  const [weaponId, setWeaponId] = useState<string>('auto');
   // bxapi lists who can back-stab this round. A saved back-stab stays visible so the player can change it, and the
   // row shows bxapi's reason when it won't work.
   const savedAttack = current?.action === 'attack' ? current : null;
@@ -1155,37 +1156,53 @@ function AttackChoices({
   // A saved attack keeps its choice. Otherwise a member in the list starts on a back-stab, the reason they're in it.
   const [stab, setStab] = useState(savedAttack ? savedAttack.back_stab === true : canBackStab);
   const stabbing = stab && canStab;
-  const chosen = weaponId !== 'auto' ? weaponId : null;
   // The ammunition a shot fires: a saved shot's kind, and otherwise the plain kind. A kind the member no longer
   // carries, such as a stack fired off, reads as the plain kind.
   const [ammunitionChoice, setAmmunition] = useState<string | null>(savedAttack?.ammunition_id ?? null);
-  const launcher = launcherOf(gear, chosen, ammunition);
-  const kinds = ammunitionKinds(gear, launcher, ammunition);
-  const ammunitionId = kinds.some((kind) => kind.id === ammunitionChoice) ? ammunitionChoice : null;
-  const options = withAmmunition(
-    attackOptions(member, encounter, gear, chosen, stabbing),
-    launcher,
-    ammunitionId,
-  );
+  const shotWith = (weapon: string | null) => {
+    const launcher = launcherOf(gear, weapon, ammunition);
+    const kinds = ammunitionKinds(gear, launcher, ammunition);
+    const ammunitionId = kinds.some((kind) => kind.id === ammunitionChoice) ? ammunitionChoice : null;
+    const attacks = weaponAttacks(member, encounter, gear, weapon, stabbing);
+    return { kinds, ammunitionId, options: withAmmunition(attacks, launcher, ammunitionId) };
+  };
+  const groups = liveGroups(encounter);
+  // The list names the weapon it starts on. The start holds while bxapi judges the plan again, so another member's
+  // action never changes the weapon under the player's hand. It is chosen again when the round or the weapons in hand change.
+  const hand = `${encounter.battle_round} ${stabbing} ${gear.wielded.map((weapon) => weapon.id).join(' ')}`;
+  const [picked, setPicked] = useState<string | null>(null);
+  const [started, setStarted] = useState<{ hand: string; weapon: string | null } | null>(null);
+  const settled = started?.hand === hand ? started : null;
+  const start =
+    settled?.weapon ??
+    startingWeapon(
+      gear,
+      savedAttack?.weapon_id ?? null,
+      (id) => shotWith(id).options,
+      (option) =>
+        groups.some(
+          (group) => judged.rejections(member.id, option.body, 'target_group_id', group.id)?.length === 0,
+        ),
+    );
+  if (settled === null && !judged.pending && !judged.unavailable) setStarted({ hand, weapon: start });
+  const chosen = gear.wielded.some((weapon) => weapon.id === picked) ? picked : start;
+  const { kinds, ammunitionId, options } = shotWith(chosen);
   const [onlyKind] = kinds;
   return (
     <div className={styles.choiceStack}>
       {(gear.wielded.length > 1 || canStab || kinds.length > 0) && (
         <div className={cx(styles.optionRow, styles.attackOptions)}>
-          {gear.wielded.length > 1 && (
+          {chosen !== null && (
             <Select
               size="sm"
               className={styles.compactSelect}
               aria-label="Weapon"
-              value={weaponId}
-              onValueChange={setWeaponId}
-              options={[
-                { value: 'auto', label: 'The weapon that suits the distance' },
-                ...gear.wielded.map((w) => ({
-                  value: w.id,
-                  label: capitalize(w.name.replace(/^(a|an) /, '')),
-                })),
-              ]}
+              value={chosen}
+              onValueChange={setPicked}
+              options={gear.wielded.map((w) => ({
+                value: w.id,
+                label: capitalize(w.name.replace(/^(a|an) /, '')),
+              }))}
             />
           )}
           {kinds.length > 1 ? (
@@ -1214,7 +1231,7 @@ function AttackChoices({
         </div>
       )}
       <div className={styles.tiles}>
-        {liveGroups(encounter).map((group) => {
+        {groups.map((group) => {
           // One row per group: the first attack bxapi's preview accepts there. With no answer, the row offers the
           // first attack, and bxapi's refusal shows once it's declared.
           const answers = options.map((option) =>

@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import {
   scopedStorage,
-  useCombatStage,
+  useBoardBehind,
   useIsReferee,
   useIsYours,
   useParty,
@@ -90,10 +90,10 @@ function useBadgeViewer(): (memberId: string) => boolean {
 export function useNewLevels(): (member: { id: string; level: number }) => boolean {
   const levels = useTableLevels();
   const viewer = useBadgeViewer();
-  const playing = useCombatStage((s) => s.playing);
+  const behind = useBoardBehind();
   return (member) => {
     const acknowledged = levels[member.id];
-    return !playing && acknowledged !== undefined && member.level > acknowledged && viewer(member.id);
+    return !behind && acknowledged !== undefined && member.level > acknowledged && viewer(member.id);
   };
 }
 

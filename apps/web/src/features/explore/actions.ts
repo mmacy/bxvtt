@@ -247,7 +247,8 @@ export function doorLoreText(lore: DoorLore | undefined, party: readonly MemberV
   else if (lore.unlocked === true) parts.push('The door is unlocked.');
   if (lore.stuck === true) parts.push('The door is stuck.');
   if (lore.heard === 'noise') parts.push('Someone heard noise beyond the door.');
-  if (lore.heard === 'silence') parts.push('No sound came from beyond the door.');
+  else if (lore.heardNothing && lore.heardNothing.length > 0)
+    parts.push(`${joinList(lore.heardNothing.map(name))} heard nothing at the door.`);
   if (lore.pickFailed && lore.pickFailed.length > 0)
     parts.push(`${joinList(lore.pickFailed.map(name))} couldn't pick the lock.`);
   return parts.length > 0 ? parts.join(' ') : null;

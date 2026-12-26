@@ -305,7 +305,10 @@ describe('a person is away', () => {
     await pass(3 * MINUTE);
     expect(awayIds(open.alice)).toEqual([]);
     await alice.client.declare(id, WREN, hold);
-    await pass(10 * SECOND);
+    // The 2 minutes count from here, because the round didn't wait for Bob before.
+    await pass(110 * SECOND);
+    expect(awayIds(open.alice)).toEqual([]);
+    await pass(20 * SECOND);
     expect(awayIds(open.alice)).toEqual([bob.id]);
     // The absence goes on when the round no longer waits.
     await alice.client.declare(id, ODO, hold);
@@ -314,6 +317,26 @@ describe('a person is away', () => {
     await open.bob.touch();
     await waitFor(() => awayIds(open.alice).length === 0);
     expect((await lines(id)).map((line) => line.code)).toEqual(['member_away', 'member_back']);
+  });
+
+  it('not for the time they waited for a slow friend in the round before', async () => {
+    const { id, tabs: open } = await fight();
+    await cass.client.leaveTable(id);
+    tabs.delete(open.cass);
+    // Alice declares and waits for Bob, who takes three minutes but is at his screen.
+    const before = (await alice.client.getGame(id)).view.encounter?.battle_round ?? 0;
+    await alice.client.declare(id, WREN, hold);
+    open.alice.busy = false;
+    await pass(3 * MINUTE);
+    expect(awayIds(open.bob)).toEqual([]);
+    await bob.client.declare(id, ODO, hold);
+    // The next round begins, and Bob is the first to declare in it.
+    expect((await bob.client.getGame(id)).view.encounter?.battle_round).toBe(before + 1);
+    await bob.client.declare(id, ODO, hold);
+    await pass(110 * SECOND);
+    expect(awayIds(open.bob)).toEqual([]);
+    await pass(20 * SECOND);
+    expect(awayIds(open.bob)).toEqual([alice.id]);
   });
 
   it('counts the 2 minutes from the last input in any of their tabs', async () => {
@@ -340,7 +363,9 @@ describe('a person is away', () => {
     expect(awayIds(open.alice)).toEqual([]);
     const { game } = await alice.client.openTacticalRound(id);
     expect(game.view.encounter?.tactical?.acting).toContain(ODO);
-    await pass(10 * SECOND);
+    await pass(110 * SECOND);
+    expect(awayIds(open.alice)).toEqual([]);
+    await pass(20 * SECOND);
     expect(awayIds(open.alice)).toEqual([bob.id]);
   });
 

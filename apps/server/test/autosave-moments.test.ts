@@ -79,6 +79,8 @@ const restore = async (id: string, label: string): Promise<GameState> => {
 describe('each autosave restores the moment that its name states', () => {
   it('before a battle, when monsters attack the moment the party meets them', async () => {
     const id = await begin(AMBUSH);
+    // The whole party stands in front, where the seed's ambush drops one of them.
+    await send(id, { command_type: 'set_party_columns', columns: null });
     await enter(id);
     await send(id, NORTH);
     const before = await send(id, NORTH);

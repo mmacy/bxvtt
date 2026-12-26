@@ -215,6 +215,8 @@ The server also closes three other ways to learn what comes:
 
 Some settings have one value in the game, whatever its creator's default settings say: `party_control` is `anyone`, `auto_resolve` and `autosave` are on, `caller_user_id` is `null`, and the ruleset has `companion_control` as `player` and `referee` as `absent`. The creator's other default settings apply. At a table with a referee, the ruleset's `referee` is `present`.
 
+The game starts with the party 2 abreast. `GameService.start` sends `set_party_columns` before it records the session, so nobody receives the game without the width and the feed has no entry for it. `bxapi` refuses a width above the number of members, as for a party of one. When it refuses or the request fails, the server logs that and the game starts with no width set.
+
 A game that began on bxvtt 0.25.0 or earlier has `referee` as `present` in its session's ruleset for as long as it lasts, also after a restore. So the server and the browser never read the ruleset to learn whether a game has a referee. They read the table's `refereed` column, which clients get as `kind`. `bxapi` treats the two kinds of game differently for a deserting retainer. In a newer game the deserter still takes orders from the employer's seat until they leave the party. In an older one they do so only while an encounter is open, and then anyone in the game may give their orders.
 
 ### Who may do what
@@ -269,7 +271,7 @@ A game with no referee continues when someone leaves the screen. While a person 
 | --- | --- | --- |
 | They stepped away | When they send `PUT /api/tables/{table_id}/away` with `away: true` | When they send it with `away: false` |
 | Their browser is gone | 30 seconds after the server last heard from any of their browsers | When a browser of theirs connects or answers, or they send an order |
-| They do nothing while the game waits for them | 2 minutes after their last input in any tab | When a tab reports new input, or they send an order |
+| They do nothing while the game waits for them | 2 minutes after their last input in any tab. In a battle, the time starts no earlier than the round's wait for them | When a tab reports new input, or they send an order |
 
 A tab reports the time since the last input in each heartbeat, and the server pings each socket every 10 seconds, so it also notices a network that fails without closing the socket. The game waits for a person when one of these is true and another member of the game is present:
 
@@ -403,7 +405,7 @@ In a game with no referee, a door that `bxapi` refuses to open gets a mark for e
 
 A restore brings back the marks that the save was made with. The doors go back to how they were at that moment, so a later mark could be on a door that the restored party never tried, and a door that opened later is shut again. A save from before the server recorded marks has none.
 
-A table with a referee has no marks from the server. In every game, the browser also remembers what it learned about doors for one sitting (`apps/web/src/features/explore/lore.ts`). In a game with no referee, `door_marks` replaces the stuck and locked doors in that memory (`doorMarks.ts`).
+A table with a referee has no marks from the server. In every game, the browser also remembers what it learned about doors for one sitting (`apps/web/src/features/explore/lore.ts`), such as a noise that someone heard at a door, or who listened and heard nothing. It forgets what was heard when a door event or the player view says that the door is open. In a game with no referee, `door_marks` replaces the stuck and locked doors in that memory (`doorMarks.ts`).
 
 ### Coming back through a friend
 

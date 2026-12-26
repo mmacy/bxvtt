@@ -1,6 +1,6 @@
 import type { Member } from '@bxvtt/shared/protocol';
-import { describeRejectionsText } from '@bxvtt/shared/text';
-import { useState } from 'react';
+import { describeRejectionsText, possessive } from '@bxvtt/shared/text';
+import { useState, type ReactNode } from 'react';
 import {
   getApi,
   hasSteppedAway,
@@ -12,7 +12,9 @@ import {
   useNoReferee,
   usePermissionContext,
   usePlayerView,
+  useSeats,
   useSendCommand,
+  useShownGame,
   useTableId,
   useTableUi,
   useTableUser,
@@ -28,25 +30,61 @@ function focusRow(memberId: string): void {
   focusWhenSettled(() => memberRowButton(memberId));
 }
 
-/** Gives a player character to a person in the game, whose orders they follow from then on. */
-function useGive(): {
-  give: (character: Named, to: Pick<Member, 'user_id' | 'name'>) => void;
-  busy: boolean;
-} {
-  const tableId = useTableId();
-  const { run, pending } = useApiAction();
-  return {
-    give: (character, to) =>
-      void run(() => getApi().setSeat(tableId, character.id, to.user_id), {
-        errorTitle: `Couldn't give ${character.name} to ${to.name}`,
-      }).then(({ ok }) => {
-        if (ok) focusRow(character.id);
-      }),
-    busy: pending,
-  };
+type Named = Pick<CompanyEntry, 'id' | 'name'>;
+type Friend = Pick<Member, 'user_id' | 'name'>;
+
+/** Asks before a character goes to a friend, who gives their orders from then on. */
+export function GiveDialog({
+  character,
+  friend,
+  onGive,
+  onClose,
+}: {
+  /** The character's name. */
+  character: string;
+  /** The friend's name. */
+  friend: string;
+  onGive: () => Promise<void>;
+  onClose: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(next) => !next && onClose()}
+      title={`Give ${character} to ${friend}?`}
+      description={`${friend} gives ${possessive(character)} orders from then on.`}
+      confirmLabel={`Give ${character}`}
+      onConfirm={onGive}
+    />
+  );
 }
 
-type Named = Pick<CompanyEntry, 'id' | 'name'>;
+/**
+ * Gives a player character to a person in the game, once the viewer has confirmed it. Render `dialog` where it stays on
+ * the page after the character has a new player.
+ */
+function useGive(): { ask: (character: Named, to: Friend) => void; dialog: ReactNode } {
+  const tableId = useTableId();
+  const { run } = useApiAction();
+  const [gift, setGift] = useState<{ character: Named; to: Friend } | null>(null);
+  const give = async (character: Named, to: Friend) => {
+    const { ok } = await run(() => getApi().setSeat(tableId, character.id, to.user_id), {
+      errorTitle: `Couldn't give ${character.name} to ${to.name}`,
+    });
+    if (ok) focusRow(character.id);
+  };
+  return {
+    ask: (character, to) => setGift({ character, to }),
+    dialog: gift !== null && (
+      <GiveDialog
+        character={gift.character.name}
+        friend={gift.to.name}
+        onGive={() => give(gift.character, gift.to)}
+        onClose={() => setGift(null)}
+      />
+    ),
+  };
+}
 
 /** Whether a person in the party is a living player character, which someone can play. */
 function playable(person: CompanyEntry): boolean {
@@ -147,7 +185,7 @@ export function PlayerActions({ person }: { person: CompanyEntry }) {
   const members = useMembers();
   const me = useTableUser()?.id ?? null;
   const take = useTake(person);
-  const { give, busy } = useGive();
+  const { ask, dialog } = useGive();
   const [leaving, setLeaving] = useState(false);
   const leave = useLeaveInTown(person, () => setLeaving(true));
   if (!noReferee) return null;
@@ -155,7 +193,7 @@ export function PlayerActions({ person }: { person: CompanyEntry }) {
   const items = friends.map((friend): MenuEntry => ({
     label: `Give to ${friend.name}`,
     icon: 'user',
-    onSelect: () => give(person, friend),
+    onSelect: () => ask(person, friend),
   }));
   if (leave !== null) items.push(leave);
   return (
@@ -169,17 +207,12 @@ export function PlayerActions({ person }: { person: CompanyEntry }) {
         <DropdownMenu
           align="end"
           trigger={
-            <IconButton
-              icon="more"
-              label={`More actions for ${person.name}`}
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-            />
+            <IconButton icon="more" label={`More actions for ${person.name}`} variant="ghost" size="sm" />
           }
           items={items}
         />
       )}
+      {dialog}
       {leaving && <LeaveInTownDialog person={person} onClose={() => setLeaving(false)} />}
     </>
   );
@@ -187,16 +220,17 @@ export function PlayerActions({ person }: { person: CompanyEntry }) {
 
 /**
  * A line for each friend with no living character in the party, with the viewer's characters to give them. A viewer with
- * no character to give reads the line alone.
+ * no character to give reads the line alone. While the board plays a round, the line waits for the board to show a death.
  */
 export function FriendsWithoutCharacters() {
   const noReferee = useNoReferee();
   const members = useMembers();
-  const company = useCompany();
+  const { view } = useShownGame();
+  const seats = useSeats();
+  const company = useCompany(view === null ? undefined : { view, seats });
   const me = useTableUser()?.id ?? null;
-  const loaded = usePlayerView() !== null;
-  const { give, busy } = useGive();
-  if (!noReferee || !loaded) return null;
+  const { ask, dialog } = useGive();
+  if (!noReferee || view === null) return null;
   const without = members.filter(
     (member) =>
       member.user_id !== me &&
@@ -205,7 +239,7 @@ export function FriendsWithoutCharacters() {
   const mine = company.filter((person) => person.yours && playable(person));
   const lost = (userId: string) =>
     company.some((person) => person.dead && person.orderedBy?.user_id === userId);
-  return without.map((friend) => (
+  const lines = without.map((friend) => (
     <section key={friend.user_id} className={styles.card} aria-label={friend.name}>
       <p
         className={styles.line}
@@ -213,16 +247,22 @@ export function FriendsWithoutCharacters() {
       {mine.length > 0 && (
         <DropdownMenu
           trigger={
-            <Button size="sm" variant="secondary" loading={busy}>
+            <Button size="sm" variant="secondary">
               Give a character
             </Button>
           }
           items={mine.map((person): MenuEntry => ({
             label: person.name,
-            onSelect: () => give(person, friend),
+            onSelect: () => ask(person, friend),
           }))}
         />
       )}
     </section>
   ));
+  return (
+    <>
+      {lines}
+      {dialog}
+    </>
+  );
 }

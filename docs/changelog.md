@@ -12,6 +12,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **A game with no referee starts two abreast (`@bxvtt/server`):** The first two characters in the marching order form the front rank, and the others stand behind them. Before, the whole party stood in the front rank in an open space, whatever the marching order said. You can change **Width** in town and while exploring. A party of one starts at **As the space allows**. Games that have begun and games with a referee keep their width. See [Walk to a place you know](playing/dungeon-exploration.md#walk-to-a-place-you-know).
+- **The Weapon list names the weapon (`@bxvtt/web`):** On the **Attack** tab in a battle, the list starts on a weapon that the game accepts for the attack. Before, it started on "The weapon that suits the distance", which could stand for a club when the character also held a sword.
+- **The game asks before you give a character away (`@bxvtt/web`):** **Give to** and **Give a character** ask "Give Aldric to Marlow?". Before, one press gave the character away.
+
+### Fixed
+
+- **A death shows in the Party tab when the board plays it (`@bxvtt/web`):** The line "Dov has no living character in the party." and its **Give a character** button came up while the round still played. The buttons that wake a sleeper, promote a retainer, or choose a class, the **New level** badge, and a phone's supplies wait for the board too.
+- **The card for a level or a class closes when an encounter starts (`@bxvtt/web`):** It stayed open and covered the top of the battle board.
+- **Waiting for a friend doesn't make you away (`@bxvtt/server`):** In a battle in a game with no referee, the 2 minutes without input count from the moment the round waits for you. Before, someone who had declared and waited for a slow friend could be away seconds after the next round started.
+- **A noise at a door stays when a later listener hears nothing (`@bxvtt/web`):** The door's row says "Someone heard noise beyond the door." until the door opens. When nobody has heard a noise, it names who listened, as in "Sorrel heard nothing at the door." Before, it said "No sound came from beyond the door."
+
 ## [0.26.0] - 2026-12-24
 
 This version needs `bxapi` 0.25.0 or later, which runs `osrlib` 2.38.0 or later. The minimums were `bxapi` 0.24.0 and `osrlib` 2.36.0. The file `.bxapi-version` names the release `v0.25.1`. Games that began on an earlier version go on with the rule choices they began with. The changes below apply to them too, unless an entry says otherwise.
