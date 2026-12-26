@@ -25,6 +25,7 @@ export * from './rules';
 export * from './rulesets';
 export * from './saves';
 export * from './settings-file';
+export * from './spell-sides';
 export * from './tactical';
 export * from './tables';
 export * from './turns';

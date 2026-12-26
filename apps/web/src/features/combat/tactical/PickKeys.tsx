@@ -2,9 +2,12 @@
  * The keys and the upkeep of a pick: Escape cancels it, the pick ends when its member is no longer the one shown or no
  * longer acts, or its option is gone from the turn's choices, and the area preview is asked while an area is aimed. It renders nothing.
  */
+import { catalogUsage } from '@bxvtt/shared/protocol';
 import { useEffect, useRef } from 'react';
-import { useTacticalSlice, useTacticalView } from './hooks';
-import { pickStartSquare, stillOffered, usePickState } from './pick';
+import { useSpellDetail } from '@/app';
+import { usageOf } from './actions';
+import { useShownGame, useTacticalSlice, useTacticalView } from './hooks';
+import { pickSide, pickStartSquare, stillOffered, usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useAreaDriver } from './useActions';
 import { useBattleShortcut } from '../useBattleShortcut';
@@ -40,6 +43,15 @@ export function PickKeys() {
   useEffect(() => {
     combatants.current = latest ?? [];
   }, [latest]);
+  // A member casts one spell in a round, so its entry loads as their turn is shown, before they choose a target.
+  const magic = selected === null ? undefined : state?.turns[selected]?.magic;
+  const spellId = pick?.option.spell_id ?? magic?.find((option) => option.spell_id)?.spell_id ?? null;
+  const spell = useSpellDetail(spellId).data;
+  const playerView = useShownGame()?.view;
+  const facts = useRef({ spell, playerView });
+  useEffect(() => {
+    facts.current = { spell, playerView };
+  }, [spell, playerView]);
   const started = pick === null ? null : `${pick.memberId}|${pick.kind}|${pick.name}`;
   useEffect(() => {
     if (started === null || board === null) return;
@@ -53,10 +65,25 @@ export function PickKeys() {
         timer = window.setTimeout(take, 30);
         return;
       }
+      // The board can show its cursor on the member's own square as it takes focus, which moves the aim there.
+      const chosen = usePickState.getState().aim;
       board.canvas.focus();
       // An aim the person already chose stays where it is.
-      if (current.kind === 'aim' && usePickState.getState().aim !== null) return;
-      board.setCursor(pickStartSquare(current, combatants.current));
+      if (current.kind === 'aim' && chosen !== null) {
+        if (board.cursor) board.setCursor(chosen);
+        return;
+      }
+      const { option } = current;
+      const side = pickSide(
+        current,
+        usageOf(option, facts.current.playerView),
+        catalogUsage(facts.current.spell, option.spell_mode, option.reversed),
+      );
+      const start = pickStartSquare(current, combatants.current, side);
+      board.setCursor(start);
+      // As the board took focus, its cursor could put the aim on the member's own square. With no start, that aim goes
+      // too, or the Cast button would cast there.
+      if (start === null) usePickState.getState().setAim(null);
     };
     timer = window.setTimeout(take, 60);
     return () => window.clearTimeout(timer);

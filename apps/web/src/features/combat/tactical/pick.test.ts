@@ -1,5 +1,5 @@
-import type { TacticalMagicOption } from '@bxvtt/shared/bxapi';
-import type { TacticalAreaResult } from '@bxvtt/shared/protocol';
+import type { SpellModeView, TacticalMagicOption } from '@bxvtt/shared/bxapi';
+import type { CatalogUsage, TacticalAreaResult } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { aimHint, pickHeading } from './PickPanel';
@@ -9,6 +9,8 @@ import {
   areaAnswer,
   areaSentence,
   pickCommit,
+  pickSide,
+  pickStartSquare,
   reachSentence,
   spaceEffect,
   stillOffered,
@@ -305,5 +307,63 @@ describe('what Enter does in a pick of one target', () => {
     });
     expect(targetEnterSentence(wand, 'monster-0001', ctx)).toBe('Enter uses the wand of sleep on a goblin.');
     expect(targetEnterSentence(spell, 'monster-0002', ctx)).toBeNull();
+  });
+});
+
+describe('where the cursor of a pick starts', () => {
+  const at = (id: string, side: string, x: number, y: number) => ({
+    id,
+    side,
+    square: [x, y] as [number, number],
+  });
+  const front = at('character-0001', 'party', 5, 4);
+  const caster = at('character-0004', 'party', 5, 6);
+  const far = at('monster-0001', 'monsters', 5, 0);
+  const near = at('monster-0002', 'monsters', 5, 2);
+  const field = [front, caster, far, near];
+  const everyone = ['character-0001', 'character-0004', 'monster-0001', 'monster-0002'];
+  const target = pickOf({ kind: 'target', candidates: everyone });
+  const aim = pickOf({ kind: 'aim', candidates: ['monster-0001', 'monster-0002'], aimKind: 'point' });
+
+  it('is the first creature of the side that the pick offers', () => {
+    expect(pickStartSquare(target, field, 'monsters')).toEqual(far.square);
+    expect(pickStartSquare({ ...target, kind: 'multi' }, field, 'monsters')).toEqual(far.square);
+    expect(pickStartSquare(target, field, 'party')).toEqual(front.square);
+  });
+
+  it('is the nearest monster, and never a friend, when a harmful spell reaches no monster', () => {
+    const touch = { ...target, candidates: ['character-0001', 'character-0004'] };
+    expect(pickStartSquare(touch, field, 'monsters')).toEqual(near.square);
+    expect(pickStartSquare(touch, [front, caster], 'monsters')).toBeNull();
+  });
+
+  it('is the nearest creature of the side for an aim, and the caster alone in the party', () => {
+    expect(pickStartSquare(aim, field, 'monsters')).toEqual(near.square);
+    expect(pickStartSquare(aim, field, 'party')).toEqual(front.square);
+    expect(pickStartSquare(aim, [caster, near], 'party')).toEqual(caster.square);
+  });
+
+  it('starts an area for allies only on the party, and no other area, when the catalog does not tell', () => {
+    const stated = (targeting: string, target_group: string) =>
+      ({ targeting, target_group }) as unknown as SpellModeView;
+    expect(pickSide(aim, stated('area', 'none'), undefined)).toBe('party');
+    expect(pickSide(aim, stated('area', 'optional'), undefined)).toBe('monsters');
+    // Confusion takes several creatures in an area, and the player view states no group for it either.
+    expect(pickSide(aim, stated('up_to_n', 'none'), undefined)).toBe('monsters');
+    expect(pickSide(aim, undefined, undefined)).toBe('monsters');
+  });
+
+  it('starts a pick on the monsters until the catalog says that the spell helps', () => {
+    const heal = { effect: { kind: 'heal' }, save: null } as unknown as CatalogUsage;
+    expect(pickSide(target, undefined, heal)).toBe('party');
+    expect(pickSide(target, undefined, undefined)).toBe('monsters');
+    const several = { targeting: 'up_to_n', target_group: 'none' } as unknown as SpellModeView;
+    const haste = { effect: { kind: 'attach_only' }, save: null } as unknown as CatalogUsage;
+    const confusion = {
+      effect: { kind: 'condition', condition: 'confused' },
+      save: null,
+    } as unknown as CatalogUsage;
+    expect(pickSide(aim, several, haste)).toBe('party');
+    expect(pickSide(aim, several, confusion)).toBe('monsters');
   });
 });

@@ -132,6 +132,11 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
       const itemWord = option.item_id ? itemNoun(option.item_id, ctx) : '';
       const spell =
         option.spell_id && kind === 'cast' ? spellFormName(option.spell_id, option.reversed, ctx) : null;
+      // A staff that strikes offers monsters alone, so one that offers a member of the party heals.
+      const healsWithStaff =
+        !option.spell_id &&
+        itemKindOf(member, option.item_id, ctx) === 'staff' &&
+        option.targets.some((id) => fighters.some(({ person }) => person.id === id));
       const pick: Pick = {
         kind: plan.kind,
         memberId,
@@ -151,6 +156,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
         picks: [],
         start: null,
         aimKind: plan.kind === 'aim' ? plan.rule.kind : null,
+        ...(healsWithStaff ? { itemSide: 'party' as const } : {}),
       };
       startPick(pick);
     };
