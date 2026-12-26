@@ -72,6 +72,13 @@ interface GamePeople {
   /** The round that `waits` is about. */
   round: string | null;
   waits: Map<string, Wait>;
+  /**
+   * By member, the player whom that round waits for now and since when. It is apart from `waits`, whose long waits last
+   * for the whole round: a player's idle time starts again when the member passes to them or acts again.
+   */
+  turns: Map<string, { player: string; since: number }>;
+  /** The people who can act for the party, as one string, and since when it has been these people. */
+  actors: { key: string; since: number } | null;
   /** What the members were last sent. */
   sent: string;
 }
@@ -240,17 +247,18 @@ export class AwayService {
   }
 
   /**
-   * Notes that a member carried out an order in a round on a grid, so the round's wait for them starts again. A wait that
-   * has already opened the member's orders to everyone stays open until the round ends. Without a grid only a declaration
-   * moves the round on, so nothing else starts the wait again.
+   * Notes that a member carried out an order in a round on a grid, so the round's wait for them starts again, and so does
+   * their player's idle time. A wait that has already opened the member's orders to everyone stays open until the round
+   * ends. Without a grid only a declaration moves the round on, so nothing else starts the wait again.
    *
    * @param tableId - The table.
    * @param memberId - The party member.
    */
   memberActed(tableId: string, memberId: string): void {
     if (this.ctx.game.held(tableId)?.mode !== 'tactical') return;
-    const waits = this.games.get(tableId)?.waits;
-    if (waits?.get(memberId)?.long === false) waits.delete(memberId);
+    const game = this.games.get(tableId);
+    game?.turns.delete(memberId);
+    if (game?.waits.get(memberId)?.long === false) game.waits.delete(memberId);
   }
 
   /**
@@ -434,7 +442,14 @@ export class AwayService {
   private game(tableId: string): GamePeople {
     let game = this.games.get(tableId);
     if (game === undefined) {
-      game = { people: new Map(), round: null, waits: new Map(), sent: '' };
+      game = {
+        people: new Map(),
+        round: null,
+        waits: new Map(),
+        turns: new Map(),
+        actors: null,
+        sent: '',
+      };
       this.games.set(tableId, game);
     }
     return game;
@@ -497,6 +512,7 @@ export class AwayService {
     if (people.size < 2) {
       for (const person of people.values()) person.steppedAt = person.idleAt = null;
       game.waits.clear();
+      game.turns.clear();
     } else {
       const here = new Set<string>();
       for (const [id, person] of people)
@@ -522,11 +538,24 @@ export class AwayService {
   private computeWaits(tableId: string, game: GamePeople, here: Set<string>, now: number): void {
     const live = this.ctx.game.held(tableId);
     const round = live === null ? null : openRound(this.ctx, live);
-    if (round === null || game.round !== round.key) game.waits.clear();
+    if (round === null || game.round !== round.key) {
+      game.waits.clear();
+      game.turns.clear();
+    }
     game.round = round?.key ?? null;
     this.computeQuestions(tableId, game, here, now);
-    if (live === null || live.ended) return;
+    if (live === null || live.ended) {
+      game.actors = null;
+      return;
+    }
     const seats = readSeats(this.ctx.db, tableId, live.sessionId);
+    const actors = new Set(
+      live.view.party
+        .filter((member) => !member.conditions.includes('dead'))
+        .map((member) => orderedBy(live.view, seats, member.id)),
+    );
+    const key = JSON.stringify([...actors].sort());
+    if (game.actors?.key !== key) game.actors = { key, since: now };
     // The longest idle first, so that of two people who wait for each other, one stays.
     const idle = [...here]
       .flatMap((id) => {
@@ -537,7 +566,7 @@ export class AwayService {
       .sort((a, b) => a.person.inputAt - b.person.inputAt);
     if (round?.settled === true) this.computeRound(game, live, seats, round, here, idle, now);
     // A round on a grid has its own wait for each person it needs, so nobody becomes away here for waiting their turn.
-    if (round?.grid !== true) this.computeParty(live, seats, here, idle, now);
+    if (round?.grid !== true) this.computeParty(game, actors, here, idle, now);
   }
 
   /**
@@ -562,24 +591,24 @@ export class AwayService {
   /**
    * Marks the longest idle of the people who can act for the party, when they have all done nothing and someone else who
    * is here can't act for it. Otherwise a person whose character died would wait for good for a friend who left a tab
-   * open. With one of them away, everyone here can act.
+   * open. With one of them away, everyone here can act. The time starts again when the people who can act for the party
+   * change, so nobody is away at once when a friend gives them a character or loses their own.
+   *
+   * @param actors - The players of the living members, with `null` for a member whom nobody plays.
    */
   private computeParty(
-    live: LiveGame,
-    seats: readonly Seat[],
+    game: GamePeople,
+    actors: ReadonlySet<string | null>,
     here: Set<string>,
     idle: readonly { id: string; person: Person }[],
     now: number,
   ): void {
-    const actors = new Set(
-      live.view.party
-        .filter((member) => !member.conditions.includes('dead'))
-        .map((member) => orderedBy(live.view, seats, member.id)),
-    );
     // A living member whom nobody here plays lets everyone here act.
     if ([...actors].some((id) => id === null || !here.has(id))) return;
     if ([...here].every((id) => actors.has(id))) return;
-    const idleActors = idle.filter(({ id }) => actors.has(id));
+    const idleActors = idle.filter(
+      ({ id, person }) => actors.has(id) && this.idle(person, game.actors?.since),
+    );
     const first = idleActors[0];
     if (first === undefined || idleActors.length < actors.size) return;
     first.person.idleAt = now;
@@ -608,11 +637,11 @@ export class AwayService {
     const waitsForPerson = (userId: string) =>
       undecided.has(userId) && [...here].some((id) => id !== userId && (round.grid || !undecided.has(id)));
     // The time counts from the moment the round began to wait for the person, so the time they spent waiting for the
-    // others in the round before isn't held against them.
+    // others, or for the player who had the member before them, isn't held against them.
     const waitedSince = (userId: string) =>
       Math.min(
-        ...[...game.waits].flatMap(([memberId, { since }]) =>
-          players.get(memberId) === userId ? [since] : [],
+        ...[...game.turns].flatMap(([memberId, { player, since }]) =>
+          player === userId && players.get(memberId) === userId ? [since] : [],
         ),
       );
     for (const { id, person } of idle) {
@@ -620,6 +649,13 @@ export class AwayService {
       person.idleAt = now;
       here.delete(id);
     }
+    game.turns = new Map(
+      [...players].flatMap(([memberId, player]) => {
+        if (player === null || !here.has(player) || !waitsForPerson(player)) return [];
+        const turn = game.turns.get(memberId);
+        return [[memberId, turn?.player === player ? turn : { player, since: now }]];
+      }),
+    );
     for (const [memberId, wait] of game.waits) {
       const player = players.get(memberId) ?? null;
       // The time counts only while the round waits, so someone who takes their own declaration back stops it.

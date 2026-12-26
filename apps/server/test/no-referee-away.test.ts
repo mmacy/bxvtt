@@ -392,7 +392,86 @@ describe('a person is away', () => {
     await pass(20 * SECOND);
     expect(awayIds(open.alice)).toEqual([bob.id]);
     await open.bob.touch();
+    await waitFor(() => awayIds(open.alice).length === 0);
+  });
+
+  it('on a grid with individual initiative, not for the time that someone else had the character', async () => {
+    const { id, tabs: open } = await fight('tactical', true);
+    open.bob.busy = false;
+    const { game } = await alice.client.openTacticalRound(id);
+    expect(game.view.encounter?.tactical?.acting).toEqual([WREN]);
+    await pass(80 * SECOND);
+    await alice.client.setSeat(id, WREN, bob.id);
+    await pass(50 * SECOND);
     expect(awayIds(open.alice)).toEqual([]);
+    await pass(20 * SECOND);
+    expect(awayIds(open.alice)).toEqual([bob.id]);
+  });
+
+  it.each([1, 6])(
+    'on a grid with individual initiative, not for a turn of %i minutes that they delayed',
+    async (minutes) => {
+      const { id, tabs: open } = await fight('tactical', true);
+      let { game } = await alice.client.openTacticalRound(id);
+      const acting = () => game.view.encounter?.tactical?.acting;
+      expect(acting()).toEqual([WREN]);
+      await pass(minutes * MINUTE);
+      game = await must(alice, id, { command_type: 'end_tactical_turn', character_id: WREN, delay: true });
+      expect(acting()).toEqual([ODO]);
+      open.alice.busy = false;
+      await pass(80 * SECOND);
+      game = await must(bob, id, { command_type: 'end_tactical_turn', character_id: ODO });
+      expect(acting()).toEqual([WREN]);
+      await pass(50 * SECOND);
+      expect(awayIds(open.bob)).toEqual([]);
+      // The limit for giving their orders counts for the whole round, so a delay doesn't end it.
+      expect(open.bob.presence?.long_waits).toEqual(minutes > 5 ? [WREN] : []);
+      await pass(20 * SECOND);
+      expect(awayIds(open.bob)).toEqual([alice.id]);
+    },
+  );
+
+  it('not for the time that someone else had the character whose action the round waits for', async () => {
+    const { id, tabs: open } = await fight();
+    await bob.client.declare(id, ODO, hold);
+    open.bob.busy = false;
+    await pass(3 * MINUTE);
+    await alice.client.setSeat(id, WREN, bob.id);
+    await pass(110 * SECOND);
+    expect(awayIds(open.alice)).toEqual([]);
+    await pass(20 * SECOND);
+    expect(awayIds(open.alice)).toEqual([bob.id]);
+  });
+
+  it('not for an earlier wait in the round that lasted 5 minutes', async () => {
+    const { id, tabs: open } = await fight();
+    await alice.client.declare(id, WREN, hold);
+    await pass(6 * MINUTE);
+    expect(open.alice.presence?.long_waits).toEqual([ODO]);
+    // With Cass gone, nobody has declared once Alice takes hers back, so the round waits for nobody.
+    await cass.client.leaveTable(id);
+    tabs.delete(open.cass);
+    await alice.client.clearDeclaration(id, WREN);
+    open.bob.busy = false;
+    await pass(3 * MINUTE);
+    expect(awayIds(open.alice)).toEqual([]);
+    await alice.client.declare(id, WREN, hold);
+    await pass(110 * SECOND);
+    expect(awayIds(open.alice)).toEqual([]);
+    await pass(20 * SECOND);
+    expect(awayIds(open.alice)).toEqual([bob.id]);
+  });
+
+  it('outside a battle, not for the time before they had a character', async () => {
+    const { id, tabs: open } = await walk('exploring');
+    await bob.client.setSeat(id, ODO, alice.id);
+    open.bob.busy = false;
+    await pass(3 * MINUTE);
+    for (const member of [WREN, ODO]) await alice.client.setSeat(id, member, bob.id);
+    await pass(110 * SECOND);
+    expect(awayIds(open.alice)).toEqual([]);
+    await pass(20 * SECOND);
+    expect(awayIds(open.alice)).toEqual([bob.id]);
   });
 
   it('on a grid, not while someone else has something to do in an earlier phase', async () => {
