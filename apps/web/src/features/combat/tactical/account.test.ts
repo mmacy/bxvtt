@@ -202,9 +202,11 @@ describe('monstersAccount', () => {
     it('says nothing of morale for monsters who are turned or afraid', () => {
       const split = { group_id: 'group-0002', source_group_id: 'group-0001' };
       expect(account([started, fled({ ...split, count: 1 })], ctx)).toEqual([
-        'One of the goblins must flee.',
+        'One of the goblins had to flee.',
       ]);
-      expect(account([started, fled({ ...split, count: 2 })], ctx)).toEqual(['2 of the goblins must flee.']);
+      expect(account([started, fled({ ...split, count: 2 })], ctx)).toEqual([
+        '2 of the goblins had to flee.',
+      ]);
     });
 
     it('says only that a group got away when it never fights', () => {

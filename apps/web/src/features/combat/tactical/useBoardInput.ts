@@ -124,6 +124,13 @@ export function useBoardInput({
   const [cursor, setCursorPlace] = useState<Place | null>(null);
   // A touch needs two taps: the first shows what the second will do.
   const [armed, setArmed] = useState<string | null>(null);
+  // The first tap is for one character and one spell or item, so another choice of either needs a first tap of its own.
+  const option = pick?.option;
+  const [tapper, setTapper] = useState({ selected, option });
+  if (tapper.selected !== selected || tapper.option !== option) {
+    setTapper({ selected, option });
+    setArmed(null);
+  }
 
   const partyIds = useMemo(
     () => new Set([...scene.party, ...(scene.companions ?? [])].map((member) => member.id)),
@@ -328,8 +335,9 @@ export function useBoardInput({
       // A click takes the first choice that a click may take. Handing an item over and waking go through the menu.
       const first = choices(place).find((choice) => choice.kind !== 'give' && choice.kind !== 'wake');
       if (!first) return;
-      const key = placeKey(place);
-      if (click.touch && key !== null && armed !== key) {
+      // The second tap does what the first one showed, so the key names the choice too.
+      const key = `${placeKey(place) ?? ''}|${JSON.stringify(first)}`;
+      if (click.touch && armed !== key) {
         setArmed(key);
         return;
       }

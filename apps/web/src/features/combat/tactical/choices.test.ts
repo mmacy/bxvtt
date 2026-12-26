@@ -109,9 +109,7 @@ describe('the choices at a place', () => {
       moves: [{ square: [3, 3], via: null, cost: 1, ends_move: true, hazards: [] }],
     });
     const found = choicesAt(turn, at({ square: [3, 3], cell: [3, 3] }), [], party);
-    expect(found[0] && enterSentence(found[0], 'Brenna', ctx)).toBe(
-      'Enter moves Brenna here. The move ends here.',
-    );
+    expect(found[0] && enterSentence(found[0], 'Brenna', ctx)).toBe("Enter ends Brenna's move here.");
     expect(choicesAt(turn, at({ square: [4, 4], cell: [4, 4] }), [], party)).toEqual([]);
     expect(noChoiceReason(turn, at({ square: [4, 4] }), 'Brenna', ctx)).toBe("Out of Brenna's reach.");
   });

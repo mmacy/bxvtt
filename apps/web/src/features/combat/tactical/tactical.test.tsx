@@ -349,7 +349,7 @@ describe('confirmations', () => {
       const first = screenOf(moved);
       const delay = screen.getByRole('button', { name: /^Delay/ });
       expect(delay).toHaveAttribute('aria-disabled', 'true');
-      expect(delay).toHaveAccessibleDescription('Brenna has already spent movement this turn.');
+      expect(delay).toHaveAccessibleDescription('Brenna has spent movement this turn.');
       first.unmount();
       const still = afterMoves([]);
       if (still.table) still.table.settings.ruleset.individual_initiative = true;

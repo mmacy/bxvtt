@@ -184,12 +184,12 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
 
   // Sam moves Flarg on the board with the keyboard cursor: four squares north puts him beside a goblin.
   await expect(turnPanel(sam.page, 'Flarg')).toBeVisible();
-  await cursorUntil(sam.page, 'ArrowUp', /Enter moves Flarg here\. The move ends here\./);
+  await cursorUntil(sam.page, 'ArrowUp', /Enter ends Flarg's move here\./);
   await sam.page.keyboard.press('Enter');
   // The turn passes to Tinks, who moves the same way.
   await expect(turnPanel(sam.page, 'Tinks')).toBeVisible();
   await memberRow(sam.page, 'Tinks').click();
-  await cursorUntil(sam.page, 'ArrowUp', /Enter moves Tinks here\. The move ends here\./);
+  await cursorUntil(sam.page, 'ArrowUp', /Enter ends Tinks's move here\./);
   await sam.page.keyboard.press('Enter');
 
   // Tinks is in melee. Her attack is a button on the turn panel. The first attack ends the movement phase for the
@@ -379,13 +379,13 @@ test('a member acts from the battle sheet on a phone', async ({ crew }) => {
   // The sheet drops to its short height when the round starts. It names who acts, and the board is in view.
   await expect(sheet.getByText('Flarg')).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Expand' })).toBeVisible();
-  await cursorUntil(sam.page, 'ArrowUp', /Enter moves Flarg here\. The move ends here\./);
+  await cursorUntil(sam.page, 'ArrowUp', /Enter ends Flarg's move here\./);
   await sam.page.keyboard.press('Enter');
   await expect(sheet.getByText('Tinks')).toBeVisible();
   // Tinks is next. Her row is in the expanded sheet, and selecting it puts the board's cursor on her.
   await sheet.getByRole('button', { name: 'Expand' }).click();
   await memberRow(sam.page, 'Tinks').click();
-  await cursorUntil(sam.page, 'ArrowUp', /Enter moves Tinks here\. The move ends here\./);
+  await cursorUntil(sam.page, 'ArrowUp', /Enter ends Tinks's move here\./);
   await sam.page.keyboard.press('Enter');
 
   // Tinks is beside a goblin. The sheet stays open, and she attacks from it.

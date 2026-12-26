@@ -42,7 +42,7 @@ function fleeingLine(
   ctx: TextContext,
 ): string {
   const count = event.count ?? 1;
-  if (event.source_group_id) return `${splitSubject(event.label, event.label_plural, count)} must flee.`;
+  if (event.source_group_id) return `${splitSubject(event.label, event.label_plural, count)} had to flee.`;
   const sole = count === 1 && turn?.group_id === event.group_id ? turn.combatant_id : null;
   const name = sole === null ? leavingGroup(event) : capitalizeFirst(entityName(sole, ctx));
   return `${possessive(name, count !== 1)} morale broke.`;

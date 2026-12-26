@@ -889,7 +889,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { when: ['character'], text: "{character|member} can't see that target on the battlefield." },
     { text: "That target isn't on the battlefield." },
   ],
-  'tactical.turn.already_acting': '{character|member} has already spent movement this turn.',
+  'tactical.turn.already_acting': '{character|member} has spent movement this turn.',
   'tactical.turn.already_delayed': '{character|member} has already delayed this round.',
   'tactical.turn.delay_needs_actor': 'Choose who delays.',
   'tactical.turn.delay_side_initiative': 'With side initiative, nobody can delay.',

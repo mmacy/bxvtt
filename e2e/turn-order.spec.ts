@@ -231,5 +231,5 @@ test('a delayed turn comes back as acting, and a member who has moved can only e
     path: [step?.via ?? [0, 0], step?.square ?? [0, 0]],
   });
   await expect(delay).toHaveAttribute('aria-disabled', 'true');
-  await expect(delay).toHaveAccessibleDescription(`${mover} has already spent movement this turn.`);
+  await expect(delay).toHaveAccessibleDescription(`${mover} has spent movement this turn.`);
 });

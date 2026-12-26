@@ -77,7 +77,7 @@ function passedSentence(phase: Phase, names: readonly string[], moved: boolean):
   const list = joinList(names);
   switch (phase) {
     case 'movement':
-      return moved ? `${list} won't get to move any farther.` : `${list} won't get to move.`;
+      return moved ? `${list} will lose their remaining movement.` : `${list} won't get to move.`;
     case 'missiles':
       return `${list} won't get to shoot.`;
     case 'spells':

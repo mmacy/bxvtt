@@ -97,27 +97,33 @@ describe('the order strip', () => {
     expect(screen.getByText('Round 1')).toBeInTheDocument();
   });
 
-  it('keeps its height for the round when a place more takes another line', () => {
+  it('keeps its height when the lens adds a monster that takes another line', () => {
     // Two places on a line of 30 pixels, as the browser would lay them out.
     vi.spyOn(HTMLLIElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       const at = Array.from(this.parentElement?.children ?? []).indexOf(this);
       const top = Math.floor(at / 2) * 30;
       return { top, bottom: top + 28 } as DOMRect;
     });
-    const snapshot = individually(fixtureSnapshot('tactical-round', 'player'));
+    const snapshot = individually(fixtureSnapshot('tactical-round', 'referee'));
     const view = viewOf(snapshot);
-    const strip = (order: string[], round = 1) => (
-      <OrderStrip view={{ ...view, round, order, acting: order.slice(0, 1) }} referee={null} />
-    );
-    const { rerender } = renderWithTable(strip(['character-0001', 'character-0002']), { snapshot });
+    const round = snapshot.game?.referee?.battle?.grid?.round;
+    if (!round) throw new Error('The fixture has no round for the referee.');
+    // The party sees two combatants on one line. The referee also sees an invisible goblin, who needs a second line.
+    const seen = ['character-0001', 'monster-0001'];
+    round.order = [...seen, 'monster-0002'];
+    view.order = seen;
+    view.acting = seen.slice(0, 1);
+    view.combatants = view.combatants.filter(({ id }) => seen.includes(id));
+    renderWithTable(<LensedStrip />, { snapshot, preferences: { refereeLens: false } });
     const height = () => screen.getByRole('list', { name: /^Turn order/ }).parentElement?.style.height;
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(height()).toBe('28px');
-    const more = ['character-0001', 'character-0002', 'monster-0001'];
-    rerender(strip(more));
+    act(() => usePreferences.setState({ refereeLens: true }));
+    expect(
+      screen.getByRole('listitem', { name: /^Goblin 2, .*the party can't see it$/ }),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
     expect(height()).toBe('28px');
-    rerender(strip(more, 2));
-    expect(height()).toBe('58px');
     vi.restoreAllMocks();
   });
 

@@ -142,6 +142,40 @@ describe('the board in a round', () => {
     expect(said).not.toHaveTextContent('Brenna');
   });
 
+  it('needs a second tap from the same character, for the same choice', async () => {
+    const { api, snapshot } = round();
+    const turns = snapshot.tactical?.turns;
+    const [brenna, second] = [turns?.['character-0001'], turns?.['character-0002']];
+    const move = brenna?.moves[0];
+    if (!brenna || !second || !move) throw new Error('The fixture offers no move.');
+    second.moves = [move];
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    const tap = () => {
+      const board = useTacticalUi.getState().board;
+      const [x, y] = board?.pointOf([move.square[0], move.square[1]]) ?? [0, 0];
+      const canvas = screen.getByRole('application');
+      act(() => {
+        for (const type of ['pointerdown', 'pointerup']) {
+          const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+          Object.defineProperty(event, 'pointerId', { value: 1 });
+          Object.defineProperty(event, 'pointerType', { value: 'touch' });
+          canvas.dispatchEvent(event);
+        }
+      });
+    };
+    const select = (id: string) => act(() => useTacticalUi.getState().setSelected(id));
+    tap();
+    select('character-0002');
+    tap();
+    select('character-0001');
+    tap();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    tap();
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ character_id: 'character-0001' });
+  });
+
   it("offers nothing for another person's member", async () => {
     const { api, snapshot } = round();
     useTacticalUi.setState({ selected: 'character-0003' });
