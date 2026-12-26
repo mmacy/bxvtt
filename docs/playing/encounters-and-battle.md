@@ -231,7 +231,7 @@ A battle opens with the whole battlefield in view. With **Follow the fight** on,
 
 In the close view, **Follow the fight** pans far enough to show who acts, where a move ends, or who comes under attack. You see more ground around a character you command when their turn starts. The view jumps if you use reduced motion or select **Skip**. The board pauses automatic pans while you choose a target for a spell or an item.
 
-On a narrow screen, the board fits the whole battlefield above the **Battle** sheet each time you expand or collapse it. In the close view, **Follow the fight** pans to show the acting figure above the sheet, or the target while you choose one for a spell or an item.
+If you view the whole battlefield, the board fits it above the **Battle** sheet each time you expand or collapse the sheet. In the close view, **Follow the fight** pans to show the acting figure above the sheet. If you resize the sheet while you aim a spell or an item, the view pans to the target square instead.
 
 The two **Board view** switches work independently.
 
@@ -244,7 +244,7 @@ On squares at least 24 pixels wide, the corner shows a monster's number or a par
 
 ### Watch the round
 
-The board shows each move and action in order. If your character still has the turn, you can give another order while the board plays the last one.
+The board shows each move and action in order. If the controls stay active during a move, you can give another order before the move ends.
 
 With individual initiative, the order strip shows whose turn it is. When the board reaches your next character, their figure turns yellow and the **Battle** tab shows **Acting**. You can give orders then. A screen reader announces the turn. Select **Skip** (`Esc`) to go straight to the result. You can inspect the board while you wait. The game ignores clicks and keystrokes that would give an order early. With reduced motion, playback takes no time.
 
@@ -266,7 +266,7 @@ The party sees every monster on the battlefield that isn't invisible, in the par
 
 At any width under 1100 pixels, a battle on a grid fills the screen between the top bar and the action bar, and the tool rail goes away. There is no **Map** button, because the board is the map. The order strip sits across the top of the board and scrolls sideways to keep the acting combatant in view.
 
-The **Battle** sheet shows the same choices as the **Battle** tab. You can use the board above the sheet. The **Board view** buttons appear there in one or two columns. The sheet hides the buttons if neither layout fits.
+The **Battle** sheet shows the same choices as the **Battle** tab. You can use the board above the sheet. The **Board view** buttons appear there in one or two columns. The buttons disappear if neither layout fits.
 
 - **Peek:** About 120 pixels tall, it shows the selected character's name and status, and one line: the first line of the monsters' account, the move hint, or what the table is waiting for. The order strip names the round, so the sheet doesn't, except to read a heading such as **The goblins are acting** while the monsters play. It opens to peek when a character you control starts a turn.
 - **Expanded:** Select **Expand** on its handle to fill up to 70 percent of the screen, and **Collapse** to return to peek. Between rounds, it opens expanded for a player who has something to declare, and it stays at peek for a player whose characters have only a guard against a gaze to choose.

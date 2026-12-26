@@ -57,7 +57,7 @@ import { useMyCombatants } from './hooks';
 import { useTacticalUi } from './state';
 import { monsterBadges, monsterLook, type TokenInput } from './tokens';
 import { gameSoFar } from './order';
-import { eventsPassTurn, turnPasses } from './turnHold';
+import { actingAfter, eventsPassTurn, turnPasses } from './turnHold';
 import {
   markOpeningPlayed,
   opensWithMonstersActing,
@@ -270,20 +270,16 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
       ? (reached.current ?? moment)
       : moment;
   }, []);
-  /** Notes the turns of an entry that has played, for the entries after it that hold the same game. */
+  /**
+   * Notes the turns of an entry that has played, for the entries after it that hold the same game. The selection follows
+   * the game on screen (`useTacticalSelection`).
+   */
   const keepPlayed = useCallback(
     (entry: GameEntry) => {
       const { before, played } = useFrame.getState();
       if (before === null || played === null || before.game.revision >= entry.revision) return;
       reached.current = { ...before, game: gameSoFar(before.game, played) };
       queue.current = queue.current.map((item) => ({ ...item, before: caughtUp(item.before) }));
-      const next = queue.current.find((item) => item.before !== null)?.before;
-      if (next == null || next !== reached.current) return;
-      // The figure and the panel go on to the member whose turn plays next.
-      const { selected, setSelected } = useTacticalUi.getState();
-      const acting = next.game.view.encounter?.tactical?.acting ?? [];
-      const member = acting.find((id) => live.current.mine.includes(id));
-      if (member !== undefined && (selected === null || !acting.includes(selected))) setSelected(member);
     },
     [caughtUp],
   );
@@ -441,8 +437,19 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
         [waited?.before, newest === null ? null : momentOf(newest, tactical), earlier.current].find(
           (moment) => moment != null && moment.game.revision < entry.revision,
         ) ?? null;
+      // The entries between that game and this one have changed who acts.
+      const since = feed.flatMap((earlierEntry) =>
+        before !== null &&
+        earlierEntry.kind === 'game' &&
+        earlierEntry.session_id === sessionId &&
+        earlierEntry.revision > before.game.revision &&
+        earlierEntry.seq < entry.seq
+          ? viewerEvents(earlierEntry, seeAll, ids.all, ids.hidden)
+          : [],
+      );
+      const acting = actingAfter(before?.game.view.encounter?.tactical?.acting ?? [], since);
       const passes =
-        eventsPassTurn(events, selected) ||
+        eventsPassTurn(events, selected, acting) ||
         confusedTurns(events, entry.confused_turns).length > 0 ||
         (before !== null && newest !== null && turnPasses(before.game, newest, selected));
       const holds = live.current.speed > 0 && (waited !== null || passes);

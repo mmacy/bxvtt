@@ -222,11 +222,12 @@ export function useIndividualInitiative(): boolean {
  * the person's next member with something to do, as {@link nextMember} says. Anyone in the party can be selected to read
  * their card, also someone who is dead or left the battle. Only a person selects someone like that: when the selected
  * member falls or leaves, the selection moves on. When someone else takes over the orders of the selected member, it goes
- * back to one of the person's own.
+ * back to one of the person's own. While the board plays several turns that came in one game, it goes with them, and so it
+ * ends on whoever acts now.
  */
 export function useTacticalSelection(): void {
   const view = useTacticalView();
-  const { state, fresh } = useTacticalSlice();
+  const { state, fresh, held } = useTacticalSlice();
   const mine = useMyCombatants();
   const orders = useFriendOrders();
   const fighters = useShownFighters();
@@ -243,7 +244,15 @@ export function useTacticalSelection(): void {
   const fielded = useRef<ReadonlySet<string> | null>(null);
 
   useEffect(() => {
-    if (view === null || !fresh || state === null) return;
+    if (view === null) return;
+    if (held) {
+      const playing = view.acting.filter((id) => mine.includes(id));
+      const next = playing.find((id) => acted.current !== null && !acted.current.includes(id));
+      acted.current = playing;
+      if (next !== undefined && selected !== null && !playing.includes(selected)) setSelected(next);
+      return;
+    }
+    if (!fresh || state === null) return;
     const onField = new Set([
       ...view.combatants.filter((c) => c.side === 'party').map((c) => c.id),
       ...view.waiting,
@@ -309,6 +318,7 @@ export function useTacticalSelection(): void {
     view,
     state,
     fresh,
+    held,
     mine,
     orders,
     fighters,

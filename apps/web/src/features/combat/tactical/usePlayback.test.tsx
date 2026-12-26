@@ -7,7 +7,13 @@ import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import type { Board } from './board';
 import { resetFrame, useFrame } from './frame';
-import { useLatestTacticalView, useShownFighters, useTacticalSlice, useTacticalView } from './hooks';
+import {
+  useLatestTacticalView,
+  useShownFighters,
+  useTacticalSelection,
+  useTacticalSlice,
+  useTacticalView,
+} from './hooks';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { HOLD_GRACE_MS, useTacticalPlayback, type Scene, type TacticalPlayback } from './usePlayback';
 import { markOpeningPlayed } from './playbackOpening';
@@ -99,6 +105,7 @@ function Harness({ board }: { board: Board }) {
   );
   const boardRef = useRef<Board | null>(board);
   const playback = useTacticalPlayback({ latest, boardRef });
+  useTacticalSelection();
   useEffect(() => {
     seen.current = { playback, latest };
   });
@@ -687,8 +694,25 @@ describe('tactical playback', () => {
         expect(useTacticalUi.getState().selected).toBe(second);
         finish();
         await waitFor(() => expect(panel.at(-1)).toMatchObject({ acting: [first], fresh: true }));
+        await waitFor(() => expect(useTacticalUi.getState().selected).toBe(first));
       },
     );
+
+    it("holds nothing when a member who acts already starts, as with side initiative's first move", async () => {
+      const { board, current } = gatedBoard();
+      const { game, send, receive, receiveTactical } = mount(board, {
+        acting: ['character-0001', 'character-0002'],
+      });
+      useTacticalUi.setState({ selected: 'character-0001' });
+      const next = turnOf(game, 'character-0001', 'character-0002');
+      panel.length = 0;
+      send(entryAt(next, [turn('character-0001', 'started'), step('character-0001')]));
+      receive(next);
+      receiveTactical(next.revision);
+      await waitFor(() => expect(current()).toBe('walk'));
+      expect(panel.at(-1)).toMatchObject({ revision: next.revision, fresh: true, held: false });
+      expect(panel.some((shown) => shown.held)).toBe(false);
+    });
 
     it('never waits with reduced motion', () => {
       const { board } = gatedBoard();

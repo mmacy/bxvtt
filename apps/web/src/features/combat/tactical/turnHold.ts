@@ -26,14 +26,35 @@ export function turnPasses(before: GameState, after: GameState, selected: string
   );
 }
 
-/** Whether the events of an entry pass the turn, which its game says too, but can say later. */
-export function eventsPassTurn(events: readonly GameEvent[], selected: string | null): boolean {
-  return events.some(
-    (event) =>
-      monsterActed(event) ||
-      event.event_type === 'tactical_round' ||
-      event.event_type === 'battle_ended' ||
-      (event.event_type === 'tactical_turn' &&
-        (event.code === 'tactical.turn.started' || event.combatant_id === selected)),
-  );
+/**
+ * Whether the events of an entry pass the turn, which its game says too, but can say later. Under side initiative a member
+ * starts with their first act, while the whole side acts already, and that passes nothing.
+ *
+ * @param acting - Who acts before the entry.
+ */
+export function eventsPassTurn(
+  events: readonly GameEvent[],
+  selected: string | null,
+  acting: readonly string[],
+): boolean {
+  return events.some((event, index) => {
+    if (event.event_type !== 'tactical_turn')
+      return (
+        monsterActed(event) || event.event_type === 'tactical_round' || event.event_type === 'battle_ended'
+      );
+    if (monsterActed(event)) return true;
+    return event.code === 'tactical.turn.started'
+      ? !actingAfter(acting, events.slice(0, index)).includes(event.combatant_id)
+      : event.combatant_id === selected;
+  });
+}
+
+/** Who acts once some events have played: whoever acted before or has started, without those whose turns are over. */
+export function actingAfter(acting: readonly string[], events: readonly GameEvent[]): readonly string[] {
+  return events.reduce((now, event) => {
+    if (event.event_type === 'tactical_round') return [];
+    if (event.event_type !== 'tactical_turn') return now;
+    const others = now.filter((id) => id !== event.combatant_id);
+    return event.code === 'tactical.turn.started' ? [...others, event.combatant_id] : others;
+  }, acting);
 }

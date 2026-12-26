@@ -210,7 +210,7 @@ export function viewSoFar(view: TacticalView, played: PlayedTurns | null): Tacti
   const { opened, started, ended, delayed } = played;
   const opens = opened !== null;
   const over = new Set([...ended, ...delayed]);
-  const acting = [...(opens ? [] : view.acting), ...started].filter((id) => !over.has(id));
+  const acting = [...new Set([...(opens ? [] : view.acting), ...started])].filter((id) => !over.has(id));
   const order = opens ? played.order : view.order;
   return {
     ...view,

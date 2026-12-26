@@ -1,5 +1,5 @@
 import type { FeedEntry, GameState, TacticalState } from '@bxvtt/shared/protocol';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShortcutLayer, ShownModeProvider, useCombatStage, useHeldMode, usePreferences } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
@@ -10,7 +10,7 @@ import { Stage } from '../../table/Stage';
 import { BattleTab } from './BattleTab';
 import type { Board } from './board';
 import { installCanvas } from './board/testSupport';
-import { resetPickState, usePickState } from './pick';
+import { pickCursor, resetPickState, usePickState } from './pick';
 import { PickKeys } from './PickKeys';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalActions } from './TacticalActions';
@@ -526,13 +526,20 @@ describe('a turn that passes while the board plays', () => {
     };
   }
 
-  /** The mouse on the middle of a square of the board. */
-  function mouse(type: string, square: readonly [number, number]) {
+  /** The mouse, or a finger, on the middle of a square of the board. */
+  function mouse(type: string, square: readonly [number, number], pointerType = 'mouse') {
     const [clientX, clientY] = useTacticalUi.getState().board?.pointOf([square[0], square[1]]) ?? [0, 0];
     const event = new MouseEvent(type, { bubbles: true, clientX, clientY });
     Object.defineProperty(event, 'pointerId', { value: 1 });
-    Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+    Object.defineProperty(event, 'pointerType', { value: pointerType });
     act(() => void screen.getByRole('application').dispatchEvent(event));
+  }
+
+  /** The click that a browser makes when a finger lifts, on whatever is under it by then. */
+  function tapClick(target: HTMLElement, detail = 1, pointerType = 'touch') {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail });
+    Object.defineProperty(event, 'pointerType', { value: pointerType });
+    act(() => void target.dispatchEvent(event));
   }
 
   /** Whose turn each part of the screen shows: the strip, the yellow figure, the badge, the action bar, and the announcement. */
@@ -653,11 +660,105 @@ describe('a turn that passes while the board plays', () => {
     // Space presses a button when it lifts.
     await user.keyboard('{ >}');
     await act(async () => land());
-    await waitFor(() => expect(endButton()).toBeEnabled());
-    act(() => endButton().focus());
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
     await user.keyboard('{/ }');
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  /** Points the board at a square that Wren can move to, and presses it in Brenna's turn. */
+  const pressWrensSquare = (pointerType = 'mouse') => {
+    const move = fixtureSnapshot('tactical-round', 'player').tactical?.turns['character-0002']?.moves[0];
+    const square: [number, number] = [move?.square[0] ?? 0, move?.square[1] ?? 0];
+    const stage = useTacticalUi.getState().board;
+    stage?.setFollow(false);
+    stage?.centreOn(square);
+    mouse('pointerdown', square, pointerType);
+    return square;
+  };
+
+  it('drops a press of the turn before however long it lasts, and whatever loses the focus', async () => {
+    let square: [number, number] = [0, 0];
+    const { api, land } = await passing('before', () => {
+      endButton().focus();
+      square = pressWrensSquare();
+      endButton().blur();
+      window.dispatchEvent(new FocusEvent('blur'));
+    });
+    await act(() => new Promise((done) => setTimeout(done, 600)));
+    await act(async () => land());
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    mouse('pointerup', square);
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it('opens no menu for a long press that began in the turn before', async () => {
+    const { land } = await passing();
+    const square = pressWrensSquare('touch');
+    await act(async () => land());
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    await act(() => new Promise((done) => setTimeout(done, 600)));
+    expect(usePickState.getState().menu).toBeNull();
+    mouse('pointerup', square, 'touch');
+    mouse('pointerdown', square, 'touch');
+    await act(() => new Promise((done) => setTimeout(done, 600)));
+    expect(usePickState.getState().menu).not.toBeNull();
+  });
+
+  it('takes a click from a script straight after Skip', async () => {
+    const { user, api, board, land } = await passing();
+    vi.spyOn(board, 'rush').mockImplementation(() => land());
+    await user.click(screen.getByRole('button', { name: /^Skip/ }));
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    act(() => endButton().click());
+    await waitFor(() =>
+      expect(api.sendCommand.mock.calls.length + screen.queryAllByRole('alertdialog').length).toBe(1),
+    );
+  });
+
+  it('keeps a press on a view control while the turn passes', async () => {
+    const { board, land } = await passing();
+    const zoom = vi.spyOn(board, 'zoom');
+    const button = screen.getByRole('button', { name: /^Zoom in/ });
+    fireEvent.pointerDown(button);
+    await act(async () => land());
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    fireEvent.pointerUp(button);
+    tapClick(button);
+    expect(zoom).toHaveBeenCalledOnce();
+  });
+
+  it('drops the click of a finger that went down on the control of the turn before', async () => {
+    const { api, land } = await passing();
+    const asked = () => api.sendCommand.mock.calls.length + screen.queryAllByRole('alertdialog').length;
+    const before = endButton();
+    fireEvent.pointerDown(before);
+    await act(async () => land());
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    expect(endButton()).not.toBe(before);
+    fireEvent.pointerUp(endButton());
+    tapClick(endButton());
+    tapClick(screen.getByRole('button', { name: 'Hide in shadows' }));
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(asked()).toBe(0);
+    // A press of its own counts.
+    fireEvent.pointerDown(endButton());
+    tapClick(endButton());
+    await waitFor(() => expect(asked()).toBe(1));
+  });
+
+  it.each([
+    ['no detail', 0, 'touch'],
+    ['no pointer', 1, ''],
+  ])("takes assistive technology's click, which has %s", async (_, detail, pointerType) => {
+    const { api, land } = await passing();
+    await act(async () => land());
+    await waitFor(() => expect(shownTurn()).toMatchObject(wrens));
+    tapClick(endButton(), detail, pointerType);
+    await waitFor(() =>
+      expect(api.sendCommand.mock.calls.length + screen.queryAllByRole('alertdialog').length).toBe(1),
+    );
   });
 
   it('closes a menu of the turn before', async () => {
@@ -741,6 +842,55 @@ describe('a turn that passes while the board plays', () => {
     pointer('pointerup');
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
     expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ character_id: 'character-0002' });
+  });
+});
+
+describe('the focus when the keyboard selects another member who acts', () => {
+  function bothAct() {
+    const { api, snapshot } = round();
+    const tactical = snapshot.game?.view.encounter?.tactical;
+    if (tactical) tactical.acting = ['character-0001', 'character-0002'];
+    return renderWithTable(
+      <>
+        <ShortcutLayer />
+        <TacticalStage />
+        <BattleTab />
+        <ActionBar aria-label="Party actions">
+          <TacticalActions />
+        </ActionBar>
+      </>,
+      { snapshot, api },
+    );
+  }
+
+  it('stays on the line that selected them', async () => {
+    const { user } = bothAct();
+    const line = screen.getByRole('button', { name: /^Wren/ });
+    line.focus();
+    await user.keyboard('{Enter}');
+    expect(useTacticalUi.getState().selected).toBe('character-0002');
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(screen.getByRole('button', { name: /^Wren/ })).toHaveFocus();
+  });
+
+  it('asks a question for a held Enter, and leaves the answer to a new press', async () => {
+    const { user } = bothAct();
+    screen.getByRole('button', { name: /^End Brenna's turn/ }).focus();
+    await user.keyboard('{Enter>}');
+    const question = await screen.findByRole('alertdialog');
+    await waitFor(() => expect(question).toContainElement(document.activeElement as HTMLElement));
+    // The browser presses the button for each keydown that nothing prevents.
+    const answer = document.activeElement as HTMLElement;
+    expect(fireEvent.keyDown(answer, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(answer, { key: 'Enter' })).toBe(true);
+  });
+
+  it('stays on the button that ends the turn when a number key selects them', async () => {
+    const { user } = bothAct();
+    screen.getByRole('button', { name: /^End Brenna's turn/ }).focus();
+    await user.keyboard('2');
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(screen.getByRole('button', { name: /^End Wren's turn/ })).toHaveFocus();
   });
 });
 
@@ -1028,6 +1178,34 @@ describe("the cursor of a spell's pick", () => {
     arrow('ArrowDown');
     act(() => screen.getByRole('application').blur());
     expect(highlights.mock.lastCall?.[0].hover).toEqual([16, 19]);
+  });
+
+  it.each([
+    ['target', FOES, null, [16, 19]],
+    ['aim', [], { kind: 'point', range_feet: 240 } as const, [16, 21]],
+  ])('keeps the square of a tap on another %s, for the view to follow', async (_, targets, aim, square) => {
+    sizeCanvas();
+    await casting({ kind: 'condition', condition: 'asleep' }, targets, aim);
+    const board = useTacticalUi.getState().board;
+    if (!board) throw new Error('The stage has no board.');
+    const canvas = screen.getByRole('application');
+    act(() => canvas.blur());
+    act(() => {
+      board.setSpeed(0);
+      board.setStill(false);
+      board.centreOn([16, 20]);
+    });
+    // A press is read against what the last frame drew.
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    const [clientX, clientY] = board.pointOf([square[0] ?? 0, square[1] ?? 0]) ?? [0, 0];
+    for (const type of ['pointerdown', 'pointerup']) {
+      const event = new MouseEvent(type, { bubbles: true, clientX, clientY });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      Object.defineProperty(event, 'pointerType', { value: 'touch' });
+      act(() => void canvas.dispatchEvent(event));
+    }
+    const { pick, aim: aimed, at } = usePickState.getState();
+    expect(pickCursor(pick, aimed, at)).toEqual(square);
   });
 
   it('keeps the aim when the board loses focus and takes it again', async () => {

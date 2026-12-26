@@ -21,7 +21,6 @@ import { TacticalBoard, type Board } from './board';
 import { useBoardRoom } from './boardRoom';
 import { centreOnParty, centreOnSelected, toggleFollow, useTurnCamera } from './camera';
 import { boardField } from './field';
-import { useDropEarlyInput } from './earlyInput';
 import { useKeepOrders } from './friendOrders';
 import {
   useLatestTacticalView,
@@ -47,6 +46,7 @@ import { useMonstersAccount } from './useAccount';
 import { useTacticalUi } from './state';
 import { tacticalTokens } from './tokens';
 import { useBoardInput } from './useBoardInput';
+import { TurnControls, useTurnKeys } from './turnControls';
 import { useTurnFocusOnBoard } from './turnFocus';
 import { useTipInput } from './useTipInput';
 import { useTacticalPlayback, type Scene } from './usePlayback';
@@ -103,7 +103,7 @@ function BoardView({
   speed: number;
   boardRef: (board: Board | null) => void;
 }) {
-  const { state, fresh } = useTacticalSlice();
+  const { state, fresh, held } = useTacticalSlice();
   const mine = useMyCombatants();
   const selected = useTacticalUi((s) => s.selected);
   const ctx = useTextContext();
@@ -141,6 +141,12 @@ function BoardView({
   const attackTargets = useMemo(() => new Set(attackTargetIds(turn)), [turn]);
   const input = useBoardInput({ scene: inHand, turn, selected, attackTargets });
   const targets = input.targets;
+
+  // A press on the board belongs to the turn in which it began, and one that comes while the panel holds is for no turn.
+  const turnKey = `${useTurnKeys().member}:${held}`;
+  const openMenu = usePickState((s) => s.openMenu);
+  // A menu offers the choices of the turn in which it opened.
+  useLayoutEffect(() => () => openMenu(null), [turnKey, openMenu]);
 
   // While events play, new figures would reset one in mid-walk, so a change of the marks goes to the figures on the board.
   const [marks, setMarks] = useState({ selected, targets });
@@ -211,6 +217,7 @@ function BoardView({
             effects={effects}
             highlights={input.highlights}
             speed={speed}
+            turn={turnKey}
             covered={covered}
             coveredBottom={coveredBottom}
             follow={follow}
@@ -229,7 +236,9 @@ function BoardView({
             cursorStart={input.cursorStart}
           />
           {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
-          <SquareMenu menu={input.menu} />
+          <TurnControls key={turnKey}>
+            <SquareMenu menu={input.menu} />
+          </TurnControls>
           <ViewControls ref={controls} selectedName={selectedName} />
         </div>
       </div>
@@ -323,7 +332,6 @@ export function TacticalStage() {
   useTacticalSelection();
   useKeepOrders();
   useResetFrame();
-  useDropEarlyInput();
   useTurnFocusOnBoard();
   useMonstersAccount(playback.playing, playback.opening);
 
@@ -399,7 +407,10 @@ export function TacticalStage() {
       />
       <TacticalShortcuts />
       <PickKeys />
-      <ConfirmHost />
+      {/* A question closes by itself when its turn is over, and its words can change while it's open, so it needs no key. */}
+      <TurnControls>
+        <ConfirmHost />
+      </TurnControls>
       <BattleKeys />
       <Announcer />
     </>

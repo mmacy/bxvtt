@@ -35,10 +35,15 @@ function press(canvas: HTMLCanvasElement, key: string, init: KeyboardEventInit =
   return event.defaultPrevented;
 }
 
-function pointer(canvas: HTMLCanvasElement, type: string, at: readonly [number, number]): void {
+function pointer(
+  canvas: HTMLCanvasElement,
+  type: string,
+  at: readonly [number, number],
+  { id = 1, kind = 'mouse' }: { id?: number; kind?: 'mouse' | 'touch' } = {},
+): void {
   const event = new MouseEvent(type, { clientX: at[0], clientY: at[1], bubbles: true });
-  Object.defineProperty(event, 'pointerId', { value: 1 });
-  Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+  Object.defineProperty(event, 'pointerId', { value: id });
+  Object.defineProperty(event, 'pointerType', { value: kind });
   canvas.dispatchEvent(event);
 }
 
@@ -395,6 +400,39 @@ describe('the pointer', () => {
     pointer(canvas, 'pointerdown', from);
     pointer(canvas, 'pointerup', from);
     expect(clicks.at(-1)?.cell).toEqual([5, 3]);
+  });
+
+  it('makes no click when the turn passes during the press, even when it comes back', () => {
+    const { board, canvas, clicks } = setup();
+    const at = board.pointOf([4, 3]) ?? [0, 0];
+    board.setTurn('wren');
+    pointer(canvas, 'pointerdown', at);
+    board.setTurn('orc');
+    board.setTurn('wren');
+    pointer(canvas, 'pointerup', at);
+    expect(clicks).toEqual([]);
+    pointer(canvas, 'pointerdown', at);
+    board.setTurn('wren');
+    pointer(canvas, 'pointerup', at);
+    expect(clicks).toHaveLength(1);
+  });
+
+  it('opens no menu for a long press during which the turn passes', () => {
+    const { board, canvas, handlers } = setup();
+    const onContext = vi.fn();
+    Object.assign(handlers, { onContext });
+    const at = board.pointOf([4, 3]) ?? [0, 0];
+    board.setTurn('wren');
+    pointer(canvas, 'pointerdown', at, { kind: 'touch' });
+    board.setTurn('orc');
+    vi.advanceTimersByTime(1000);
+    // A phone's browser can raise the event of its own long press too.
+    canvas.dispatchEvent(new MouseEvent('contextmenu', { clientX: at[0], clientY: at[1], bubbles: true }));
+    expect(onContext).not.toHaveBeenCalled();
+    pointer(canvas, 'pointerup', at, { kind: 'touch' });
+    pointer(canvas, 'pointerdown', at, { kind: 'touch' });
+    vi.advanceTimersByTime(1000);
+    expect(onContext).toHaveBeenCalledOnce();
   });
 
   it('pans on a drag and sends no click', () => {
@@ -1259,6 +1297,15 @@ describe('asking for more choices', () => {
     press(canvas, 'ContextMenu');
     expect(onContext).toHaveBeenCalledTimes(2);
     expect(onContext.mock.calls[0]?.[0]).toMatchObject({ keyboard: true, touch: false, tokenId: 'wren' });
+    board.destroy();
+  });
+
+  it('opens no menu while the menu key is held', () => {
+    const { board, canvas, onContext } = withHandlers();
+    canvas.focus();
+    expect(press(canvas, 'F10', { shiftKey: true, repeat: true })).toBe(true);
+    expect(press(canvas, 'ContextMenu', { repeat: true })).toBe(true);
+    expect(onContext).not.toHaveBeenCalled();
     board.destroy();
   });
 

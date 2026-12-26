@@ -33,7 +33,6 @@ import {
   type Choice,
   type Place,
 } from './choices';
-import { pressIsOver } from './earlyInput';
 import { useTacticalCommands } from './hooks';
 import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
@@ -321,11 +320,13 @@ export function useBoardInput({
 
   const onClick = useCallback(
     (click: BoardClick) => {
-      if (!click.keyboard && pressIsOver()) return;
       const place = placeOf(click);
       openMenu(null);
       if (click.touch) setPointer({ place, point: click.point, touch: true });
       if (pick) {
+        // A tap chooses the target square too, as the mouse does when it moves, so the view keeps that square in sight.
+        if (click.touch && place.cell && useTacticalUi.getState().board?.takesCursor(place.cell) === true)
+          setAt(place.cell);
         // A turn older than the game offers nothing to choose.
         if (turn) clickInPick(click);
         return;
@@ -355,7 +356,7 @@ export function useBoardInput({
       setArmed(null);
       run(first);
     },
-    [pick, clickInPick, partyIds, selected, setSelected, turn, choices, armed, run, openMenu],
+    [pick, clickInPick, partyIds, selected, setSelected, setAt, turn, choices, armed, run, openMenu],
   );
 
   const onChoose = useCallback(

@@ -6,11 +6,12 @@
 import { useEffect, useRef } from 'react';
 import type { Square } from './board';
 import { keyOfSquare } from './board/util';
-import { BATTLE_CONTROLS } from './earlyInput';
 import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
 import { usePickState } from './pick';
 import { useTacticalUi } from './state';
 
+/** The board, the action bar, and the Battle tab. */
+const BATTLE_CONTROLS = '[data-tactical-stage], [data-battle-panel], [role="toolbar"]';
 const LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 const TYPING = 'input, textarea, select, [contenteditable="true"]';
 /** How often, and how many times, focus waits for a menu or a dialog to close. */

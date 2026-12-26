@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Board } from './board';
 import styles from './TacticalBoard.module.css';
 import type {
@@ -39,6 +39,8 @@ export interface TacticalBoardProps {
   highlights?: BoardHighlights;
   /** Animation speed: 1 is normal, 0 shows each result at once, and more than 1 is slower. Defaults to 1. */
   speed?: number;
+  /** The turn that the board takes orders for. A press or a long press during which it changes does nothing. */
+  turn?: string;
   /** The width at the canvas's right edge that the screen covers, in CSS pixels. The view fits beside it. Defaults to 0. */
   covered?: number;
   /** The height at the canvas's bottom that the screen covers for a while, in CSS pixels. Defaults to 0. */
@@ -166,6 +168,7 @@ export function TacticalBoard(props: TacticalBoardProps) {
     };
   }, [board]);
 
+  useLayoutEffect(() => board?.setTurn(props.turn ?? ''), [board, props.turn]);
   useEffect(() => {
     board?.setSpeed(props.speed ?? 1);
   }, [board, props.speed]);

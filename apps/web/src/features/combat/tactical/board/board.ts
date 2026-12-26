@@ -209,6 +209,20 @@ interface Floater {
   duration: number;
 }
 
+/**
+ * A pointer that is down on the board, from its press to its release or its cancel. The click or the long press that it
+ * makes belongs to the turn and the square in which it began.
+ */
+interface Press {
+  /** Where the pointer is now. */
+  at: Point;
+  /** The turn on the board when the press began, by the board's own count. */
+  turn: number;
+  square: string | null;
+  /** Whether the press only points, because the view had moved another square under a mouse at rest. */
+  points: boolean;
+}
+
 type Drag =
   | { kind: 'pan'; start: Point; last: Point; moved: boolean }
   | { kind: 'pinch'; spread: { distance: number; centre: Point } };
@@ -284,7 +298,10 @@ export class Board {
   private tweens = new Set<Tween>();
   private sleepers = new Set<Sleeper>();
   private frame: number | null = null;
-  private pointers = new Map<number, Point>();
+  private pointers = new Map<number, Press>();
+  /** The turn that the board takes orders for, and how many it has had, so a turn that comes back is another one. */
+  private turn = '';
+  private turns = 0;
   private drag: Drag | null = null;
   private longPress: ReturnType<typeof setTimeout> | null = null;
   /** Whether the press that is down, or just lifted, was a long press, so it makes no click. */
@@ -298,8 +315,6 @@ export class Board {
   private byKeys = false;
   /** Whether the cursor is away because the pointer went where it can't be, so it comes back with the pointer. */
   private cursorAway = false;
-  /** The square that the press began on, and whether it only points, because the view had moved that square there. */
-  private pressedOn: { square: string | null; points: boolean } | null = null;
   /** Which of the pointer and the keyboard cursor moved last, which decides whose figure shows its name. */
   private lastPointed: 'hover' | 'cursor' = 'hover';
   private stopRatio: (() => void) | null = null;
@@ -982,6 +997,17 @@ export class Board {
     else this.show(square, this.subject?.margin ?? CURSOR_MARGIN, glide);
   }
 
+  /**
+   * Say whose turn the board takes orders for. A press or a long press during which this changes does nothing.
+   *
+   * @param turn - A text that names the turn.
+   */
+  setTurn(turn: string): void {
+    if (turn === this.turn) return;
+    this.turn = turn;
+    this.turns += 1;
+  }
+
   /** Whether the user is moving the view with a pointer. */
   #dragging(): boolean {
     return this.drag?.kind === 'pinch' || (this.drag?.kind === 'pan' && this.drag.moved);
@@ -1335,14 +1361,19 @@ export class Board {
       } catch {
         // A pointer that is no longer active can't be captured. The gesture goes on without it.
       }
-      this.pointers.set(event.pointerId, point(event));
       this.pressed = this.painted;
       const hit = this.hit(point(event), this.painted);
-      this.pressedOn = { square: hit.cell && keyOfSquare(hit.cell), points: false };
+      const press: Press = {
+        at: point(event),
+        turn: this.turns,
+        square: hit.cell && keyOfSquare(hit.cell),
+        points: false,
+      };
+      this.pointers.set(event.pointerId, press);
       if (event.pointerType !== 'touch') {
         const target = this.cursorSquare ?? this.hovered;
         if (target && hit.cell && keyOfSquare(target) !== keyOfSquare(hit.cell)) {
-          this.pressedOn.points = true;
+          press.points = true;
           this.#pointAt(hit);
         }
         this.rest = [event.clientX, event.clientY];
@@ -1351,7 +1382,7 @@ export class Board {
       this.#stopGlide();
       if (this.pointers.size === 1) {
         this.drag = { kind: 'pan', start: point(event), last: point(event), moved: false };
-        if (event.pointerType === 'touch') this.#startLongPress(point(event));
+        if (event.pointerType === 'touch') this.#startLongPress(press);
       } else {
         this.#cancelLongPress();
         this.drag = { kind: 'pinch', spread: this.#spread() };
@@ -1359,14 +1390,15 @@ export class Board {
     });
     on('pointermove', (event) => {
       const at = point(event);
-      if (!this.pointers.has(event.pointerId)) {
+      const press = this.pointers.get(event.pointerId);
+      if (!press) {
         const moved: Point = [event.clientX, event.clientY];
         if (!this.#moved(moved)) return;
         this.rest = moved;
         this.#pointAt(this.hit(at, this.painted));
         return;
       }
-      this.pointers.set(event.pointerId, at);
+      press.at = at;
       const drag = this.drag;
       if (this.pointers.size >= 2 && drag?.kind === 'pinch') {
         const spread = this.#spread();
@@ -1392,7 +1424,8 @@ export class Board {
       drag.last = at;
     });
     const release = (event: PointerEvent, onBoard = true): void => {
-      if (!this.pointers.has(event.pointerId)) return;
+      const press = this.pointers.get(event.pointerId);
+      if (!press) return;
       const where = point(event);
       this.pointers.delete(event.pointerId);
       const drag = this.drag;
@@ -1400,18 +1433,14 @@ export class Board {
       this.#cancelLongPress();
       const clicked = onBoard && event.type === 'pointerup' && drag?.kind === 'pan' && !drag.moved;
       const hit = this.hit(where, this.pressed);
-      const on = this.pressedOn;
-      // A click is on one square: where the press began, and where it lifts.
-      const same = on !== null && on.square === (hit.cell && keyOfSquare(hit.cell));
-      if (clicked && !this.longPressed && same && !on.points) {
+      // A click is on one square and in one turn: where and when the press began, and where and when it lifts.
+      const same = press.turn === this.turns && press.square === (hit.cell && keyOfSquare(hit.cell));
+      if (clicked && !this.longPressed && same && !press.points) {
         const touch = event.pointerType === 'touch';
         if (touch) this.#bringCursor(hit.cell);
         this.handlers.onClick?.({ ...hit, touch, keyboard: false });
       }
-      if (this.pointers.size === 0) {
-        this.pressed = null;
-        this.pressedOn = null;
-      }
+      if (this.pointers.size === 0) this.pressed = null;
       this.#proceed();
     };
     on('pointerup', (event) => release(event));
@@ -1421,6 +1450,7 @@ export class Board {
       if (this.longPressed) return;
       this.#cancelLongPress();
       this.longPressed = true;
+      if ([...this.pointers.values()].some((press) => press.turn !== this.turns)) return;
       const hit = this.hit(point(event), this.pressed ?? this.painted);
       const touch = (event as PointerEvent).pointerType === 'touch';
       if (!touch) this.#pointAt(hit);
@@ -1487,11 +1517,13 @@ export class Board {
   }
 
   /** Raises the context request when a finger stays down on the board, without moving, for about half a second. */
-  #startLongPress(at: Point): void {
+  #startLongPress(press: Press): void {
+    const { at } = press;
     this.#cancelLongPress();
     this.longPress = setTimeout(() => {
       this.longPress = null;
       this.longPressed = true;
+      if (press.turn !== this.turns) return;
       this.handlers.onContext?.({ ...this.hit(at, this.pressed), touch: true, keyboard: false });
     }, LONG_PRESS_MS);
   }
@@ -1502,7 +1534,7 @@ export class Board {
   }
 
   #spread(): { distance: number; centre: Point } {
-    const [a, b] = [...this.pointers.values()];
+    const [a, b] = [...this.pointers.values()].map(({ at }) => at);
     if (!a || !b) return { distance: 1, centre: a ?? [0, 0] };
     return {
       distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])),
@@ -1546,6 +1578,8 @@ export class Board {
     if ((key === 'F10' && event.shiftKey) || key === 'ContextMenu') {
       const square = this.cursorSquare;
       if (!square) return false;
+      // The turn can pass while the key is held, and the menu would be the next character's.
+      if (event.repeat) return true;
       this.handlers.onContext?.({ ...this.#cursorInfo(square), touch: false, keyboard: true });
       return true;
     }

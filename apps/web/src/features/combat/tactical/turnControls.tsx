@@ -1,0 +1,69 @@
+/**
+ * Keeps each press with the turn in which it began. The controls of a turn, and the menus that they open, have a React key
+ * that names the turn ({@link useTurnKeys}), so the next turn has new buttons. The browser clicks no button that a mouse or
+ * a key didn't press, but a finger clicks whatever is under it when it lifts. So the new controls drop the click of a
+ * press that they didn't get ({@link useTurnPress}). The board keeps a record of its own for each pointer.
+ */
+import { useMemo, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useIndividualInitiative, useTacticalView } from './hooks';
+import { useTacticalUi } from './state';
+import styles from './tactical.module.css';
+
+/** The React keys of the controls that belong to a turn. */
+export interface TurnKeys {
+  /** The side's turn: the round, and who acts under individual initiative, or the phase under side initiative. */
+  side: string;
+  /** The selected member's part of it. Under side initiative, the selection moves on while the side's turn lasts. */
+  member: string;
+}
+
+/** The turn that the screen shows, as the keys of its controls. */
+export function useTurnKeys(): TurnKeys {
+  const view = useTacticalView();
+  const individual = useIndividualInitiative();
+  const selected = useTacticalUi((s) => s.selected);
+  const side = [view?.round, view?.round_open, individual ? view?.acting.join('+') : view?.phase].join(':');
+  return { side, member: `${side}:${selected ?? ''}` };
+}
+
+/** Whether a pointer made the click. A click from a script, a key, or assistive technology has no detail or no pointer. */
+function byPointer({ detail, nativeEvent }: MouseEvent): boolean {
+  const type = 'pointerType' in nativeEvent ? nativeEvent.pointerType : '';
+  return detail !== 0 && typeof type === 'string' && type !== '';
+}
+
+/**
+ * The handlers for an element whose key names its turn. They drop the click of a press that began before the element was
+ * there, and the clicks of a held Enter. React sends them the events of the menus inside too, wherever those are on the
+ * page.
+ */
+export function useTurnPress() {
+  const pressed = useRef(false);
+  return useMemo(
+    () => ({
+      onPointerDownCapture: () => {
+        pressed.current = true;
+      },
+      onClickCapture: (event: MouseEvent) => {
+        if (pressed.current || !byPointer(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      onKeyDownCapture: (event: KeyboardEvent) => {
+        if (!event.repeat || event.key !== 'Enter') return;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+    }),
+    [],
+  );
+}
+
+/** Controls that belong to a turn. Give it a key from {@link useTurnKeys}. It takes no part in the layout. */
+export function TurnControls({ children }: { children: ReactNode }) {
+  return (
+    <div className={styles.turnControls} {...useTurnPress()}>
+      {children}
+    </div>
+  );
+}
