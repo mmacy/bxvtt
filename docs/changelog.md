@@ -19,7 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **One person at a time gives a friend's orders on a grid (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`):** When a friend is away during a battle on a grid, select **Give orders** on their character's turn. You then give the orders for all of the friend's characters until the battle ends or the friend comes back. The others see your name, and can select **Take over**. When nobody else is present, you have the orders without selecting anything. The `activity` message takes `orders` and `take_over_from`.
+- **Orders for a friend who is away (`@bxvtt/web`):** In a battle on a grid with no referee, **Give orders** lets you act for all of an absent friend's characters. Your friends see your name and can select **Take over**. If only you can stand in, you see the choices automatically.
+- **Orders in the `activity` message (`@bxvtt/server`, `@bxvtt/shared`):** Send `orders` with the acting member's ID. Include the current holder's user ID in `take_over_from` to take over.
 - **A page on designing adventures for play with no referee (docs):** [Design an adventure for play with no referee](adventures/designing-for-no-referee.md) covers choices, people, room texts, danger, and endings.
 - **`by_itself` in the request that opens a round on a grid (`@bxvtt/server`, `@bxvtt/shared`):** A client that opens a round without the user asking sends `by_itself: true` to `POST /api/tables/{t}/game/tactical/round`, or passes `byItself` to `openTacticalRound`. If the round is already open, the server doesn't send the user a `table_changed` notice.
 

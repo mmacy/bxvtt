@@ -384,7 +384,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Client to server | `heartbeat` | Keepalive frame (sent every 20 seconds by `TableConnection`), with the optional `idle_ms`, the milliseconds since the last input in the tab. |
 | Client to server | `ping` | `dungeon_id`, `level_number`, `x`, `y` cell coordinates. |
 | Client to server | `resync` | Optional `feed_after`; requests a fresh `snapshot`. |
-| Client to server | `activity` | `activity`: the place in town that the person has open, the orders that they give for a friend, or `null` to end their place or walk. Optional `take_over_from`: the user who has the orders now. See [What people see of each other](#what-people-see-of-each-other). |
+| Client to server | `activity` | Set `activity` to the place you have open in town, the orders you take, or `null` to end a visit or walk. Include the current holder's user ID in `take_over_from` when you take over. See [What people see of each other](#what-people-see-of-each-other). |
 | Client to server | `stop_walk` | `user_id` of the walker. |
 | Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, `rejoin_requests` (referees, and every member of a game with no referee), and `activities`, `restore_question`, and `order_questions` (games with no referee only). |
 | Server to client | `presence` | `presence.online` list of connected user IDs. A game with no referee also has `presence.away` and `presence.long_waits`. |
@@ -397,7 +397,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Server to client | `ping` | Map ping with `user_id` and `at` timestamp (delivered to players only on mapped levels). |
 | Server to client | `notes` | Updated `Notes` document (`party` or `referee`). |
 | Server to client | `rejoin_requests` | Pending rejoin requests for the table (referees, and every member of a game with no referee). |
-| Server to client | `activities` | `activities`: what the others in a game with no referee are doing, and the orders that the recipient gives for others. It replaces the client's list. |
+| Server to client | `activities` | In a game with no referee, replace your list with `activities`. It includes everyone's orders and the other players' walks and visits in town. |
 | Server to client | `walk_stopped` | `walk_id` of the recipient's walk, and `user_id` of the person who stopped it. |
 | Server to client | `restore_question` | `question`, the open `RestoreQuestion` or `null`, and `ended`, which states how the last one ended. Games with no referee only. See [Restoring by agreement](#restoring-by-agreement). |
 | Server to client | `order_questions` | `questions`, every open `OrderQuestion` that the recipient asked or has to answer, oldest first, and `ended`, which states how one ended or is `null`. Only those two people receive it, in games with no referee. See [Asking a friend for an order](#asking-a-friend-for-an-order). |
@@ -607,15 +607,19 @@ The feed gets a `member_away` notice when a person becomes away during a game an
 
 In a game with no referee, each person sees what the others are doing. [What people see of each other](../architecture.md#what-people-see-of-each-other) in the architecture document states the rules. A refereed table ignores the frames and the `walk` field in this section.
 
-An `activities` frame has a list of `{ user_id, activity }`, and the `snapshot` has the same list. The recipient is in it only for `orders`. An `activity` is one of these:
+The server sends the same list of `{ user_id, activity }` entries in `snapshot` and `activities` frames. Your entry appears only when you give orders for others.
 
 - **A walk:** `{ "kind": "walk", "dungeon_id": "mill", "level_number": 1, "to": { "kind": "room", "area_id": "yard" } }`. `to` can also be `{ "kind": "transition", "x": 4, "y": 2 }`, `{ "kind": "square", "x": 4, "y": 2 }`, or `{ "kind": "way_out" }`. Find the name of a room or a transition in the player view.
 - **A place in town:** `{ "kind": "town_place", "place": "temple", "service": 2 }`. `place` is `outfitter`, `temple`, `treasure`, or `retainers`. `service` is the zero-based position in the player view's `town_offered_services` of the entry that names the place, or `null` when the page has a general name.
-- **A friend's orders:** `{ "kind": "orders", "character_ids": ["character-0003", "character-0004"] }`, in a battle on a grid. No two people have the same member.
+- **Orders on a grid:** `{ "kind": "orders", "character_ids": ["character-0003", "character-0004"] }`. Each member appears under at most one `user_id`.
 
 **To share a place in town,** call `sendActivity(activity)` on `TableConnection` when the page opens and every 5 seconds while it stays open, because the server drops a notice after 10 seconds without a renewal. Call `sendActivity(null)` when it closes.
 
-**To take a friend's orders,** call `sendActivity({ kind: 'orders', character_ids })` with the member who acts, and repeat it every 5 seconds with every member whose orders the `activities` frame says the user has. The server adds the friend's other members, and leaves out each member whom the user may not stand in for or whose orders someone else has. To take them over, pass the `user_id` of the person who has them as the second argument. The next `activities` frame says who has them. There is no refusal, and the server accepts an order from anyone who may stand in, whoever has the orders.
+**To take a friend's orders,** call `sendActivity({ kind: 'orders', character_ids })` with the acting member's ID in the array. To take over, pass the current holder's `user_id` as the second argument. The server includes every member the absent friend plays. It skips members you can't stand in for. If someone already has the orders, you can take them only by naming that person.
+
+Use the latest `activities` list to see whose orders you have. The server sends an update only when the list changes. Every 5 seconds, call `sendActivity` again with all the member IDs in your entry. Omit `take_over_from` when you renew. The orders expire 10 seconds after the last renewal. Calling `sendActivity(null)` ends only a visit or walk.
+
+The server still accepts an order from anyone who may stand in, even when someone else has the orders.
 
 **To share a walk,** make a UUID for the walk and pass `{ id, dungeon_id, level_number, to }` as `walk` to `sendCommand` with each `move_party` or `open_door` of the walk. Call `sendActivity(null)` when the walk is over. A `walk` on another command, or to a place that the party doesn't know, gets `422 validation_error`.
 
