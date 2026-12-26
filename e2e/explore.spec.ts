@@ -507,7 +507,7 @@ test.describe('exploration', () => {
     await expect(partyActions(sam.page).getByRole('button', { name: /^Treasure/ })).toHaveCount(0);
     await take.click();
     // The emptied chest stays in the scene with an "Emptied" badge, and nothing offers to take it again.
-    const chest = scene.getByRole('listitem').filter({ hasText: 'The lid stands open on an empty chest' });
+    const chest = scene.getByRole('listitem').filter({ hasText: 'The lid of the empty chest stands open' });
     await expect(chest.getByText('Emptied', { exact: true })).toBeVisible();
     await expect(take).toHaveCount(0);
     await expect(scene.getByRole('button', { name: 'Take anyway' })).toHaveCount(0);

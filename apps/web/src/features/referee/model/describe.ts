@@ -336,6 +336,12 @@ export function conditionRich(condition: Condition, ctx: TextContext, adventure?
       const day = (condition.period === 'day') !== (condition.negate ?? false);
       return [day ? 'by day' : 'by night'];
     }
+    case 'keyed_group': {
+      const name = areaName(condition.area_id, ctx, condition.dungeon_id, condition.level_number);
+      const are = condition.negate ? "aren't" : 'are';
+      const state = { calm: 'calm', present: 'there', gone: 'gone' }[condition.state];
+      return [`the monsters of ${areaInSentence(name)} ${are} ${state}`];
+    }
     default:
       return ['a condition holds'];
   }

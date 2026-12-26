@@ -11577,7 +11577,7 @@
           "progress": "",
           "completion": "",
           "failure": "",
-          "journal": "The kobolds jabber in broken Common. The Red Thumbs steal their eels. The man of the great bell lies under the water. The brothers' shining hand sleeps beneath the old prior's room. The prior's key went into the goblin chief's box.",
+          "journal": "The kobolds jabber in broken Common. The Red Thumbs stole their eels. The man of the great bell lies under the water. The brothers' shining hand sleeps beneath the old prior's room. The prior's key went into the goblin chief's box.",
           "guidance": "",
           "speaker": ""
         }
@@ -11797,7 +11797,8 @@
             "template_id": "skeleton",
             "count_dice": null,
             "count_fixed": 3,
-            "distance_feet": 20
+            "distance_feet": 20,
+            "stance": "attacks"
           },
           {
             "command_type": "check_loyalty",
@@ -11836,6 +11837,12 @@
             "condition_type": "flag_equals",
             "key": "priory.prior",
             "value": "laid_to_rest"
+          },
+          {
+            "condition_type": "flag_equals",
+            "key": "priory.hand",
+            "value": "taken",
+            "negate": true
           }
         ],
         "repeatable": false,

@@ -273,6 +273,30 @@ describe('the dead of the priory', () => {
       });
     }
   });
+
+  it('attack as the Hand is taken, whatever the seed', async () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      await play(async (game) => {
+        await game.place(2, [27, 7], 'north');
+        await game.send({ command_type: 'take_treasure', feature_id: 'reliquary_casket' });
+        expect(game.view.encounter.stance).toBe('attacks');
+      }, seed);
+    }
+  });
+
+  it('do not fall out of the walls again when the party drops the Hand and picks it up', async () => {
+    await play(async (game) => {
+      await game.place(2, [27, 7], 'north');
+      await game.send({ command_type: 'take_treasure', feature_id: 'reliquary_casket' });
+      await game.send({ command_type: 'end_encounter', outcome: 'departed' });
+      await game.send({ command_type: 'set_flag', key: 'priory.prior', value: 'laid_to_rest' });
+      const [{ id: character_id }] = game.view.party;
+      await game.send({ command_type: 'drop_items', character_id, item_ids: ['hand_of_saint_corvane'] });
+      await game.send({ command_type: 'take_treasure', feature_id: 'pile' });
+      expect(journal(game)).toContain('bony arms reach out');
+      expect(journal(game)).not.toContain('Old bones slide out');
+    });
+  });
 });
 
 describe('Gashnak One-Ear', () => {

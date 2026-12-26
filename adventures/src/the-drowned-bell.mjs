@@ -1704,7 +1704,7 @@ const payload = {
         fired:
           "The kobolds will talk if the party lets them. They know where the Hand lies, that the prior's key went into Gashnak's chest, and how to drain the flooded stair.",
         journal:
-          "The kobolds jabber in broken Common. The Red Thumbs steal their eels. The man of the great bell lies under the water. The brothers' shining hand sleeps beneath the old prior's room. The prior's key went into the goblin chief's box.",
+          "The kobolds jabber in broken Common. The Red Thumbs stole their eels. The man of the great bell lies under the water. The brothers' shining hand sleeps beneath the old prior's room. The prior's key went into the goblin chief's box.",
       },
       {
         conditions: [
@@ -1784,6 +1784,8 @@ const payload = {
           count_dice: null,
           count_fixed: 3,
           distance_feet: 20,
+          // The guardians attack like the rest of the prior's dead. Without a stance, a reaction roll can calm them.
+          stance: 'attacks',
         },
         { command_type: 'check_loyalty', source: null, member_id: '@retainers', modifier: 0 },
         setFlag('priory.hand', 'taken'),
@@ -1805,7 +1807,13 @@ const payload = {
         journal:
           'As the Hand leaves its casket, the blue tiles crack. Old bones slide out of the walls and lie still.',
       },
-      { conditions: [flagEquals('priory.prior', 'laid_to_rest')] },
+      // A Hand that the party drops and picks up again has left its casket already.
+      {
+        conditions: [
+          flagEquals('priory.prior', 'laid_to_rest'),
+          flagEquals('priory.hand', 'taken', { negate: true }),
+        ],
+      },
     ),
     triggerSpec(
       'choir_toll',

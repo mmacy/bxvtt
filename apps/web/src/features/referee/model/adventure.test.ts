@@ -160,6 +160,9 @@ describe('descriptions', () => {
   it('describes trigger patterns and conditions by name', () => {
     const talk = adventure.triggers.find((t) => t.id === 'drain_folk_talk');
     expect(talk && patternText(talk.when, ctx)).toBe('The party enters the Drain Folk warren');
+    expect(talk && clauseText({ pattern: talk.when, conditions: talk.conditions }, ctx, adventure)).toBe(
+      'The party enters the Drain Folk warren, while the monsters of the Drain Folk warren are there and priory.hand isn\'t "taken".',
+    );
     const winch = adventure.triggers.find((t) => t.id === 'sluice_runs');
     expect(winch && patternText(winch.when, ctx, adventure)).toBe(
       'The party selects "Turn the winch" in the sluice room',
