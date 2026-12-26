@@ -3,10 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { USER_COLORS } from '@bxvtt/shared/protocol';
+import { USER_COLORS, osrlibDefaultRuleset } from '@bxvtt/shared/protocol';
 import { Database, SCHEMA_VERSION } from './db';
 import { hashToken } from './ids';
-import { standardRuleset } from './rulesets';
 import { SignIns } from './sign-ins';
 import { SYSTEM_CLOCK } from './util';
 
@@ -239,8 +238,13 @@ describe('the database layout', () => {
       "SELECT ruleset_json, ability_score_rerolls, sub_par_restart FROM tables WHERE id = 'tbl_1'",
     );
     expect(table).toMatchObject({ ability_score_rerolls: 0, sub_par_restart: 0 });
-    expect(JSON.parse(String(table?.ruleset_json))).toEqual(standardRuleset());
-    expect(standardRuleset().hp_reroll_at_first_level).toBe(true);
+    // The rules such a table played by, whatever a new table starts with today.
+    expect(JSON.parse(String(table?.ruleset_json))).toEqual({
+      ...osrlibDefaultRuleset(),
+      hp_reroll_at_first_level: true,
+      individual_initiative: false,
+      combat_mode: 'abstract',
+    });
     expect(
       db.get(
         "SELECT owner_user_id, hp_class_id, table_id, rules_json, sub_par, character_id, closed_at FROM ability_rolls WHERE id = 'rol_1'",

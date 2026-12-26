@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from './support/fixtures';
 import type { Actor, Crew } from './support/fixtures';
-import { ADVENTURES, enterDungeon, openTable, send, setupTable } from './support/table';
+import { ADVENTURES, GRID_BY_SIDES, enterDungeon, openTable, send, setupTable } from './support/table';
 import { meetGoblinsUpTheCorridor } from './support/combat';
 
 test.describe.configure({ mode: 'parallel' });
@@ -42,7 +42,7 @@ async function gridTable(
     adventure: ADVENTURES.bell,
     seed: SEED,
     start: !options.lobby,
-    ...(options.lobby ? {} : { settings: { ruleset: { combat_mode: 'tactical' as const } } }),
+    ...(options.lobby ? {} : { settings: { ruleset: GRID_BY_SIDES } }),
   });
   if (options.lobby) await ruth.seedGameStart(SEED);
   return { ruth, sam, ann, setup, tableId: setup.table.id };

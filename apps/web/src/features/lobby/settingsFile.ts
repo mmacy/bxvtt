@@ -209,7 +209,7 @@ export function isDefaultSettings(
 }
 
 /**
- * Whether a game with no referee has the standard rules, for creating characters and for play.
+ * Whether a game with no referee uses the default rules for character creation and play.
  *
  * @param settings - The game's settings.
  * @param startingRulesets - The starting rulesets from `GET /api/rulesets`.

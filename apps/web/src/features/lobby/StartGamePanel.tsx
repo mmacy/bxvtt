@@ -107,7 +107,7 @@ export function StartGamePanel({ table, adventure }: StartGamePanelProps) {
             {table.roster.length === 1 ? '1 character' : `${table.roster.length} characters`}
             {standard !== undefined && <span className="visually-hidden-inline">,</span>}
           </span>
-          {standard !== undefined && <span>{standard ? 'Standard B/X' : 'Custom rules'}</span>}
+          {standard !== undefined && <span>{standard ? 'Default rules' : 'Custom rules'}</span>}
         </p>
       </div>
       {blockers.length > 0 && (

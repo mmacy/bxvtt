@@ -10,7 +10,7 @@ import { scenePanel } from './support/map';
 import { screenshot } from './support/referee';
 import { stagedTable } from './support/states';
 import { expectSiteInfo } from './support/site-info';
-import { createCharacter, openTable, placeParty } from './support/table';
+import { WITHOUT_A_MAP, createCharacter, openTable, placeParty } from './support/table';
 
 test.describe('first run and lobby', () => {
   test('a new visitor picks a name and creates a table', async ({ crew }) => {
@@ -267,6 +267,8 @@ test.describe('first run and lobby', () => {
     const ruth = await crew.person('Ruth');
     const sam = await crew.person('Sam');
     const table = await ruth.client.createTable({ name: 'Settings' });
+    // "Resolve rounds automatically" works only at a table that fights without a map.
+    await ruth.client.updateTable(table.id, { settings: { ruleset: WITHOUT_A_MAP } });
     await sam.client.joinTable(table.invite_code);
     await ruth.page.goto(`/tables/${table.id}`);
     await sam.page.goto(`/tables/${table.id}`);

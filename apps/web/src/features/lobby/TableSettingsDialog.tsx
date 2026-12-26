@@ -265,7 +265,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
         onOpenChange={setClearDefault}
         returnFocus={loadButton}
         title="Clear your default rules?"
-        description="Games you start later use the standard rules. Your other games keep theirs."
+        description="New games use bxvtt's default rules. Your other games keep theirs."
         confirmLabel="Clear my default"
         tone="danger"
         onConfirm={async () => {

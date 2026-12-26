@@ -41,12 +41,12 @@ async function expectOpenMap(page: Page): Promise<void> {
   await map.click({ trial: true });
 }
 
-for (const grid of [false, true])
+for (const grid of [undefined, 'default'] as const)
   test(`a person alone walks on after a restore from a battle${grid ? ' on a grid' : ''}`, async ({
     crew,
   }) => {
     const wren = await crew.person('Wren', { playbackSpeed: 'fastest' });
-    const { tableId } = await gameInThePriory({ starter: wren, seed: 7, grid });
+    const { tableId } = await gameInThePriory({ starter: wren, seed: 7, ...(grid && { grid }) });
     await meetTheGoblins(wren.client, tableId);
     await openGame(wren.page, tableId);
     await send(wren.client, tableId, { command_type: 'engage_battle' });

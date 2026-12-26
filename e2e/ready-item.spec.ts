@@ -16,7 +16,15 @@ import {
   walkIntoGuardroom,
 } from './support/combat';
 import { partyActions } from './support/map';
-import { ADVENTURES, enterDungeon, openTable, send, setupTable, type MemberSpec } from './support/table';
+import {
+  ADVENTURES,
+  GRID_BY_SIDES,
+  enterDungeon,
+  openTable,
+  send,
+  setupTable,
+  type MemberSpec,
+} from './support/table';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -171,7 +179,7 @@ test('on a grid, Ready an item readies the bow and ends the turn', async ({ crew
     ],
     adventure: ADVENTURES.bell,
     seed: 3,
-    settings: { ruleset: { combat_mode: 'tactical' } },
+    settings: { ruleset: GRID_BY_SIDES },
   });
   const tableId = setup.table.id;
   const wren = (setup.game as GameState).seats[0]?.member_id ?? '';
@@ -265,7 +273,7 @@ test('on a grid with readying free, Wren readies the bow from her card and keeps
     ],
     adventure: ADVENTURES.bell,
     seed: 3,
-    settings: { ruleset: { combat_mode: 'tactical', readying_takes_action: false } },
+    settings: { ruleset: { ...GRID_BY_SIDES, readying_takes_action: false } },
   });
   const tableId = setup.table.id;
   const wren = (setup.game as GameState).seats[0]?.member_id ?? '';

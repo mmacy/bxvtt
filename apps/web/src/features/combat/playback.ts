@@ -13,8 +13,7 @@ import {
   describeEvents,
   extendContextWithEvents,
   idKind,
-  hasFixedPlace,
-  initiativeWinner,
+  initiativeWin,
   SILENT_EVENT_TYPES,
   type EventLine,
   type GroupCounts,
@@ -1167,13 +1166,10 @@ export function sightChanges(
 
 export interface RoundDigest {
   round: number | null;
-  /** `party` or `monsters`, whoever won the roll, when initiative was rolled by side. */
-  first: 'party' | 'monsters' | null;
-  /**
-   * Whether a group had a fixed place in the order. Then the side that won the roll might not have acted first, so
-   * the digest says it won and leaves out that it acted first.
-   */
-  fixedPlace: boolean;
+  /** The side that won initiative in a battle without a map, or `null` when a side had nobody who rolled. */
+  wonInitiative: 'party' | 'monsters' | null;
+  /** The monster groups that rolled initiative. */
+  rolledInitiative: string[];
   damageDealt: number;
   damageTaken: number;
   healed: number;
@@ -1203,8 +1199,8 @@ const DIGEST_SKIPS = new Set(['dead', 'petrified', 'averted_eyes']);
 export function digestRound(events: readonly AnyEvent[], lookup: MonsterGroupLookup): RoundDigest {
   const digest: RoundDigest = {
     round: null,
-    first: null,
-    fixedPlace: false,
+    wonInitiative: null,
+    rolledInitiative: [],
     damageDealt: 0,
     damageTaken: 0,
     healed: 0,
@@ -1226,13 +1222,9 @@ export function digestRound(events: readonly AnyEvent[], lookup: MonsterGroupLoo
         digest.round = num(event, 'round');
         break;
       case 'initiative_rolled': {
-        // The side that won the roll. Under individual initiative no side goes first.
-        if (event.mode !== undefined && event.mode !== 'side') break;
-        const first = initiativeWinner(event);
-        if (first !== undefined) {
-          digest.first = idKind(first) === 'character' ? 'party' : 'monsters';
-          digest.fixedPlace = hasFixedPlace(event);
-        }
+        const win = initiativeWin(event);
+        digest.wonInitiative = win?.side ?? null;
+        digest.rolledInitiative = win?.monsters ?? [];
         break;
       }
       case 'damage_dealt': {

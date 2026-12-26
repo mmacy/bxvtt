@@ -11,8 +11,8 @@ import {
   entityName,
   groupName,
   idKind,
-  initiativeWinner,
-  winnerActsFirst,
+  initiativeRollers,
+  initiativeWin,
   isPluralGroup,
   memberName,
   type TextContext,
@@ -129,24 +129,19 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
         owner: { kind: 'creature', id: target },
       });
     }
-    case 'initiative_rolled': {
-      const first = initiativeWinner(event);
-      const partyFirst =
-        first !== undefined && (first === 'party' || first in ctx.members || idKind(first) === 'character');
-      const side = str(event, 'mode') === 'side' && first !== undefined;
+    case 'initiative_rolled':
+    case 'tactical_initiative_rolled': {
+      // Fixed places alone are no roll.
+      if (initiativeRollers(event).length === 0) return null;
+      // On a grid with individual initiative, the combatants act one by one, so no side wins.
+      const oneByOne =
+        event.event_type === 'tactical_initiative_rolled' && str(event, 'mode') === 'individual';
+      const win = oneByOne
+        ? null
+        : initiativeWin(event, (id) => id in ctx.members || idKind(id) === 'character');
       return row({
         label: 'Initiative',
-        ...(side
-          ? {
-              badge: winnerActsFirst(event)
-                ? partyFirst
-                  ? 'Party first'
-                  : 'Enemy first'
-                : partyFirst
-                  ? 'Party won'
-                  : 'Enemy won',
-            }
-          : {}),
+        ...(win === null ? {} : { badge: win.side === 'party' ? 'Party won' : 'Enemy won' }),
         owner: { kind: 'initiative' },
       });
     }

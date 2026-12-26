@@ -34,7 +34,7 @@ const VERB = {
 /** An adventure whose town has named people for hire: Hild, Bree, Sela, and Garrick. */
 const TOLL_HOUSE = resolve(REPO_ROOT, 'apps/server/test/fixtures/toll-house.adventure.json');
 
-/** Table settings that turn on the hunger rule, which Standard B/X leaves off. */
+/** Table settings that turn on the hunger rule, which is off by default. */
 const HUNGER_ON = { ruleset: { deprivation_penalties: true } };
 
 /** Opens a place from its card on the town square. The page's heading is the card's name. */

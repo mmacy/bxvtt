@@ -7,7 +7,7 @@ import { battleBoard, declarationRow, encounterChoices, encounterPanel } from '.
 import { expect, test, type Actor } from './support/fixtures';
 import { gameInThePriory, meetTheGoblins, openGame, playRound, widenParty } from './support/game';
 import { dungeonMap } from './support/map';
-import { ADVENTURES, enterDungeon, send, waitForGame } from './support/table';
+import { ADVENTURES, WITHOUT_A_MAP, enterDungeon, send, waitForGame } from './support/table';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -16,6 +16,7 @@ const story = (page: Page) => page.getByRole('region', { name: 'Story' });
 /** A game in the priory with a rolled party of `size`. */
 async function partyInThePriory(starter: Actor, size: number, seed: number) {
   const table = await starter.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURES.bell });
+  await starter.client.updateTable(table.id, { settings: { ruleset: WITHOUT_A_MAP } });
   await starter.client.rollParty(table.id, { size, seed: 41 });
   await starter.client.startGame(table.id, { adventure_id: ADVENTURES.bell, seed });
   await enterDungeon(starter.client, table.id, 'priory');

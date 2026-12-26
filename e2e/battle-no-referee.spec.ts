@@ -265,7 +265,7 @@ test('a friend who is away leaves a deserter, and the round still resolves', asy
 test('a round on a grid with nothing to declare starts by itself', async ({ crew }) => {
   const wren = await crew.person('Wren');
   const { client, page } = wren;
-  const started = await gameInThePriory({ starter: wren, seed: WIN_SEED, grid: true });
+  const started = await gameInThePriory({ starter: wren, seed: WIN_SEED, grid: 'sides' });
   const { tableId } = started;
   // Every rolled party has a caster, whose spell would be something to declare.
   const casters = started.game.view.party.filter((member) => member.spell_book.length > 0);
@@ -302,7 +302,7 @@ test('one of two browsers starts a round on a grid that starts by itself, and ne
   const wren = await crew.person('Wren');
   const ana = await crew.person('Ana');
   const { client } = wren;
-  const started = await gameInThePriory({ starter: wren, friends: [ana], seed: WIN_SEED, grid: true });
+  const started = await gameInThePriory({ starter: wren, friends: [ana], seed: WIN_SEED, grid: 'default' });
   const { tableId } = started;
   const { party } = started.game.view;
   // Ana plays someone who still stands after the casters fall.

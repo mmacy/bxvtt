@@ -25,7 +25,7 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import { marchingMembers, orderedBy } from '@bxvtt/shared/protocol';
-import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
+import type { EncounterView, MemberView, Ruleset } from '@bxvtt/shared/bxapi';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getApi, reportError } from '../api';
 import { partyHere, type Here } from '../here';
@@ -220,6 +220,17 @@ export function useRevision(): number | null {
  */
 export function useHungerRule(): boolean {
   return useTableStore((s) => s.game?.ruleset?.deprivation_penalties ?? true);
+}
+
+/**
+ * The rules that the game in play started with, which can differ from the table's rules for its next game. The table's
+ * rules in the lobby, and when the server doesn't know the game's ruleset. `null` before the table loads.
+ */
+export function useRulesInPlay(): Ruleset | null {
+  return useTableStore((s) => {
+    const next = s.table?.settings.ruleset ?? null;
+    return s.table?.phase === 'lobby' ? next : (s.game?.ruleset ?? next);
+  });
 }
 
 /** bxapi's player view, or `null` in the lobby. */

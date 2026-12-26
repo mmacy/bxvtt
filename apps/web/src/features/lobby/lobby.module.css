@@ -966,7 +966,7 @@
   gap: var(--space-2);
 }
 
-/* The rules of play preset: its label, the badge that names it, and the button that restores standard B/X. */
+/* The preset label, badge, and button for restoring the default rules. */
 .presetRow {
   display: flex;
   flex-wrap: wrap;

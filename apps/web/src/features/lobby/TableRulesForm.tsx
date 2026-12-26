@@ -477,7 +477,7 @@ function PlayRuleSection({
 }
 
 /**
- * The "Rules of play" settings: whether the rules match standard B/X, the SRD's optional rules, the rules
+ * The "Rules of play" settings: whether the rules match the defaults, the SRD's optional rules, the rules
  * for retainers and companions, and the house rules. Each change applies to the next new game. The referee's table settings dialog shows it.
  */
 export function RulesOfPlayForm() {
@@ -486,7 +486,7 @@ export function RulesOfPlayForm() {
   const { save, saving } = useRulesUpdate();
   const [confirm, setConfirm] = useState(false);
   const rules = useRef<HTMLDivElement>(null);
-  // The first control of the tab, the Encumbrance select, which takes focus once standard B/X removes the button.
+  // Focus Encumbrance when the player restores the default rules and the button disappears.
   const firstRule = useRef<HTMLElement | null>(null);
   if (table === null) return null;
   const standard = presetOf(starting, 'standard');
@@ -504,10 +504,10 @@ export function RulesOfPlayForm() {
           <Skeleton width="var(--space-24)" />
         ) : (
           <>
-            <Badge tone="neutral">{isStandard ? 'Standard B/X' : 'Custom'}</Badge>
+            <Badge tone="neutral">{isStandard ? 'Default rules' : 'Custom'}</Badge>
             {!isStandard && (
               <Button size="sm" variant="secondary" onClick={() => setConfirm(true)}>
-                Use standard B/X
+                Use default rules
               </Button>
             )}
           </>
@@ -544,9 +544,9 @@ export function RulesOfPlayForm() {
           onOpenChange={(open) => {
             if (!open) setConfirm(false);
           }}
-          title="Use standard B/X rules of play?"
+          title="Use default rules?"
           description="This discards your changes to the rules of play."
-          confirmLabel="Use standard B/X"
+          confirmLabel="Use default rules"
           tone="danger"
           returnFocus={firstRule}
           onConfirm={async () => {

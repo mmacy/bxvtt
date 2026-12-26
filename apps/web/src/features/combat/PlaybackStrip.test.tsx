@@ -309,7 +309,8 @@ describe('the last round’s summary', () => {
   const digest: RoundDigest = {
     ...digestRound([], () => null),
     round: 2,
-    first: 'party',
+    wonInitiative: 'party',
+    rolledInitiative: ['group-0001'],
     damageDealt: 4,
     damageTaken: 3,
     healed: 2,
@@ -333,26 +334,26 @@ describe('the last round’s summary', () => {
     expect(chips[0]).not.toHaveClass('visually-hidden');
   });
 
-  it('says a side won initiative, not that it acted first, when a group has a fixed place', () => {
+  it('says who won initiative, and names only the groups that rolled', () => {
     const ctx = emptyContext();
     ctx.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 2, size: 2 };
-    const chip = (first: 'party' | 'monsters', fixedPlace: boolean) =>
-      digestChips({ ...digest, first, fixedPlace }, ctx)[0]?.text;
-    expect(chip('party', true)).toBe('The party won initiative');
-    expect(chip('monsters', true)).toBe('The goblins won initiative');
-    expect(chip('party', false)).toBe('The party acted first');
-    expect(chip('monsters', false)).toBe('The goblins acted first');
+    ctx.groups['group-0002'] = { label: 'zombie', labelPlural: 'zombies', count: 3, size: 3 };
+    const chips = (wonInitiative: 'party' | 'monsters' | null) =>
+      digestChips({ ...digest, wonInitiative }, ctx).map((chip) => chip.text);
+    expect(chips('party')[0]).toBe('The party won initiative');
+    expect(chips('monsters')[0]).toBe('The goblins won initiative');
+    expect(chips(null).join()).not.toContain('initiative');
   });
 
   it('counts a group as it was when it acted, whoever died or got away later in the round', () => {
     const ctx = emptyContext();
     ctx.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 1, size: 3 };
     const chip = (fields: Partial<RoundDigest>) =>
-      digestChips({ ...digest, first: 'monsters', ...fields }, ctx)[0]?.text;
-    expect(chip({})).toBe('The goblin acted first');
-    expect(chip({ slain: [{ groupId: 'group-0001', count: 2 }] })).toBe('The goblins acted first');
+      digestChips({ ...digest, wonInitiative: 'monsters', ...fields }, ctx)[0]?.text;
+    expect(chip({})).toBe('The goblin won initiative');
+    expect(chip({ slain: [{ groupId: 'group-0001', count: 2 }] })).toBe('The goblins won initiative');
     ctx.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 2, size: 2, fled: true };
-    expect(chip({ escaped: ['group-0001'] })).toBe('The goblins acted first');
+    expect(chip({ escaped: ['group-0001'] })).toBe('The goblins won initiative');
   });
 
   it('keeps every chip in the live region for a screen reader', () => {
@@ -360,7 +361,7 @@ describe('the last round’s summary', () => {
     const live = screen.getByRole('status');
     const read = [...live.querySelectorAll('li:not([aria-hidden])')].map((c) => c.textContent);
     expect(read).toEqual([
-      'The party acted first',
+      'The party won initiative',
       '4 damage dealt',
       '3 damage taken',
       '2 hit points healed',

@@ -1323,43 +1323,61 @@ export function idKind(id: string): IdKind {
   return 'other';
 }
 
-/**
- * The key of the combatant that won an `initiative_rolled` event's roll: the first key of `order` that isn't in
- * `fixed`. A group with a fixed place, such as a pit viper's, leads or trails `order` without rolling, so `order[0]`
- * can name it although the other side won the roll. Under side initiative, this key's side acts first. Returns
- * `undefined` when `order` is missing or lists only fixed keys.
- */
-export function initiativeWinner(event: object): string | undefined {
-  const listed = 'fixed' in event && Array.isArray(event.fixed) ? event.fixed : [];
+/** Who won an initiative roll. See {@link initiativeWin}. */
+export interface InitiativeWin {
+  side: 'party' | 'monsters';
+  /** The groups or creatures of the monsters' side that rolled, by ID in the order they act. */
+  monsters: string[];
+}
+
+/** The keys of an initiative event's `order` that rolled, which leaves out the ones with a fixed place. */
+export function initiativeRollers(event: object): string[] {
+  const listed: unknown[] = 'fixed' in event && Array.isArray(event.fixed) ? event.fixed : [];
   const fixed = new Set(
-    listed.flatMap((entry: unknown) =>
-      typeof entry === 'object' && entry !== null && 'key' in entry && typeof entry.key === 'string'
-        ? [entry.key]
-        : [],
+    listed.map((entry) =>
+      typeof entry === 'object' && entry !== null && 'key' in entry ? entry.key : undefined,
     ),
   );
   const order: unknown[] = 'order' in event && Array.isArray(event.order) ? event.order : [];
-  return order.find((key): key is string => typeof key === 'string' && !fixed.has(key));
+  return order.filter((key): key is string => typeof key === 'string' && !fixed.has(key));
+}
+
+/** The last total of a side under side initiative, or `undefined` when the reader's copy has none. */
+function sideTotal(event: object, side: 'party' | 'monsters'): number | undefined {
+  const entries: unknown[] = 'entries' in event && Array.isArray(event.entries) ? event.entries : [];
+  for (const entry of entries)
+    if (typeof entry === 'object' && entry !== null && 'key' in entry && entry.key === side)
+      return 'total' in entry && typeof entry.total === 'number' ? entry.total : undefined;
+  return undefined;
 }
 
 /**
- * Whether the side that won an `initiative_rolled` event's roll holds the first place in `order`. A group with a
- * fixed first place, such as a pit viper's, holds it ahead of the roll, so when the party wins the roll the monsters'
- * group still acts before it. When the monsters win, the viper is on their side and the side still acts first.
- * Returns `false` when the event names no winner.
+ * Who won an `initiative_rolled` or `tactical_initiative_rolled` event's roll, or `null` when a side has nobody who
+ * rolled, or when the reader's copy doesn't say.
+ *
+ * The totals of the two sides decide when the copy has both, even when a slow weapon puts the monsters first in
+ * `order`. Otherwise the first combatant in `order` that rolled decides. A player's copy of a roll on a grid leaves out
+ * the monsters the party couldn't see, so it names a winner only when it lists a monster that rolled.
+ *
+ * Winning isn't acting first: a group with a fixed place can act before the winners, and surprised monsters that win
+ * don't act.
+ *
+ * @param event - The event.
+ * @param isMember - Whether an ID is a party member's.
  */
-export function winnerActsFirst(event: object): boolean {
-  const winner = initiativeWinner(event);
-  const order: unknown[] = 'order' in event && Array.isArray(event.order) ? event.order : [];
-  const lead = order[0];
-  if (winner === undefined || typeof lead !== 'string') return false;
-  const partySide = (key: string) => key === 'party' || idKind(key) === 'character';
-  return partySide(lead) === partySide(winner);
-}
-
-/** Whether an `initiative_rolled` event lists a group with a fixed place, which leads or trails the order unrolled. */
-export function hasFixedPlace(event: object): boolean {
-  return 'fixed' in event && Array.isArray(event.fixed) && event.fixed.length > 0;
+export function initiativeWin(
+  event: object,
+  isMember: (id: string) => boolean = (id) => idKind(id) === 'character',
+): InitiativeWin | null {
+  const rolled = initiativeRollers(event);
+  const party = (key: string) => key === 'party' || isMember(key);
+  const monsters = rolled.filter((key) => !party(key));
+  const [first] = rolled;
+  if (first === undefined || monsters.length === 0 || monsters.length === rolled.length) return null;
+  const ours = sideTotal(event, 'party');
+  const theirs = sideTotal(event, 'monsters');
+  const won = ours !== undefined && theirs !== undefined && ours !== theirs ? ours > theirs : party(first);
+  return { side: won ? 'party' : 'monsters', monsters };
 }
 
 /** True when a string has the form of an ID that osrlib allocates, such as `character-0003`. */

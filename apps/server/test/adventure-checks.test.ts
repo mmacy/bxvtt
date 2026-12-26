@@ -170,7 +170,7 @@ describe('the check of an adventure', () => {
     [{ never_happens: 9 }, null, null],
   ])('gives the worst case of the counts %o', async (counts, check, card) => {
     const { id } = await add(plain(`Counted ${JSON.stringify(counts)}`));
-    checks().keep(id, 'abstract', { ...NO_COUNTS, ...counts });
+    checks().keep(id, 'tactical', { ...NO_COUNTS, ...counts });
     const adventure = await alice.client.getPlayableAdventure(id);
     expect(PlayableAdventure.parse(adventure).check).toEqual(check);
     const item = (await alice.client.listPlayableAdventures()).items.find((each) => each.id === id);
@@ -198,7 +198,7 @@ describe('the check of an adventure', () => {
     release();
     await checks().settled();
     expect(asked).toHaveLength(2);
-    expect(asked[0]?.query).toEqual({ referee: 'absent', combat_mode: 'abstract' });
+    expect(asked[0]?.query).toEqual({ referee: 'absent', combat_mode: 'tactical' });
     for (const id of ids) expect(await onCard(id)).toBe('unfinishable');
     expect(asked).toHaveLength(2);
   });
@@ -235,18 +235,18 @@ describe('the check of an adventure', () => {
   });
 
   it('checks for the battles that the person’s own games have', async () => {
-    const { id } = await add(plain('On a grid'));
+    const { id } = await add(plain('Without a map'));
     const asked = reviews(() => Promise.resolve({ summary: { ...NO_COUNTS, unfinishable: 1 } }));
     const { ctx } = server.server;
     const settings = ctx.tables.newGameSettings(alice.id);
     vi.spyOn(ctx.tableDefaults, 'get').mockReturnValue({
       ...settings,
-      ruleset: { ...settings.ruleset, combat_mode: 'tactical' },
+      ruleset: { ...settings.ruleset, combat_mode: 'abstract' },
     });
     expect(await read(id)).toBeNull();
     await checks().settled();
     expect(await read(id)).toEqual({ verdict: 'unfinishable' });
-    expect(asked.map((each) => each.query)).toEqual([{ referee: 'absent', combat_mode: 'tactical' }]);
+    expect(asked.map((each) => each.query)).toEqual([{ referee: 'absent', combat_mode: 'abstract' }]);
     vi.mocked(ctx.tableDefaults.get).mockRestore();
     expect(await read(id)).toBeNull();
   });
@@ -272,9 +272,9 @@ describe('the check of an adventure', () => {
     // The host has put back a copy of the game service's database that has the adventure.
     vi.mocked(server.server.ctx.bxapi.get).mockRestore();
     const restarted = new AdventureChecks(server.server.ctx);
-    expect(restarted.read(id, 'abstract')).toBeNull();
+    expect(restarted.read(id, 'tactical')).toBeNull();
     await restarted.settled();
-    expect(restarted.read(id, 'abstract')).toEqual({ verdict: 'unfinishable' });
+    expect(restarted.read(id, 'tactical')).toEqual({ verdict: 'unfinishable' });
   });
 
   it('keeps nothing of an adventure that its owner removes during the check, and checks the same file again', async () => {
@@ -307,7 +307,7 @@ describe('the check of an adventure', () => {
     const run = vi.spyOn(ctx.db, 'run').mockImplementation(() => {
       throw new Error('database or disk is full');
     });
-    checks().read(id, 'abstract');
+    checks().read(id, 'tactical');
     await checks().settled();
     run.mockRestore();
     const later = ctx.config.clock.now() + 11 * 60_000;
