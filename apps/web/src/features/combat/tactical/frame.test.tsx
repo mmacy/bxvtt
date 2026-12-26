@@ -292,18 +292,18 @@ describe('members and spectators', () => {
     }
 
     it.each(['dead', 'left'] as const)(
-      'shows the card of a %s member, with nothing to press',
+      'opens the card of a %s member under their row, with nothing to press',
       async (how) => {
         const snapshot = without(fixtureSnapshot('tactical-round', 'player'), 'character-0002', how);
         const { user } = renderWithTable(<Screen />, { snapshot });
         expect(useTacticalUi.getState().selected).toBe('character-0001');
         await user.click(row('Wren'));
-        expect(row('Wren')).toHaveAttribute('aria-pressed', 'true');
-        const card = within(screen.getByRole('region', { name: "Wren's turn" }));
-        expect(card.getByRole('heading', { name: 'Wren' })).toBeInTheDocument();
+        expect(row('Wren')).toHaveAttribute('aria-expanded', 'true');
+        const card = within(screen.getByRole('group', { name: 'Wren' }));
+        expect(card.getByRole('meter', { name: "Wren's hit points" })).toBeInTheDocument();
         expect(card.queryByRole('button')).not.toBeInTheDocument();
-        // One key goes back to the character who acts.
-        await user.keyboard('a');
+        // The row says so already.
+        expect(card.queryByText(/^(Dead|Left the battle)$/)).not.toBeInTheDocument();
         expect(useTacticalUi.getState().selected).toBe('character-0001');
       },
     );

@@ -38,6 +38,7 @@ import { useResetFrame, useUndirectedTurn } from './frameHooks';
 import { useLensFraming } from './lensFraming';
 import { OrderStrip } from './OrderStrip';
 import { usePickState } from './pick';
+import { useCloseCard } from './openCard';
 import { PickKeys } from './PickKeys';
 import { PointerTip } from './PointerTip';
 import { SquareMenu } from './SquareMenu';
@@ -330,6 +331,7 @@ export function TacticalStage() {
   );
   const playback = useTacticalPlayback({ latest, boardRef, hitDiceOf });
   useTacticalSelection();
+  useCloseCard();
   useKeepOrders();
   useResetFrame();
   useTurnFocusOnBoard();

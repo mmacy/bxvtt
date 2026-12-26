@@ -243,11 +243,11 @@ it('names a member whom nobody plays alone, and never the referee', () => {
   expect(bar().getByText('Waiting for Theo (Osric).')).toBeInTheDocument();
 });
 
-it('offers the orders of the member you select while your own member acts too', () => {
+it('offers the orders of the member you select while your own member acts too', async () => {
   const { snapshot, data } = fixture([BRENNA, OSRIC]);
-  show(snapshot, data);
+  const { user } = show(snapshot, data);
   expect(button('Give orders')).toBeNull();
-  act(() => useTacticalUi.getState().setSelected(OSRIC));
+  await user.click(screen.getByRole('button', { name: /^Osric(,|$)/ }));
   expect(choices('Osric')).toBe(false);
   expect(button('Give orders')).toBeInTheDocument();
 });

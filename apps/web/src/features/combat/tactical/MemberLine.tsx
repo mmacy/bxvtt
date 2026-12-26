@@ -1,12 +1,13 @@
 /**
- * The line of one person in the Battle tab: the token and the name, which select them, their hit points, and the
- * button that opens their sheet. The list of members shows it during a round, and the declare step between rounds.
+ * The line of one person in the Battle tab: the token and the name, which select them or open their card, their hit
+ * points, and the button that opens their sheet. The list of members shows it during a round, and the declare step between rounds.
  */
 import type { ReactNode } from 'react';
 import { PersonToken, useTableUi } from '@/app';
 import { Badge, ConditionChip, HpBar, IconButton, cx, type BadgeTone } from '@/ui';
 import type { BattlePerson } from '../people';
 import { STATUS_LABELS, type MemberStatus } from './model';
+import { usePickMember } from './openCard';
 import { useTacticalUi } from './state';
 import styles from './tactical.module.css';
 
@@ -35,7 +36,7 @@ export function MemberBadge({ person, status }: { person: BattlePerson['person']
 }
 
 /**
- * The line. A row selects its member, and the icon button at its end opens the character sheet. They are two buttons,
+ * The line. A row picks its member ({@link usePickMember}), and the icon button at its end opens the character sheet. They are two buttons,
  * because one row can't be both. The players see no hit points of a companion whom the referee controls.
  *
  * @param props.status - Where the person stands in the round, for the name that a screen reader hears.
@@ -55,7 +56,9 @@ export function MemberLine({
   const { person: member, sheet } = fighter;
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const selected = useTacticalUi((s) => s.selected === member.id);
-  const setSelected = useTacticalUi((s) => s.setSelected);
+  const open = useTacticalUi((s) => s.card === member.id);
+  const { opensCard, pickMember } = usePickMember();
+  const opens = opensCard(member.id);
   const left = status === 'left';
   // As in the badge, a turn that the game plays isn't the deserter's flight.
   const deserting = member.deserting && !member.dead && !(status === 'played');
@@ -67,13 +70,14 @@ export function MemberLine({
       <button
         type="button"
         className={styles.memberSelect}
-        aria-pressed={selected}
+        aria-pressed={opens ? undefined : selected}
+        aria-expanded={opens ? open : undefined}
         aria-label={[
           member.name,
           ...(deserting ? ['deserting'] : []),
           ...(status ? [STATUS_LABELS[status].toLowerCase()] : []),
         ].join(', ')}
-        onClick={() => setSelected(member.id)}
+        onClick={() => pickMember(member.id)}
       >
         <PersonToken id={member.id} person={member} size={24} />
         <span className={styles.memberName}>{member.name}</span>

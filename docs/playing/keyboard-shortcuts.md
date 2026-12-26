@@ -76,7 +76,7 @@ These keys appear in the **Keyboard shortcuts** dialog under **Battle** while th
 
 | Keys | Action |
 | --- | --- |
-| `1` to `9` | Select a character by marching order. |
+| `1` to `9` | Select a character by marching order. While one of your characters acts, the key opens or closes the card of a character who can't take your orders. |
 | `A` | Select your next character with something to do. |
 | `M` | Go to the board. |
 | `E` | End the selected character's turn. |

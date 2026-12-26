@@ -37,6 +37,7 @@ import {
 } from './choices';
 import { ENDS_THE_TURN } from './actions';
 import { useTacticalCommands } from './hooks';
+import { usePickMember } from './openCard';
 import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
 import { useCombatUi } from '../state';
@@ -120,7 +121,7 @@ export function useBoardInput({
   const { send, commit } = usePickCommit();
   const revision = useAreaRevision();
   const turnActions = useTurnActions(selected ?? '', turn);
-  const setSelected = useTacticalUi((s) => s.setSelected);
+  const { pickMember } = usePickMember();
   const previewSquare = useTacticalUi((s) => s.previewSquare);
   const pick = usePickState((s) => s.pick);
   const aim = usePickState((s) => s.aim);
@@ -340,14 +341,14 @@ export function useBoardInput({
       }
       const picked = click.tokenId !== null && partyIds.has(click.tokenId) ? click.tokenId : null;
       if (picked !== null && picked !== selected) {
-        // Enter at a member the selected member can wake, or give one item to, does it. A click selects.
+        // Enter at a member the selected member can wake, or give one item to, does it. A click picks the member.
         const handed = click.keyboard && turn && selected !== null ? enterChoice(choices(place)) : undefined;
         if (handed) {
           setArmed(null);
           run(handed);
           return;
         }
-        setSelected(picked);
+        pickMember(picked);
         return;
       }
       if (!turn || selected === null) return;
@@ -362,7 +363,7 @@ export function useBoardInput({
       setArmed(null);
       run(first);
     },
-    [pick, clickInPick, partyIds, selected, setSelected, setAt, turn, choices, armed, run, openMenu],
+    [pick, clickInPick, partyIds, selected, pickMember, setAt, turn, choices, armed, run, openMenu],
   );
 
   const onChoose = useCallback(

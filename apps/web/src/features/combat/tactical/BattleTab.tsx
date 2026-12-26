@@ -7,7 +7,8 @@
  * the dock, the battle sheet shows the heading and this body.
  */
 import { audienceClause, capitalizeFirst, confusedTurnLine, describeRejection } from '@bxvtt/shared/text';
-import { Badge, SectionLabel, Spinner } from '@/ui';
+import { useEffect, useRef } from 'react';
+import { Badge, SectionLabel, Spinner, useReducedMotion } from '@/ui';
 import { useRefereeLens, useTextContext } from '@/app';
 import { MonstersAccount } from './AccountPanel';
 import type { BattlePerson } from '../people';
@@ -16,6 +17,7 @@ import { DeclareStep } from './DeclareStep';
 import { useFrame } from './frame';
 import { usePartyInPhases, useUndirectedTurn } from './frameHooks';
 import { useMyCombatants, useShownFighters, useTacticalSlice, useTacticalView } from './hooks';
+import { MemberCard } from './MemberCard';
 import { MemberBadge, MemberLine } from './MemberLine';
 import { listedStatus, memberStatus, roundToShow } from './model';
 import { useTacticalUi } from './state';
@@ -25,11 +27,24 @@ import styles from './tactical.module.css';
 
 /**
  * The whole party, the living in marching order and then the dead, each on a line of their own with the status that says
- * where they stand in the round. Conditions show on the turn card, in the pointer tip, and on the character sheet instead.
+ * where they stand in the round. Conditions show on the member's card, in the pointer tip, and on the character sheet
+ * instead. While a member of the person's acts, anyone else's card opens under their line.
  */
 function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
   const view = useTacticalView();
   const inPhases = usePartyInPhases();
+  const card = useTacticalUi((s) => s.card);
+  const openRow = useRef<HTMLLIElement>(null);
+  const reduced = useReducedMotion();
+  // The card scrolls into sight with its row when it opens, and not when the list comes back with the card open, such as
+  // in an unfolded sheet.
+  const before = useRef(card);
+  useEffect(() => {
+    if (before.current === card) return;
+    before.current = card;
+    if (card === null) return;
+    openRow.current?.scrollIntoView?.({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+  }, [card, reduced]);
   const listed = [...fighters].sort((a, b) => Number(a.person.dead) - Number(b.person.dead));
   if (view === null) return null;
   return (
@@ -39,10 +54,15 @@ function MembersList({ fighters }: { fighters: readonly BattlePerson[] }) {
         {listed.map((fighter) => {
           const status = listedStatus(view, fighter.person.id, inPhases);
           return (
-            <li key={fighter.person.id}>
+            <li key={fighter.person.id} ref={card === fighter.person.id ? openRow : undefined}>
               <MemberLine fighter={fighter} status={status}>
                 <MemberBadge person={fighter.person} status={status} />
               </MemberLine>
+              {card === fighter.person.id && (
+                <div className={styles.cardUnderRow}>
+                  <MemberCard fighter={fighter} underRow />
+                </div>
+              )}
             </li>
           );
         })}
