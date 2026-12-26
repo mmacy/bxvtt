@@ -155,6 +155,20 @@ describe('the first round of the fixture', () => {
     expect(listedStatus(null, true)).toBeNull();
   });
 
+  it('says that a member who delayed is delayed only until their turn comes back', () => {
+    const at = (patch: Partial<TacticalView>, over = false): TacticalView => ({
+      ...view,
+      delayed: ['character-0001'],
+      combatants: view.combatants.map((entry) =>
+        entry.id === 'character-0001' ? { ...entry, turn_over: over } : entry,
+      ),
+      ...patch,
+    });
+    expect(memberStatus(at({ acting: ['character-0002'] }), 'character-0001')).toBe('delayed');
+    expect(memberStatus(at({ acting: ['character-0001'] }), 'character-0001')).toBe('acting');
+    expect(memberStatus(at({ acting: ['character-0002'] }, true), 'character-0001')).toBe('done');
+  });
+
   it('names the next round between rounds', () => {
     expect(roundToShow(tacticalOf('tactical-declare', 'player').view)).toBe(1);
     const between: TacticalView = { ...view, round_open: false, round: 3 };

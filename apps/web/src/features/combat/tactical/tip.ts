@@ -3,7 +3,7 @@
  * click does or why it does nothing. The lines come from the same choices that the click and the menu use, so the tip
  * never promises what a click won't do.
  */
-import type { CompanionView, MemberView, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import type { CompanionView, MemberView, TacticalMoveOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { conditionLabel, type TextContext } from '@bxvtt/shared/text';
 import { levelClassLine } from '@/app/display';
 import { STATUS_LABELS } from './model';
@@ -60,6 +60,17 @@ const HAZARDS: Record<string, string> = {
   burning_oil_pool: 'The way crosses burning oil.',
 };
 
+/** What a move to a square does, and what the way there crosses. */
+function moveLines(option: TacticalMoveOption, touch: boolean): string[] {
+  const lines = [touch ? 'Tap again to move here' : 'Move here'];
+  if (option.ends_move) lines.push('The move ends here, next to an enemy.');
+  for (const hazard of option.hazards) {
+    const text = HAZARDS[hazard];
+    if (text) lines.push(text);
+  }
+  return lines;
+}
+
 /** The lines of the tip for a place, at most {@link TIP_LINES}. */
 export function tipLines(input: TipInput): string[] {
   const { place, ctx, preview, choices, token, touch } = input;
@@ -93,22 +104,15 @@ export function tipLines(input: TipInput): string[] {
 
   if (input.body) {
     lines.push(`Body of ${input.body.name}`);
-    const strike = choices.find((choice) => choice.kind === 'body');
-    if (strike) lines.push(choiceTipLine(strike, ctx));
-    if (several) lines.push(more);
+    const [first] = choices;
+    if (first?.kind === 'move') lines.push(...moveLines(first.option, touch));
+    else if (first) lines.push(choiceTipLine(first, ctx));
+    if (several) lines.splice(TIP_LINES - 1, Infinity, more);
     return lines.slice(0, TIP_LINES);
   }
 
   const move = choices.find((choice) => choice.kind === 'move');
-  if (move && move.kind === 'move') {
-    lines.push(touch ? 'Tap again to move here' : 'Move here');
-    if (move.option.ends_move) lines.push('The move ends here, next to an enemy.');
-    for (const hazard of move.option.hazards) {
-      const text = HAZARDS[hazard];
-      if (text) lines.push(text);
-    }
-    return lines.slice(0, TIP_LINES);
-  }
+  if (move && move.kind === 'move') return moveLines(move.option, touch).slice(0, TIP_LINES);
   if (choices.some((choice) => choice.kind === 'exit')) return ['Exit'];
 
   const terrain = input.terrain[0];

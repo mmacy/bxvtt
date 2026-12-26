@@ -22,6 +22,7 @@ import { useCombatUi } from '../state';
 import {
   useDeclareCommands,
   useIndividualInitiative,
+  useMoved,
   useMyCombatants,
   useShownGame,
   useTacticalCommands,
@@ -29,7 +30,7 @@ import {
   useTacticalView,
   useWorkOf,
 } from './hooks';
-import { useBattleNow, type BattleNow } from './battleNow';
+import { lossOf, useBattleNow, type BattleNow } from './battleNow';
 import { useCompactBattle } from './BattleSheet';
 import * as confirm from './confirm';
 import { useFrame } from './frame';
@@ -116,6 +117,7 @@ export function TacticalActions() {
   const startsItself = useAutoRound();
   const ask = usePickState((s) => s.ask);
   const now = useBattleNow();
+  const moved = useMoved();
 
   const round = view ? roundToShow(view) : 0;
   const between = view !== null && !view.round_open;
@@ -154,7 +156,7 @@ export function TacticalActions() {
     if (current === null || !ready || busy || preview?.rejection) return;
     askOrRun(
       (at) => {
-        const left = at.workOf(current);
+        const left = lossOf(at, current);
         return at.view.acting.includes(current) && hasWork(left)
           ? confirm.endTurn(memberName(current, at.ctx), left)
           : null;
@@ -166,16 +168,24 @@ export function TacticalActions() {
     if (myActing.length === 0 || ending.length < 2 || !ready || busy) return;
     askOrRun(
       (at) => {
-        const left = ending.filter((id) => at.view.acting.includes(id) && hasWork(at.workOf(id)));
+        const left = ending.filter((id) => at.view.acting.includes(id) && hasWork(lossOf(at, id)));
         return left.length === 0 ? null : confirm.endPartyTurn(left.map((id) => memberName(id, at.ctx)));
       },
       () => void commands.endPartyTurn(byName ? ending : null),
     );
   };
-  const delayed = current !== null && view?.delayed.includes(current) === true;
+  // Why bxapi would refuse to delay the turn, as the refusal's own code.
+  const delayRefusal =
+    current === null
+      ? null
+      : view?.delayed.includes(current)
+        ? 'tactical.turn.already_delayed'
+        : moved.has(current)
+          ? 'tactical.turn.already_acting'
+          : null;
   const canDelay = individual && current !== null;
   const delay = () => {
-    if (!canDelay || delayed || !ready || busy) return;
+    if (!canDelay || delayRefusal !== null || !ready || busy) return;
     void commands.delay(current);
   };
   const doSkip = () => skip?.();
@@ -231,8 +241,8 @@ export function TacticalActions() {
   const endReason = preview?.rejection
     ? describeRejection({ code: preview.rejection.code, params: toParamMap(preview.rejection.params) }, ctx)
     : null;
-  const delayReason = delayed
-    ? describeRejection({ code: 'tactical.turn.already_delayed', params: {} }, ctx)
+  const delayReason = delayRefusal
+    ? describeRejection({ code: delayRefusal, params: { character: current } }, ctx)
     : null;
 
   let sentence: string | null = null;
@@ -275,7 +285,7 @@ export function TacticalActions() {
               label="Delay"
               keys="d"
               icon="hourglass"
-              disabled={!ready || delayed}
+              disabled={!ready || delayRefusal !== null}
               reason={delayReason}
               onClick={delay}
             />

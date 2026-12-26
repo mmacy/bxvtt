@@ -9,6 +9,7 @@ import { useMemo } from 'react';
 import { useIsReferee, useTextContext } from '@/app';
 import {
   useEncounterGroups,
+  useMoved,
   usePhase,
   useShownPeople,
   useTacticalSlice,
@@ -36,10 +37,20 @@ export interface BattleNow {
   phase: Phase | null;
   /** What a member can still do. */
   workOf: (id: string) => Work;
+  /** The members who have moved this round, as far as this browser knows (see {@link movedThisRound}). */
+  moved: ReadonlySet<string>;
   groups: readonly EncounterGroupView[] | undefined;
   /** The other people who haven't decided, between rounds. The person's own members never count. */
   undecided: readonly Undecided[];
   ctx: TextContext;
+}
+
+/**
+ * What a member loses when their turn ends now. Movement left over after a move is no loss, so it leaves the list.
+ */
+export function lossOf(battle: Pick<BattleNow, 'workOf' | 'moved'>, id: string): Work {
+  const left = battle.workOf(id);
+  return battle.moved.has(id) ? { ...left, movement: false } : left;
 }
 
 /** The battle that the screen shows, or `null` when there is none. */
@@ -48,6 +59,7 @@ export function useBattleNow(): BattleNow | null {
   const { state } = useTacticalSlice();
   const phase = usePhase();
   const workOf = useWorkOf();
+  const moved = useMoved();
   const groups = useEncounterGroups();
   const people = useShownPeople();
   const isReferee = useIsReferee();
@@ -70,6 +82,6 @@ export function useBattleNow(): BattleNow | null {
       byOwner.set(owner, [...(byOwner.get(owner) ?? []), member]);
     }
     const undecided = [...byOwner].map(([owner, members]) => ({ owner, members }));
-    return { view, turns: state.turns, phase, workOf, groups, undecided, ctx };
-  }, [view, state, phase, workOf, groups, people, isReferee, ctx]);
+    return { view, turns: state.turns, phase, workOf, moved, groups, undecided, ctx };
+  }, [view, state, phase, workOf, moved, groups, people, isReferee, ctx]);
 }

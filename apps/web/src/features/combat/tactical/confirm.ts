@@ -71,12 +71,13 @@ const PHASE_NAMES: Record<Phase, string> = {
   melee: 'melee',
 };
 
-/** What a member left in a passed phase loses, as the sentence says it. */
-function passedSentence(phase: Phase, names: readonly string[]): string {
+/** What members left in a passed phase lose, as the sentence says it. */
+function passedSentence(phase: Phase, names: readonly string[], moved: boolean): string {
+  if (names.length === 0) return '';
   const list = joinList(names);
   switch (phase) {
     case 'movement':
-      return `${list} won't get to move.`;
+      return moved ? `${list} won't get to move any farther.` : `${list} won't get to move.`;
     case 'missiles':
       return `${list} won't get to shoot.`;
     case 'spells':
@@ -90,11 +91,12 @@ function passedSentence(phase: Phase, names: readonly string[]): string {
 /**
  * C3: under phases, an action that closes a phase in which another acting member has work.
  *
- * @param passed - Each passed phase that leaves someone behind, with their names.
+ * @param passed - Each passed phase that leaves someone behind, with their names. `moved` has the names of those who
+ *   have moved already and could move farther, and `names` leaves them out.
  * @param verb - The action's verb, such as Attack, Shoot, Cast, or Give.
  */
 export function endPhases(
-  passed: readonly { phase: Phase; names: readonly string[] }[],
+  passed: readonly { phase: Phase; names: readonly string[]; moved?: readonly string[] }[],
   verb: string,
 ): Draft {
   const names = passed.map((entry) => PHASE_NAMES[entry.phase]);
@@ -102,7 +104,10 @@ export function endPhases(
     id: 'C3',
     title: `End the ${joinList(names)} ${names.length === 1 ? 'phase' : 'phases'}?`,
     body: passed
-      .map((entry) => passedSentence(entry.phase, entry.names))
+      .flatMap((entry) => [
+        passedSentence(entry.phase, entry.names, false),
+        passedSentence(entry.phase, entry.moved ?? [], true),
+      ])
       .filter((text) => text !== '')
       .join(' '),
     confirm: verb,
@@ -119,7 +124,7 @@ export function leaveBattle(name: string, last: boolean): Draft {
   };
 }
 
-/** C5: ending a member's turn while they still have work. */
+/** C5: ending a member's turn while they still have work. Movement left over after a move is none. */
 export function endTurn(name: string, work: Work): Draft {
   const list = [
     work.movement ? 'move' : null,

@@ -106,13 +106,13 @@ const round: AnyEvent[] = [
   p({ event_type: 'monster_fled', code: 'battle.side.fled', group_id: 'group-0001' }),
   {
     event_type: 'morale_checked',
-    code: 'combat.morale.broke',
+    code: 'combat.morale.held',
     visibility: 'referee',
     subject: 'group-0001',
     score: 7,
-    roll: 9,
+    roll: 5,
     modifier: 0,
-    held: false,
+    held: true,
   },
   {
     event_type: 'effect_ticked',
@@ -539,7 +539,7 @@ describe('the melee on the track during playback', () => {
   it('words the blow with the moment the group turned to run, with the dice under it (R-4, R-12, R-13)', () => {
     const { beats } = blowOnTheRun('combat.attack.hit');
     expect(beats.map((beat) => beat.lines.map((line) => line.text))).toEqual([
-      ['The goblins break and run.'],
+      ["The goblins' morale breaks."],
       ['The goblins are now 90 feet away.'],
       ['Brenna hits Goblin 2 from behind with a dagger for 4 damage.'],
     ]);

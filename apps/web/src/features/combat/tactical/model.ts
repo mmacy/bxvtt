@@ -69,9 +69,10 @@ export function memberStatus(view: TacticalView, id: string): MemberStatus {
   // A member who can't act, such as one asleep, has no turn for the session to play either.
   if (view.session_played.includes(id) && combatant?.able && !combatant.turn_over) return 'played';
   if (view.disrupted.includes(id)) return 'disrupted';
-  if (view.delayed.includes(id)) return 'delayed';
   if (view.acting.includes(id)) return 'acting';
   if (combatant?.turn_over) return 'done';
+  // The view lists a member who delayed until the round ends, also once their turn has come back and is over.
+  if (view.delayed.includes(id)) return 'delayed';
   return combatant ? 'waiting' : null;
 }
 

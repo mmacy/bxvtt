@@ -99,6 +99,24 @@ describe('the pointer tip', () => {
     expect(tipLines(input({ choices: [move], touch: true }))[0]).toBe('Tap again to move here');
   });
 
+  it('says a move to a square with a body, and that there are more choices', () => {
+    const strike = {
+      kind: 'body',
+      option: { target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword' },
+    } as unknown as Choice;
+    const body = { id: 'monster-0001', square: [3, 3] as [number, number], name: 'Goblin 1' };
+    expect(tipLines(input({ body, choices: [move, strike] }))).toEqual([
+      'Body of Goblin 1',
+      'Move here',
+      'The way crosses a web.',
+      'Right-click for more choices',
+    ]);
+    expect(tipLines(input({ body, choices: [strike] }))).toEqual([
+      'Body of Goblin 1',
+      'Strike the body with the sword',
+    ]);
+  });
+
   it('offers the menu on a figure with more than one choice, by pointer or by press', () => {
     const dagger = {
       kind: 'attack',

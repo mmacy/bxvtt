@@ -118,8 +118,8 @@ function orderEntries(input: StripInput): OrderEntry[] {
       const combatant = present.get(id);
       let state: PlaceState = 'waiting';
       if (acting.includes(id)) state = 'acting';
-      else if (view.delayed.includes(id)) state = 'delayed';
       else if (combatant ? combatant.turn_over : finished.has(id)) state = 'done';
+      else if (view.delayed.includes(id)) state = 'delayed';
       return { id, side: combatant?.side ?? sideOf(id), state, unseen: !combatant };
     });
 }

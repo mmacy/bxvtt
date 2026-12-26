@@ -8,9 +8,12 @@ import {
   capitalizeFirst,
   conditionGained,
   entityName,
+  escapesAtOnce,
   groupInfoName,
   groupsAudience,
   memberName,
+  possessive,
+  splitSubject,
   type TextContext,
 } from '@bxvtt/shared/text';
 
@@ -21,6 +24,28 @@ const isMember = (id: string | null | undefined): boolean => id?.startsWith('cha
 /** "once", "twice", then numerals from 3: "3 times". */
 export function times(count: number): string {
   return count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`;
+}
+
+/**
+ * The line for a group that means to flee. It hasn't moved when the event comes, and one with no way out never does.
+ *
+ * - A group whose morale breaks reads by its name, or by the monster's own when it's the last of its group. The check
+ *   comes as that monster's turn starts, so `turn` names it.
+ * - Monsters who are turned or afraid leave their group as a new one, and their morale never broke.
+ *
+ * @param event - The event.
+ * @param turn - The last turn that started before the event, if any.
+ */
+function fleeingLine(
+  event: Extract<GameEvent, { event_type: 'monster_fled' }>,
+  turn: Extract<GameEvent, { event_type: 'tactical_turn' }> | null,
+  ctx: TextContext,
+): string {
+  const count = event.count ?? 1;
+  if (event.source_group_id) return `${splitSubject(event.label, event.label_plural, count)} must flee.`;
+  const sole = count === 1 && turn?.group_id === event.group_id ? turn.combatant_id : null;
+  const name = sole === null ? leavingGroup(event) : capitalizeFirst(entityName(sole, ctx));
+  return `${possessive(name, count !== 1)} morale broke.`;
 }
 
 /** A group that left the battle, by the labels and count its event states: "The goblins", "Mag Corrie". */
@@ -138,7 +163,8 @@ export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext)
   // The members whose last wound came from a fellow member.
   const struckByFellow = new Set<string>();
   let fellowHurt = false;
-  for (const event of events) {
+  let turn: Extract<GameEvent, { event_type: 'tactical_turn' }> | null = null;
+  for (const [index, event] of events.entries()) {
     switch (event.event_type) {
       case 'damage_dealt':
         if (isMember(event.target_id) && isMember(event.attacker_id)) {
@@ -173,8 +199,12 @@ export function monstersAccount(parts: readonly AccountPart[], ctx: TextContext)
         if (isMember(event.target_id) && !event.target_dead)
           afflicted.push(`${memberName(event.target_id, ctx)} ${conditionGained(event.condition)}.`);
         break;
+      case 'tactical_turn':
+        if (event.code === 'tactical.turn.started') turn = event;
+        break;
       case 'monster_fled':
-        left.push(`${leavingGroup(event)} ran.`);
+        // A group that never fights gets away at once, and the line for its escape says so.
+        if (!escapesAtOnce(event, events[index + 1])) left.push(fleeingLine(event, turn, ctx));
         break;
       case 'monster_escaped':
         left.push(`${leavingGroup(event)} got away.`);

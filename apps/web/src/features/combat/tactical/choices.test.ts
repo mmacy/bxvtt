@@ -62,15 +62,31 @@ describe('the choices at a place', () => {
     expect(stab && enterSentence(stab, 'Brenna', ctx)).toBe('Enter back-stabs with the dagger.');
   });
 
-  it('offers a blow at the body on a square, and nothing at a body for a move', () => {
+  it('offers a move to a square with a body before a blow at the body, as a click and Enter take them', () => {
     const turn = preview({
       body_attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword' }],
       moves: [{ square: [3, 3], via: null, cost: 1, ends_move: false, hazards: [] }],
     });
     const place = at({ square: [3, 3], cell: [3, 3] });
     const found = choicesAt(turn, place, [{ id: 'monster-0001', square: [3, 3] }], party);
-    expect(found.map((choice) => choice.kind)).toEqual(['body']);
-    expect(found[0] && choiceLabel(found[0], ctx)).toBe('Strike the body with the sword');
+    expect(menuChoices(found, ctx).map((entry) => entry.label)).toEqual([
+      'Move here',
+      'Strike the body with the sword',
+    ]);
+    expect(enterChoice(found)?.kind).toBe('move');
+  });
+
+  it('offers a blow at a body on a square out of reach, and a move to a body the member can’t strike', () => {
+    const place = at({ square: [3, 3], cell: [3, 3] });
+    const body = [{ id: 'monster-0001', square: [3, 3] as [number, number] }];
+    const strike = preview({
+      body_attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword' }],
+    });
+    expect(choicesAt(strike, place, body, party).map((choice) => choice.kind)).toEqual(['body']);
+    const walk = preview({
+      moves: [{ square: [3, 3], via: null, cost: 1, ends_move: false, hazards: [] }],
+    });
+    expect(choicesAt(walk, place, body, party).map((choice) => choice.kind)).toEqual(['move']);
   });
 
   it('offers a gift and a wake on a member of the party, and neither on a monster', () => {
