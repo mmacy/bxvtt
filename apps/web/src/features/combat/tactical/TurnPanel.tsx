@@ -9,7 +9,7 @@
  */
 import type { TacticalAttackOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { capitalizeFirst, conditionLabel, describeRejection, entityName } from '@bxvtt/shared/text';
-import { useMemo, useRef } from 'react';
+import { useId, useMemo, useRef } from 'react';
 import {
   Accordion,
   Avatar,
@@ -20,6 +20,7 @@ import {
   DropdownMenu,
   Field,
   HpBar,
+  SectionLabel,
   type MenuEntry,
 } from '@/ui';
 import {
@@ -56,6 +57,7 @@ import {
   weaponLabel,
 } from './model';
 import { usePartyInPhases } from './frameHooks';
+import { endsTurn } from './actions';
 import { ActionSections } from './ActionSections';
 import { keptGuard } from './autoRound';
 import { GuardSelect } from './GuardSelect';
@@ -67,9 +69,10 @@ import styles from './tactical.module.css';
 
 /**
  * The buttons for one target: a button for one weapon, and a menu when there is a choice. A button for one weapon
- * shows the weapon and the range band under its label, because a touch screen has no tooltip, and its accessible name
- * includes them. Its verb is Attack for a blow, a shot, and a throw alike, so the buttons read alike. The menu names
- * the ammunition of a weapon that fires several kinds, and lists two choices that read the same once.
+ * shows the weapon and the range band, or what makes a back-stab legal, under its label, because a touch screen has no
+ * tooltip, and its accessible name includes them. Its verb is Attack for a blow, a shot, and a throw alike, so the
+ * buttons read alike. The menu names the ammunition of a weapon that fires several kinds, and lists two choices that
+ * read the same once.
  */
 function AttackButtons({
   targetId,
@@ -177,6 +180,8 @@ function Choices({
   // The preview leaves out the shots of a launcher with nothing to shoot, and doesn't say why.
   const ammunition = useAmmunitionCatalog();
   const empty = deserting ? null : emptyLauncher(memberGear(member, ctx), ammunition);
+  const free = readyingIsFree(useShownEncounter());
+  const label = useId();
   return (
     <>
       {hint && !stale && <p className={styles.hint}>{hint}</p>}
@@ -188,20 +193,27 @@ function Choices({
           )}
         </p>
       )}
-      {groups.length > 0 && (
-        <div className={styles.actions}>
-          {groups.map((group) => (
-            <AttackButtons
-              key={group.targetId}
-              targetId={group.targetId}
-              options={group.options}
-              turn={turn}
-              order={order}
-            />
-          ))}
+      {endsTurn(preview, free) && (
+        <div role="group" aria-labelledby={label} className={styles.turnActions}>
+          <SectionLabel level={4} id={label}>
+            Ends the turn
+          </SectionLabel>
+          {groups.length > 0 && (
+            <div className={styles.actions}>
+              {groups.map((group) => (
+                <AttackButtons
+                  key={group.targetId}
+                  targetId={group.targetId}
+                  options={group.options}
+                  turn={turn}
+                  order={order}
+                />
+              ))}
+            </div>
+          )}
+          <ActionSections member={member} preview={preview} />
         </div>
       )}
-      <ActionSections member={member} preview={preview} />
     </>
   );
 }

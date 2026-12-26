@@ -22,6 +22,7 @@ const items = buildSearchItems({
     { command_type: 'search', kind: 'play', allowed_modes: ['exploring'], summary: '' },
     { command_type: 'grant_coins', kind: 'referee', allowed_modes: ['town'], summary: '' },
   ] as CommandSummary[],
+  fullClasses: [rules.classDetails.thief] as never,
   fullSpells: [rules.spellDetails.sleep, rules.spellDetails.cure_light_wounds] as never,
   fullMonsters: [
     { ...rules.monsterDetails.goblin, categories: ['person'] },
@@ -156,6 +157,17 @@ describe('the rules pages', () => {
     expect(names('grid', 'rules')).toEqual(['Battles on a grid']);
     // "withdrawal" appears only in the text of the page.
     expect(names('withdrawal', 'rules')).toEqual(['Battles on a grid']);
+  });
+
+  it('finds back-stab by one word, on the grid page and in the abilities of the thief', () => {
+    expect(names('backstab', 'rules')).toEqual(['Battles on a grid']);
+    expect(names('backstab', 'classes')).toEqual(['Thief']);
+    const [page] = items.filter((entry) => entry.kind === 'rules');
+    if (page === undefined) throw new Error('No rules page.');
+    expect(bodySnippet(page, 'backstab')).toContain('back-stab');
+    // Two words match only as a whole, so the start of a word finds no pair of others.
+    expect(page.bodyPairs.has('backst')).toBe(false);
+    expect(names('backst', 'classes')).toEqual([]);
   });
 
   it('shows the matching sentence for a word that only the text holds', () => {

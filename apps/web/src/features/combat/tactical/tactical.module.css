@@ -63,6 +63,13 @@
   gap: var(--space-2);
 }
 
+/* The buttons that end the turn, under their label. */
+.turnActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .hint {
   margin: 0;
   font-size: var(--text-sm);

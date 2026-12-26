@@ -47,6 +47,8 @@ export interface SearchItem {
   tags: string[];
   /** The words of the entry's text, which match a search only when no name or facet does. */
   bodyWords: string[];
+  /** Each two neighboring words of the entry's text, joined, so `backstab` finds `back-stab`. */
+  bodyPairs: ReadonlySet<string>;
   /** The entry's text as written, for a snippet under a result. */
   bodyText: string;
   /** The spell level, for the facet `level 3`. */
@@ -81,18 +83,20 @@ function words(text: string): string[] {
 }
 
 function item(
-  partial: Omit<SearchItem, 'nameNorm' | 'words' | 'tags' | 'bodyWords' | 'bodyText'> & {
+  partial: Omit<SearchItem, 'nameNorm' | 'words' | 'tags' | 'bodyWords' | 'bodyPairs' | 'bodyText'> & {
     tags?: string;
     body?: string;
   },
 ): SearchItem {
   const { tags = '', body = '', ...rest } = partial;
+  const inBody = words(body);
   return {
     ...rest,
     nameNorm: normalize(rest.name),
     words: words(rest.name),
     tags: words(tags),
-    bodyWords: [...new Set(words(body))],
+    bodyWords: [...new Set(inBody)],
+    bodyPairs: new Set(inBody.slice(1).map((word, index) => `${inBody[index]}${word}`)),
     bodyText: body,
   };
 }
@@ -332,8 +336,24 @@ function wordScore(entry: SearchItem, word: string): number {
   if (best > 0) return best;
   for (const t of entry.tags) if (t.startsWith(word)) return 2;
   if (word.length >= 3 && entry.nameNorm.replace(/ /g, '').includes(word)) return 1;
-  if (word.length >= 3) for (const b of entry.bodyWords) if (b.startsWith(word)) return 0.5;
+  if (word.length >= 3) {
+    for (const b of entry.bodyWords) if (b.startsWith(word)) return 0.5;
+    if (entry.bodyPairs.has(word)) return 0.5;
+  }
   return 0;
+}
+
+/** Where a text has a word, or two neighboring words that make it when joined. */
+function findInText(text: string, word: string): { at: number; length: number } | null {
+  const lower = text.toLowerCase();
+  const whole = lower.indexOf(word);
+  if (whole !== -1) return { at: whole, length: word.length };
+  // A parsed word has only letters and digits, so none of it means anything to a pattern.
+  const splits = Array.from({ length: word.length - 1 }, (_, index) => {
+    return `${word.slice(0, index + 1)}[^a-z0-9]+${word.slice(index + 1)}`;
+  });
+  const pair = splits.length === 0 ? null : new RegExp(`\\b(?:${splits.join('|')})\\b`).exec(lower);
+  return pair === null ? null : { at: pair.index, length: pair[0].length };
 }
 
 /**
@@ -344,11 +364,12 @@ export function bodySnippet(entry: SearchItem, query: string): string | null {
   const needles = parseQuery(query).flatMap((t) => (t.type === 'word' ? [t.value] : []));
   const text = entry.bodyText;
   for (const needle of needles) {
-    if (wordScore({ ...entry, bodyWords: [] }, needle) > 0) continue;
-    const at = text.toLowerCase().indexOf(needle);
-    if (at === -1) continue;
+    if (wordScore({ ...entry, bodyWords: [], bodyPairs: new Set() }, needle) > 0) continue;
+    const found = findInText(text, needle);
+    if (found === null) continue;
+    const { at, length } = found;
     const start = Math.max(0, text.lastIndexOf(' ', Math.max(0, at - 28)));
-    const end = Math.min(text.length, at + needle.length + 56);
+    const end = Math.min(text.length, at + length + 56);
     const cut = text.indexOf(' ', end);
     const stop = cut === -1 || cut > end + 12 ? end : cut;
     return `${start > 0 ? '…' : ''}${text.slice(start, stop).trim()}${stop < text.length ? '…' : ''}`;

@@ -1,4 +1,5 @@
 import type { RejoinRequestSummary } from '@bxvtt/shared/protocol';
+import { possessive } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import {
   QUESTION_KEY,
@@ -112,7 +113,9 @@ function ComeBackCard({ request, more }: { request: RejoinRequestSummary; more: 
       <AskCard
         icon="users"
         shortcut={formatShortcut(QUESTION_KEY)}
-        detail={self ? 'Someone else has to answer.' : `Let them in only if ${name} has told you it's them.`}
+        detail={
+          self ? 'Someone else has to answer.' : `They take over ${possessive(name)} place in this game.`
+        }
         answers={
           self
             ? []

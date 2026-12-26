@@ -84,6 +84,7 @@ export function recentRows(
           words: [],
           tags: [],
           bodyWords: [],
+          bodyPairs: new Set(),
           bodyText: '',
         },
       });
