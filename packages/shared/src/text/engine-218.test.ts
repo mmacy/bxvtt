@@ -324,7 +324,7 @@ describe('osrlib 2.18.0 feed lines', () => {
       it.each([
         ['groups of several', { count: 2, size: 2 }, { count: 2, size: 2 }],
         ['a survivor and a lone goblin', { count: 1, size: 2 }, { count: 1, size: 1 }],
-      ])('numbers the groups in the order of the entries (%s)', (_name, first, second) => {
+      ])('numbers the groups (%s)', (_name, first, second) => {
         const ctx = pair(first, second);
         expect(describeEvent(roll, ctx)).toMatchObject({
           text: 'The second group of goblins and the first group of goblins win initiative.',
@@ -332,6 +332,58 @@ describe('osrlib 2.18.0 feed lines', () => {
         });
         expect(describeRoll(roll, ctx)?.label).toBe(
           'Initiative against the second group of goblins and the first group of goblins',
+        );
+      });
+
+      it('gives each group the same number in every roll, by its place in the encounter', () => {
+        const ctx = pair({ count: 2, size: 2 });
+        ctx.groups = {
+          'group-0006': { label: 'goblin', labelPlural: 'goblins', count: 2, size: 2 },
+          'group-0001': { label: 'zombie', labelPlural: 'zombies', count: 2, size: 2 },
+          'group-0002': { label: 'goblin', labelPlural: 'goblins', count: 2, size: 2, fled: true },
+          ...ctx.groups,
+        };
+        const entry = (id: string, total: number) => ({ key: id, rolls: [total], modifier: 0, total });
+        const detail = (...entries: object[]) =>
+          describeEvent(
+            event(
+              initiative({
+                mode: 'individual',
+                winner: undefined,
+                order: ['group-0006'],
+                fixed: [],
+                entries,
+              }),
+            ),
+            ctx,
+          ).detail;
+        // The first group has fled, and rolls no more.
+        expect(detail(entry('group-0004', 3), entry('group-0005', 4), entry('group-0006', 5))).toBe(
+          'The second group of goblins rolled 3. The third group of goblins rolled 4. The fourth group of goblins rolled 5.',
+        );
+        expect(detail(entry('group-0006', 3), entry('group-0005', 4))).toBe(
+          'The fourth group of goblins rolled 3. The third group of goblins rolled 4.',
+        );
+        // Pairs and lone goblins share the count, so no two groups have one number.
+        for (const id of ['group-0002', 'group-0005'])
+          ctx.groups[id] = { label: 'goblin', labelPlural: 'goblins', count: 1, size: 2 };
+        expect(
+          detail(
+            entry('group-0002', 3),
+            entry('group-0004', 4),
+            entry('group-0005', 5),
+            entry('group-0006', 6),
+          ),
+        ).toBe(
+          'The first group of goblins rolled 3. The second group of goblins rolled 4. The third group of goblins rolled 5. The fourth group of goblins rolled 6.',
+        );
+      });
+
+      it('credits no slain goblin with its group’s roll', () => {
+        const ctx = pair({ count: 0, size: 1 }, { count: 1, size: 1 });
+        delete ctx.monsters['monster-0022'];
+        expect(describeEvent(roll, ctx).detail).toBe(
+          'The first group of goblins rolled 3. The second group of goblins rolled 4.',
         );
       });
 

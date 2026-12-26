@@ -138,6 +138,42 @@ describe('the engine rolls of an entry', () => {
     expect(roll).toMatchObject({ label: 'Initiative against the goblins', badge: 'Enemy won' });
   });
 
+  it('numbers groups that read alike as the story does, by the encounter the entry records', () => {
+    const goblins = { label: 'goblin', label_plural: 'goblins', count: 2, size: 2, count_before: 2 };
+    const total = (key: string, value: number) => ({ key, rolls: [value], modifier: 0, total: value });
+    const entry: GameEntry = {
+      ...round([
+        {
+          event_type: 'initiative_rolled',
+          code: 'combat.initiative.rolled',
+          visibility: 'player',
+          mode: 'individual',
+          entries: [total('character-0001', 1), total('group-0003', 4), total('group-0004', 5)],
+          order: ['group-0004', 'group-0003', 'character-0001'],
+          fixed: [],
+        },
+      ]),
+      names: {
+        members: {},
+        groups: { 'group-0003': goblins, 'group-0004': goblins },
+        monsters: {},
+        items: {},
+      },
+    };
+    // The reader's context still has the goblins of an encounter before this one.
+    const base = emptyContext();
+    base.groups['group-0001'] = { label: 'goblin', labelPlural: 'goblins', count: 0, size: 2 };
+    const [roll] = engineRolls(entry, base, false);
+    expect(roll?.label).toBe('Initiative against the second group of goblins and the first group of goblins');
+    expect(roll?.detail).toMatch(
+      /The first group of goblins rolled 4\. The second group of goblins rolled 5\.$/,
+    );
+    const lines = narrateEntry(entry, base, { lens: false }).items.flatMap((item) =>
+      item.kind === 'line' ? [item.line.detail] : [],
+    );
+    expect(lines).toEqual([roll?.detail]);
+  });
+
   it('reads the game lines the same way with the lens off', () => {
     const lines = narrateEntry(fight, ctx, { lens: false }).items.flatMap((item) =>
       item.kind === 'line' ? [item.line.detail] : [],

@@ -33,6 +33,8 @@ export interface EngineRoll extends RollRow {
  */
 export function engineRolls(entry: GameEntry, base: TextContext, lens: boolean): EngineRoll[] {
   const ctx = extendContextWithEntryNames(base, entry.names);
+  // As in the story, the entry's own groups count, and not those of another encounter that the context still knows.
+  if (entry.names !== undefined) ctx.audienceGroups = Object.keys(entry.names.groups);
   const rolls: EngineRoll[] = [];
   let counts = entryGroupCounts(entry.names);
   readerEntry(entry, lens, ctx).events.forEach((event, index) => {

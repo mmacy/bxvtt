@@ -87,6 +87,7 @@ import {
   ordinal,
 } from './format';
 import { advanceGroupCounts, entryGroupCounts, withGroupCounts, type GroupCounts } from './group-counts';
+import { byId } from './creatures';
 import { removeDashes, humanizeMessage } from './humanize';
 import { namedLevelInDungeon, recordedLevelName } from './places';
 import {
@@ -907,12 +908,12 @@ const ORDINALS = [
 ];
 
 /**
- * The one creature alive in a group, by its number, such as "Goblin 2", or `null` when the group has several or the
- * context can't tell which one it is.
+ * The one creature alive in a group, by its number, such as "Goblin 2", or `null` when the group has several or none,
+ * or the context can't tell which one it is.
  */
 function loneCreature(groupId: string, ctx: TextContext): string | null {
   const group = ctx.groups[groupId];
-  if (group === undefined || groupIsSingle(group) !== true) return null;
+  if (group?.count !== 1) return null;
   const [creature, ...more] = Object.values(ctx.monsters).filter(
     (monster) => monster.groupId === groupId && monster.down !== true,
   );
@@ -921,10 +922,17 @@ function loneCreature(groupId: string, ctx: TextContext): string | null {
   return creature.name ?? creature.tableName ?? null;
 }
 
+/** What to call several of a group's creatures: `goblins`, or `monsters` for a group the context doesn't know. */
+function groupKind(groupId: string, ctx: TextContext): string {
+  const group = ctx.groups[groupId];
+  return group === undefined ? 'monsters' : pluralNoun(group.label, group.labelPlural);
+}
+
 /**
  * Names each group of an initiative roll. Groups that would share a name go by their one living creature's number when
- * the context knows it for each of them, such as "Goblin 2". Otherwise they are numbered in the order of the roll's
- * entries: "the first group of goblins".
+ * the context knows it for each of them, such as "Goblin 2". Otherwise each goes by its place among the encounter's groups
+ * of its kind: "the first group of goblins". The encounter keeps its slain and fled groups, and a new one gets a higher ID,
+ * so a group has the same number in every roll.
  */
 function initiativeGroups(event: object, ctx: TextContext): Map<string, Audience> {
   const entries: unknown[] = 'entries' in event && Array.isArray(event.entries) ? event.entries : [];
@@ -932,8 +940,15 @@ function initiativeGroups(event: object, ctx: TextContext): Map<string, Audience
   const keys = entries.map((entry) =>
     typeof entry === 'object' && entry !== null && 'key' in entry ? entry.key : undefined,
   );
+  const rolled = new Set([...keys, ...order].flatMap((key) => initiativeGroup(key, ctx) ?? []));
+  const encounter = [...new Set([...(ctx.audienceGroups ?? Object.keys(ctx.groups)), ...rolled])].sort(byId);
+  const numbered = (id: string) => {
+    const kind = groupKind(id, ctx);
+    const place = encounter.filter((other) => groupKind(other, ctx) === kind).indexOf(id);
+    return `the ${ORDINALS[place] ?? ordinal(place + 1)} group of ${kind}`;
+  };
   const alike = new Map<string, string[]>();
-  for (const id of new Set([...keys, ...order].flatMap((key) => initiativeGroup(key, ctx) ?? []))) {
+  for (const id of rolled) {
     const name = groupName(id, ctx);
     alike.set(name, [...(alike.get(name) ?? []), id]);
   }
@@ -943,12 +958,10 @@ function initiativeGroups(event: object, ctx: TextContext): Map<string, Audience
         return ids.map((id): [string, Audience] => [id, { text: name, plural: groupIsPlural(id, ctx) }]);
       const creatures = ids.map((id) => loneCreature(id, ctx));
       const known = new Set(creatures).size === ids.length && !creatures.includes(null);
-      return ids.map((id, index): [string, Audience] => {
-        const group = ctx.groups[id];
-        const kind = group === undefined ? 'monsters' : pluralNoun(group.label, group.labelPlural);
-        const numbered = `the ${ORDINALS[index] ?? ordinal(index + 1)} group of ${kind}`;
-        return [id, { text: known ? (creatures[index] ?? numbered) : numbered, plural: false }];
-      });
+      return ids.map((id, index): [string, Audience] => [
+        id,
+        { text: (known ? creatures[index] : null) ?? numbered(id), plural: false },
+      ]);
     }),
   );
 }
