@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 import { useSpellDetail } from '@/app';
 import { usageOf } from './actions';
 import { useShownGame, useTacticalSlice, useTacticalView } from './hooks';
-import { pickSide, pickStartSquare, stillOffered, usePickState } from './pick';
+import { deadOf, pickSide, pickStartSquare, refreshPick, usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useAreaDriver } from './useActions';
 import { useBattleShortcut } from '../useBattleShortcut';
@@ -18,6 +18,7 @@ export function PickKeys() {
   const pick = usePickState((s) => s.pick);
   const waiting = usePickState((s) => s.confirmation !== null);
   const cancel = usePickState((s) => s.cancelPick);
+  const update = usePickState((s) => s.updatePick);
   const openMenu = usePickState((s) => s.openMenu);
   const selected = useTacticalUi((s) => s.selected);
   const view = useTacticalView();
@@ -65,12 +66,11 @@ export function PickKeys() {
         timer = window.setTimeout(take, 30);
         return;
       }
-      // The board can show its cursor on the member's own square as it takes focus, which moves the aim there.
       const chosen = usePickState.getState().aim;
       board.canvas.focus();
       // An aim the person already chose stays where it is.
       if (current.kind === 'aim' && chosen !== null) {
-        if (board.cursor) board.setCursor(chosen);
+        if (board.cursor) board.setCursor(board.takesCursor(chosen) ? chosen : null);
         return;
       }
       const { option } = current;
@@ -79,11 +79,7 @@ export function PickKeys() {
         usageOf(option, facts.current.playerView),
         catalogUsage(facts.current.spell, option.spell_mode, option.reversed),
       );
-      const start = pickStartSquare(current, combatants.current, side);
-      board.setCursor(start);
-      // As the board took focus, its cursor could put the aim on the member's own square. With no start, that aim goes
-      // too, or the Cast button would cast there.
-      if (start === null) usePickState.getState().setAim(null);
+      board.setCursor(pickStartSquare(current, combatants.current, side));
     };
     timer = window.setTimeout(take, 60);
     return () => window.clearTimeout(timer);
@@ -93,11 +89,14 @@ export function PickKeys() {
   useEffect(() => {
     if (pick && (pick.memberId !== selected || !acting)) cancel();
   }, [pick, selected, acting, cancel]);
-  // The pick came from a turn preview. When a newer state no longer offers its option, the pick ends.
+  // The pick came from a turn preview. A newer state can offer fewer creatures, and the pick ends when the option is gone.
   const preview = pick ? state?.turns[pick.memberId] : undefined;
   useEffect(() => {
-    if (pick && state !== null && !stillOffered(pick, preview)) cancel();
-  }, [pick, state, preview, cancel]);
+    if (!pick || state === null) return;
+    const fresh = refreshPick(pick, preview, latest ?? [], deadOf(playerView));
+    if (fresh === null) cancel();
+    else if (fresh !== pick) update(fresh);
+  }, [pick, state, preview, latest, playerView, cancel, update]);
   useEffect(() => {
     if (view === null) {
       cancel();

@@ -199,7 +199,9 @@ function BoardView({
 
   const tipInput = useTipInput({ scene, turn, selected, tokens, input });
 
-  const selectedName = selected === null ? null : memberName(selected, ctx);
+  // Someone who is dead or left has a card to read and no figure to centre on.
+  const figure = scene.view.combatants.find((combatant) => combatant.id === selected);
+  const selectedName = figure === undefined ? null : memberName(figure.id, ctx);
 
   return (
     <div className={frame.stage} data-tactical-stage="">
@@ -227,6 +229,7 @@ function BoardView({
             onContext={input.onContext}
             onChoose={input.onChoose}
             onCursor={input.onCursor}
+            cursorStart={input.cursorStart}
           />
           {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
           <SquareMenu menu={input.menu} />
