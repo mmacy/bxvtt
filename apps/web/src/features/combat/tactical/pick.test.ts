@@ -8,12 +8,13 @@ import {
   areaAction,
   areaAnswer,
   areaSentence,
+  pickCandidates,
   pickCommit,
   pickSide,
   pickStartSquare,
   reachSentence,
+  refreshPick,
   spaceEffect,
-  stillOffered,
   targetEnterSentence,
   togglePick,
   type Pick,
@@ -214,15 +215,40 @@ describe('whether the turn still offers the option', () => {
   const turn = (magic: unknown[]) => ({ magic }) as never;
   const listed = { action: 'cast', spell_id: 'sleep', spell_mode: null, reversed: false, item_id: null };
 
-  it('is true while the option is listed and usable, and false once it is gone or refused', () => {
-    const pick = pickOf({ option: listed as unknown as TacticalMagicOption });
-    expect(
-      stillOffered(pick, turn([{ ...listed, targets: ['monster-0001'], accepted_untargeted: false }])),
-    ).toBe(true);
-    expect(stillOffered(pick, turn([]))).toBe(false);
-    expect(stillOffered(pick, undefined)).toBe(false);
+  const foe = (id: string) => ({ id, side: 'monsters' });
+  const nobody = new Set<string>();
+
+  it('keeps the pick while the option is listed and usable, and ends it once it is gone or refused', () => {
+    const pick = pickOf({ option: listed as unknown as TacticalMagicOption, candidates: ['monster-0001'] });
+    const same = turn([{ ...listed, targets: ['monster-0001'], accepted_untargeted: false }]);
+    expect(refreshPick(pick, same, [], nobody)).toBe(pick);
+    expect(refreshPick(pick, turn([]), [], nobody)).toBeNull();
+    expect(refreshPick(pick, undefined, [], nobody)).toBeNull();
     const casting = { ...listed, targets: [], rejection: { code: 'tactical.action.casting', params: {} } };
-    expect(stillOffered(pick, turn([casting]))).toBe(false);
+    expect(refreshPick(pick, turn([casting]), [], nobody)).toBeNull();
+  });
+
+  it('drops a creature that the option no longer offers, and one that left the battle', () => {
+    const pick = pickOf({
+      option: listed as unknown as TacticalMagicOption,
+      candidates: ['monster-0001', 'monster-0002'],
+      picks: ['monster-0001', 'monster-0002'],
+    });
+    const left = { candidates: ['monster-0002'], picks: ['monster-0002'] };
+    expect(refreshPick(pick, turn([{ ...listed, targets: ['monster-0002'] }]), [], nobody)).toMatchObject(
+      left,
+    );
+    // A spell that takes several creatures lists none, so the pick offers every monster in the battle.
+    const several = turn([{ ...listed, targets: [], accepted_untargeted: true }]);
+    expect(refreshPick(pick, several, [foe('monster-0002')], nobody)).toMatchObject(left);
+  });
+
+  it("never offers the party's dead on the board", () => {
+    const raise = {
+      ...listed,
+      targets: ['character-0001', 'character-0002'],
+    } as unknown as TacticalMagicOption;
+    expect(pickCandidates(raise, [], new Set(['character-0002']))).toEqual(['character-0001']);
   });
 });
 
@@ -335,14 +361,6 @@ describe('where the cursor of a pick starts', () => {
     const touch = { ...target, candidates: ['character-0001', 'character-0004'] };
     expect(pickStartSquare(touch, field, 'monsters')).toEqual(near.square);
     expect(pickStartSquare(touch, [front, caster], 'monsters')).toBeNull();
-  });
-
-  it('is the body of a dead friend whom the pick offers, and never one it does not', () => {
-    const body = { id: 'character-0002', square: [2, 7] as [number, number] };
-    const raise = { ...target, candidates: ['character-0002'] };
-    expect(pickStartSquare(raise, field, 'party', [body])).toEqual(body.square);
-    expect(pickStartSquare(target, field, 'party', [body])).toEqual(front.square);
-    expect(pickStartSquare(raise, field, 'monsters', [body])).toEqual(near.square);
   });
 
   it('is the nearest creature of the side for an aim, and the caster alone in the party', () => {

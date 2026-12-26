@@ -1,12 +1,10 @@
 /**
  * Choosing a target in a battle on a grid with the keyboard: the cursor stays where the person left it when the board
- * loses focus and takes it again, and never moves to the caster. The board also shows the body of a
- * party member who falls.
+ * loses focus and takes it again, and never moves to the caster.
  */
 import type { Page } from '@playwright/test';
 import { meetGoblinsUpTheCorridor } from './support/combat';
 import { expect, test } from './support/fixtures';
-import { screenshot } from './support/referee';
 import { ADVENTURES, enterDungeon, openTable, send, setupTable } from './support/table';
 
 /** What the board says about the square under the cursor, in the live region that a screen reader reads. */
@@ -83,23 +81,4 @@ test("a spell's cursor stays on its monster when the board loses focus and takes
   await page.keyboard.press('Shift+Tab');
   await expect(board).toBeFocused();
   await expect(cursorSays(page)).toContainText(/^Goblin 2.*Space chooses it/);
-
-  // Flarg falls, and the board shows the body on the square where Flarg stood.
-  const squareOf = async (id: string) => {
-    const { view } = await sam.client.getGame(tableId);
-    return view.encounter?.tactical?.combatants.find((one) => one.id === id)?.square ?? [0, 0];
-  };
-  const [x, y] = await squareOf(memberId('Flarg'));
-  const [fromX, fromY] = await squareOf('monster-0002');
-  await send(ruth.client, tableId, {
-    command_type: 'damage_member',
-    character_id: memberId('Flarg'),
-    amount: 50,
-  });
-  for (let step = 0; step < Math.abs(x - fromX); step += 1)
-    await page.keyboard.press(x > fromX ? 'ArrowRight' : 'ArrowLeft');
-  for (let step = 0; step < Math.abs(y - fromY); step += 1)
-    await page.keyboard.press(y > fromY ? 'ArrowDown' : 'ArrowUp');
-  await expect(cursorSays(page)).toContainText('Body of Flarg');
-  await screenshot(page, 'tactical-pick-body');
 });

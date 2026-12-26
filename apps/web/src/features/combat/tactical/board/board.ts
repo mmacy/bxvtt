@@ -859,6 +859,11 @@ export class Board {
     this.#cursorMoved();
   }
 
+  /** Whether the keyboard cursor can be on a square: a cone can be aimed past the field's edge, where it can't. */
+  takesCursor(square: Square): boolean {
+    return this.field !== null && canStandOn(this.field, square);
+  }
+
   /** Shows the cursor where the screen wants it, or on the selected member when the screen doesn't say. */
   #showCursor(start: Square | null | undefined): void {
     if (!this.field) return;
@@ -1055,7 +1060,9 @@ export class Board {
       // A keyboard user who tabs to the board gets the cursor at once.
       if (!focusVisible(canvas)) return;
       const start = this.handlers.cursorStart?.();
-      if (start !== null) this.#showCursor(start);
+      // The nearest square that takes the cursor is another aim, so the cursor waits for an arrow key.
+      if (start === null || (start && !this.takesCursor(start))) return;
+      this.#showCursor(start);
     });
     on('blur', () => {
       this.#hideCursor();

@@ -582,6 +582,71 @@ describe('the other actions', () => {
     });
   });
 
+  describe('a spell that raises the dead', () => {
+    // The living are among the targets of both usages, as bxapi lists them.
+    const usage = (spell_mode: string, targets: string[]) =>
+      option({ action: 'cast', spell_id: 'raise_dead', spell_mode, targets });
+    const cleric = (options: unknown[], conditions: string[]) => {
+      const api = createFakeApi();
+      const mode = (key: string, kind: string) => ({ key, effect: { kind }, save: null });
+      api.fullCatalog.mockResolvedValue({
+        catalog: 'spells',
+        total: 1,
+        items: [
+          {
+            id: 'raise_dead',
+            name: 'Raise Dead',
+            modes: [mode('restore_life', 'restore_life'), mode('destroy_undead', 'kill')],
+            reversed_form: null,
+          },
+        ],
+      } as never);
+      return turnOf(
+        { magic: options },
+        (snapshot) => {
+          const wren = snapshot.game?.view.party.find((member) => member.id === 'character-0002');
+          if (wren) wren.conditions = conditions;
+        },
+        api,
+      );
+    };
+    const both = [
+      usage('restore_life', [BRENNA, 'character-0002', 'monster-0001']),
+      usage('destroy_undead', ['monster-0001']),
+    ];
+
+    it('offers the dead by name in a menu, and the monsters on the board', async () => {
+      const { user, api } = cleric(both, ['dead']);
+      await waitFor(() => expect(api.fullCatalog).toHaveBeenCalled());
+      const button = screen.getByRole('button', { name: /^Cast Raise Dead/i });
+      await user.click(button);
+      const entries = (await screen.findAllByRole('menuitem')).map((entry) => entry.textContent);
+      expect(entries).toEqual(['Wren', 'Destroy undead']);
+      await user.click(screen.getByRole('menuitem', { name: 'Wren' }));
+      await confirmNext(user, /^End the .* phases?\?$/);
+      await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+      expect(sent(api)).toMatchObject({
+        action: {
+          character_id: BRENNA,
+          action: 'cast',
+          spell_id: 'raise_dead',
+          spell_mode: 'restore_life',
+          targets: ['character-0002'],
+        },
+      });
+      expect(usePickState.getState().pick).toBeNull();
+    });
+
+    it('starts the pick on the board when nobody is dead', async () => {
+      const { user, api } = cleric(both, []);
+      await waitFor(() => expect(api.fullCatalog).toHaveBeenCalled());
+      await user.click(screen.getByRole('button', { name: /^Cast Raise Dead/i }));
+      expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+      await confirmNext(user, /^End the .* phases?\?$/);
+      await waitFor(() => expect(usePickState.getState().pick?.candidates).toEqual(['monster-0001']));
+    });
+  });
+
   it('shows the spell disrupted badge and offers no cast', () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     const view = snapshot.game?.view.encounter?.tactical;
@@ -727,7 +792,7 @@ describe("ending the party's turn beside a companion of the referee's", () => {
       if (!edited.game || !tactical || !brenna) throw new Error('The fixture has no battle.');
       tactical.acting = [...tactical.acting, COMPANION];
       tactical.combatants = [...tactical.combatants, { ...brenna, id: COMPANION }];
-      edited.game.view.companions = [{ id: COMPANION, name: 'Mirel', conditions: [] } as never];
+      edited.game.view.companions = [{ id: COMPANION, name: 'Mirel' } as never];
     });
     const acting = snapshot.game?.view.encounter?.tactical?.acting ?? [];
     expect(acting.length).toBeGreaterThan(2);

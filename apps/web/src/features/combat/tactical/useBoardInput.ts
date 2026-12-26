@@ -37,7 +37,7 @@ import { useTacticalCommands } from './hooks';
 import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
 import { useTacticalUi } from './state';
-import { actingSheet, bodiesOf, type Scene } from './usePlayback';
+import { actingSheet, type Scene } from './usePlayback';
 import { useAreaAnswer, useAreaRevision, usePickCommit } from './useActions';
 import { useTurnActions } from './useTurnActions';
 
@@ -132,7 +132,10 @@ export function useBoardInput({
     () => new Set([...scene.party, ...(scene.companions ?? [])].map((member) => member.id)),
     [scene.party, scene.companions],
   );
-  const bodies = useMemo<BodyAt[]>(() => bodiesOf(scene), [scene]);
+  const bodies = useMemo<BodyAt[]>(
+    () => scene.view.bodies.map((body) => ({ id: body.id, square: body.square })),
+    [scene.view.bodies],
+  );
   const name = selected === null ? '' : memberName(selected, ctx);
   const itemOrder = useMemo(() => sheetItemOrder(actingSheet(scene, selected)?.inventory), [scene, selected]);
 
@@ -202,20 +205,16 @@ export function useBoardInput({
 
   // A pick ----------------------------------------------------------------------------------------------------
 
-  /**
-   * The creature a place names for a pick: its figure, or a body on its square. A body that the pick offers comes before a
-   * figure that it doesn't, so a member can be raised while someone stands on the square.
-   */
+  /** The creature a place names for a pick: its figure, or a body on its square. */
   const creatureAt = useCallback(
     (place: Place): string | null => {
-      const offers = (id: string) => pick?.candidates.includes(id) === true;
-      if (place.tokenId && offers(place.tokenId)) return place.tokenId;
-      const where = place.square ?? place.cell;
-      const here = bodies.filter((body) => where && keyOfSquare(body.square) === keyOfSquare(where));
-      const offered = here.find((body) => offers(body.id));
-      return offered?.id ?? place.tokenId ?? here[0]?.id ?? null;
+      if (place.tokenId) return place.tokenId;
+      const body = bodies.find(
+        (entry) => place.square && keyOfSquare(entry.square) === keyOfSquare(place.square),
+      );
+      return body?.id ?? null;
     },
-    [bodies, pick],
+    [bodies],
   );
 
   /** The square an aim lands on: a square of the field, or for a cone any square, even past the field's edge. */
@@ -485,6 +484,10 @@ export function useBoardInput({
     ],
   );
 
+  // The cursor's sentence can change while the cursor stays: the area preview answers, or a target dies.
+  const candidates = pick?.candidates;
+  const previewed = useMemo(() => ({ result: answer.result, candidates }), [answer.result, candidates]);
+
   const aiming = pick?.kind === 'aim' && pointer?.place.square ? (sentence ? sentence.text : '') : null;
 
   const under = pointer === null ? null : creatureAt(pointer.place);
@@ -500,7 +503,7 @@ export function useBoardInput({
     choices,
     aiming,
     reach,
-    previewed: answer.result,
+    previewed,
     picking: pick !== null,
     menu,
     onHover,

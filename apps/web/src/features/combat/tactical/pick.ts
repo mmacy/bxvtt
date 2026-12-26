@@ -3,7 +3,12 @@
  * spell or an item. The pick, the menu of choices at a square, and the confirmation that waits for a yes live here,
  * apart from the battle's own interface state, because they belong to this browser and to this one member's turn.
  */
-import type { SpellModeView, TacticalMagicOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
+import type {
+  PlayerView,
+  SpellModeView,
+  TacticalMagicOption,
+  TacticalTurnPreview,
+} from '@bxvtt/shared/bxapi';
 import {
   spellSide,
   type CatalogUsage,
@@ -15,7 +20,6 @@ import { joinList, entityName, type TextContext } from '@bxvtt/shared/text';
 import { create } from 'zustand';
 import { why } from './actions';
 import type { Square } from './board';
-import type { BodyAt } from './choices';
 import { keyOfSquare } from './board/util';
 import type { Confirmation } from './confirm';
 import { usable } from './tactics';
@@ -55,6 +59,8 @@ export interface SquareMenu {
 interface PickState {
   pick: Pick | null;
   startPick: (pick: Pick) => void;
+  /** Puts a newer form of the pick in its place, from {@link refreshPick}, and keeps the aim and the cursor. */
+  updatePick: (pick: Pick) => void;
   cancelPick: () => void;
   setPicks: (picks: readonly string[]) => void;
   setStart: (start: Square | null) => void;
@@ -76,6 +82,7 @@ interface PickState {
 export const usePickState = create<PickState>()((set) => ({
   pick: null,
   startPick: (pick) => set({ pick, aim: null, at: null, area: null }),
+  updatePick: (pick) => set({ pick }),
   cancelPick: () => set({ pick: null, aim: null, at: null, area: null }),
   setPicks: (picks) => set((state) => (state.pick ? { pick: { ...state.pick, picks } } : state)),
   setStart: (start) => set((state) => (state.pick ? { pick: { ...state.pick, start } } : state)),
@@ -173,9 +180,65 @@ export function pickCommit(
   };
 }
 
-/** Whether the member's turn still offers the option the pick came from. */
-export function stillOffered(pick: Pick, preview: TacticalTurnPreview | undefined): boolean {
-  return offersMagic(preview, pick.option);
+/** The IDs of the party's dead, the companions whom the referee controls included. They have no figure on the board. */
+export function deadOf(view: PlayerView | null | undefined): ReadonlySet<string> {
+  const people = [...(view?.party ?? []), ...(view?.companions ?? [])];
+  return new Set(people.filter((one) => one.conditions.includes('dead')).map((one) => one.id));
+}
+
+/**
+ * The creatures that a pick on the board offers for an option: its targets, without the party's dead, whom a menu
+ * offers by name.
+ *
+ * bxapi lists targets only for creatures that an option accepts alone. A spell that takes several has none listed, so the
+ * pick offers every monster in the battle, and the area preview refuses a wrong choice.
+ */
+export function pickCandidates(
+  option: TacticalMagicOption,
+  combatants: readonly { id: string; side: string }[],
+  dead: ReadonlySet<string>,
+): readonly string[] {
+  if (option.targets.length > 0) return option.targets.filter((id) => !dead.has(id));
+  return combatants.filter((one) => one.side === 'monsters').map((one) => one.id);
+}
+
+/**
+ * The pick as the member's latest turn offers it. A creature that the turn no longer offers, such as one that died,
+ * leaves the pick. It is the same object when nothing changed, and `null` when the option is gone or has nobody left.
+ */
+export function refreshPick(
+  pick: Pick,
+  preview: TacticalTurnPreview | undefined,
+  combatants: readonly { id: string; side: string }[],
+  dead: ReadonlySet<string>,
+): Pick | null {
+  const option = findMagic(preview, pick.option);
+  if (option === undefined) return null;
+  if (pick.kind === 'aim') return pick;
+  const candidates = pickCandidates(option, combatants, dead);
+  if (
+    candidates.length === pick.candidates.length &&
+    candidates.every((id, at) => id === pick.candidates[at])
+  )
+    return pick;
+  if (candidates.length === 0) return null;
+  return { ...pick, candidates, picks: pick.picks.filter((id) => candidates.includes(id)) };
+}
+
+/** The usable option of a turn that is the wanted one, which can come from an older turn. */
+function findMagic(
+  preview: TacticalTurnPreview | undefined,
+  wanted: TacticalMagicOption,
+): TacticalMagicOption | undefined {
+  return preview?.magic.find(
+    (option) =>
+      option.action === wanted.action &&
+      (option.spell_id ?? null) === (wanted.spell_id ?? null) &&
+      (option.spell_mode ?? null) === (wanted.spell_mode ?? null) &&
+      Boolean(option.reversed) === Boolean(wanted.reversed) &&
+      (option.item_id ?? null) === (wanted.item_id ?? null) &&
+      usable(option),
+  );
 }
 
 /**
@@ -190,18 +253,8 @@ export function offersMagic(
   wanted: TacticalMagicOption,
   target?: string,
 ): boolean {
-  return (
-    preview?.magic.some(
-      (option) =>
-        option.action === wanted.action &&
-        (option.spell_id ?? null) === (wanted.spell_id ?? null) &&
-        (option.spell_mode ?? null) === (wanted.spell_mode ?? null) &&
-        Boolean(option.reversed) === Boolean(wanted.reversed) &&
-        (option.item_id ?? null) === (wanted.item_id ?? null) &&
-        (target === undefined || option.targets.includes(target)) &&
-        usable(option),
-    ) ?? false
-  );
+  const option = findMagic(preview, wanted);
+  return option !== undefined && (target === undefined || option.targets.includes(target));
 }
 
 /** Adds a creature to a multi-target pick, or takes one out. Returns the new list. */
@@ -289,22 +342,15 @@ export function pickSide(
  * monster may not be one the pick offers, and Enter then does nothing there, which is better than a harmful spell that
  * starts on a friend. A pick for the party with nobody else in it starts on the member's own square, and one for
  * monsters with none in sight has no start.
- *
- * @param pick - The pick.
- * @param combatants - The creatures standing on the field.
- * @param side - The side the pick starts on, from {@link pickSide}.
- * @param fallen - The bodies of the party's dead, whom a spell such as *raise dead* offers.
  */
 export function pickStartSquare(
   pick: Pick,
   combatants: readonly { id: string; side: string; square: Square }[],
   side: SpellSide,
-  fallen: readonly BodyAt[] = [],
 ): Square | null {
   const there = combatants.filter((entry) => entry.side === side);
   const offered = pick.kind === 'aim' ? [] : pick.candidates;
-  const choosable = side === 'party' ? [...there, ...fallen] : there;
-  const first = offered.map((id) => choosable.find((entry) => entry.id === id)).find(Boolean);
+  const first = offered.map((id) => there.find((entry) => entry.id === id)).find(Boolean);
   if (first) return first.square;
   const own = combatants.find((entry) => entry.id === pick.memberId)?.square ?? null;
   if (!own) return null;

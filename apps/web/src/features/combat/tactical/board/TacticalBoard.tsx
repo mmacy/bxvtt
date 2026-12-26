@@ -86,8 +86,8 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
  * The tactical battlefield: a canvas that draws what it's given and tells the screen what the pointer and the
  * keyboard choose. It sends no commands and decides no rules.
  *
- * Keyboard: Tab to the board shows a cursor on the selected member's square, or where `cursorStart` says. The arrow keys move the cursor one
- * square, and it can step onto the square just past an exit. Enter chooses the cursor's square through `onClick`
+ * Keyboard: Tab to the board shows a cursor on the selected member's square, or where `cursorStart` says. The arrow
+ * keys move the cursor one square, and it can step onto the square just past an exit. Enter chooses the cursor's square through `onClick`
  * with `keyboard` set, and Escape takes the cursor away through `onCancel`. Shift and the arrow keys move the view.
  * Plus and minus zoom, and zero shows the whole battlefield. Each cursor move is announced in a polite live region.
  */

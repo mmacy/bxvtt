@@ -47,7 +47,6 @@ import {
 import { sheetOfCompanion, type ActingMember } from '../model';
 import { useCombatUi } from '../state';
 import type { Board } from './board';
-import type { BodyAt } from './choices';
 import { wholeBeats, type AnyEvent } from '../playback';
 import { stageEvents, type StageHelpers } from './stage';
 import { monsterActed } from './account';
@@ -71,17 +70,6 @@ export interface Scene {
   companions?: readonly CompanionView[];
   groups: readonly EncounterGroupView[] | undefined;
   referee: RefereeState | null;
-  /** The bodies of the party's dead, as far as this browser knows their squares. */
-  fallen?: readonly BodyAt[];
-}
-
-/** Every body on the field: the monsters', and those of the party's dead. Whoever stands on the field has none. */
-export function bodiesOf({ view, fallen = [] }: Pick<Scene, 'view' | 'fallen'>): BodyAt[] {
-  const standing = new Set(view.combatants.map((combatant) => combatant.id));
-  return [
-    ...view.bodies.map(({ id, square }) => ({ id, square })),
-    ...fallen.filter((body) => !standing.has(body.id)),
-  ];
 }
 
 /** The IDs of everyone in the party, and of the companions among them whose sheets the players don't see. */

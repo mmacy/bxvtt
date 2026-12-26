@@ -29,7 +29,7 @@ import { useBattleNow, type BattleNow } from './battleNow';
 import { attackKey, pathTo } from './model';
 import { attackPhase, attackVerb, leftBehind } from './tactics';
 import * as confirm from './confirm';
-import { offersMagic, usePickState, type Pick } from './pick';
+import { deadOf, offersMagic, pickCandidates, usePickState, type Pick } from './pick';
 import {
   useShownFighters,
   useShownGame,
@@ -46,8 +46,8 @@ export interface TurnActions {
   attack: (option: TacticalAttackOption) => void;
   /** Asks, then sends: a blow or a shot at a body. */
   strikeBody: (option: TacticalBodyAttackOption) => void;
-  /** Begins a magic option: asks what needs asking, then acts at once or starts a pick. */
-  chooseMagic: (option: TacticalMagicOption) => void;
+  /** Begins a magic option: asks what needs asking, then acts at once, on the target when one is named, or starts a pick. */
+  chooseMagic: (option: TacticalMagicOption, target?: string) => void;
   /** Hands a potion to another member to drink. */
   giveToDrink: (option: TacticalMagicOption, target: string) => void;
   hide: () => void;
@@ -122,9 +122,13 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
     const member = fighters.find(({ person }) => person.id === memberId)?.sheet;
     const name = memberName(memberId, ctx);
 
-    const begin = (option: TacticalMagicOption, kind: MagicKind) => {
+    const begin = (option: TacticalMagicOption, kind: MagicKind, target?: string) => {
       const plan = pickPlan(option, playerView);
       const base = magicAction(memberId, option);
+      if (target !== undefined) {
+        void actions.act({ ...base, targets: [target] });
+        return;
+      }
       if (plan.kind === 'now') {
         void actions.act(base);
         return;
@@ -143,14 +147,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
         option,
         name: spell ?? (option.spell_id ? spellFormName(option.spell_id, option.reversed, ctx) : itemWord),
         base,
-        // osrlib lists targets only for creatures it accepts alone. A spell that takes several has none listed, so
-        // the pick offers every monster in the battle and the server's preview refuses a wrong choice.
-        candidates:
-          option.targets.length > 0
-            ? option.targets
-            : (view?.combatants ?? [])
-                .filter((combatant) => combatant.side === 'monsters')
-                .map((combatant) => combatant.id),
+        candidates: pickCandidates(option, view?.combatants ?? [], deadOf(playerView)),
         want: plan.kind === 'multi' ? plan.want : null,
         repeat: plan.kind === 'multi' ? plan.repeat : false,
         picks: [],
@@ -161,11 +158,11 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
       startPick(pick);
     };
 
-    const chooseMagic = (option: TacticalMagicOption) => {
+    const chooseMagic = (option: TacticalMagicOption, target?: string) => {
       const kind = magicKind(option, itemKindOf(member, option.item_id, ctx));
-      const offered = (turn: TacticalTurnPreview | undefined) => offersMagic(turn, option);
+      const offered = (turn: TacticalTurnPreview | undefined) => offersMagic(turn, option, target);
       const go = (at: BattleNow | null) =>
-        guardPhase(at, MAGIC_PHASE, magicVerb(kind), offered, () => begin(option, kind));
+        guardPhase(at, MAGIC_PHASE, magicVerb(kind), offered, () => begin(option, kind, target));
       const unseen = (at: BattleNow) => !partySeesUndead(at.view, at.groups);
       if (kind === 'turn_undead' && now !== null && unseen(now)) {
         ask({

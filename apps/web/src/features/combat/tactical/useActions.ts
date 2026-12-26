@@ -18,7 +18,8 @@ import {
   areaAction,
   areaAnswer,
   pickCommit,
-  stillOffered,
+  refreshPick,
+  deadOf,
   usePickState,
   type AreaAnswer,
   type Pick,
@@ -148,10 +149,14 @@ export function usePickCommit(): {
       if (now.tactical === null || now.game === null || now.tactical.revision < now.game.revision) return;
       // Nor is one from which the board has yet to play a turn that the game took.
       if (heldGame(useFrame.getState().before, now.game) !== null) return;
-      if (!stillOffered(pick, now.tactical.turns[pick.memberId])) {
+      const { view } = now.game;
+      const combatants = view.encounter?.tactical?.combatants ?? [];
+      const fresh = refreshPick(pick, now.tactical.turns[pick.memberId], combatants, deadOf(view));
+      if (fresh === null) {
         cancelPick();
         return;
       }
+      if (action.targets?.some((id) => !fresh.candidates.includes(id))) return;
       void actions.act(action);
     },
     [actions, store, cancelPick],

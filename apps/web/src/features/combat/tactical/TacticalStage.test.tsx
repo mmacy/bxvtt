@@ -303,7 +303,7 @@ describe("the cursor of a spell's pick", () => {
   async function casting(
     effect: Record<string, unknown>,
     targets: string[],
-    aim: { kind: 'point'; range_feet: number } | null = null,
+    aim: { kind: 'point'; range_feet: number } | { kind: 'direction' } | null = null,
     pointed: [number, number] | null = null,
     change: ((snapshot: Snapshot) => void) | null = null,
   ) {
@@ -346,7 +346,7 @@ describe("the cursor of a spell's pick", () => {
       affected: [],
       unavailable: false,
     });
-    const { user } = renderWithTable(
+    const { user, store } = renderWithTable(
       <>
         <TacticalStage />
         <PickKeys />
@@ -367,7 +367,7 @@ describe("the cursor of a spell's pick", () => {
           .getByRole('application')
           .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       });
-    return { api, enter, cursor: () => useTacticalUi.getState().board?.cursor };
+    return { api, store, enter, cursor: () => useTacticalUi.getState().board?.cursor };
   }
 
   it('starts a harmful spell on a monster, and Enter casts it there', async () => {
@@ -435,42 +435,38 @@ describe("the cursor of a spell's pick", () => {
     expect(usePickState.getState().aim).toEqual([15, 20]);
   });
 
-  it("starts on a dead friend's body for a spell that raises the dead, and Enter casts it there", async () => {
-    const { api, enter, cursor } = await casting(
-      { kind: 'restore_life' },
-      ['character-0002'],
-      null,
-      null,
-      (snapshot) => {
-        const { game } = snapshot;
-        const tactical = game?.view.encounter?.tactical;
-        const member = game?.view.party.find(({ id }) => id === 'character-0002');
-        if (!game || !tactical || !member) throw new Error('The fixture has no second member.');
-        tactical.combatants = tactical.combatants.filter(({ id }) => id !== 'character-0002');
-        member.conditions = ['dead'];
-        const placed = {
-          event_type: 'combatant_placed',
-          code: 'tactical.combatant.placed',
-          combatant_id: 'character-0002',
-          square: [17, 22],
-        };
-        const entry = {
-          kind: 'game',
-          id: 'fell',
-          seq: 1,
-          session_id: game.session_id,
-          events: [placed],
-        } as unknown as FeedEntry;
-        snapshot.feed = { entries: [entry], has_more: false };
-      },
+  it('keeps a cone aimed past the edge of the field, where the cursor cannot go', async () => {
+    const { cursor } = await casting({ kind: 'damage' }, [], { kind: 'direction' });
+    act(() => usePickState.getState().setAim([-5, 20]));
+    leaveAndReturn();
+    expect(cursor()).toBeNull();
+    expect(usePickState.getState().aim).toEqual([-5, 20]);
+  });
+
+  it('casts nothing at a target who died while the board had no focus', async () => {
+    const { api, enter, cursor, store } = await casting({ kind: 'condition', condition: 'asleep' }, FOES);
+    expect(cursor()).toEqual([16, 18]);
+    act(() => screen.getByRole('application').blur());
+    act(() =>
+      store.setState((was) => {
+        const [game, tactical] = [structuredClone(was.game), structuredClone(was.tactical)];
+        const field = game?.view.encounter?.tactical;
+        const [option] = tactical?.turns['character-0001']?.magic ?? [];
+        if (!game || !field || !option) throw new Error('The battle is gone.');
+        field.combatants = field.combatants.filter(({ id }) => id !== 'monster-0001');
+        field.bodies = [{ id: 'monster-0001', group_id: 'group-0001', square: [16, 18] }];
+        option.targets = ['monster-0002'];
+        return { game, tactical };
+      }),
     );
-    await waitFor(() => expect(cursor()).toEqual([17, 22]));
-    await waitFor(() =>
-      expect(screen.getByTestId('board-announcement')).toHaveTextContent(/^Body of .+Enter casts/),
-    );
+    act(() => screen.getByRole('application').focus());
+    expect(cursor()).toEqual([16, 18]);
+    await waitFor(() => expect(screen.getByTestId('board-announcement')).toHaveTextContent(/^Body of/));
+    expect(screen.getByTestId('board-announcement')).not.toHaveTextContent('Enter casts');
+    expect(usePickState.getState().pick?.candidates).toEqual(['monster-0002']);
     enter();
-    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
-    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({ action: { targets: ['character-0002'] } });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.sendCommand).not.toHaveBeenCalled();
   });
 
   it('keeps an aim chosen before the board takes focus', async () => {

@@ -19,13 +19,7 @@ import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
 import { centreOnSelected, toggleFollow } from './camera';
 import { boardField } from './field';
-import {
-  useFallen,
-  useLatestTacticalView,
-  useMyCombatants,
-  useTacticalSelection,
-  useTacticalSlice,
-} from './hooks';
+import { useLatestTacticalView, useMyCombatants, useTacticalSelection, useTacticalSlice } from './hooks';
 import { attackTargetIds } from './model';
 import { BattleKeys } from './BattleKeys';
 import { BattleSheet, useCompactBattle } from './BattleSheet';
@@ -43,7 +37,7 @@ import { useTacticalUi } from './state';
 import { tacticalTokens } from './tokens';
 import { useBoardInput } from './useBoardInput';
 import { useTipInput } from './useTipInput';
-import { bodiesOf, useTacticalPlayback, type Scene } from './usePlayback';
+import { useTacticalPlayback, type Scene } from './usePlayback';
 import frame from './frame.module.css';
 import styles from './tactical.module.css';
 
@@ -58,11 +52,9 @@ function useLatestScene(): Scene | null {
   const party = game?.view.party;
   const companions = game?.view.companions;
   const groups = game?.view.encounter?.groups;
-  const fallen = useFallen();
   return useMemo(
-    () =>
-      view === null || party === undefined ? null : { view, party, companions, groups, referee, fallen },
-    [view, party, companions, groups, referee, fallen],
+    () => (view === null || party === undefined ? null : { view, party, companions, groups, referee }),
+    [view, party, companions, groups, referee],
   );
 }
 
@@ -148,8 +140,8 @@ function BoardView({
   );
   useLensFraming(scene.referee?.battle?.grid != null, tokens);
   const bodies = useMemo(
-    () => bodiesOf(scene).map((body) => ({ square: body.square, name: entityName(body.id, ctx) })),
-    [scene, ctx],
+    () => scene.view.bodies.map((body) => ({ square: body.square, name: entityName(body.id, ctx) })),
+    [scene.view.bodies, ctx],
   );
   const effects = useMemo(
     () =>

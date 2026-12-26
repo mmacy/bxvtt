@@ -11,7 +11,7 @@ import { bodyAt } from './choices';
 import { useTacticalUi } from './state';
 import type { TipInput } from './tip';
 import type { BoardInput } from './useBoardInput';
-import { actingSheet, bodiesOf, type Scene } from './usePlayback';
+import { actingSheet, type Scene } from './usePlayback';
 
 /** The tip's input for the pointer's place, or `null` while the pointer is on nothing. */
 export function useTipInput({
@@ -35,7 +35,8 @@ export function useTipInput({
     if (!pointer) return null;
     const { place } = pointer;
     const found = tokens.find((token) => token.id === place.tokenId);
-    const body = bodyAt(place, bodiesOf(scene));
+    const bodies = scene.view.bodies.map((body) => ({ id: body.id, square: body.square }));
+    const body = bodyAt(place, bodies);
     const sheet = found
       ? (actingSheet(scene, found.id) ?? scene.companions?.find((companion) => companion.id === found.id))
       : undefined;

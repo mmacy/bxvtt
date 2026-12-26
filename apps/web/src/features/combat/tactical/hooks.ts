@@ -32,7 +32,6 @@ import {
   isDeserting,
   toParamMap,
   useControllableMembers,
-  useFeed,
   useIsReferee,
   usePermissionContext,
   useRefereeLens,
@@ -51,8 +50,6 @@ import {
   type HeldParty,
 } from '../people';
 import type { Square } from './board';
-import type { BodyAt } from './choices';
-import { fallenMembers } from './fallen';
 import { heldGame, useFrame, type GameMoment } from './frame';
 import { useTacticalUi } from './state';
 import { asPhase, nextMember, work, type Phase, type Work } from './tactics';
@@ -190,25 +187,6 @@ export function useWorkOf(): (id: string) => Work {
     (id: string) => work(state?.turns[id], { undead: view !== null && partySeesUndead(view, groups) }),
     [state, view, groups],
   );
-}
-
-/**
- * The bodies of the party's dead whose square this browser knows (see {@link fallenMembers}). The list stays the same
- * object until a body changes, so a line of chat in the feed never redraws the scene.
- */
-export function useFallen(): BodyAt[] {
-  const feed = useFeed();
-  const game = useTableStore((s) => s.game);
-  const found = useMemo(
-    () =>
-      JSON.stringify(
-        game === null
-          ? []
-          : fallenMembers(feed, game.session_id, [...game.view.party, ...(game.view.companions ?? [])]),
-      ),
-    [feed, game],
-  );
-  return useMemo(() => JSON.parse(found) as BodyAt[], [found]);
 }
 
 /** The phase of the party's turn, or `null` when it has no phases. */
