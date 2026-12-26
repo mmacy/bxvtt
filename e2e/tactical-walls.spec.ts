@@ -8,7 +8,15 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import type { Crew } from './support/fixtures';
 import { walkIntoGuardroom } from './support/combat';
-import { ADVENTURES, enterDungeon, openTable, placeParty, send, setupTable } from './support/table';
+import {
+  ADVENTURES,
+  GRID_BY_SIDES,
+  enterDungeon,
+  openTable,
+  placeParty,
+  send,
+  setupTable,
+} from './support/table';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -37,7 +45,7 @@ async function gridTable(crew: Crew) {
     ],
     adventure: ADVENTURES.bell,
     seed: SEED,
-    settings: { ruleset: { combat_mode: 'tactical' as const } },
+    settings: { ruleset: GRID_BY_SIDES },
   });
   const tableId = setup.table.id;
   await enterDungeon(sam.client, tableId, 'priory');

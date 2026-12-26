@@ -10,7 +10,7 @@ import type { Page } from '@playwright/test';
 import { REPO_ROOT } from './support/env';
 import type { Actor } from './support/fixtures';
 import { expect, expectNoRawText, test } from './support/fixtures';
-import { enterDungeon, openTable, send, setupTable } from './support/table';
+import { GRID_BY_SIDES, enterDungeon, openTable, send, setupTable } from './support/table';
 import { scenePanel } from './support/map';
 
 const TOLL_HOUSE = JSON.parse(
@@ -89,7 +89,7 @@ test('town, the map, and a battle by range work with a retainer and a companion 
 });
 
 test('a battle on the grid works with a retainer and a companion in the party', async ({ crew }) => {
-  const table = await tollHouse(crew, { combat_mode: 'tactical' });
+  const table = await tollHouse(crew, GRID_BY_SIDES);
   const { ruth, sam, id, path } = table;
   await meet(table);
   for (const { page } of [ruth, sam]) await openTable(page, path);
@@ -159,7 +159,7 @@ test("a deserter's row offers only to flee", async ({ crew }) => {
 });
 
 test('on the grid, the referee takes the turn of the companion they control', async ({ crew }) => {
-  const table = await tollHouse(crew, { combat_mode: 'tactical' });
+  const table = await tollHouse(crew, GRID_BY_SIDES);
   const { ruth, sam, id, path } = table;
   await meet(table);
   await send(sam.client, id, { command_type: 'engage_battle' });

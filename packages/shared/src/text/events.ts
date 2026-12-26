@@ -898,7 +898,7 @@ type SideRoll = Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical
  * names the winner only when it holds a member and a monster that aren't fixed. An abstract battle's `order` is whole.
  * Otherwise nobody is named.
  */
-function sideWinner(event: SideRoll, ctx: TextContext): 'party' | 'monsters' | null {
+export function sideWinner(event: SideRoll, ctx: TextContext): 'party' | 'monsters' | null {
   const total = (key: string) => event.entries.find((entry) => entry.key === key)?.total;
   const party = total('party');
   const monsters = total('monsters');
@@ -913,8 +913,29 @@ function sideWinner(event: SideRoll, ctx: TextContext): 'party' | 'monsters' | n
   return first !== undefined && isParty(first, ctx) ? 'party' : 'monsters';
 }
 
+/**
+ * The line of an individual initiative roll in a battle without a map. osrlib resolves each side there as one block, and
+ * the first combatant in `order` that rolled decides which goes first, so the line names that side and not an order of
+ * combatants. A slow weapon puts its member behind everyone, whatever they rolled, so the line doesn't say who won.
+ */
+function blockOrder(
+  event: Extract<GameEvent, { event_type: 'initiative_rolled' }>,
+  ctx: TextContext,
+): string {
+  const fixed = new Set((event.fixed ?? []).map((entry) => entry.key));
+  const rolled = event.order.filter((key) => !fixed.has(key));
+  const first = rolled[0];
+  if (first === undefined) return 'The party rolls initiative.';
+  if (isParty(first, ctx))
+    // A group with a fixed first place acts before the party, and its own sentence says so.
+    return sideActsFirst(event, 'party', ctx) ? 'The party acts first.' : 'The party wins initiative.';
+  const groups = rolled.filter((key) => !isParty(key, ctx));
+  const plural = groups.length > 1 || groupIsPlural(first, ctx);
+  return `${capitalizeFirst(joinList(groups.map((key) => entityName(key, ctx))))} ${plural ? 'act' : 'acts'} first.`;
+}
+
 /** Whether the side that won a side initiative roll holds the first place in `order`. */
-function sideActsFirst(event: SideRoll, winner: 'party' | 'monsters', ctx: TextContext): boolean {
+export function sideActsFirst(event: SideRoll, winner: 'party' | 'monsters', ctx: TextContext): boolean {
   const lead = event.order[0];
   return lead !== undefined && isParty(lead, ctx) === (winner === 'party');
 }
@@ -940,7 +961,9 @@ function describeKnown(
               : acts
                 ? groupSentence(ctx, 'win initiative and act first', 'wins initiative and acts first')
                 : groupSentence(ctx, 'win initiative', 'wins initiative')
-          : `Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`;
+          : event.event_type === 'initiative_rolled'
+            ? blockOrder(event, ctx)
+            : `Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`;
       // osrlib 2.18.0 lists each group with a fixed place in the order, such as zombies, which always act last.
       const fixed = (event.fixed ?? []).map(
         (entry) =>

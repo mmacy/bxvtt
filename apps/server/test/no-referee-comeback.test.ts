@@ -14,6 +14,7 @@ import {
   BXAPI_URL,
   connect,
   createCharacter,
+  createGame,
   createTable,
   createUser,
   startServer,
@@ -60,10 +61,7 @@ interface Game {
 
 /** A game of three in the lobby, where Ben has no browser open. */
 const gather = async (starter = alice): Promise<Game> => {
-  const { id, invite_code: invite = '' } = await starter.client.createTable({
-    kind: 'no_referee',
-    adventure_id: MILL,
-  });
+  const { id, invite_code: invite = '' } = await createGame(starter, MILL);
   for (const user of [alice, ben, cass]) if (user !== starter) await user.client.joinTable(invite);
   await alice.client.addToRoster(id, wrenId);
   await ben.client.addToRoster(id, odoId);

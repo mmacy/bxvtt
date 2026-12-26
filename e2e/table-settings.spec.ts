@@ -104,7 +104,7 @@ test.describe('table settings files and defaults', () => {
     const ruth = await crew.person('Ruth');
     const table = await ruth.client.createTable({ name: 'Template' });
     await ruth.client.updateTable(table.id, {
-      settings: { sub_par_restart: true, ruleset: { max_hp_at_first_level: true, combat_mode: 'tactical' } },
+      settings: { sub_par_restart: true, ruleset: { max_hp_at_first_level: true, combat_mode: 'abstract' } },
     });
     await openTable(ruth.page, `/tables/${table.id}`);
     const settings = await openSettings(ruth.page, 'Running the table');
@@ -136,7 +136,7 @@ test.describe('table settings files and defaults', () => {
     await expect(created.getByRole('region', { name: 'Creating characters' })).toContainText(
       'Can start over',
     );
-    await expect(created.getByRole('region', { name: 'Rules of play' })).toContainText('On a grid');
+    await expect(created.getByRole('region', { name: 'Rules of play' })).toContainText('Without a map');
     // A setting that changes ends the match.
     const newSettings = await openSettings(ruth.page, 'Running the table');
     await newSettings.getByRole('switch', { name: 'Save automatically' }).click();

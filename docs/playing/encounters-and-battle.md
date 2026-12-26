@@ -13,7 +13,7 @@ A table fights a battle in a dungeon one of two ways, and the badge reads **Batt
 - **On a grid:** The stage shows a map of the room drawn in squares, with an order strip across the top, and the first tab in the dock is **Battle**. Read [Fight a battle on a grid](#fight-a-battle-on-a-grid).
 - **Without a map:** The stage shows a range track with distances in feet, and the first tab in the dock is **Party**. Read [Declare actions in a battle without a map](#declare-actions-in-a-battle-without-a-map) and the sections after it.
 
-**Battles in dungeons** chooses between them. The referee sets it in the table's rules for play. In a game with no referee, anyone sets it under **Change rules** on the party page before the adventure begins. A battle outside a dungeon is always fought without a map. [Respond to an encounter](#respond-to-an-encounter) and [Aftermath and end of the game](#aftermath-and-end-of-the-game) apply to both.
+**Battles in dungeons** chooses between them, and a new game starts with **On a grid**. The referee sets it in the table's rules for play. In a game with no referee, anyone sets it under **Change rules** on the party page before the adventure begins. [Respond to an encounter](#respond-to-an-encounter) and [Aftermath and end of the game](#aftermath-and-end-of-the-game) apply to both.
 
 ## Respond to an encounter
 
@@ -141,7 +141,7 @@ On the board, `Enter` with the cursor on another party member wakes that member 
 
 Taking an action ends the character's turn, but moving doesn't, so a character can move and then act. Select **End Wren's turn** (`E`) to end a turn without acting. If the character still has something to do, the game asks first.
 
-How turns are shared depends on the table's rules:
+How turns are shared depends on the table's rules. A new game has individual initiative:
 
 - **Individual initiative:** Every combatant takes a whole turn in the order the dice set.
 - **Side initiative, in phases:** The side that wins initiative acts first. The party moves, then makes missile attacks, then casts spells, then fights in melee. Within a phase, any character who hasn't finished can act, in any order. An action from a later phase ends the earlier phases for the whole party, so the game asks first, such as **End the movement phase?**, and names who hasn't moved yet. Giving an item and waking a sleeper belong to the phase of spells, so they ask too. The question follows the battle while it's open, and closes when the action is no longer possible or nobody would lose anything by it.
@@ -243,6 +243,8 @@ When the battle ends, the last monsters' turns finish or you skip them, and then
 ## Declare actions in a battle without a map
 
 B/X battles resolve simultaneously round by round. Each round, you choose an action for each of your characters. Your choice is saved the moment you pick it, and you can change it until the round resolves. The round resolves when everyone has declared (with automatic resolution on) or when the caller or the referee resolves it.
+
+Each side acts as a whole. The side that wins initiative moves, shoots, casts, and fights, and then the other side does, except that an attack with a slow weapon comes after both. With side initiative, each side makes one roll. With **Individual initiative**, each character and each group of monsters makes a roll, and the side with the best roll acts first. A party of six therefore acts before one group of monsters in about 6 rounds of 7, however many monsters are in the group. The roll of a character who attacks with a slow weapon doesn't count toward this.
 
 A range track at the top of the battle board shows the distance from the party line to each monster group, and the list below it shows every character who can act this round. Each rank of the party is a column: the front rank stands inside a band labeled **Front rank**, and each rank behind it stands one column farther back, labeled **Rank 2**, **Rank 3**, and so on. The track is tall enough for the widest rank the space allows. When there are more ranks than fit across the track, the last column is a count such as **+3**, labeled with the ranks it stands for (for example, **3 to 8**), and its tooltip names the characters in those ranks. While a round plays back, the columns follow each beat: when a character closes in alone or falls, the ranks behind re-form in the same beat. A group that breaks and runs stays on the track, marked as fleeing, and you can still aim at it until it escapes. A group that has escaped moves to the track's tray, labeled **Escaped** (or **Gone** when the tray also holds slain monsters). Once anyone has declared a move, the track shows a faded portrait in a dashed ring where each moving character will stand, in the column of the rank the character will stand in. A retainer who deserts and is more than 30 feet behind the rest of the party stands in a tray at the left end of the track, labeled **Deserting**, with their distance from the party line. On a phone, or once anyone is in the tray, a deserter goes there as soon as they're behind everyone else. When the tray also holds the fallen, its label is **Fallen**. Party members see one another's actions in real time, so the group can coordinate targets, spells, and movement.
 

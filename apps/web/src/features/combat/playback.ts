@@ -1226,8 +1226,7 @@ export function digestRound(events: readonly AnyEvent[], lookup: MonsterGroupLoo
         digest.round = num(event, 'round');
         break;
       case 'initiative_rolled': {
-        // The side that won the roll. Under individual initiative no side goes first.
-        if (event.mode !== undefined && event.mode !== 'side') break;
+        // The side that won the roll. Without a map each side acts as one block, under individual initiative too.
         const first = initiativeWinner(event);
         if (first !== undefined) {
           digest.first = idKind(first) === 'character' ? 'party' : 'monsters';

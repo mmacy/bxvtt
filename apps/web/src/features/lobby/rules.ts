@@ -354,7 +354,8 @@ export const RULES_FOR_PLAY: PlayRule[] = [
     group: 'optional',
     key: 'individual_initiative',
     label: 'Individual initiative',
-    description: 'Every combatant rolls their own initiative, instead of one roll for each side.',
+    description:
+      'On a grid, every combatant rolls and acts in that order. Without a map, the best roll decides which side acts first.',
   },
   {
     kind: 'boolean',

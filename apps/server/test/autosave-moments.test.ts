@@ -10,7 +10,7 @@ import { BxapiProblem } from '../src/bxapi';
 import { BxapiJanitor } from '../src/cleanup';
 import { BUSY } from '../src/game-words';
 import type { TestServer, TestUser } from './helpers';
-import { createUser, recordBxapi, startServer } from './helpers';
+import { createGame, createUser, recordBxapi, startServer } from './helpers';
 
 const BELL = 'sample:the-drowned-bell';
 const NORTH: Command = { command_type: 'move_party', direction: 'north' };
@@ -33,7 +33,7 @@ afterAll(async () => {
 
 /** A game in town, with a rolled party of three. */
 const begin = async (seed: number): Promise<string> => {
-  const { id } = await alice.client.createTable({ kind: 'no_referee', adventure_id: BELL });
+  const { id } = await createGame(alice, BELL);
   await alice.client.rollParty(id, { seed: 41 });
   await alice.client.startGame(id, { adventure_id: BELL, seed });
   return id;
@@ -364,10 +364,7 @@ describe('the save from before a command, when things go wrong', () => {
 
   it('keeps one save for one battle when two friends act together', async () => {
     const bob = await createUser(server, 'Bob');
-    const { id, invite_code: code } = await alice.client.createTable({
-      kind: 'no_referee',
-      adventure_id: BELL,
-    });
+    const { id, invite_code: code } = await createGame(alice, BELL);
     await bob.client.joinTable(code);
     await alice.client.rollParty(id, { seed: 41 });
     await alice.client.startGame(id, { adventure_id: BELL, seed: AMBUSH });

@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **A new game fights on a grid with individual initiative (`@bxvtt/server`, `@bxvtt/web`):** Every new game, with or without a referee, starts with **Battles in dungeons** set to **On a grid** and **Individual initiative** on. Before, battles were without a map, and each side made one roll. The **Standard B/X** rules of play have both. Tables and games that exist keep their rules, and so do your saved default settings. To change the rules of a new game, see [Change how battles are fought](refereeing/lobby-and-setup.md#change-how-battles-are-fought). In the API, the `standard` and `creation_house_rules` starting rulesets have `combat_mode: "tactical"` and `individual_initiative: true`.
+
 ### Added
 
 - **A page on designing adventures for play with no referee (docs):** [Design an adventure for play with no referee](adventures/designing-for-no-referee.md) covers choices, people, room texts, danger, and endings.
@@ -19,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Individual initiative without a map names the side that acts first (`@bxvtt/web`):** In a battle without a map, each side acts as a whole, but the story listed every combatant in an order that the round didn't follow. It now says "The party acts first." or "The goblins act first.", and the round's summary and the **Rolls** view name the side too.
+- **The Rolls view shows initiative in a battle on a grid (`@bxvtt/web`):** It listed the roll only for a battle without a map.
 - **Giving an item and waking a sleeper ask before they end a phase (`@bxvtt/web`):** In a battle on a grid, both count as acts of the spells phase. Before, they ended the movement and missile fire phases for the whole party without asking.
 - **A question in a battle on a grid follows the battle (`@bxvtt/web`):** While a question such as **End the movement phase?** is open, it names only the characters who still lose something. It closes when its action is no longer possible, when nobody loses anything by it, or when the battle ends. When the words of an open question change, or another question takes its place, the confirm button does nothing for half a second, so a double click can't answer words you haven't read.
 - **Waiting for your phase doesn't make you away (`@bxvtt/server`):** In a battle on a grid in a game with no referee, the 2 minutes without input don't count while someone else has something to do in an earlier phase.

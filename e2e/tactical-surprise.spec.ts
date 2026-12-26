@@ -11,6 +11,7 @@ import { expect, test } from './support/fixtures';
 import type { Actor, Crew } from './support/fixtures';
 import {
   ADVENTURES,
+  GRID_BY_SIDES,
   enterDungeon,
   openTable,
   placeParty,
@@ -56,7 +57,7 @@ async function priorTable(crew: Crew, seed: number) {
     ],
     adventure: ADVENTURES.bell,
     seed,
-    settings: { ruleset: { combat_mode: 'tactical' as const } },
+    settings: { ruleset: GRID_BY_SIDES },
   });
   const tableId = setup.table.id;
   await enterDungeon(sam.client, tableId, 'priory');

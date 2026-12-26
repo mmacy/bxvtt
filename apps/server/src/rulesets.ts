@@ -18,22 +18,38 @@ import houseRules from '../rulesets/creation_house_rules.json' with { type: 'jso
 import type { Context } from './context';
 
 /**
- * The `standard` starting ruleset: osrlib's defaults, which follow the SRD, with the SRD's optional first-level hit
- * die re-roll on. bxvtt turns the re-roll on by default, whereas osrlib leaves it off.
+ * The rules that bxvtt starts a game with where osrlib's default differs: the SRD's optional first-level hit die
+ * re-roll and its optional individual initiative, and dungeon battles on a grid, which is an adaptation.
  */
+const BXVTT_RULES = {
+  hp_reroll_at_first_level: true,
+  individual_initiative: true,
+  combat_mode: 'tactical',
+} as const satisfies Partial<Ruleset>;
+
+/** The `standard` starting ruleset: osrlib's defaults, which follow the SRD, with bxvtt's own on top. */
 export function standardRuleset(): Ruleset {
+  return { ...osrlibDefaultRuleset(), ...BXVTT_RULES };
+}
+
+/**
+ * The rules behind a person's saved default settings: a rule that the saved settings lack has this value. They are
+ * the `standard` ruleset from before bxvtt 0.28.0, with side initiative and battles without a map, so that settings
+ * saved before then keep their meaning.
+ */
+export function savedDefaultRuleset(): Ruleset {
   return { ...osrlibDefaultRuleset(), hp_reroll_at_first_level: true };
 }
 
 /**
  * The `creation_house_rules` starting ruleset: osrlib's example `examples/rulesets/creation_house_rules.json` at
- * tag v2.9.0, which `apps/server/rulesets/` holds a verbatim copy of, with the first-level hit die re-roll on. A
- * field that the copy lacks takes osrlib's default.
+ * tag v2.9.0, which `apps/server/rulesets/` holds a verbatim copy of, with bxvtt's own rules on top. A field that the
+ * copy lacks takes osrlib's default. It has the rules of play of {@link standardRuleset}.
  *
  * @throws ZodError at startup when the copy names a rule that bxapi doesn't know.
  */
 export function houseRuleset(): Ruleset {
-  return { ...completeRuleset(RulesetPatch.parse(houseRules)), hp_reroll_at_first_level: true };
+  return { ...completeRuleset(RulesetPatch.parse(houseRules)), ...BXVTT_RULES };
 }
 
 /** Both starting rulesets, as `GET /api/rulesets` returns them. */
@@ -49,14 +65,14 @@ export type NewTableSettings = Omit<TableSettings, 'caller_user_id'>;
 
 /**
  * The settings a new table starts with: the built-in values, with a settings change applied, such as the creator's
- * default. A rule that the change lacks takes its value from the `standard` starting ruleset, and
- * `completeRuleset` drops a rule that bxapi no longer knows.
+ * default. `completeRuleset` drops a rule that bxapi no longer knows.
  *
  * @param patch - The change, already checked, such as the `patch` that `readSettingsObject` returns. Without it,
  *   the built-in values: the caller moves the party, rounds resolve and the game saves by itself, the `standard`
  *   ruleset, no rerolls, and no sub-par restart.
+ * @param base - The ruleset that a rule missing from the change takes its value from.
  */
-export function newTableSettings(patch: SettingsPatch = {}): NewTableSettings {
+export function newTableSettings(patch: SettingsPatch = {}, base = standardRuleset()): NewTableSettings {
   return {
     party_control: patch.party_control ?? BUILT_IN_TABLE_SETTINGS.party_control,
     auto_resolve: patch.auto_resolve ?? BUILT_IN_TABLE_SETTINGS.auto_resolve,
@@ -64,7 +80,7 @@ export function newTableSettings(patch: SettingsPatch = {}): NewTableSettings {
     // `null` is a value here: no limit.
     ability_score_rerolls: patch.ability_score_rerolls === undefined ? 0 : patch.ability_score_rerolls,
     sub_par_restart: patch.sub_par_restart ?? false,
-    ruleset: completeRuleset({ ...standardRuleset(), ...patch.ruleset }),
+    ruleset: completeRuleset({ ...base, ...patch.ruleset }),
   };
 }
 

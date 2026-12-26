@@ -1079,7 +1079,7 @@ describe('a blow at a fallen creature', () => {
 });
 
 describe('who acts first', () => {
-  it('names a side under side initiative, and none under individual initiative', () => {
+  it('names a side under side initiative and under individual initiative', () => {
     const lookup = () => null;
     const side = p({
       event_type: 'initiative_rolled',
@@ -1094,7 +1094,7 @@ describe('who acts first', () => {
       order: ['character-0002', 'monster-0001'],
     });
     expect(digestRound([side], lookup).first).toBe('monsters');
-    expect(digestRound([individual], lookup).first).toBeNull();
+    expect(digestRound([individual], lookup).first).toBe('party');
   });
 });
 

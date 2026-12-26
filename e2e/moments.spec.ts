@@ -5,7 +5,15 @@
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
 import { SQUARE_PX, dungeonMap, explorationParty, squarePoint } from './support/map';
-import { enterDungeon, openStory, openTable, send, setupTable } from './support/table';
+import {
+  GRID_BY_SIDES,
+  WITHOUT_A_MAP,
+  enterDungeon,
+  openStory,
+  openTable,
+  send,
+  setupTable,
+} from './support/table';
 
 test('a player sees the journal entry a trigger adds and a level gained, and the journal marks the entry new', async ({
   crew,
@@ -89,7 +97,8 @@ test('a player sees the journal entry a trigger adds and a level gained, and the
   });
 });
 
-for (const mode of ['abstract', 'tactical'] as const) {
+for (const rules of [WITHOUT_A_MAP, GRID_BY_SIDES]) {
+  const mode = rules.combat_mode;
   test(`the journal note waits for the end of a ${mode === 'tactical' ? 'battle on a grid' : 'battle by range'} and its summary`, async ({
     crew,
   }) => {
@@ -101,7 +110,7 @@ for (const mode of ['abstract', 'tactical'] as const) {
       players: [sam],
       party: explorationParty(sam, ruth),
       seed: 5,
-      settings: { ruleset: { combat_mode: mode } },
+      settings: { ruleset: rules },
     });
     const { page } = sam;
     const id = setup.table.id;

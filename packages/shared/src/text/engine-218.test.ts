@@ -148,7 +148,24 @@ describe('osrlib 2.18.0 feed lines', () => {
             entries: [],
           }),
         ),
-      ).toBe('Initiative order: Brenna, the goblins, Tinks, and the zombies. The zombies always act last.');
+      ).toBe('The party acts first. The zombies always act last.');
+    });
+
+    it('names the side that acts first under individual initiative, which resolves each side as one block', () => {
+      const individual = (order: string[], fixed: { key: string; place: string }[] = []) =>
+        line(initiative({ mode: 'individual', order, fixed, entries: [] }));
+      expect(individual(['group-0003', 'character-0001', 'character-0002'])).toBe('The goblins act first.');
+      expect(individual(['group-0002', 'character-0001'])).toBe('The zombie acts first.');
+      expect(individual(['group-0002', 'character-0001', 'group-0003'])).toBe(
+        'The zombie and the goblins act first.',
+      );
+      // A group with a fixed place isn't among those that act on the roll.
+      expect(
+        individual(['group-0003', 'character-0001', 'group-0001'], [{ key: 'group-0001', place: 'last' }]),
+      ).toBe('The goblins act first. The zombies always act last.');
+      expect(
+        individual(['group-0002', 'character-0001', 'group-0003'], [{ key: 'group-0002', place: 'first' }]),
+      ).toBe('The party wins initiative. The zombie always acts first.');
     });
 
     it('says a side acts first only when it holds the first place in the order', () => {

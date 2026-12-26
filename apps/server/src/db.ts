@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { SQLInputValue, StatementSync } from 'node:sqlite';
 import { RETIRED_USER_COLORS, USER_COLORS } from '@bxvtt/shared/protocol';
-import { standardRuleset } from './rulesets';
 
 /**
  * The version of the table layout. The server upgrades a database of an older version at startup with the
@@ -77,11 +76,44 @@ DELETE FROM declarations;
 const sqlText = (text: string): string => `'${text.replaceAll("'", "''")}'`;
 
 /**
+ * The ruleset that layout version 8 gives a table from before it. The values are written out, because a later change to
+ * the `standard` starting ruleset or to osrlib's defaults must not change what an old table plays.
+ */
+const VERSION_8_RULESET = {
+  hp_reroll_at_first_level: true,
+  max_hp_at_first_level: false,
+  ability_score_method: '3d6',
+  encumbrance: 'basic',
+  variable_weapon_damage: true,
+  individual_initiative: false,
+  thac0_arithmetic: false,
+  weapon_reload: false,
+  hd5_counts_as_magical: false,
+  magic_item_death_save: true,
+  xp_award_timing: 'on_return',
+  deprivation_penalties: false,
+  aoe_friendly_fire: true,
+  formation_width_limit: true,
+  failed_trap_removal_springs: true,
+  back_stab_engaged_foe: true,
+  back_stab_needs_both_skills: true,
+  combat_mode: 'abstract',
+  tactical_side_turns: 'phases',
+  readying_takes_action: true,
+  retainer_xp_pct: 50,
+  retainer_peril_checks: true,
+  companion_control: 'referee',
+  referee: 'present',
+  retainer_adventure_checks: true,
+  forced_doors_stay_unstuck: false,
+};
+
+/**
  * The table rules and the table ability rolls, which layout version 8 added.
  *
  * - `tables` gains the table's whole ruleset (`ruleset_json`), its ability score reroll limit
  *   (`ability_score_rerolls`, `NULL` for no limit), and its sub-par restart rule (`sub_par_restart`). An existing
- *   table gets the `standard` starting ruleset, a limit of 0, and no sub-par restart, as a new table does.
+ *   table gets {@link VERSION_8_RULESET}, a limit of 0, and no sub-par restart.
  * - `ability_rolls` gains the table it belongs to (`table_id`), the rules recorded when it was made
  *   (`rules_json`), whether bxapi reported its scores as sub-par (`sub_par`), the character made from it
  *   (`character_id`), and when it was closed without making one (`closed_at`). A roll from before version 8 has no
@@ -94,7 +126,7 @@ const VERSION_8 = `
 ALTER TABLE tables ADD COLUMN ruleset_json TEXT;
 ALTER TABLE tables ADD COLUMN ability_score_rerolls INTEGER DEFAULT 0;
 ALTER TABLE tables ADD COLUMN sub_par_restart INTEGER NOT NULL DEFAULT 0;
-UPDATE tables SET ruleset_json = ${sqlText(JSON.stringify(standardRuleset()))};
+UPDATE tables SET ruleset_json = ${sqlText(JSON.stringify(VERSION_8_RULESET))};
 ALTER TABLE ability_rolls ADD COLUMN table_id TEXT REFERENCES tables(id) ON DELETE CASCADE;
 ALTER TABLE ability_rolls ADD COLUMN rules_json TEXT;
 ALTER TABLE ability_rolls ADD COLUMN sub_par INTEGER NOT NULL DEFAULT 0;

@@ -117,6 +117,26 @@ describe('engine roll rows', () => {
     expect(initiative(['group-0001', 'group-0002', 'character-0001'])?.badge).toBe('Enemy first');
   });
 
+  it('says which side goes first in individual initiative without a map, and no side on a grid', () => {
+    const initiative = (event_type: string, mode: string) =>
+      describeRoll(
+        event({
+          event_type,
+          code: 'combat.initiative.rolled',
+          mode,
+          entries: [],
+          order: ['character-0001', 'monster-0001'],
+          unseen: [],
+        }),
+        context(),
+      );
+    expect(initiative('initiative_rolled', 'individual')?.badge).toBe('Party first');
+    expect(initiative('tactical_initiative_rolled', 'side')?.badge).toBe('Party first');
+    const grid = initiative('tactical_initiative_rolled', 'individual');
+    expect(grid).toMatchObject({ label: 'Initiative', owner: { kind: 'initiative' } });
+    expect(grid?.badge).toBeUndefined();
+  });
+
   it("marks the referee's rolls", () => {
     const row = describeRoll(
       {

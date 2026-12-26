@@ -8,6 +8,7 @@ import {
   BXAPI_URL,
   connect,
   createCharacter,
+  createGame,
   createTable,
   createUser,
   received,
@@ -46,7 +47,7 @@ let odo: StoredCharacter;
 
 /** A game of Alice's and Bob's before its start, with a character each. */
 const gather = async (adventure_id = MILL): Promise<string> => {
-  const table = await alice.client.createTable({ kind: 'no_referee', adventure_id });
+  const table = await createGame(alice, adventure_id);
   await bob.client.joinTable(table.invite_code);
   await alice.client.addToRoster(table.id, wren.id);
   await bob.client.addToRoster(table.id, odo.id);

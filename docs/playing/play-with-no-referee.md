@@ -21,7 +21,7 @@ You need a current browser on a computer or a phone, and the address of a bxvtt 
 
 3. Fill the party. Select **Roll a party** and the game makes the characters, or select **Make a character** to choose the class, the gear, and the name yourself, as [Create a character](getting-started.md#create-a-character) describes. **Use your characters** adds ones you made before. To change a character's name, select **Rename** in the menu on their row. You can rename your own characters and the rolled ones that you play. You can't rename them after the adventure begins.
 4. To play with friends, select **Copy link** and send them the link. They can join now or after the adventure begins.
-5. To play by other rules than standard B/X, select **Change rules**. For example, **Battles in dungeons** puts battles on a grid. You can't change the rules after the adventure begins.
+5. To change the rules, select **Change rules**. A new game fights its battles on a grid with individual initiative, where each combatant takes a turn in the order of the dice. For battles without a map, set **Battles in dungeons** to **Without a map**. For one initiative roll for each side, turn off **Individual initiative**. You can't change the rules after the adventure begins.
 6. Select **Begin the adventure**. You need at least one character of your own in the party.
 
 ![The party page with four characters in marching order, played by Ana, Ben, and Cy, the Begin the adventure button, and the Friends panel with the Copy link button](../images/party.webp)

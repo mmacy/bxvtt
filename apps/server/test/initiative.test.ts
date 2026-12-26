@@ -88,19 +88,17 @@ describe('individual initiative', () => {
     }
   });
 
-  it('words the order of play from `order`, with the roll-off in the detail', async () => {
+  it('names the side that `order` puts first, with every roll and the roll-off in the detail', async () => {
     const { table, initiative } = await roundWithSixFighters(1);
     if (initiative?.event_type !== 'initiative_rolled') throw new Error('no initiative');
     const view = (await alice.client.getGame(table.id)).view;
     const [line] = describeEvents([initiative as GameEvent], contextFromPlayerView(view));
-    const names = initiative.order.flatMap((key) => {
-      const member = view.party.find((candidate) => candidate.id === key);
-      return member === undefined ? [] : [member.name];
-    });
+    // Each side acts as a whole in a battle without a map, so the line names no order of combatants.
+    const partyFirst = initiative.order[0]?.startsWith('character-') === true;
+    expect(line?.text).toBe(partyFirst ? 'The party acts first.' : 'The goblins act first.');
+    const names = view.party.map((member) => member.name);
     expect(names).toHaveLength(6);
-    const positions = names.map((name) => line?.text.indexOf(name) ?? -1);
-    expect(positions.every((position) => position >= 0)).toBe(true);
-    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    for (const name of names) expect(line?.detail).toContain(name);
     expect(line?.detail).toMatch(/in the roll-off/);
   });
 

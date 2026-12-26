@@ -17,7 +17,7 @@ import {
   memberName,
   type TextContext,
 } from './context';
-import { describeEvent } from './events';
+import { describeEvent, sideActsFirst, sideWinner } from './events';
 import { classLabel, saveVersus } from './labels';
 import type { GameEvent, LooseEvent } from './types';
 
@@ -130,13 +130,13 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
       });
     }
     case 'initiative_rolled': {
+      // Without a map each side acts as one block, under individual initiative too.
       const first = initiativeWinner(event);
       const partyFirst =
         first !== undefined && (first === 'party' || first in ctx.members || idKind(first) === 'character');
-      const side = str(event, 'mode') === 'side' && first !== undefined;
       return row({
         label: 'Initiative',
-        ...(side
+        ...(first !== undefined
           ? {
               badge: winnerActsFirst(event)
                 ? partyFirst
@@ -147,6 +147,19 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
                   : 'Enemy won',
             }
           : {}),
+        owner: { kind: 'initiative' },
+      });
+    }
+    case 'tactical_initiative_rolled': {
+      // On a grid with individual initiative, the combatants act one by one, so no side goes first.
+      const roll = event as Extract<GameEvent, { event_type: 'tactical_initiative_rolled' }>;
+      const winner = roll.mode === 'side' ? sideWinner(roll, ctx) : null;
+      const side = winner === 'party' ? 'Party' : 'Enemy';
+      return row({
+        label: 'Initiative',
+        ...(winner === null
+          ? {}
+          : { badge: `${side} ${sideActsFirst(roll, winner, ctx) ? 'first' : 'won'}` }),
         owner: { kind: 'initiative' },
       });
     }

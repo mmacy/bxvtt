@@ -8,6 +8,7 @@ import {
   BXAPI_URL,
   connect,
   createCharacter,
+  createGame,
   createTable,
   createUser,
   findRefereeData,
@@ -65,7 +66,7 @@ interface Game {
 }
 
 const gather = async (): Promise<Game> => {
-  const table = await alice.client.createTable({ kind: 'no_referee', adventure_id: ADVENTURE_ID });
+  const table = await createGame(alice, ADVENTURE_ID);
   await bob.client.joinTable(table.invite_code);
   await cass.client.joinTable(table.invite_code);
   await alice.client.addToRoster(table.id, wren.id);

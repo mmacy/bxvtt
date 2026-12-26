@@ -111,7 +111,7 @@ Changes on this tab apply at once.
 
 - **Who moves the party:** **The caller** (default, matching B/X procedure) or **Anyone with a character** (convenient for small or informal groups).
 - **Caller:** Pick a member, or leave it at **No caller**. In the lobby, the hint under it says what happens without one: when a game starts with no caller, the owner of the first character in marching order becomes the caller. During a game with no caller, only a referee moves the party. In town the caller keeps the role. When the party sets out and the caller is a player with no living character in the party, the role goes to the player of the first living character in marching order, skipping the characters of every referee, and the story says who the caller is now. When no player has a living character in the party, the party has no caller. A referee who is the caller keeps the role. The caller can act for the party while **Anyone with a character** moves it too, so you can change the caller in either mode.
-- **Resolve rounds automatically:** On by default. It applies only to battles without a map, and shows disabled while **Battles in dungeons** is **On a grid**. In a battle without a map, the server resolves each round as soon as every eligible character has declared and the game checks that every action will work. If an action won't work, the round waits for that player to choose a different action. Turn it off to have the caller or a referee resolve each round. Turning it on during a battle resolves a round that everyone has already declared.
+- **Resolve rounds automatically:** On by default. It applies only to battles without a map, and shows disabled while **Battles in dungeons** is **On a grid**, as it is at a new table. In a battle without a map, the server resolves each round as soon as every eligible character has declared and the game checks that every action will work. If an action won't work, the round waits for that player to choose a different action. Turn it off to have the caller or a referee resolve each round. Turning it on during a battle resolves a round that everyone has already declared.
 - **Save automatically:** On by default. The game saves at major transitions and keeps the 10 newest autosaves. The **Table settings** button beside the autosave line in the **Saves** dialog opens this tab.
 
 ### Creating characters
@@ -156,7 +156,7 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | --- | --- | --- | --- |
 | **Encumbrance** | Optional | **Basic** | **Basic**: worn armour and heavy treasure slow a character down. **None**: carried weight never slows a character down. **Detailed**: the total weight of a character's armour, gear, and treasure sets their movement rate. |
 | **Variable weapon damage** | Optional | On | Weapons roll their listed damage dice. Turn it off and every weapon rolls 1d6. |
-| **Individual initiative** | Optional | Off | Every combatant rolls their own initiative, instead of one roll for each side. |
+| **Individual initiative** | Optional | On | On a grid, every combatant rolls and acts in that order. Without a map, the best roll decides which side acts first. Turn it off for one roll for each side. |
 | **THAC0 arithmetic** | Optional | Off | The roll to hit is THAC0 minus the target's armour class, instead of the number in the attack matrix. |
 | **Weapon reload** | Optional | Off | Crossbows and other slow-loading weapons must spend a round reloading between shots. |
 | **Monsters bypassing immunity** | Optional | Off | Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters. |
@@ -165,7 +165,7 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | **Retainer experience** | Retainers and companions | 50% | The percentage of each experience award a retainer keeps. A change takes effect when you leave the field or press Enter. |
 | **Loyalty in danger** | Retainers and companions | On | A retainer checks loyalty when their employer is killed or turned to stone, and when at least half the party is out of the fight. One who fails deserts. |
 | **Loyalty after an adventure** | Retainers and companions | On | Each retainer checks loyalty when the party settles up. One who fails quits. |
-| **Battles in dungeons** | House | **Without a map** | How a battle in a dungeon is fought. **Without a map**: distances are kept in feet, and the party fights in ranks. **On a grid**: each combatant has a square on a map of the battlefield and moves along a path. A battle outside a dungeon is always fought without a map. |
+| **Battles in dungeons** | House | **On a grid** | How a battle in a dungeon is fought. **Without a map**: distances are kept in feet, and the party fights in ranks. **On a grid**: each combatant has a square on a map of the battlefield and moves along a path. |
 | **Turns on the grid** | House | **In phases** | How the party's members share the party's turn under side initiative. **In phases**: the party moves, then shoots, then casts spells, then fights in melee, and within each phase members act in any order. **One member at a time**: each member takes a whole turn before the next one starts, in the order the players choose. |
 | **Back-stab in melee** | House | On | A thief can back-stab a monster that someone else is fighting in melee, from behind it. |
 | **Experience awards** | House | **On return to town** | **On return to town**: characters receive experience when the party returns to town alive, as B/X states. **Right away**: characters receive experience as soon as they earn it, which suits an adventure with no trip back to town. |
@@ -176,6 +176,17 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | **Failed trap removal** | House | On | A thief who fails to remove a treasure trap springs it. |
 | **Strict back-stab** | House | On | Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one. |
 | **Doors stay unstuck** | House | Off | A stuck door that is forced open, or opened by a spell or a monster, doesn't stick again. |
+
+#### Change how battles are fought
+
+A new table fights on a grid with individual initiative. Individual initiative is an optional rule in the SRD, and the grid is an adaptation that the SRD doesn't have. To play by the SRD's standard rules of combat:
+
+1. Set **Battles in dungeons** to **Without a map**.
+2. Turn off **Individual initiative**.
+
+Each rule works without the other. With **Individual initiative** on and no map, each side still acts as a whole. Each character and each group of monsters makes one roll, and the side with the best roll acts first, so a large party usually acts before a single group of monsters. See [Declare actions in a battle without a map](../playing/encounters-and-battle.md#declare-actions-in-a-battle-without-a-map).
+
+To start each new table this way, select **Save as my default** (see [Save, load, and reuse settings](#save-load-and-reuse-settings)). A default that you saved before these became the rules of a new table keeps the rules that it had.
 
 #### When the battle rules apply
 
