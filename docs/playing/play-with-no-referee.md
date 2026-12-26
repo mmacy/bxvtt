@@ -114,7 +114,7 @@ The tools beside the map are the ones you share: **Measure**, **Ping**, **Draw**
 
 ### Who plays each character
 
-A character whose player left the game shows **No player** in the **Party** tab. Select **Play this character** under the name to become their player. To give a character of yours to a friend, open the character's sheet, open the menu beside the name, and select **Give to** followed by the friend's name. When a friend has no living character, the **Party** tab says so and has a **Give a character** button.
+A character whose player left the game shows **No player** in the **Party** tab. Select **Play this character** under the name to become their player. To give a character of yours to a friend, open the character's sheet, open the menu beside the name, and select **Give to** followed by the friend's name. When a friend has no living character, the **Party** tab says so and has a **Give a character** button. The game asks before it gives a character away.
 
 ### Step away
 

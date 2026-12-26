@@ -27,7 +27,14 @@ import type { ActionContext } from './actions';
 import { knownDoors } from './doorMarks';
 import { adventureDungeons } from './levels';
 import { playerLevelNames, refereeLevelNames, type LevelNames } from './levelNames';
-import { learnFromFeed, observeLocation, useLorePart, useLoreStore, type Lore } from './lore';
+import {
+  forgetHeardAtOpenDoors,
+  learnFromFeed,
+  observeLocation,
+  useLorePart,
+  useLoreStore,
+  type Lore,
+} from './lore';
 import { useExploreSend } from './useExploreSend';
 
 /**
@@ -112,11 +119,14 @@ export function useLoreTracker(): void {
       const game = state.game;
       if (game === null) return;
       update(state.tableId, game.session_id, (lore) =>
-        learnFromFeed(
-          observeLocation(lore, game.revision, game.view.location),
-          state.feed,
-          game.session_id,
-          game.revision,
+        forgetHeardAtOpenDoors(
+          learnFromFeed(
+            observeLocation(lore, game.revision, game.view.location),
+            state.feed,
+            game.session_id,
+            game.revision,
+          ),
+          game.view,
         ),
       );
     };

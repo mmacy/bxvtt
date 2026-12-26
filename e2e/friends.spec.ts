@@ -412,6 +412,10 @@ test('one person gives a character to another, and the starter removes a person'
   await ana.page.getByRole('button', { name: second.name, exact: true }).click();
   await ana.page.getByRole('button', { name: `More actions for ${second.name}` }).click();
   await ana.page.getByRole('menuitem', { name: 'Give to Ben' }).click();
+  await ana.page
+    .getByRole('alertdialog', { name: `Give ${second.name} to Ben?` })
+    .getByRole('button', { name: `Give ${second.name}` })
+    .click();
   await expect(ana.page.getByRole('button', { name: `More actions for ${second.name}` })).toHaveCount(0);
   await ana.page.keyboard.press('Escape');
   await expect(

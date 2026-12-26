@@ -272,6 +272,10 @@ test('a friend joins by the link, each brings a character, and the starter begin
     .getByRole('button', { name: /^More actions for/ })
     .click();
   await page.getByRole('menuitem', { name: 'Give to Ben' }).click();
+  await page
+    .getByRole('alertdialog', { name: /^Give .+ to Ben\?$/ })
+    .getByRole('button', { name: /^Give / })
+    .click();
   await expect(rows(page).first()).toContainText('Ben');
   await expect(
     rows(ben.page)

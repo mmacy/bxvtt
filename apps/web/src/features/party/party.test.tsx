@@ -403,6 +403,23 @@ describe('friends', () => {
     expect(api.setRosterPlayer).toHaveBeenCalledWith(store.getState().tableId, 'ros_Edda', ME);
   });
 
+  it('moves focus to the name of a character that went to a friend, whose menu is gone', async () => {
+    const { api, user, store } = open(
+      game({ members: [person(ME, 'Ana'), person(BEN, 'Ben')], roster: [entry('Wren')] }),
+    );
+    const given = game({
+      members: [person(ME, 'Ana'), person(BEN, 'Ben')],
+      roster: [entry('Wren', BEN)],
+    });
+    api.setRosterPlayer.mockResolvedValue(given);
+    await user.click(button('More actions for Wren'));
+    await user.click(screen.getByRole('menuitem', { name: 'Give to Ben' }));
+    await user.click(await screen.findByRole('button', { name: 'Give Wren' }));
+    expect(api.setRosterPlayer).toHaveBeenCalledWith(store.getState().tableId, 'ros_Wren', BEN);
+    await waitFor(() => expect(button('Wren')).toHaveFocus());
+    expect(screen.queryByRole('button', { name: 'More actions for Wren' })).toBeNull();
+  });
+
   it('names the character and the friend when a gift fails', async () => {
     const { api, user } = open(
       game({ members: [person(ME, 'Ana'), person(BEN, 'Ben')], roster: [entry('Wren')] }),
@@ -419,6 +436,10 @@ describe('friends', () => {
     );
     await user.click(button('More actions for Wren'));
     await user.click(screen.getByRole('menuitem', { name: 'Give to Ben' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Give Wren to Ben?' });
+    expect(ask).toHaveAccessibleDescription("Ben gives Wren's orders from then on.");
+    expect(api.setRosterPlayer).not.toHaveBeenCalled();
+    await user.click(within(ask).getByRole('button', { name: 'Give Wren' }));
     expect((await screen.findAllByText("Couldn't give Wren to Ben")).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Ben plays Wren.').length).toBeGreaterThan(0);
   });

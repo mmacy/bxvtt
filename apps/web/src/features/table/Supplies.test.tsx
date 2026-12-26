@@ -320,6 +320,19 @@ describe('the supply badges', () => {
     expect(screen.queryByText('Supplies')).toBeNull();
   });
 
+  it('stays until the board has played the round that ends the game', () => {
+    const { store } = render(supplies());
+    act(() => useCombatStage.getState().setPlaying(true));
+    act(() =>
+      store.setState((state) => ({
+        game: state.game && { ...state.game, view: { ...state.game.view, mode: 'game_over' } },
+      })),
+    );
+    expect(screen.getAllByText('Food left:').length).toBeGreaterThan(0);
+    act(() => useCombatStage.getState().setPlaying(false));
+    expect(screen.queryByText('Food left:')).toBeNull();
+  });
+
   it('shows nothing once the game has ended', () => {
     render(supplies(), 'victory');
     expect(screen.queryByText('Food left:')).toBeNull();

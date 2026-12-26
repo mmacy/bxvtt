@@ -739,6 +739,29 @@ describe('combat playback', () => {
     act(() => useCombatStage.getState().setPlaying(false));
     expect(await screen.findByText('Dead')).toBeInTheDocument();
   });
+
+  it('offers to wake nobody while the round that puts them to sleep plays back', async () => {
+    const { store } = renderWithTable(<PartyPanel />, { snapshot: fixtureSnapshot('exploring', 'player') });
+    const game = store.getState().game;
+    if (!game) throw new Error('no game');
+    const [sleeper] = game.view.party;
+    if (!sleeper) throw new Error('no member');
+    act(() => useCombatStage.getState().setPlaying(true));
+    act(() =>
+      store.getState().receiveGame({
+        ...game,
+        revision: game.revision + 1,
+        commands: [
+          ...game.commands,
+          { command_type: 'wake_member', kind: 'play', class: 'member', member_field: 'character_id' },
+        ],
+        view: { ...game.view, wake_member_rejections: { [sleeper.id]: { 'character-0002': [] } } },
+      }),
+    );
+    expect(screen.queryByRole('button', { name: `Wake ${sleeper.name}` })).toBeNull();
+    act(() => useCombatStage.getState().setPlaying(false));
+    expect(await screen.findByRole('button', { name: `Wake ${sleeper.name}` })).toBeInTheDocument();
+  });
 });
 
 /** The parts of a spell template the spells tab reads. */

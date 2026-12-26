@@ -3,7 +3,7 @@ import type { DeclarationsState, FeedEntry, GameEntry, GameState, SystemEntry } 
 import { emptyContext } from '@bxvtt/shared/text';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setPageCollapsed, useActionLine } from '@/app';
+import { setPageCollapsed, useActionLine, useCombatStage } from '@/app';
 import { announceNotice } from '@/app/table/session';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type RenderWithTableOptions } from '@/app/testing/renderWithTable';
@@ -962,7 +962,39 @@ describe('who plays a character', () => {
     await user.click(screen.getByRole('button', { name: 'Give a character' }));
     api.setSeat.mockResolvedValue({ seats: [] } as never);
     await user.click(await screen.findByRole('menuitem', { name: 'Osric' }));
+    const ask = async () => screen.findByRole('alertdialog', { name: 'Give Osric to Ruth?' });
+    expect(await ask()).toHaveAccessibleDescription("Ruth gives Osric's orders from then on.");
+    await user.click(within(await ask()).getByRole('button', { name: 'Cancel' }));
+    expect(api.setSeat).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Give a character' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Osric' }));
+    await user.click(within(await ask()).getByRole('button', { name: 'Give Osric' }));
     expect(api.setSeat).toHaveBeenCalledWith(snapshot.table.id, OSRIC, ruth);
+  });
+
+  it('tells of a death and offers a character only once the board has played it', () => {
+    const { snapshot, me, ruth } = game();
+    seats(snapshot, (seat) => (seat.member_id === OSRIC ? ruth : me));
+    const { store } = play(snapshot);
+    act(() => useCombatStage.getState().setPlaying(true));
+    act(() =>
+      store.setState((state) => ({
+        game: state.game && {
+          ...state.game,
+          view: {
+            ...state.game.view,
+            party: state.game.view.party.map((member) =>
+              member.id === OSRIC ? { ...member, current_hp: 0, conditions: ['dead'] } : member,
+            ),
+          },
+        },
+      })),
+    );
+    expect(screen.queryByText('Ruth has no living character in the party.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Give a character' })).not.toBeInTheDocument();
+    act(() => useCombatStage.getState().setPlaying(false));
+    expect(screen.getByText('Ruth has no living character in the party.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Give a character' })).toBeInTheDocument();
   });
 
   it('says that a friend whose character died has no living one', () => {

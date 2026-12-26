@@ -8,7 +8,7 @@ import {
   REFEREE_RING,
   canSendCommand,
   tokenClass,
-  useCombatStage,
+  useBoardBehind,
   useEquipmentCatalog,
   usePermissionContext,
   usePerson,
@@ -31,23 +31,23 @@ const NO_CLASSES: readonly string[] = [];
  * The classes a person can take now, for someone who may choose for them.
  *
  * @returns A function that takes a party member's ID and returns class IDs. The list is empty for someone who can't take
- *   a class now, for a viewer who doesn't give their orders and isn't a referee, and while a round plays back, so it
+ *   a class now, for a viewer who doesn't give their orders and isn't a referee, and while the board is behind the game, so it
  *   never tells how the fight ends.
  */
 export function useClassChoice(): (memberId: string) => readonly string[] {
   const rejections = usePlayerView()?.class_choice_rejections;
   const permissions = usePermissionContext();
-  const playing = useCombatStage((s) => s.playing);
+  const behind = useBoardBehind();
   return useCallback(
     (memberId: string) => {
-      if (playing) return NO_CLASSES;
+      if (behind) return NO_CLASSES;
       const open = Object.entries(rejections?.[memberId] ?? {})
         .filter(([, reasons]) => reasons.length === 0)
         .map(([classId]) => classId);
       if (open.length === 0) return NO_CLASSES;
       return canSendCommand(permissions, 'choose_class', memberId).allowed ? open : NO_CLASSES;
     },
-    [rejections, permissions, playing],
+    [rejections, permissions, behind],
   );
 }
 

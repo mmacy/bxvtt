@@ -117,6 +117,109 @@ describe('reading a scroll reversed (spec B-10)', () => {
   });
 });
 
+describe('the weapon the Attack tab starts on', () => {
+  const weapon = (id: string, name: string, qualities: string[]) => ({
+    instance_type: 'item',
+    template: { item_type: 'weapon', id, name, qualities },
+    quantity: 1,
+  });
+  const CLUB = weapon('club', 'Club', ['melee', 'blunt']);
+  const SWORD = weapon('sword', 'Sword', ['melee']);
+  const SLING = weapon('sling', 'Sling', ['missile']);
+  const FAR = 'group-0002';
+
+  /** Opens Wren's actions with some weapons in hand, of which bxapi accepts an attack only with some. */
+  async function attackWith(
+    wielded: unknown[],
+    accepts: (body: Record<string, unknown>, group: string) => boolean,
+  ) {
+    const api = createFakeApi();
+    quietRules(api);
+    api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+      judgeWith(
+        candidates,
+        (c, target) =>
+          c.declaration.action === 'attack' && accepts(c.declaration, target)
+            ? null
+            : { code: 'combat.attack.out_of_reach', params: { character: c.member_id } },
+        'melee',
+      ),
+    );
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const wren = snapshot.game?.view.party.find((m) => m.name === 'Wren');
+    const groups = snapshot.game?.view.encounter?.groups;
+    const [near] = groups ?? [];
+    if (!wren || !groups || !near) throw new Error('No Wren, or nobody to fight.');
+    wren.inventory = { wielded, items: [] };
+    groups.push({ ...structuredClone(near), id: FAR });
+    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    const composer = await openActions(user, 'Wren');
+    const tile = (index: number) => {
+      const found = within(composer).getAllByRole('button', { name: /: .+ feet away$/ })[index];
+      if (!found) throw new Error('No such tile.');
+      return found;
+    };
+    const farTile = () => tile(1);
+    const list = within(composer).getByRole('combobox', { name: 'Weapon' });
+    const strike = () => user.click(tile(0));
+    const declared = () => api.declare.mock.lastCall?.[2];
+    return { user, list, strike, declared, farTile };
+  }
+
+  it('is named, and is the one the attack sends', async () => {
+    const { user, list, strike, declared } = await attackWith([CLUB, SWORD], () => true);
+    expect(list).toHaveTextContent('Club');
+    await user.click(list);
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'Club',
+      'Sword',
+    ]);
+    await user.click(screen.getByRole('option', { name: 'Sword' }));
+    await strike();
+    expect(declared()).toMatchObject({ action: 'attack', weapon_id: 'sword' });
+  });
+
+  it('is the first one bxapi accepts, from where the member stands before after closing in', async () => {
+    const { list, strike, declared } = await attackWith(
+      [CLUB, SLING],
+      (body) => body.weapon_id === 'sling' || body.move === 'close',
+    );
+    await vi.waitFor(() => expect(list).toHaveTextContent('Sling'));
+    await strike();
+    expect(declared()).toEqual({ action: 'attack', weapon_id: 'sling', target_group_id: 'group-0001' });
+  });
+
+  it('closes in with the melee weapon when bxapi accepts nothing else', async () => {
+    const { list, strike, declared } = await attackWith([SLING, CLUB], (body) => body.move === 'close');
+    await vi.waitFor(() => expect(list).toHaveTextContent('Club'));
+    await strike();
+    expect(declared()).toMatchObject({ weapon_id: 'club', move: 'close' });
+  });
+
+  it('gives way at a group it can’t attack to another weapon in hand, until the player picks one', async () => {
+    const { user, list, strike, declared, farTile } = await attackWith([CLUB, SLING], (body, group) =>
+      group === FAR ? body.weapon_id === 'sling' : body.weapon_id === 'club',
+    );
+    await vi.waitFor(() => expect(farTile()).toBeEnabled());
+    expect(list).toHaveTextContent('Club');
+    expect(farTile()).toHaveAccessibleDescription(/with a sling\./);
+    await user.click(farTile());
+    expect(declared()).toEqual({ action: 'attack', weapon_id: 'sling', target_group_id: FAR });
+    await strike();
+    expect(declared()).toMatchObject({ weapon_id: 'club', target_group_id: 'group-0001' });
+  });
+
+  it('is the only one that every group takes once the player has picked it', async () => {
+    const { user, list, farTile } = await attackWith([CLUB, SWORD, SLING], (body, group) =>
+      group === FAR ? body.weapon_id === 'sling' : body.weapon_id !== 'sling',
+    );
+    await vi.waitFor(() => expect(farTile()).toBeEnabled());
+    await user.click(list);
+    await user.click(await screen.findByRole('option', { name: 'Sword' }));
+    expect(farTile()).toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
 describe('tiles judged with the chosen ammunition (spec B-3)', () => {
   const shortBow = {
     instance_type: 'item',
