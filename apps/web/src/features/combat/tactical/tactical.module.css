@@ -207,6 +207,10 @@
   outline-offset: 2px;
 }
 
+.cardUnderRow {
+  margin-top: var(--space-1);
+}
+
 .memberSelected {
   background: var(--color-accent-subtle);
 }

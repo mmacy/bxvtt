@@ -12,6 +12,7 @@ import { BattleTab } from './BattleTab';
 import { ConfirmHost } from './ConfirmHost';
 import { useKeepOrders } from './friendOrders';
 import { useMyCombatants, useTacticalSelection } from './hooks';
+import { useCloseCard } from './openCard';
 import { resetPickState, usePickState } from './pick';
 import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalActions } from './TacticalActions';
@@ -64,6 +65,7 @@ const asked = (...character_ids: string[]) => ({
 
 function Stage() {
   useTacticalSelection();
+  useCloseCard();
   useKeepOrders();
   return null;
 }
@@ -243,11 +245,28 @@ it('names a member whom nobody plays alone, and never the referee', () => {
   expect(bar().getByText('Waiting for Theo (Osric).')).toBeInTheDocument();
 });
 
-it('offers the orders of the member you select while your own member acts too', () => {
+it("closes an absent friend's card when you may take their orders", async () => {
+  const { snapshot, data } = fixture([BRENNA]);
+  const { user, store } = show(snapshot, data);
+  const osric = () => screen.getByRole('button', { name: /^Osric(,|$)/ });
+  await user.click(osric());
+  expect(screen.getByRole('group', { name: 'Osric' })).toBeInTheDocument();
+  act(() => {
+    const game = structuredClone(store.getState().game);
+    const view = game?.view.encounter?.tactical;
+    if (!game || !view) throw new Error('The battle is over.');
+    view.acting = [BRENNA, OSRIC];
+    store.setState({ game });
+  });
+  expect(screen.queryByRole('group', { name: 'Osric' })).not.toBeInTheDocument();
+  expect(osric()).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('offers the orders of the member you select while your own member acts too', async () => {
   const { snapshot, data } = fixture([BRENNA, OSRIC]);
-  show(snapshot, data);
+  const { user } = show(snapshot, data);
   expect(button('Give orders')).toBeNull();
-  act(() => useTacticalUi.getState().setSelected(OSRIC));
+  await user.click(screen.getByRole('button', { name: /^Osric(,|$)/ }));
   expect(choices('Osric')).toBe(false);
   expect(button('Give orders')).toBeInTheDocument();
 });

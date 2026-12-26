@@ -19,6 +19,7 @@ import {
   useWorkOf,
 } from './hooks';
 import { attackTargetIds, declarationState, hasSomethingToDeclare, partyOnField } from './model';
+import { usePickMember } from './openCard';
 import { usePickState } from './pick';
 import { nextMember } from './tactics';
 import { useTacticalUi } from './state';
@@ -27,9 +28,9 @@ import { useBattleShortcut } from '../useBattleShortcut';
 
 const GROUP = 'Battle';
 
-/** The nine number keys, each selecting a character by marching order. */
+/** The nine number keys, each picking a character by marching order, as a press on the character's row does. */
 function SelectKey({ slot, memberId }: { slot: number; memberId: string }) {
-  const setSelected = useTacticalUi((s) => s.setSelected);
+  const { pickMember } = usePickMember();
   useBattleShortcut({
     id: `tactical.select.${slot}`,
     keys: String(slot),
@@ -37,7 +38,7 @@ function SelectKey({ slot, memberId }: { slot: number; memberId: string }) {
     group: GROUP,
     // The help dialog lists the nine keys once.
     unlisted: slot > 1,
-    run: () => setSelected(memberId),
+    run: () => pickMember(memberId),
   });
   return null;
 }

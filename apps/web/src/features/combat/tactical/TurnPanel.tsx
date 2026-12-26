@@ -8,31 +8,10 @@
  * panel's body with its own heading.
  */
 import type { TacticalAttackOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
-import { capitalizeFirst, conditionLabel, describeRejection, entityName } from '@bxvtt/shared/text';
+import { capitalizeFirst, describeRejection, entityName } from '@bxvtt/shared/text';
 import { useId, useMemo, useRef } from 'react';
-import {
-  Accordion,
-  Avatar,
-  Badge,
-  Banner,
-  Button,
-  ConditionChip,
-  DropdownMenu,
-  Field,
-  HpBar,
-  SectionLabel,
-  type MenuEntry,
-} from '@/ui';
-import {
-  kindPhrase,
-  levelClassLine,
-  OrdersMark,
-  useIsReferee,
-  useNoReferee,
-  useSendCommand,
-  useTextContext,
-} from '@/app';
-import { conditionTone } from '@/features/sheet/SheetSections';
+import { Accordion, Banner, Button, DropdownMenu, Field, SectionLabel, type MenuEntry } from '@/ui';
+import { useIsReferee, useNoReferee, useSendCommand, useTextContext } from '@/app';
 import { FreeReadyButton, readyingIsFree } from '../FreeReady';
 import { emptyLauncher, memberGear, type ActingMember } from '../model';
 import type { BattlePerson } from '../people';
@@ -41,7 +20,6 @@ import {
   useDeclareCommands,
   useMyCombatants,
   useShownEncounter,
-  useShownPeople,
   useTacticalSlice,
   useTacticalView,
 } from './hooks';
@@ -49,19 +27,16 @@ import {
   attackEntries,
   backStabReason,
   deserterHint,
-  declaredBadges,
   groupAttacks,
-  listedStatus,
   memberStatus,
   moveHint,
   sheetItemOrder,
-  STATUS_LABELS,
   weaponLabel,
   type Naming,
 } from './model';
-import { usePartyInPhases } from './frameHooks';
 import { ENDS_THE_TURN, endsTurn } from './actions';
-import { ActionSections } from './ActionSections';
+import { ActionSections, Exits } from './ActionSections';
+import { MemberCard } from './MemberCard';
 import { GuardSelect } from './GuardSelect';
 import { PickPanel } from './PickPanel';
 import { usePickState } from './pick';
@@ -223,6 +198,7 @@ function Choices({
           {hint}
         </p>
       )}
+      <Exits member={member} preview={preview} />
       {empty && (
         <p className={styles.hint}>
           {describeRejection(
@@ -350,31 +326,24 @@ function RefusalBanner({ id, text, onDismiss }: { id: number; text: string; onDi
 /** The selected member's card and what they can do. */
 export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
   const { person: member, sheet } = fighter;
-  const known = member.member ?? member.companion;
   const referee = useIsReferee();
   const noReferee = useNoReferee();
   const view = useTacticalView();
   const { state, fresh, held } = useTacticalSlice();
   const mine = useMyCombatants();
-  const people = useShownPeople();
   const ctx = useTextContext();
   const refusal = useTacticalUi((s) => s.refusal);
   const setRefusal = useTacticalUi((s) => s.setRefusal);
   const pick = usePickState((s) => s.pick);
-  const inPhases = usePartyInPhases();
   const encounter = useShownEncounter();
   const section = useRef<HTMLElement>(null);
   const turn = useTurnKeys();
   if (view === null || state === null) return null;
 
   const status = memberStatus(view, member.id);
-  const owner = people.ownerOf(member.id);
   const yours = mine.includes(member.id);
   const preview = state.turns[member.id];
-  const badges = declaredBadges(state.previous[member.id], ctx);
-  const disrupted = view.disrupted.includes(member.id);
   const { dead } = member;
-  const conditions = known.conditions.filter((condition) => condition !== 'dead');
   const acting = view.acting.includes(member.id);
 
   // The choices have loaded and no pick is open, so the member can ready before acting.
@@ -422,49 +391,13 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
           onDismiss={() => setRefusal(null)}
         />
       )}
-      <div className={styles.card} data-turn-card="">
-        <div className={styles.cardHead}>
-          <h3 className={styles.name}>{member.name}</h3>
-          {member.deserting && !dead && status !== 'played' ? (
-            <Badge tone="danger">Deserting</Badge>
-          ) : member.companion !== null && sheet === null ? (
-            <OrdersMark id={member.id} person={member} />
-          ) : (
-            owner && !yours && <Avatar name={owner.name} color={owner.color} size="xs" />
-          )}
-        </div>
-        <span className={styles.meta}>
-          {[levelClassLine(sheet ?? known), kindPhrase(member)].filter(Boolean).join(', ')}
-        </span>
-        {sheet !== null && (
-          <HpBar
-            current={sheet.current_hp}
-            max={sheet.max_hp}
-            size="sm"
-            label={`${member.name}'s hit points`}
-          />
-        )}
-        <div className={styles.chips}>
-          {dead && <ConditionChip label="Dead" tone="harm" icon="skull" />}
-          {conditions.map((condition) => (
-            <ConditionChip
-              key={condition}
-              label={conditionLabel(condition)}
-              tone={conditionTone(condition)}
-            />
-          ))}
-          {/* The Party list says so in the member's row, unless the row says that they act. */}
-          {disrupted && listedStatus(view, member.id, inPhases) !== 'disrupted' && (
-            <Badge tone="danger">{STATUS_LABELS.disrupted}</Badge>
-          )}
-          {!disrupted && badges.map((badge) => <Badge key={badge}>{badge}</Badge>)}
-        </div>
+      <MemberCard fighter={fighter}>
         {readyHere && sheet !== null && !member.deserting && (
           <TurnControls key={turn.member}>
             <CardReady member={sheet} section={section} />
           </TurnControls>
         )}
-      </div>
+      </MemberCard>
       <TurnControls key={turn.member}>{body}</TurnControls>
       {noReferee && yours && !dead && !member.deserting && status !== 'left' && (
         <KeptGuard memberId={member.id} name={member.name} />

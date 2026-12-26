@@ -1,7 +1,8 @@
 /**
- * The turn panel's sections after the attacks: magic and items (spec 3.5), then the other actions: hide, doors,
- * exits, a blow at a body, handing an item over, waking a sleeper, and readying an item. A button exists only for an
- * option that the member's turn preview lists, and a magic option that the session can't take shows its reason.
+ * The turn panel's sections after the attacks: magic and items (spec 3.5), then the other actions: hide, doors, a
+ * blow at a body, handing an item over, waking a sleeper, and readying an item. The exits have a section of their own. A
+ * button exists only for an option that the member's turn preview lists, and a magic option that the session can't take
+ * shows its reason.
  */
 import type { SpellTemplate, TacticalMagicOption, TacticalTurnPreview } from '@bxvtt/shared/bxapi';
 import { useEffect, useState } from 'react';
@@ -248,7 +249,45 @@ interface ShownHint {
   text: string;
 }
 
-/** Hide, doors, exits, bodies, handing an item over, waking a sleeper, and readying an item. */
+/**
+ * The exits that the member can try. They stand above what ends the turn, because a monster that the member can't see can
+ * stop them short of one with their turn still open.
+ */
+export function Exits({ member, preview }: { member: ActingMember; preview: TacticalTurnPreview }) {
+  const turn = useTurnActions(member.id, preview);
+  const view = useTacticalView();
+  const ways = doorways(preview.exits, view ? exitEnds(view, preview) : undefined);
+  const showSquare = useTacticalUi((s) => s.setPreviewSquare);
+  const hasWays = ways.length > 0;
+  // A button that goes away while the person is on it takes its highlight with it.
+  useEffect(() => {
+    if (!hasWays) showSquare(null);
+    return () => showSquare(null);
+  }, [hasWays, showSquare]);
+  if (!hasWays) return null;
+  return (
+    <div className={styles.group}>
+      {ways.map((way) => (
+        <Button
+          key={`${way.best.exit}:${way.best.square.join(',')}`}
+          size="sm"
+          variant="secondary"
+          icon="log-out"
+          disabled={turn.pending}
+          onClick={() => turn.exit(way.best)}
+          onFocus={() => showSquare(way.best.square)}
+          onBlur={() => showSquare(null)}
+          onPointerEnter={() => showSquare(way.best.square)}
+          onPointerLeave={() => showSquare(null)}
+        >
+          {exitLabel(way.side, way.end)}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** Hide, doors, bodies, handing an item over, waking a sleeper, and readying an item. */
 export function OtherActions({
   member,
   preview,
@@ -260,15 +299,6 @@ export function OtherActions({
 }) {
   const ctx = useTextContext();
   const turn = useTurnActions(member.id, preview);
-  const view = useTacticalView();
-  const ways = doorways(preview.exits, view ? exitEnds(view, preview) : undefined);
-  const showSquare = useTacticalUi((s) => s.setPreviewSquare);
-  const hasWays = ways.length > 0;
-  // A button that goes away while the person is on it takes its highlight with it.
-  useEffect(() => {
-    if (!hasWays) showSquare(null);
-    return () => showSquare(null);
-  }, [hasWays, showSquare]);
   const gifts: MenuEntry[] = giveOptions(preview).flatMap((option) =>
     option.targets.map((target) => ({
       label: `${capitalizeFirst(option.item_id ? itemName(option.item_id, ctx) : 'an item')} to ${memberName(target, ctx)}`,
@@ -308,7 +338,6 @@ export function OtherActions({
   if (
     !preview.can_hide &&
     preview.doors.length === 0 &&
-    ways.length === 0 &&
     blows.length === 0 &&
     gifts.length === 0 &&
     wakes.length === 0 &&
@@ -332,22 +361,6 @@ export function OtherActions({
           onClick={() => turn.door(door)}
         >
           {doorLabel(door)}
-        </Button>
-      ))}
-      {ways.map((way) => (
-        <Button
-          key={`${way.best.exit}:${way.best.square.join(',')}`}
-          size="sm"
-          variant="secondary"
-          icon="log-out"
-          disabled={turn.pending}
-          onClick={() => turn.exit(way.best)}
-          onFocus={() => showSquare(way.best.square)}
-          onBlur={() => showSquare(null)}
-          onPointerEnter={() => showSquare(way.best.square)}
-          onPointerLeave={() => showSquare(null)}
-        >
-          {exitLabel(way.side, way.end)}
         </Button>
       ))}
       {wakes.map(({ option, target }) => (

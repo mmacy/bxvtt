@@ -4,14 +4,7 @@
  * a key didn't press, but a finger clicks whatever is under it when it lifts. So the new controls drop the click of a
  * press that they didn't get ({@link useTurnPress}). The board keeps a record of its own for each pointer.
  */
-import {
-  useMemo,
-  useRef,
-  type KeyboardEvent,
-  type MouseEvent,
-  type PointerEvent,
-  type ReactNode,
-} from 'react';
+import { useMemo, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useIndividualInitiative, useTacticalView } from './hooks';
 import { useTacticalUi } from './state';
 import styles from './tactical.module.css';
@@ -41,21 +34,15 @@ function byPointer({ detail, nativeEvent }: MouseEvent): boolean {
 
 /**
  * The handlers for an element whose key names its turn. They drop the click of a press that began before the element was
- * there, and the clicks of a held Enter. A menu makes a click of its own when a press from elsewhere ends on an entry, as
- * when a person drags from the menu's button, so they drop that release too. React sends them the events of the menus
- * inside, wherever those are on the page.
- *
- * @param opened - Whether a press outside the element opened the menu in it, so that press may end on an entry.
+ * there, and the clicks of a held Enter. React sends them the events of the menus inside, wherever those are on the page. A
+ * menu itself drops the release of a press that began outside it.
  */
-export function useTurnPress(opened = false) {
+export function useTurnPress() {
   const pressed = useRef(false);
   return useMemo(
     () => ({
       onPointerDownCapture: () => {
         pressed.current = true;
-      },
-      onPointerUpCapture: (event: PointerEvent) => {
-        if (!pressed.current && !opened) event.stopPropagation();
       },
       onClickCapture: (event: MouseEvent) => {
         if (pressed.current || !byPointer(event)) return;
@@ -68,18 +55,14 @@ export function useTurnPress(opened = false) {
         event.stopPropagation();
       },
     }),
-    [opened],
+    [],
   );
 }
 
-/**
- * Controls that belong to a turn. Give it a key from {@link useTurnKeys}. It takes no part in the layout.
- *
- * @param props.opened - As {@link useTurnPress} takes it.
- */
-export function TurnControls({ opened, children }: { opened?: boolean; children: ReactNode }) {
+/** Controls that belong to a turn. Give it a key from {@link useTurnKeys}. It takes no part in the layout. */
+export function TurnControls({ children }: { children: ReactNode }) {
   return (
-    <div className={styles.turnControls} {...useTurnPress(opened)}>
+    <div className={styles.turnControls} {...useTurnPress()}>
       {children}
     </div>
   );

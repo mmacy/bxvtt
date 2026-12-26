@@ -15,6 +15,7 @@ export function SquareMenu({ menu }: { menu: SquareMenuState | null }) {
         if (!open) menu.close();
       }}
       items={menu.entries}
+      openedBy={menu.press}
       side="bottom"
       align="start"
       trigger={

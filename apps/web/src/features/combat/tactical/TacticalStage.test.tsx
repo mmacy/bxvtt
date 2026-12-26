@@ -194,6 +194,25 @@ describe('the board in a round', () => {
     });
   });
 
+  it('lists an exit in the menu of a square without saying that it ends the turn', async () => {
+    const { api, snapshot } = round();
+    const preview = snapshot.tactical?.turns['character-0001'];
+    const view = snapshot.game?.view.encounter?.tactical;
+    if (!preview || !view) throw new Error('The fixture has no turn.');
+    view.acting = ['character-0001'];
+    preview.exits = [{ exit: '0,3:west', square: [0, 3], cost: 2, movement_left: 4 }] as never;
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    act(() =>
+      usePickState.getState().openMenu({
+        place: { square: null, cell: [-1, 3], exitEdge: '0,3:west', tokenId: null },
+        at: [0, 0],
+        press: null,
+      }),
+    );
+    const menu = await screen.findByRole('menu');
+    expect(Array.from(menu.children, (entry) => entry.textContent)).toEqual(['Leave by the west exit']);
+  });
+
   it('attacks the figure that stands over a body with a click, and lists the body in the menu', async () => {
     const { api, snapshot } = round();
     const preview = snapshot.tactical?.turns['character-0001'];
@@ -968,20 +987,27 @@ describe('a turn that passes while the board plays', () => {
     });
     fireEvent.keyDown(canvas, { key: 'F10', shiftKey: true });
     // The mouse button went down before, on something that is gone.
-    fireEvent.pointerUp(await screen.findByRole('menuitem', { name: /^Move here/ }));
+    const mouse = { button: 2, pointerType: 'mouse', pointerId: 1 };
+    fireEvent.pointerUp(await screen.findByRole('menuitem', { name: /^Move here/ }), mouse);
     await act(() => new Promise((done) => setTimeout(done, 50)));
     expect(api.sendCommand).not.toHaveBeenCalled();
     act(() => usePickState.getState().openMenu(null));
     const [clientX, clientY] = board.pointOf(square) ?? [0, 0];
+    fireEvent.pointerDown(canvas, { ...mouse, clientX, clientY });
     fireEvent.contextMenu(canvas, { clientX, clientY, button: 2 });
-    fireEvent.pointerUp(await screen.findByRole('menuitem', { name: /^Move here/ }));
+    const entry = await screen.findByRole('menuitem', { name: /^Move here/ });
+    // Another pointer lifts over the entry first.
+    fireEvent.pointerUp(entry, { ...mouse, button: 0, pointerId: 2 });
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    fireEvent.pointerUp(entry, mouse);
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
   });
 
   it('closes a menu of the turn before', async () => {
     const { board, land } = await passing('before', () => {
       const place = { square: [17, 23], cell: [17, 23], exitEdge: null, tokenId: null };
-      usePickState.getState().openMenu({ place: place as never, at: [0, 0], byPress: false });
+      usePickState.getState().openMenu({ place: place as never, at: [0, 0], press: null });
     });
     await act(async () => land());
     await waitFor(() => expect(shownTurn()).toMatchObject(wrens));

@@ -18,6 +18,7 @@ import {
 } from '@bxvtt/shared/protocol';
 import { joinList, entityName, type TextContext } from '@bxvtt/shared/text';
 import { create } from 'zustand';
+import type { PointerPress } from '@/ui';
 import { why } from './actions';
 import type { Square } from './board';
 import { keyOfSquare } from './board/util';
@@ -56,8 +57,8 @@ export interface Pick {
 export interface SquareMenu {
   place: { square: Square | null; cell: Square | null; exitEdge: string | null; tokenId: string | null };
   at: readonly [number, number];
-  /** Whether a press on the board opened it, and not a key. */
-  byPress: boolean;
+  /** The press on the board that opened it, or `null` when a key did. */
+  press: PointerPress | null;
 }
 
 interface PickState {

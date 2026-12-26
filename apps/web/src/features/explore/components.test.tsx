@@ -113,6 +113,27 @@ describe('MapStage', () => {
     );
   });
 
+  it('pings when a right-click on the map is dragged to the entry, and not for a button held elsewhere', async () => {
+    const { snapshot } = exploring();
+    const { store } = renderWithTable(<MapStage />, { snapshot, api: createFakeApi() });
+    const sendPing = vi.fn();
+    act(() => store.setState({ sendPing }));
+    const map = screen.getByRole('application', { name: /^Dungeon map/ });
+    const mouse = { button: 2, pointerType: 'mouse', pointerId: 1 };
+    const entry = () => screen.findByRole('menuitem', { name: 'Ping here' });
+    // The keyboard opens the menu while the button is down on something else.
+    fireEvent.pointerDown(document.body, mouse);
+    fireEvent.keyDown(map, { key: 'F10', shiftKey: true });
+    fireEvent.pointerUp(await entry(), mouse);
+    expect(sendPing).not.toHaveBeenCalled();
+    fireEvent.keyDown(await entry(), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    fireEvent.pointerDown(map, mouse);
+    fireEvent.contextMenu(map, { button: 2 });
+    fireEvent.pointerUp(await entry(), mouse);
+    await waitFor(() => expect(sendPing).toHaveBeenCalledOnce());
+  });
+
   describe('walking into a closed door', () => {
     /** The game after the door to the north opened, with `change` on top. */
     function opened(game: GameState, change: (next: GameState) => void = () => {}): GameState {

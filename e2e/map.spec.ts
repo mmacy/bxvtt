@@ -139,6 +139,20 @@ test.describe('the map with the keyboard', () => {
     await sam.page.keyboard.press('Enter');
     await expect(mapAnnouncement(ruth.page, /^Sam pinged the map\./)).toBeAttached();
   });
+
+  test('a right-click on the map can be dragged to an entry of its menu', async ({ crew }) => {
+    const { sam, ruth } = await dungeonTable(crew, { seed: 1981 });
+    const { page } = sam;
+    const box = await dungeonMap(page).boundingBox();
+    if (box === null) throw new Error('The dungeon map is not on screen.');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 40);
+    await page.mouse.down({ button: 'right' });
+    const entry = await page.getByRole('menuitem', { name: 'Ping here' }).boundingBox();
+    if (entry === null) throw new Error('The menu is not on screen.');
+    await page.mouse.move(entry.x + entry.width / 2, entry.y + entry.height / 2, { steps: 6 });
+    await page.mouse.up({ button: 'right' });
+    await expect(mapAnnouncement(ruth.page, /^Sam pinged the map\./)).toBeAttached();
+  });
 });
 
 test.describe('pins', () => {

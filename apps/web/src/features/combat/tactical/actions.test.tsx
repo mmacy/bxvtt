@@ -892,14 +892,28 @@ describe('what ends the turn', () => {
     expect(screen.getByText(/highlighted square/)).toBeInTheDocument();
   });
 
-  it('is there for an exit alone, and gone when only a move is left', () => {
-    const { unmount } = turnOf({
-      exits: [{ square: [1, 1], exit: '1,1:north', cost: 2 }],
-    });
-    expect(within(group() as HTMLElement).getAllByRole('button')).toHaveLength(1);
-    unmount();
-    turnOf({ moves: [{ square: [1, 1], via: null, cost: 2, ends_move: false, hazards: [] }] });
+  const move = { square: [1, 1], via: null, cost: 2, ends_move: false, hazards: [] };
+  const north = { square: [1, 1], exit: '1,1:north', cost: 2 };
+
+  it('is gone when only a move and an exit are left, because an unseen monster can stop the member short', () => {
+    turnOf({ moves: [move], exits: [north] });
+    expect(screen.getByRole('button', { name: 'Leave by the north exit' })).toBeInTheDocument();
     expect(group()).not.toBeInTheDocument();
+    expect(screen.queryByText('Ends the turn')).not.toBeInTheDocument();
+  });
+
+  it('has the exits above it, below the move hint', () => {
+    turnOf({
+      moves: [move],
+      exits: [north],
+      attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword', back_stab: null }],
+    });
+    const exit = screen.getByRole('button', { name: 'Leave by the north exit' });
+    expect(group()).not.toContainElement(exit);
+    const follows = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(screen.getByText(/highlighted square/), exit)).toBe(true);
+    expect(follows(exit, group() as HTMLElement)).toBe(true);
   });
 
   it('is absent over a menu of refused items', () => {

@@ -176,10 +176,12 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
   ).toHaveText(['Movement', 'Missile fire', 'Spells', 'Melee']);
   await expect(order.getByRole('listitem', { name: 'Enemy' })).toBeVisible();
 
-  // Ann owns Clarence, so Flarg's card gives her nothing to do.
+  // Ann owns Clarence, who acts too, so Flarg's card opens under Flarg's row and gives her nothing to do.
   await memberRow(ann.page, 'Flarg').click();
-  await expect(turnPanel(ann.page, 'Flarg')).toBeVisible();
-  await expect(turnPanel(ann.page, 'Flarg').getByRole('button')).toHaveCount(0);
+  const flargsCard = rowOf(ann.page, 'Flarg').getByRole('group', { name: 'Flarg' });
+  await expect(flargsCard).toBeVisible();
+  await expect(flargsCard.getByRole('button')).toHaveCount(0);
+  await expect(turnPanel(ann.page, 'Clarence')).toBeVisible();
   await expect(ann.page.getByRole('button', { name: "End Flarg's turn" })).toHaveCount(0);
 
   // Sam moves Flarg on the board with the keyboard cursor: four squares north puts him beside a goblin.

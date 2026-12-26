@@ -3,13 +3,15 @@
  * dropdown menu, anchored to an invisible button at that point, so it has the kit's keyboard behavior: arrow keys
  * move, type-ahead jumps, and Escape closes.
  */
-import { DropdownMenu, type MenuEntry } from '@/ui';
+import { DropdownMenu, type MenuEntry, type PointerPress } from '@/ui';
 import styles from './explore.module.css';
 
 export interface PointMenuProps {
   /** Where the menu opens, in pixels from the stage's top-left corner, or `null` when it's closed. */
   at: { x: number; y: number } | null;
   items: MenuEntry[];
+  /** The press that opened it, from `pressOn`, which may end on an entry. `null` when a key or a finished click did. */
+  openedBy: PointerPress | null;
   /** The accessible name of the menu's anchor. */
   label: string;
   onClose: () => void;
@@ -17,7 +19,7 @@ export interface PointMenuProps {
   onAnchorFocus?: () => void;
 }
 
-export function PointMenu({ at, items, label, onClose, onAnchorFocus }: PointMenuProps) {
+export function PointMenu({ at, items, openedBy, label, onClose, onAnchorFocus }: PointMenuProps) {
   const open = at !== null && items.length > 0;
   return (
     <DropdownMenu
@@ -28,6 +30,7 @@ export function PointMenu({ at, items, label, onClose, onAnchorFocus }: PointMen
       side="bottom"
       align="start"
       items={items}
+      openedBy={openedBy}
       trigger={
         <button
           type="button"

@@ -279,7 +279,7 @@ export function enterSentence(
       return `Enter attacks with ${weapon}.`;
     }
     case 'exit':
-      return `Enter takes ${name} out of the battle.`;
+      return 'Press Enter to try this exit.';
     case 'body': {
       const weapon = theWeapon(choice.option.weapon_id, ctx);
       const verb = attackVerb(choice.option);

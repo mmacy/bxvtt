@@ -11,6 +11,11 @@ interface TacticalUiState {
   /** The member the person selected, who may be another person's. */
   selected: string | null;
   setSelected: (id: string | null) => void;
+  /** The member whose card is open under their row, while the panel shows the selected member's turn, or `null`. */
+  card: string | null;
+  /** Opens a member's card under their row in place of any other, or closes it when it's open. */
+  toggleCard: (id: string) => void;
+  closeCard: () => void;
   /** The refusal of the last command, shown at the top of the turn panel until the next command or selection. */
   refusal: { text: string; id: number } | null;
   /** Shows a refusal, or clears it as a command goes out. Either way the last command's result is over. */
@@ -108,7 +113,11 @@ function following(
 
 export const useTacticalUi = create<TacticalUiState>()((set) => ({
   selected: null,
-  setSelected: (selected) => set({ selected, refusal: null }),
+  setSelected: (selected) =>
+    set((state) => ({ selected, refusal: null, card: state.selected === selected ? state.card : null })),
+  card: null,
+  toggleCard: (id) => set((state) => ({ card: state.card === id ? null : id })),
+  closeCard: () => set({ card: null }),
   refusal: null,
   setRefusal: (text) => set({ refusal: text === null ? null : { text, id: ++counter }, result: null }),
   result: null,
@@ -160,6 +169,7 @@ export const useTacticalUi = create<TacticalUiState>()((set) => ({
 export function resetTacticalUi(): void {
   useTacticalUi.setState({
     selected: null,
+    card: null,
     refusal: null,
     result: null,
     reselect: false,
