@@ -280,6 +280,31 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       } as unknown as GameEvent;
       const [player] = redactForPlayers([grid], [''], memberTest([])).events;
       expect(player).not.toHaveProperty('winner');
+      // The entry for the monsters' side would say that something the party can't see rolled.
+      const party = { key: 'party', rolls: [2], modifier: 0, total: 2 };
+      expect(player).toHaveProperty('entries', [party]);
+      // Nor does a visible monster that has a fixed place, such as a zombie, stand for the unseen one that rolled.
+      const [beside] = redactForPlayers(
+        [
+          {
+            ...grid,
+            order: ['monster-0001', 'character-0001', 'monster-0002'],
+            fixed: [{ key: 'monster-0002', place: 'last' }],
+          } as unknown as GameEvent,
+        ],
+        [''],
+        memberTest([]),
+      ).events;
+      expect(beside).toMatchObject({ entries: [party], order: ['character-0001', 'monster-0002'] });
+      expect(beside).not.toHaveProperty('winner');
+      if (beside === undefined) throw new Error('The copy has no roll.');
+      expect(describeEvents([beside], ctx())[0]).toMatchObject({
+        text: 'A goblin comes last in the order without rolling.',
+        detail: 'Party rolled 2.',
+      });
+      const row = describeRoll(beside, ctx());
+      expect(row).toMatchObject({ label: 'Initiative', detail: 'Party rolled 2.' });
+      expect(row?.badge).toBeUndefined();
       const [seen] = redactForPlayers([{ ...grid, unseen: [] } as GameEvent], [''], memberTest([])).events;
       expect(seen).toHaveProperty('winner', 'monsters');
     });

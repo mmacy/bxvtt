@@ -511,7 +511,7 @@ test("the Rolls tab lists the fight's rolls, and a player reads a monster's roll
   // Sam sees every roll by default: the referee's open roll, the initiative, and the goblins' attacks.
   const samFeed = feed(sam.page);
   await expect(samFeed.getByText('For the weather', { exact: true })).toBeVisible();
-  await expect(samFeed.getByText('Initiative', { exact: true }).first()).toBeVisible();
+  await expect(samFeed.getByText(/^Initiative against /).first()).toBeVisible();
   const goblinAttack = samFeed.getByText(/^Goblin \d's attack on /).first();
   await expect(goblinAttack).toBeVisible();
   // The goblins' numbers stay with the referee.

@@ -110,8 +110,9 @@ export function advanceGroupCounts(
 }
 
 /**
- * A context whose groups have the living counts of `counts`, and whose monsters are in the groups it says. A group with none alive has a count of 0, so it no
- * longer counts among the groups the party faces, and it reads by the most it has had alive.
+ * A context whose groups have the living counts of `counts`, and whose monsters are in the groups it says. A group with
+ * none alive has a count of 0, so it no longer counts among the groups the party faces, and it reads by the most it has
+ * had alive.
  *
  * @param ctx - The context, which isn't changed.
  * @param counts - The counts.

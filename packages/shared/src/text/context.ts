@@ -1358,8 +1358,9 @@ function sideTotal(event: object, side: 'party' | 'monsters'): number | undefine
  * rolled, or when the reader's copy doesn't say.
  *
  * Under side initiative, a player's copy states the `winner`, and the totals of the two sides say it in a referee's,
- * even when a slow weapon puts the monsters first in `order`. Otherwise the first combatant in `order` that rolled decides. A player's copy of a roll on a grid leaves out
- * the monsters the party couldn't see, so it names a winner only when it lists a monster that rolled.
+ * even when a slow weapon puts the monsters first in `order`. Otherwise the first combatant in `order` that rolled
+ * decides. A player's copy of a roll on a grid leaves out the monsters the party couldn't see, so it names a winner
+ * only when it lists a monster that rolled.
  *
  * Winning isn't acting first: a group with a fixed place can act before the winners, and surprised monsters that win
  * don't act.

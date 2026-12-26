@@ -97,7 +97,11 @@ describe('engine roll rows', () => {
         }),
         ctx,
       ),
-    ).toMatchObject({ label: 'Initiative', badge: 'Enemy won', owner: { kind: 'initiative' } });
+    ).toMatchObject({
+      label: 'Initiative against the goblins',
+      badge: 'Enemy won',
+      owner: { kind: 'initiative' },
+    });
   });
 
   it('names the side that won the roll when a group with a fixed place leads the order', () => {

@@ -1,4 +1,4 @@
-import { initiativeWin } from '../text/context';
+import { initiativeRollers, initiativeWin } from '../text/context';
 import { isKnownEventType } from '../text/events';
 import type { GameEvent } from './game';
 
@@ -130,7 +130,8 @@ function withoutMonsterInitiative<
  * A player's copy of a tactical battle's initiative roll, as osrlib's `player_copy` makes it: the monsters the party
  * couldn't see when it was rolled (`unseen`) leave `entries`, `order`, and `fixed`, and `unseen` is empty, so the roll
  * never tells the players about a monster they can't see. Then the numbers behind the monsters' rolls leave as in
- * {@link withoutMonsterInitiative}, which the engine's copy keeps.
+ * {@link withoutMonsterInitiative}, which the engine's copy keeps. The entry for the monsters' side leaves too when the
+ * copy lists no monster that rolled, because it would tell the players that something they can't see did.
  */
 function tacticalInitiative(
   event: Extract<GameEvent, { event_type: 'tactical_initiative_rolled' }>,
@@ -149,7 +150,12 @@ function tacticalInitiative(
           fixed: (event.fixed ?? []).filter((entry) => !unseen.has(entry.key)),
           unseen: [],
         };
-  return withoutMonsterInitiative(trimmed, isMember, rollsOpenly);
+  const sideOfUnseen = (key: string) =>
+    key === 'monsters' && initiativeRollers(trimmed).every((id) => isMember(id));
+  const shown = trimmed.entries.some((entry) => sideOfUnseen(entry.key))
+    ? { ...trimmed, entries: trimmed.entries.filter((entry) => !sideOfUnseen(entry.key)) }
+    : trimmed;
+  return withoutMonsterInitiative(shown, isMember, rollsOpenly);
 }
 
 /**

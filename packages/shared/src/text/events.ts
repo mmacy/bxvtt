@@ -893,7 +893,7 @@ function withEventGroup(typed: GameEvent | LooseEvent, ctx: TextContext): TextCo
 type InitiativeEvent = Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical_initiative_rolled' }>;
 
 /** The groups that rolled initiative for the monsters. On a grid the event lists creatures, which count for their groups. */
-function rollersAudience(rollers: readonly string[], ctx: TextContext): Audience {
+export function rollersAudience(rollers: readonly string[], ctx: TextContext): Audience {
   return groupsAudience(
     rollers.flatMap((key) => (idKind(key) === 'group' ? key : (ctx.monsters[key]?.groupId ?? []))),
     ctx,
