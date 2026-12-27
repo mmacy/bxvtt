@@ -976,6 +976,46 @@ describe('a turn that passes while the board plays', () => {
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
   });
 
+  it('drops a press on the board that began before the person had the orders', async () => {
+    sizeCanvas();
+    const { api, snapshot } = round();
+    const { table, game, tactical, user: sam } = snapshot;
+    const view = game?.view.encounter?.tactical;
+    const ruth = table.members.find((member) => member.name === 'Ruth');
+    const move = tactical?.turns['character-0003']?.moves[0];
+    if (!view || !ruth || !move) throw new Error('The fixture has no turn for Osric.');
+    table.kind = 'no_referee';
+    ruth.role = 'player';
+    table.members.push({ ...ruth, user_id: 'usr_theo', name: 'Theo' });
+    view.acting = ['character-0003'];
+    const { store } = renderWithTable(<TacticalStage />, {
+      snapshot,
+      api,
+      data: {
+        online: [sam.id, 'usr_theo'],
+        away: [{ user_id: ruth.user_id, since: '2026-12-26T10:00:00Z', stepped_away: true }],
+      },
+    });
+    const square = [move.square[0], move.square[1]] as const;
+    act(() => {
+      useTacticalUi.getState().setSelected('character-0003');
+      useTacticalUi.getState().board?.setFollow(false);
+      useTacticalUi.getState().board?.centreOn([...square]);
+    });
+    mouse('pointerdown', square);
+    // The same person takes the orders in another tab.
+    act(() =>
+      store.setState({
+        activities: [{ user_id: sam.id, activity: { kind: 'orders', character_ids: ['character-0003'] } }],
+      }),
+    );
+    mouse('pointerup', square);
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    mouse('pointerdown', square);
+    mouse('pointerup', square);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+  });
+
   it('drops a press of Space that began in the turn before, on a button', async () => {
     const { api, user, land } = await passing('before', async (keys) => {
       endButton().focus();

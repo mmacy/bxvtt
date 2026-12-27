@@ -31,6 +31,7 @@ import {
   getApi,
   isDeserting,
   toParamMap,
+  useConnectionStatus,
   useControllableMembers,
   useFeed,
   useIsReferee,
@@ -53,7 +54,7 @@ import {
 } from '../people';
 import type { Square } from './board';
 import { movedThisRound } from './moved';
-import { useFriendOrders, useJustReturned } from './friendOrders';
+import { useFriendOrders, useInputBringsBack } from './friendOrders';
 import { heldGame, useFrame, type GameMoment } from './frame';
 import { useTacticalUi } from './state';
 import { asPhase, nextMember, work, type Phase, type Work } from './tactics';
@@ -119,7 +120,8 @@ export interface TacticalSlice {
   fresh: boolean;
   /**
    * Whether the screen shows the state and takes no order from it: it's the one from before the turns that the board plays,
-   * or the orders of the person's own member have just come back from someone else.
+   * the person's input only brings them back ({@link useInputBringsBack}), or the connection is lost. The orders can have
+   * gone to someone else since then, so the screen waits for the snapshot. The page says that it's reconnecting.
    */
   held: boolean;
 }
@@ -149,7 +151,8 @@ export function useTacticalSlice(): TacticalSlice {
       : { ...latest, turns: { ...latest.turns, ...Object.fromEntries(turns) } };
   }, [latest, party]);
   const revision = useTableStore((s) => s.game?.revision ?? null);
-  const waits = useJustReturned() || held !== null;
+  const connected = useConnectionStatus() === 'open';
+  const waits = useInputBringsBack() || held !== null || !connected;
   return useMemo(
     () => ({
       state: state?.active ? state : null,
@@ -228,7 +231,8 @@ export function useIndividualInitiative(): boolean {
  * the person's next member with something to do, as {@link nextMember} says. Anyone in the party can be selected to read
  * their card, also someone who is dead or left the battle. Only a person selects someone like that: when the selected
  * member falls or leaves, the selection moves on. When someone else takes over the orders of the selected member, it goes
- * back to one of the person's own. While the board plays several turns that came in one game, it goes with them, and so it
+ * back to one of the person's own. When someone else has the orders of the person's own member who starts to act, that
+ * member is selected. While the board plays several turns that came in one game, it goes with them, and so it
  * ends on whoever acts now.
  */
 export function useTacticalSelection(): void {
@@ -247,6 +251,7 @@ export function useTacticalSelection(): void {
   const announce = useTacticalUi((s) => s.announce);
   const acted = useRef<readonly string[] | null>(null);
   const had = useRef<readonly string[]>([]);
+  const lentBefore = useRef<readonly string[]>([]);
   const fielded = useRef<ReadonlySet<string> | null>(null);
 
   useEffect(() => {
@@ -275,6 +280,11 @@ export function useTacticalSelection(): void {
       !mine.includes(selected) &&
       !orders.isLent(selected);
     had.current = mine;
+    // The waiting line names the user's own member who acts on someone else's orders, and so does the card. After that the
+    // user can read another one.
+    const lentActing = view.acting.filter(orders.isLent);
+    const lentNext = lentActing.find((id) => !lentBefore.current.includes(id));
+    lentBefore.current = lentActing;
     // A member who starts acting, after someone else's command or in a new round, takes the selection from one who isn't.
     const started = mineActing.filter((id) => acted.current !== null && !acted.current.includes(id));
     acted.current = mineActing;
@@ -312,6 +322,15 @@ export function useTacticalSelection(): void {
         if (mineActing.length > 1 || before?.includes(next) !== false)
           announce(`${memberName(next, ctx)} selected.`, false, state.revision);
       }
+      return;
+    }
+    if (
+      lentNext !== undefined &&
+      mineActing.length === 0 &&
+      selected !== null &&
+      !lentActing.includes(selected)
+    ) {
+      setSelected(lentNext);
       return;
     }
     if (selected !== null && onField.has(selected)) return;

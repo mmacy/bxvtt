@@ -4,9 +4,9 @@ import { memberName } from '@bxvtt/shared/text';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useTableStoreApi, useTextContext } from '@/app';
+import { ShortcutLayer, useTableStoreApi, useTextContext } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
-import { renderWithTable } from '@/app/testing/renderWithTable';
+import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { ActionBar } from '@/ui';
 import { BattleTab } from './BattleTab';
 import { ConfirmHost } from './ConfirmHost';
@@ -78,10 +78,11 @@ function Mine() {
   return <output>{useMyCombatants().map((id) => memberName(id, ctx))}</output>;
 }
 
-const show = (snapshot: Snapshot, data: Record<string, unknown>) => {
+const show = (snapshot: Snapshot, data: Record<string, unknown>, api = createFakeApi()) => {
   const sendActivity = vi.fn();
   const screenOf = renderWithTable(
     <>
+      <ShortcutLayer />
       <Listen sendActivity={sendActivity} />
       <Stage />
       <BattleTab />
@@ -91,7 +92,7 @@ const show = (snapshot: Snapshot, data: Record<string, unknown>) => {
         <TacticalActions />
       </ActionBar>
     </>,
-    { snapshot, data },
+    { snapshot, data, api },
   );
   const say = (state: Record<string, unknown>) => act(() => screenOf.store.setState(state));
   return { ...screenOf, sendActivity, say };
@@ -209,20 +210,25 @@ describe('on the turn of a friend who is away', () => {
     expect(choices('Osric')).toBe(false);
   });
 
-  it('shows her choices at once when nobody else here could give the orders, and tells the server', () => {
+  it('asks for the orders by itself when nobody else here could give them, and waits for the answer', () => {
     vi.useFakeTimers();
     const { snapshot, data, sam } = fixture([OSRIC]);
     const { say, sendActivity } = show(snapshot, { ...data, online: [sam] });
-    expect(choices('Osric')).toBe(true);
-    expect(button('Give orders')).toBeNull();
     const told = [asked(OSRIC)];
     expect(sendActivity.mock.calls).toEqual([told]);
+    // Ruth's own screen has the choices until the server says who has them.
+    expect(choices('Osric')).toBe(false);
+    expect(bar().getByText('Waiting for Ruth (Osric).')).toBeInTheDocument();
+    expect(button(/^(End .*|Give orders|Take over)$/)).toBeNull();
     vi.advanceTimersByTime(5000);
     expect(sendActivity.mock.calls).toEqual([told, told]);
-    // Theo opens the game, and the orders stay where they are.
-    say({ online: [sam, THEO], activities: [orders(sam, OSRIC, TAMSIN)] });
+    say({ activities: [orders(sam, OSRIC, TAMSIN)] });
     expect(choices('Osric')).toBe(true);
+    expect(button(/^End Osric's turn/)).toBeEnabled();
     expect(sendActivity).toHaveBeenLastCalledWith(asked(OSRIC, TAMSIN));
+    // Theo opens the game, and the orders stay where they are.
+    say({ online: [sam, THEO] });
+    expect(choices('Osric')).toBe(true);
   });
 
   it('sends nothing for a person who plays alone', () => {
@@ -234,6 +240,51 @@ describe('on the turn of a friend who is away', () => {
     expect(choices('Osric')).toBe(true);
     expect(button('Give orders')).toBeNull();
     expect(sendActivity).not.toHaveBeenCalled();
+  });
+});
+
+describe('when the connection drops', () => {
+  it('takes no order until the snapshot says who has the orders now', async () => {
+    const { snapshot, data, sam } = fixture([OSRIC]);
+    const { user, say, sendActivity } = show(snapshot, { ...data, activities: [orders(sam, OSRIC)] });
+    expect(button(/^End Osric's turn/)).toBeEnabled();
+    for (const status of ['reconnecting', 'authenticating']) {
+      say({ status });
+      expect(button(/^End Osric's turn/)).toBeDisabled();
+      await user.keyboard('e');
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    }
+    sendActivity.mockClear();
+    say({ status: 'open', activities: [orders(THEO, OSRIC)] });
+    expect(button(/^End /)).toBeNull();
+    expect(button('Take over')).toBeEnabled();
+    expect(sendActivity).not.toHaveBeenCalled();
+  });
+
+  it('asks for the orders again as soon as it is back, when the server has dropped them', () => {
+    const { snapshot, data, sam } = fixture([OSRIC]);
+    const { say, sendActivity } = show(snapshot, {
+      ...data,
+      online: [sam],
+      activities: [orders(sam, OSRIC)],
+    });
+    say({ status: 'reconnecting' });
+    sendActivity.mockClear();
+    say({ status: 'open', activities: [] });
+    expect(sendActivity.mock.calls).toEqual([[asked(OSRIC)]]);
+  });
+
+  it('gives a person who plays alone their choices back with the snapshot', async () => {
+    const { snapshot, sam } = fixture([BRENNA]);
+    if (snapshot.table)
+      snapshot.table.members = snapshot.table.members.filter((member) => member.user_id === sam);
+    const { user, say } = show(snapshot, { online: [sam], away: [], longWaits: [] });
+    say({ status: 'reconnecting' });
+    expect(button(/^End Brenna's turn/)).toBeDisabled();
+    say({ status: 'open' });
+    expect(button(/^End Brenna's turn/)).toBeEnabled();
+    await user.keyboard('e');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   });
 });
 
@@ -292,8 +343,24 @@ describe('on your own turn, when a friend has the orders', () => {
     act(() => void button(/^End Brenna's turn/)?.dispatchEvent(lift));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(useTacticalUi.getState().announcement?.text).toBe('Your turn: Brenna.');
-    await user.click(button(/^End Brenna's turn/) as HTMLElement);
+    await user.keyboard('e');
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  it('shows the card of your member who acts next, as the waiting line does', () => {
+    const { snapshot, data } = lent('idle');
+    const { store, say } = show(snapshot, { ...data, activities: [orders(THEO, WREN, BRENNA)] });
+    expect(screen.getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
+    const game = structuredClone(store.getState().game);
+    const view = game?.view.encounter?.tactical;
+    if (!game || !view) throw new Error('The battle is over.');
+    view.acting = [WREN];
+    say({ game });
+    expect(bar().getByText('Waiting for Theo (Wren).')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: "Wren's turn" })).toBeInTheDocument();
+    // The person can still read another card.
+    act(() => useTacticalUi.getState().setSelected(BRENNA));
+    expect(screen.getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
   });
 
   it.each(['stepped away', 'long wait'] as const)(
@@ -322,6 +389,40 @@ describe('on your own turn, when a friend has the orders', () => {
     expect(button('Give orders')).toBeInTheDocument();
     expect(sendActivity).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['nobody has', []],
+    ['a friend has', [orders(THEO, BRENNA, WREN)]],
+  ] as const)(
+    'declares nothing with the input that brings you back between rounds, when %s the orders',
+    async (_who, activities) => {
+      const { snapshot, data, sam } = fixture([], 'tactical-declare');
+      for (const option of snapshot.tactical?.options?.members ?? []) option.moves = ['withdrawal'] as never;
+      const api = createFakeApi();
+      api.declareTactical.mockReturnValue(new Promise(() => undefined));
+      const away = [...data.away, { user_id: sam, since: '2026-12-26T10:00:00Z', stepped_away: false }];
+      const { user, say } = show(snapshot, { ...data, away, activities }, api);
+      act(() => useTacticalUi.getState().setSelected(BRENNA));
+      const nothing = () => screen.getAllByRole('button', { name: /^Declare nothing/ })[0] as HTMLElement;
+      const start = () => button(/^Start round/) as HTMLElement;
+      const tryAll = async () => {
+        await user.keyboard('n');
+        await user.keyboard('{Control>}{Enter}{/Control}');
+        await user.click(nothing());
+        await user.click(start());
+      };
+      await tryAll();
+      say({ away: data.away });
+      expect(nothing()).toBeDisabled();
+      expect(start()).toBeDisabled();
+      await tryAll();
+      expect(api.declareTactical).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      await waitFor(() => expect(nothing()).toBeEnabled(), { timeout: RETURN_MS + 1000 });
+      await user.keyboard('n');
+      expect(api.declareTactical).toHaveBeenCalledOnce();
+    },
+  );
 
   it('keeps the choices between rounds, when anyone may change what is declared', () => {
     const { snapshot, data, sam } = fixture([], 'tactical-declare');

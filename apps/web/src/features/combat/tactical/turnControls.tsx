@@ -6,7 +6,7 @@
  */
 import { useMemo, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useReturnState } from './friendOrders';
-import { useIndividualInitiative, useTacticalView } from './hooks';
+import { useIndividualInitiative, useMyCombatants, useTacticalView } from './hooks';
 import { useTacticalUi } from './state';
 import styles from './tactical.module.css';
 
@@ -16,7 +16,10 @@ export interface TurnKeys {
   turn: string;
   /** The same turn, and a new one when the orders of a member of the user's go to someone else or come back. */
   side: string;
-  /** The selected member's part of it. Under side initiative, the selection moves on while the side's turn lasts. */
+  /**
+   * The selected member's part of it, and a new one when the user gets or loses their orders. Under side initiative, the
+   * selection moves on while the side's turn lasts.
+   */
   member: string;
 }
 
@@ -25,11 +28,13 @@ export function useTurnKeys(): TurnKeys {
   const view = useTacticalView();
   const individual = useIndividualInitiative();
   const selected = useTacticalUi((s) => s.selected);
+  const mine = useMyCombatants();
   const returns = useReturnState((s) => s.times);
   const acting = individual ? view?.acting.join('+') : view?.phase;
   const turn = [view?.round, view?.round_open, acting].join(':');
   const side = `${turn}:${returns}`;
-  return { turn, side, member: `${side}:${selected ?? ''}` };
+  const yours = selected !== null && mine.includes(selected);
+  return { turn, side, member: `${side}:${selected ?? ''}:${yours}` };
 }
 
 /** Whether a pointer made the click. A click from a script, a key, or assistive technology has no detail or no pointer. */

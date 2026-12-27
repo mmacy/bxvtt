@@ -602,8 +602,8 @@ A full party gives `422 party_invalid` for `offer_retainer` and `join_party`, as
 
 In a game with no referee, `Presence` states who is away and whose orders anyone may give. [People who are away](../architecture.md#people-who-are-away) in the architecture document states the rules. Every member receives a new `presence` frame when one of these lists changes, and the `snapshot` has the same object:
 
-- **`away`:** a list of `{ user_id, since, stepped_away }`. `since` is when the absence began. `stepped_away` is `true` for a person who chose to step away, and only `PUT /api/tables/{t}/away` with `{ "away": false }` ends that. A person can be in `online` and `away` at once, or in neither.
-- **`long_waits`:** the IDs of members for whom the open round has waited five minutes, although their player is present. Anyone present may give their orders until the round ends.
+- **`away`** lists `{ user_id, since, stepped_away }` for each person who's away. `since` records when the absence began. If you choose to step away, `stepped_away` is `true` until you send `PUT /api/tables/{t}/away` with `{ "away": false }` or take back your characters' orders. You can appear in both `online` and `away` or in neither.
+- **`long_waits`** lists member IDs. After the round waits five minutes for a member to act or declare, anyone present may give that member's orders for the rest of the round. On a grid, the player can end that permission by taking the orders back.
 
 A refereed table's `Presence` has neither field.
 
@@ -635,7 +635,7 @@ The server sends the same list of `{ user_id, activity }` entries in `snapshot` 
 
 The server includes every member the absent friend plays. It skips members you can't stand in for. To take over from another player, pass their `user_id` as the second argument to `sendActivity`.
 
-**To take back the orders of your own characters,** send the same request with the ID of one of your characters, and pass the `user_id` of the friend who has the orders. The server returns the orders of all your characters. If you stepped away, the request also marks you as present. If the round has waited five minutes for one of your characters, that wait starts again.
+**To take back your characters' orders,** put one character's ID in `character_ids`. Pass the `user_id` of the friend who gives that character's orders as the second argument to `sendActivity`. The server marks you as present and returns all your characters' orders. It restarts the five-minute wait for each of them.
 
 **To renew the orders,** call `sendActivity` every 5 seconds. Send all the member IDs in your entry in the latest `activities` list. Use `game_number` and `revision` from the latest `GameState`. Omit `take_over_from`. The server sends an update only when the list changes. The orders expire 10 seconds after the last renewal. Calling `sendActivity(null)` ends only a visit or walk.
 

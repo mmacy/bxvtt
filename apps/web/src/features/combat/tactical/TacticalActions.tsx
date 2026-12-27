@@ -322,8 +322,10 @@ export function TacticalActions() {
   const doSkip = () => skip?.();
 
   // The member whose orders the user could take, or take back for a member of their own: the selected one, and otherwise the first to act while none of the user's
-  // own members acts. One whom nobody gives orders comes before one whose orders someone else has.
-  const free = acting.filter((id) => (orders.mayTake(id) || orders.mayTakeBack(id)) && !mine.includes(id));
+  // own members acts. The browser asks for the orders by itself when nobody else could give them. One whom nobody gives orders comes before one whose orders someone else has.
+  const free = acting.filter(
+    (id) => (orders.mayTake(id) || orders.mayTakeBack(id)) && !mine.includes(id) && !orders.asksFor(id),
+  );
   const toTake =
     selected !== null && free.includes(selected)
       ? selected

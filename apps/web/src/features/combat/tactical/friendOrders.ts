@@ -3,11 +3,13 @@
  * is away, a member without a player, and a member whom the round has waited long for. One person at a time has them.
  *
  * The server decides who that is and tells every browser, this one too, so a press changes nothing on screen until the
- * server's answer. It doesn't refuse an order from anyone else who may stand in, or from the member's own player.
+ * server's answer. When only one person could give the orders, their browser asks for them by itself, and their screen waits
+ * for the answer too. The server doesn't refuse an order from anyone else who may stand in, or from the member's own player.
  *
  * The player can be here too and see the battle, idle or stepped away. While someone else has their member's orders, their
  * screen has no choices for the member. Their next input ends the other person's orders, and the choices come back. That
- * input was for a screen without them, so for a moment they take no click and no key ({@link useOrdersReturn}).
+ * input was for a screen without them, so for a moment they take no click and no key ({@link useOrdersReturn}). Between
+ * rounds the player's choices stay on screen, and the input that brings an idle player back declares nothing either.
  */
 import { orderedBy, type GameState, type OrdersRequest, type PersonActivity } from '@bxvtt/shared/protocol';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
@@ -16,6 +18,7 @@ import {
   canStandIn,
   useActivities,
   useAlone,
+  useConnectionStatus,
   useNoReferee,
   usePermissionContext,
   usePresence,
@@ -37,10 +40,14 @@ export interface FriendOrders {
   mayTake: (memberId: string) => boolean;
   /** The user ID of the person who has the member's orders, or `null` while nobody has. */
   holderOf: (memberId: string) => string | null;
-  /** Whether the user has the member's orders: they took them, or nobody else here could. */
+  /** Whether the user has the member's orders: the server says so, or nobody else is in the game. */
   has: (memberId: string) => boolean;
+  /** Whether nobody has the member's orders and only the user could, so their browser asks for them by itself. */
+  asksFor: (memberId: string) => boolean;
   /** Whether the member is the user's own and someone else has their orders. */
   isLent: (memberId: string) => boolean;
+  /** Whether the member is the user's own, and the server counts the user as away until they do something. */
+  isIdle: (memberId: string) => boolean;
   /**
    * Whether the user has to ask for the orders of their own member back, because their input alone doesn't end the other
    * person's: the round has waited long for the member, or the user stepped away.
@@ -76,6 +83,8 @@ export function friendOrders(
   const others = members
     .map((member) => member.user_id)
     .filter((id) => id !== userId && online.has(id) && !isAway(id));
+  const alone = members.every((member) => member.user_id === userId);
+  const idle = away.some((person) => person.user_id === userId && !person.stepped_away);
   const mayTake = (memberId: string) => canStandIn(permissions, memberId);
   const isLent = (memberId: string) => {
     if (userId === null || playerOf(memberId) !== userId) return false;
@@ -85,16 +94,15 @@ export function friendOrders(
   return {
     mayTake,
     holderOf,
-    has: (memberId) => {
-      if (!mayTake(memberId)) return false;
-      const holder = holderOf(memberId);
-      if (holder !== null) return holder === userId;
+    has: (memberId) => mayTake(memberId) && (alone || holderOf(memberId) === userId),
+    asksFor: (memberId) => {
+      if (alone || !mayTake(memberId) || holderOf(memberId) !== null) return false;
       const player = playerOf(memberId);
       return !others.some((id) => id === player || mayStandIn(id, memberId));
     },
     isLent,
-    mayTakeBack: (memberId) =>
-      isLent(memberId) && !away.some((person) => person.user_id === userId && !person.stepped_away),
+    isIdle: (memberId) => idle && playerOf(memberId) === userId,
+    mayTakeBack: (memberId) => isLent(memberId) && !idle,
   };
 }
 
@@ -107,7 +115,7 @@ export function useFriendOrders(): FriendOrders {
 }
 
 interface OrdersReturn {
-  /** The user's own members whose orders someone else has, or had until a moment ago, as a list with spaces. */
+  /** The user's own members who waited for their player ({@link useLent}), or did until a moment ago. */
   lent: string;
   /** Whether the orders of one of them have just come back. */
   returning: boolean;
@@ -118,14 +126,18 @@ interface OrdersReturn {
 /** What {@link useOrdersReturn} notes about the user's own members. */
 export const useReturnState = create<OrdersReturn>()(() => ({ lent: '', returning: false, times: 0 }));
 
-/** The user's own members whose orders someone else has in the round that is open, as a list with spaces. */
+/**
+ * The user's own members who wait for their player, as a list with spaces: in an open round, those whose orders someone else
+ * has. Between rounds anyone may change what is declared, so it's all of them while the user is idle.
+ */
 function useLent(): string {
   const { game } = usePermissionContext();
-  const { isLent } = useFriendOrders();
-  if (game?.view.encounter?.tactical?.round_open !== true) return '';
+  const { isLent, isIdle } = useFriendOrders();
+  const view = game?.view.encounter?.tactical;
+  if (!game || !view) return '';
   return game.view.party
     .map((member) => member.id)
-    .filter(isLent)
+    .filter(view.round_open ? isLent : isIdle)
     .join(' ');
 }
 
@@ -136,12 +148,15 @@ function someoneBack(before: string, now: string): boolean {
 }
 
 /**
- * Whether the orders of a member of the user's own have just come back. The screen then shows the choices again, and takes
- * no click and no key for them.
+ * Whether the screen shows the choices of the user's own members and takes no click and no key for them: the user has just
+ * come back, or is idle between rounds, when the next input is the one that brings them back.
  */
-export function useJustReturned(): boolean {
+export function useInputBringsBack(): boolean {
   const lent = useLent();
-  return useReturnState((state) => someoneBack(state.lent, lent));
+  const { game } = usePermissionContext();
+  const between = game?.view.encounter?.tactical?.round_open === false;
+  const returned = useReturnState((state) => someoneBack(state.lent, lent));
+  return returned || (between && lent !== '');
 }
 
 /** Notes when the orders of the user's own members go and come back. Mount it once, with the stage. */
@@ -184,8 +199,8 @@ export function useTakeOrders(): (memberId: string, from: string | null) => void
 }
 
 /**
- * Keeps the orders that the user has for as long as this browser shows the battle, and takes those of a member who acts when
- * nobody else here could.
+ * Keeps the orders that the user has for as long as this browser shows the battle, and asks for those of a member who acts
+ * when nobody else here could give them. A connection that comes back asks again.
  */
 export function useKeepOrders(): void {
   const store = useTableStoreApi();
@@ -193,13 +208,14 @@ export function useKeepOrders(): void {
   // A person alone has nobody to tell.
   const alone = useAlone();
   const orders = useFriendOrders();
+  const connected = useConnectionStatus() === 'open';
   const { game } = usePermissionContext();
   const key = useMemo(() => {
     const acting = game?.view.encounter?.tactical?.acting;
     if (!noReferee || alone || game === null || acting === undefined) return '';
     const kept = game.view.party
       .map((member) => member.id)
-      .filter((id) => orders.has(id) && (orders.holderOf(id) !== null || acting.includes(id)));
+      .filter((id) => orders.has(id) || (acting.includes(id) && orders.asksFor(id)));
     return kept.join(' ');
   }, [noReferee, alone, orders, game]);
   // The game that `key` was read from, so a renewal never names a battle that the orders weren't for.
@@ -208,12 +224,12 @@ export function useKeepOrders(): void {
     shown.current = game;
   }, [game]);
   useEffect(() => {
-    if (key === '') return;
+    if (key === '' || !connected) return;
     const renew = () => {
       if (shown.current !== null) store.getState().sendActivity(requestFor(shown.current, key.split(' ')));
     };
     renew();
     const timer = setInterval(renew, RENEW_MS);
     return () => clearInterval(timer);
-  }, [store, key]);
+  }, [store, key, connected]);
 }
