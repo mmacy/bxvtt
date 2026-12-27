@@ -14,8 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- **Order strip on a phone (`@bxvtt/web`).** The strip scrolls to the current turn without cutting off the start of a name. If you drag a name to the left, it fades before it reaches the round number. The strip shortens a long name with an ellipsis so that you can read the current name and the next one. A monster keeps its number, and a screen reader reads the whole name.
-- **Aiming at an area (`@bxvtt/web`).** The tip on the board no longer repeats the "Catches" sentence while you can see all of it in the turn panel. With the battle sheet folded, the tip also names whom a cone catches when you aim past the edge of the battlefield. The tip keeps each creature's number on the same line as the last word of its name.
+- **Order strip on a phone (`@bxvtt/web`).** The strip scrolls to the current turn without cutting off the start of a name. When you drag the names to the left, they fade before they reach the round number. The strip shortens long names with an ellipsis to fit the current turn and the next one. You can still see each monster's number. Your screen reader reads each name in full.
+- **Aiming at an area (`@bxvtt/web`).** The tip on the board omits the "Catches" sentence only when you can see the whole sentence in the turn panel. If you fold the battle sheet and aim a cone past the edge of the battlefield, the tip still lists the creatures it catches. Each creature's number stays on the same line as the last word of its name.
 
 ## [0.28.0] - 2026-12-26
 

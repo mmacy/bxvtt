@@ -573,13 +573,20 @@ describe('an area aimed on the board', () => {
     };
     /** The elements that the panel watches, and what tells it how much of the last one is in view. */
     let watched: Element[];
+    /** How much of an element has to be in view for the panel to hear of it. */
+    let threshold: IntersectionObserverInit['threshold'];
     let see: (part: number) => void;
     beforeEach(() => {
       watched = [];
+      threshold = undefined;
       see = () => undefined;
       class Watcher extends QuietObserver {
-        constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+        constructor(
+          callback: (entries: Partial<IntersectionObserverEntry>[]) => void,
+          options?: IntersectionObserverInit,
+        ) {
           super();
+          threshold = options?.threshold;
           see = (part) => act(() => callback([{ isIntersecting: part > 0, intersectionRatio: part }]));
         }
         override observe(element?: Element): void {
@@ -663,6 +670,7 @@ describe('an area aimed on the board', () => {
       await aimed(<BattleTab />);
       const sentence = screen.getAllByText(CATCHES).find((element) => element.tagName === 'P');
       expect(watched.at(-1)).toBe(sentence);
+      expect(threshold).toBe(1);
       // Nothing has said yet that the sentence is in view.
       expect(screen.getByTestId('pointer-tip')).toHaveTextContent(CATCHES);
       see(1);
