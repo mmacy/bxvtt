@@ -27,8 +27,9 @@
 //   the whole game, but it writes only those files.
 // - CAPTURE_PARTS: a comma-separated list of the games to play: `alone`, `friends`, `game`, `grid`, and `company`.
 //   Default: all five. The `alone` part makes the first page, an adventure's page, and the screens of a game that one
-//   person plays with no referee. The `friends` part makes the screens of a game that friends play with no referee. The
-//   other three have a referee: the `game` part makes the screens of a table that fights without a map, the `grid` part
+//   person plays with no referee. The `friends` part makes the screens of a game that friends play with no referee, and
+//   one of them shows a battle without a map. The games with no referee otherwise keep a new game's rules. The other
+//   three have a referee: the `game` part makes the screens of a table that fights without a map, the `grid` part
 //   makes the screens of a battle on a grid, and the `company` part makes the screens with retainers and a companion.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -56,8 +57,9 @@ const LISTED_ADVENTURES = [
 const SESSION_SEED = 1981;
 /** The rules of a battle without a map and by side initiative, which a new game doesn't have. */
 const WITHOUT_A_MAP = { combat_mode: 'abstract', individual_initiative: false };
-// The grid table's seed opens its fight with the goblins 30 feet away.
-const GRID_SEED = 3;
+// The grid table's seed opens its fight with the goblins 30 feet away, and in round 1 Mazpar, Clarence, and Flarg act
+// before any goblin does.
+const GRID_SEED = 7;
 // The third table's seed, under which both of the town's people for hire take their offers.
 const COMPANY_SEED = 7;
 // Seeds for the games with no referee: the party that the server rolls, the dice of a game that meets the goblins on
@@ -408,14 +410,15 @@ async function createCharacter(tableId, person, spec) {
 
 /**
  * Makes a game of The Drowned Bell with no referee: the friends join, the server rolls the party, and each friend gets
- * the character at their place in the marching order, after the starter's. Returns its table ID and each person's API.
+ * the character at their place in the marching order, after the starter's. The game has a new game's rules unless
+ * `ruleset` changes some. Returns its table ID, a function that begins the adventure, and the starter's API.
  */
-async function newGame(starter, friends, seed) {
+async function newGame(starter, friends, seed, ruleset) {
   const table = await starter.call('POST', '/tables', {
     kind: 'no_referee',
     adventure_id: 'sample:the-drowned-bell',
   });
-  await starter.call('PATCH', `/tables/${table.id}`, { settings: { ruleset: WITHOUT_A_MAP } });
+  if (ruleset !== undefined) await starter.call('PATCH', `/tables/${table.id}`, { settings: { ruleset } });
   for (const friend of friends) await friend.call('POST', '/join', { invite_code: table.invite_code });
   const { roster } = await starter.call('POST', `/tables/${table.id}/roster/roll`, {
     seed: PARTY_SEED,
@@ -458,6 +461,22 @@ async function meetTheGoblins(api) {
 async function openPlay(page, tableId) {
   await page.goto(`${base}/tables/${tableId}`);
   await page.getByRole('button', { name: 'Game menu' }).waitFor();
+}
+
+/** Plays a battle on a grid in which the party only ends its turns, and returns the game after the battle. */
+async function standStill(person, { tableId, api }) {
+  let game = await api.game();
+  for (let turn = 0; turn < 200 && game.mode === 'tactical'; turn += 1) {
+    if (game.view.encounter.tactical.round_open) {
+      await api.send({ command_type: 'end_tactical_turn' });
+    } else {
+      await person.call('POST', `/tables/${tableId}/game/tactical/round`, {
+        expected_revision: game.revision,
+      });
+    }
+    game = await api.game();
+  }
+  return game;
 }
 
 /** The way into a game with no referee, and a game that one person plays. */
@@ -513,12 +532,7 @@ async function playAlone() {
   await enterThePriory(lost.api);
   await meetTheGoblins(lost.api);
   await lost.api.send({ command_type: 'engage_battle' });
-  let game = await lost.api.game();
-  for (let round = 0; round < 40 && game.mode === 'battle'; round += 1) {
-    const before = game.revision;
-    for (const id of game.view.encounter.declarers) await lost.api.declare(id, { action: 'hold' });
-    game = await waitForGame(lost.api, (next) => next.revision > before, 'the round to resolve');
-  }
+  const game = await standStill(ana, lost);
   if (game.mode !== 'game_over') throw new Error(`The party didn't fall (${game.mode}).`);
   await openPlay(page, lost.tableId);
   await page.getByRole('button', { name: 'Start again' }).waitFor();
@@ -536,7 +550,10 @@ async function playAlone() {
   await snap(page, 'home');
 }
 
-/** A game that three friends play with no referee: the party page, the priory, and a battle that waits for a friend. */
+/**
+ * A game that three friends play with no referee: the party page and the priory. A second game of theirs fights without
+ * a map, for the picture of a battle that waits for a friend.
+ */
 async function playWithFriends() {
   const ana = await newPerson('Ana');
   const ben = await newPerson('Ben');
@@ -577,15 +594,21 @@ async function playWithFriends() {
   await snap(anaPage, 'question');
   await ben.call('POST', `/tables/${tableId}/order-questions/${question.id}/answer`, { answer: 'withdraw' });
 
-  // Ana and Cy have declared, and the round waits for Ben.
-  await meetTheGoblins(api);
-  await api.send({ command_type: 'engage_battle' });
-  const game = await api.game();
+  // Ana and Cy have declared, and the round waits for Ben. The rules can't change once a game begins, so this is
+  // another game.
+  const ranks = await newGame(ana, [ben, cy], EVEN_SEED, WITHOUT_A_MAP);
+  const { tableId: ranksId, api: ranksApi } = ranks;
+  await ranks.begin();
+  await enterThePriory(ranksApi);
+  await meetTheGoblins(ranksApi);
+  await ranksApi.send({ command_type: 'engage_battle' });
+  await openPlay(anaPage, ranksId);
+  const game = await ranksApi.game();
   const goblins = firstGroup(game);
   for (const { member_id: id, user_id: player } of game.seats) {
     const person = [ana, cy].find((candidate) => candidate.user.id === player);
     if (person === undefined) continue;
-    await at(person, tableId).declare(id, { action: 'move', move: 'close', target_group_id: goblins.id });
+    await at(person, ranksId).declare(id, { action: 'move', move: 'close', target_group_id: goblins.id });
   }
   await anaPage
     .getByText(/^Waiting for Ben/)
@@ -997,9 +1020,6 @@ async function playTheGrid() {
   const tableId = table.id;
   for (const player of [sam, priya, theo])
     await player.call('POST', '/join', { invite_code: table.invite_code });
-  // The pictures of the grid show the party's turn in phases, which needs side initiative.
-  await ruth.call('PATCH', `/tables/${tableId}`, { settings: { ruleset: { individual_initiative: false } } });
-
   const create = (person, spec) => createCharacter(tableId, person, spec);
   await create(sam, {
     name: 'Flarg',
@@ -1122,12 +1142,35 @@ async function playTheGrid() {
   await apis.theo.declareTactical(ids.Mazpar, {});
   await samPage.getByRole('button', { name: 'Start round 1' }).click();
   await samPage.getByRole('heading', { name: 'Round 1', exact: true }).waitFor();
-  await samPage.getByRole('list', { name: "Phases of the party's turn" }).waitFor();
+  await samPage.getByRole('list', { name: 'Turn order, round 1' }).waitFor();
+
+  // Mazpar acts first and aims the wand. The cursor goes up the corridor until the fire ball catches every goblin,
+  // then one square east, onto bare floor, so that no name shows over a goblin.
+  await theoPage.getByRole('button', { name: /^Use / }).click();
+  await theoPage.getByRole('heading', { name: /^Aim / }).waitFor();
+  const catchesAll = /Catches Goblin 1, Goblin 2, and Goblin 3\./;
+  await cursorUntil(theoPage, 'ArrowUp', catchesAll);
+  await theoPage.keyboard.press('ArrowRight');
+  await cursorSays(theoPage)
+    .filter({ hasText: /^Floor/ })
+    .first()
+    .waitFor({ state: 'attached' });
+  await theoPage.getByText(catchesAll).first().waitFor();
+  await sleep(800);
+  await snap(theoPage, 'grid-area');
+  await theoPage.getByRole('button', { name: /^Cancel/ }).click();
+
+  // Mazpar and Clarence end their turns, and Flarg's begins.
+  await apis.theo.send({ command_type: 'end_tactical_turn', character_id: ids.Mazpar });
+  await apis.priya.send({ command_type: 'end_tactical_turn', character_id: ids.Clarence });
+  await samPage.getByRole('button', { name: "End Flarg's turn" }).waitFor();
+  // Following the fight zooms in at the first turn, which cuts off the end of the corridor.
+  await samPage.getByRole('button', { name: 'Show the whole battlefield' }).click();
   await sleep(1500);
   await snap(samPage, 'grid-battle');
 
   // The referee's lens shows a hit point bar over every goblin.
-  await ruthPage.getByRole('heading', { name: /^Round 1/ }).waitFor();
+  await ruthPage.getByRole('button', { name: "End Flarg's turn" }).waitFor();
   await sleep(1200);
   await snap(ruthPage, 'grid-lens');
 
@@ -1135,28 +1178,10 @@ async function playTheGrid() {
   const phonePage = await newPage(sam, { phone: true });
   await phonePage.goto(`${base}/tables/${tableId}`);
   await phonePage.getByRole('region', { name: 'Battle' }).waitFor();
+  // Following the fight zooms in too far for a phone to hold every goblin.
+  await phonePage.getByRole('button', { name: 'Show the whole battlefield' }).click();
   await sleep(1200);
   await snap(phonePage, 'grid-phone');
-
-  // Mazpar aims the wand. The cursor goes to the far goblin, and the board shades what the fireball covers.
-  await theoPage
-    .getByRole('button', { name: /^Mazpar/ })
-    .first()
-    .click();
-  await theoPage.getByRole('button', { name: /^Use / }).click();
-  // Using the wand in the movement phase ends that phase for the whole party, so the table asks first.
-  await theoPage
-    .getByRole('alertdialog', { name: 'End the movement phase?' })
-    .getByRole('button', { name: 'Use' })
-    .click();
-  await theoPage.getByRole('heading', { name: /^Aim / }).waitFor();
-  await cursorUntil(theoPage, 'ArrowUp', /Catches Goblin 1, Goblin 2, and Goblin 3\./);
-  await theoPage
-    .getByText(/^Catches Goblin 1, Goblin 2, and Goblin 3\./)
-    .first()
-    .waitFor();
-  await sleep(800);
-  await snap(theoPage, 'grid-area');
 }
 
 /**
