@@ -56,13 +56,13 @@ Open **All** at the top of the story and choose **Rolls** or **Messages**. If yo
 
 You can see the monsters' initiative dice, including any rolls that break a tie. On a grid, you see individual rolls only for monsters the party can see. With side initiative, you see the monsters' roll even if the party sees none of them. The story calls them "the monsters" in that case.
 
-With individual initiative, open the story entry or choose **Rolls** to see each combatant's roll on a separate line in initiative order. Older entries sometimes omit the monsters' dice. An entry with no recorded order says "The combatants roll initiative." and lists the dice as the game recorded them.
+With individual initiative, open the story entry or choose **Rolls**. Each roll appears on a separate line in initiative order. Some older entries omit the monsters' dice. If an entry lacks an initiative order, the story reads "The combatants roll for initiative." Both views list the rolls as the game recorded them.
 
 As a player, you see the outcome of a monster's attack or saving throw, such as **Hit** or **Saved**. You see how much damage the monster deals. Only the referee sees the dice for those rolls.
 
-Choose **Yours** to see your rolls and those of the characters you play. If you play a character, you see initiative for both sides. With individual initiative, **Yours** lists your characters first and the rest under **Others**.
+Choose **Yours** to see your rolls and those of the characters you play. If you play a character, you also see initiative rolls for both sides. With individual initiative, your characters' rolls appear first. The rest appear under **Others**.
 
-If you referee, **Yours** also includes characters without a player. Turn on the referee lens to include the monsters' other rolls and rolls only the referee sees.
+If you referee, **Yours** includes rolls for characters without a player. Turn on the referee lens to see the monsters' other rolls and any rolls only the referee sees.
 
 Select **Search the story** to search the entries your browser has loaded. To read earlier entries, scroll to the top and select **Load older entries**.
 

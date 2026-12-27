@@ -373,12 +373,12 @@ describe('the rolls of an individual initiative', () => {
         mode: 'individual',
         fixed: [],
         unseen: [],
-        entries: [brenna, wren, goblin],
+        entries: [brenna, goblin, wren],
         order,
       });
-      const lines = [said.brenna, said.wren, said.goblin];
+      const lines = [said.brenna, said.goblin, said.wren];
       const [line] = describeEvents([roll], context());
-      expect(line).toMatchObject({ text: 'The combatants roll initiative.', detailLines: lines });
+      expect(line).toMatchObject({ text: 'The combatants roll for initiative.', detailLines: lines });
       const row = describeRoll(roll, context());
       expect(row).toMatchObject({ label: 'Initiative', detailLines: lines });
       expect(row?.badge).toBeUndefined();

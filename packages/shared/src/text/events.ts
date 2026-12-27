@@ -1032,7 +1032,7 @@ function initiativeText(event: InitiativeEvent, ctx: TextContext): string {
     const { text, plural } = rollersAudience(event, win.monsters, ctx);
     return [`${capitalizeFirst(text)} ${plural ? 'win' : 'wins'} initiative.`, ...places].join(' ');
   }
-  if (rolledWithoutOrder(event)) return ['The combatants roll initiative.', ...places].join(' ');
+  if (rolledWithoutOrder(event)) return ['The combatants roll for initiative.', ...places].join(' ');
   // A player's copy that was stored without the monsters' total doesn't say who won.
   const rollers = initiativeRollers(event);
   const rolled =
