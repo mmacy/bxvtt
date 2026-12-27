@@ -327,11 +327,15 @@ export function ammunitionName(
 
 const STAB_REASONS: Record<NonNullable<TacticalAttackOption['back_stab']>, string> = {
   surprise: 'by surprise',
-  hiding: 'from hiding',
+  // The game rolls hide in shadows in secret, so the thief may not be hidden.
+  hiding: 'if hidden',
   engaged: 'from behind',
 };
 
-/** What makes a back-stab legal, after its weapon: "from hiding". It's `null` for any other attack. */
+/**
+ * What makes a back-stab legal, or the condition for it, after its weapon: "from behind" or "if hidden". It's `null` for
+ * any other attack.
+ */
 export function backStabReason(option: TacticalAttackOption): string | null {
   return option.back_stab == null ? null : STAB_REASONS[option.back_stab];
 }
@@ -339,7 +343,7 @@ export function backStabReason(option: TacticalAttackOption): string | null {
 /**
  * The word for a weapon option in a menu: a melee weapon alone, a missile with its range band, and a missile from a
  * weapon that fires more than one kind of ammunition with the ammunition between: "Short bow, silver-tipped arrows,
- * long range". A back-stab says what makes it legal: "Dagger, from hiding". Two weapons that read alike are told apart
+ * long range". A back-stab says what makes it legal: "Dagger, from behind". Two weapons that read alike are told apart
  * by an ordinal: "First dagger".
  *
  * @param naming - How the menu tells the option from the others.

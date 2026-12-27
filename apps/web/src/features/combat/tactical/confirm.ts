@@ -40,7 +40,7 @@ const LOSSES: readonly [Loss, string][] = [
 ];
 
 /** C1: starting a round while another person's member has something to declare and is undecided. */
-export function startRound(round: number, { people, members }: Undecided): Draft {
+export function startRound(round: number, { people, members }: Pick<Undecided, 'people' | 'members'>): Draft {
   const has = people.length === 1 && people[0] !== 'You' ? "hasn't" : "haven't";
   const lost = LOSSES.flatMap(([loss, words]) => {
     const names = members.flatMap(({ name, losses }) => (losses.includes(loss) ? [name] : []));

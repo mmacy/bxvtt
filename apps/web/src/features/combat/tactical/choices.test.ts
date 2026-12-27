@@ -59,10 +59,22 @@ describe('the choices at a place', () => {
     const found = choicesAt(turn, at({ tokenId: 'monster-0001' }), [], party);
     expect(found.map((choice) => choiceLabel(choice, ctx))).toEqual([
       'Attack with the sword',
-      'Back-stab with the dagger, from hiding',
+      'Back-stab with the dagger if hidden',
     ]);
     const stab = found[1];
-    expect(stab && enterSentence(stab, 'Brenna', ctx)).toBe('Enter back-stabs with the dagger.');
+    expect(stab && enterSentence(stab, 'Brenna', ctx)).toBe('Enter back-stabs with the dagger if hidden.');
+  });
+
+  it.each([
+    ['surprise', 'by surprise'],
+    ['engaged', 'from behind'],
+  ] as const)('says a back-stab that no secret roll decides outright, for %s', (back_stab, reason) => {
+    const turn = preview({
+      attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'dagger', back_stab }],
+    });
+    const [stab] = choicesAt(turn, at({ tokenId: 'monster-0001' }), [], party);
+    expect(stab && choiceLabel(stab, ctx)).toBe(`Back-stab with the dagger, ${reason}`);
+    expect(enterSentence(stab, 'Brenna', ctx)).toBe('Enter back-stabs with the dagger.');
   });
 
   it('offers a move to a square with a body before a blow at the body, as a click and Enter take them', () => {

@@ -411,7 +411,15 @@ function LineView({
         </div>
       ) : (
         <div id={detailId} className={styles.detail} hidden={!shownOpen}>
-          {line.detail !== undefined && <p>{line.detail}</p>}
+          {line.detailLines !== undefined ? (
+            <ol className={styles.combatantRolls}>
+              {line.detailLines.map(({ id, text }) => (
+                <li key={id}>{text}</li>
+              ))}
+            </ol>
+          ) : (
+            line.detail !== undefined && <p>{line.detail}</p>
+          )}
           {refereeDetail}
         </div>
       )}

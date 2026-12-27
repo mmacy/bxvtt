@@ -1340,6 +1340,23 @@ export interface InitiativeWin {
   monsters: string[];
 }
 
+/** An initiative event's `order`, or an empty list for an entry that was stored without one. */
+export function initiativeOrder(event: object): string[] {
+  const order: unknown[] = 'order' in event && Array.isArray(event.order) ? event.order : [];
+  return order.filter((key): key is string => typeof key === 'string');
+}
+
+/** Whether an initiative event has dice and doesn't say who goes first, as an entry stored without its order. */
+export function rolledWithoutOrder(event: object): boolean {
+  const entries: unknown[] = 'entries' in event && Array.isArray(event.entries) ? event.entries : [];
+  return (
+    initiativeOrder(event).length === 0 &&
+    entries.some(
+      (entry) => typeof entry === 'object' && entry !== null && 'total' in entry && entry.total !== undefined,
+    )
+  );
+}
+
 /** The keys of an initiative event's `order` that rolled, which leaves out the ones with a fixed place. */
 export function initiativeRollers(event: object): string[] {
   const listed: unknown[] = 'fixed' in event && Array.isArray(event.fixed) ? event.fixed : [];
@@ -1348,8 +1365,7 @@ export function initiativeRollers(event: object): string[] {
       typeof entry === 'object' && entry !== null && 'key' in entry ? entry.key : undefined,
     ),
   );
-  const order: unknown[] = 'order' in event && Array.isArray(event.order) ? event.order : [];
-  return order.filter((key): key is string => typeof key === 'string' && !fixed.has(key));
+  return initiativeOrder(event).filter((key) => !fixed.has(key));
 }
 
 /** The last total of a side under side initiative, or `undefined` when the reader's copy has none. */

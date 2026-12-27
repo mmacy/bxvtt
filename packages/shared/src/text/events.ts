@@ -36,8 +36,10 @@ import {
   isProperLabel,
   isUnnamedReference,
   idKind,
+  initiativeOrder,
   initiativeRollers,
   initiativeWin,
+  rolledWithoutOrder,
   isPluralGroup,
   definiteItemList,
   itemList,
@@ -807,6 +809,8 @@ export function describeEvent(
     visibility,
   };
   if (parts.detail) line.detail = removeDashes(parts.detail);
+  if (parts.detailLines)
+    line.detailLines = parts.detailLines.map(({ id, text }) => ({ id, text: removeDashes(text) }));
   if (parts.refereeDetail) line.refereeDetail = parts.refereeDetail;
   if (parts.importance !== undefined) line.importance = parts.importance;
   if (parts.amount !== undefined) line.amount = parts.amount;
@@ -936,7 +940,7 @@ function groupKind(groupId: string, ctx: TextContext): string {
  */
 function initiativeGroups(event: object, ctx: TextContext): Map<string, Audience> {
   const entries: unknown[] = 'entries' in event && Array.isArray(event.entries) ? event.entries : [];
-  const order: unknown[] = 'order' in event && Array.isArray(event.order) ? event.order : [];
+  const order = initiativeOrder(event);
   const keys = entries.map((entry) =>
     typeof entry === 'object' && entry !== null && 'key' in entry ? entry.key : undefined,
   );
@@ -1014,20 +1018,21 @@ function fixedPlaces(event: InitiativeEvent, ctx: TextContext): string[] {
 /**
  * The text of an initiative roll. It says who won, and never who acts first, because surprised monsters that win lose
  * their turns. When a side has nobody who rolled, there is nothing to win, and only the fixed places are left to say.
- * The text is empty when there are none of those either. A copy that doesn't say who won says only that the party rolled.
+ * The text is empty when there are none of those either. A copy that doesn't say who won says only that the party rolled,
+ * and an entry stored without its order says only that the combatants did.
  */
 function initiativeText(event: InitiativeEvent, ctx: TextContext): string {
   const places = fixedPlaces(event, ctx);
-  if (event.event_type === 'tactical_initiative_rolled' && event.mode === 'individual')
-    return [`Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`, ...places].join(
-      ' ',
-    );
+  const order = initiativeOrder(event);
+  if (event.event_type === 'tactical_initiative_rolled' && event.mode === 'individual' && order.length > 0)
+    return [`Initiative order: ${joinList(order.map((id) => entityName(id, ctx)))}.`, ...places].join(' ');
   const win = initiativeWin(event, (id) => isParty(id, ctx));
   if (win?.side === 'party') return ['The party wins initiative.', ...places].join(' ');
   if (win?.side === 'monsters') {
     const { text, plural } = rollersAudience(event, win.monsters, ctx);
     return [`${capitalizeFirst(text)} ${plural ? 'win' : 'wins'} initiative.`, ...places].join(' ');
   }
+  if (rolledWithoutOrder(event)) return ['The combatants roll for initiative.', ...places].join(' ');
   // A player's copy that was stored without the monsters' total doesn't say who won.
   const rollers = initiativeRollers(event);
   const rolled =
@@ -1036,6 +1041,16 @@ function initiativeText(event: InitiativeEvent, ctx: TextContext): string {
       ? places.length === 0
       : rollers.some((id) => !isParty(id, ctx)));
   return [...(rolled ? ['The party rolls initiative.'] : []), ...places].join(' ');
+}
+
+/**
+ * A combatant's place in the order that the roll gives, for a sort. One that the order leaves out comes after the others, so
+ * an older entry with no order keeps its own.
+ */
+function initiativePlace(event: InitiativeEvent, key: string): number {
+  const order = initiativeOrder(event);
+  const place = order.indexOf(key);
+  return place === -1 ? order.length : place;
 }
 
 function describeKnown(
@@ -1050,10 +1065,12 @@ function describeKnown(
       // A companion whose sheet the players don't see has no numbers, nor have the monsters in an older player's copy.
       const monsters = initiativeRollers(event).filter((id) => !isParty(id, ctx));
       const named = initiativeGroups(event, ctx);
-      const detail = event.entries
+      const individual = event.mode === 'individual';
+      const rolls = event.entries
         .flatMap(({ rolls, modifier = 0, total, ...entry }) =>
           rolls === undefined || total === undefined ? [] : [{ ...entry, rolls, modifier, total }],
         )
+        .sort((a, b) => (individual ? initiativePlace(event, a.key) - initiativePlace(event, b.key) : 0))
         .map((entry) => {
           const key =
             entry.key === 'party'
@@ -1065,18 +1082,18 @@ function describeKnown(
           // first roll plus the modifier is the total, and any later rolls broke a tie with the combatants who had the
           // same total, which only `order` shows the result of (osrlib 2.17.0).
           const [first, ...later] = entry.rolls;
-          if (event.mode === 'individual') {
+          if (individual) {
             const roll = `${first ?? entry.total}${entry.modifier !== 0 ? ` ${signed(entry.modifier)} = ${entry.total}` : ''}`;
             const rollOff = later.length > 0 ? `, then ${later.join(', then ')} in the roll-off` : '';
-            return `${key} rolled ${roll}${rollOff}`;
+            return { id: entry.key, text: `${key} rolled ${roll}${rollOff}.` };
           }
           const modifier = entry.modifier !== 0 ? ` ${signed(entry.modifier)} = ${entry.total}` : '';
-          return `${key} rolled ${entry.rolls.join(', then ')}${modifier}`;
-        })
-        .join('. ');
+          return { id: entry.key, text: `${key} rolled ${entry.rolls.join(', then ')}${modifier}.` };
+        });
       return {
         text: initiativeText(event, ctx),
-        detail: detail ? `${detail}.` : undefined,
+        detail: rolls.length > 0 ? rolls.map(({ text }) => text).join(' ') : undefined,
+        ...(individual && rolls.length > 0 ? { detailLines: rolls } : {}),
         // The referee's copy of a tactical roll lists the monsters the party couldn't see. A player's copy lists none.
         refereeDetail:
           'unseen' in event && event.unseen.length > 0
@@ -1088,7 +1105,7 @@ function describeKnown(
         category: 'battle',
         tone: 'neutral',
         icon: 'dice',
-        ids: event.order,
+        ids: initiativeOrder(event),
       };
     }
     case 'attack_rolled': {

@@ -76,16 +76,14 @@ export interface SheetLine {
 
 /**
  * The line that the folded battle sheet shows for the selected member, or `null`. The first of these that applies: the
- * refusal of the last command, the heading of a pick, a result that the screen doesn't show, what the member's turn
- * offers, and who the table waits for.
+ * refusal of the last command, the heading of a pick, what the member's turn offers, and who the table waits for.
  */
 export function useSheetLine(): SheetLine | null {
   const refusal = useTacticalUi((s) => s.refusal);
   const pick = usePickState((s) => s.pick);
-  const result = useTacticalUi((s) => (s.result?.said === true ? s.result.text : null));
   const turn = useTurnLine();
   if (refusal !== null) return { text: refusal.text, refusal: refusal.id };
-  const text = pick === null ? (result ?? turn) : pickHeading(pick);
+  const text = pick === null ? turn : pickHeading(pick);
   return text === null ? null : { text };
 }
 

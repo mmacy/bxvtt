@@ -8,6 +8,7 @@ export interface Parts {
   tone: EventTone;
   icon: EventIcon;
   detail?: string | undefined;
+  detailLines?: EventLine['detailLines'];
   refereeDetail?: string | undefined;
   importance?: EventLine['importance'];
   ids?: ReadonlyArray<string | null | undefined>;

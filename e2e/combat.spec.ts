@@ -1207,7 +1207,7 @@ test.describe('hide in shadows and back-stab', () => {
     const backStab = wrenAgain.getByRole('checkbox', { name: /^Back-stab/ });
     await expect(backStab).toBeVisible();
     await expect(backStab).toBeChecked();
-    await expect(wrenAgain).toContainText("Strike an enemy that hasn't noticed Wren.");
+    await expect(wrenAgain).toContainText('Back-stab if Wren is hidden.');
     const tinksAgain = await openChoices('Tinks');
     await tabs(tinksAgain, 'Tinks').getByRole('radio', { name: 'Attack' }).click();
     await expect(tinksAgain.getByRole('checkbox', { name: /^Back-stab/ })).toHaveCount(0);

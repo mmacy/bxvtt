@@ -1,11 +1,13 @@
 import type { TacticalView } from '@bxvtt/shared/bxapi';
 import { osrlibDefaultRuleset } from '@bxvtt/shared/protocol';
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ShortcutLayer, useRefereeState, usePreferences, useTableUi } from '@/app';
+import { ShortcutLayer, useActionLine, useRefereeState, usePreferences, useTableUi } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { ActionBar } from '@/ui';
+import { StoryProvider } from '@/features/feed/StoryState';
+import { ShellActionBar } from '@/features/table/ShellActionBar';
 import { BattleKeys } from './BattleKeys';
 import { BattleSheet } from './BattleSheet';
 import { BattleTab } from './BattleTab';
@@ -556,7 +558,7 @@ describe('the battle sheet', () => {
   });
 });
 
-describe('the result of acting last, on a phone', () => {
+describe('the result of acting last', () => {
   const FOLLOWS = 'Brenna follows Goblin 4 in the order.';
   const realMatchMedia = window.matchMedia;
   beforeEach(() => {
@@ -576,25 +578,45 @@ describe('the result of acting last, on a phone', () => {
   });
 
   /**
-   * Lays the strip out in one line, 300 pixels wide, with a label of 80 pixels and 60 pixels for each place. The strip
-   * scrolls to the acting place only when it's asked to, so the test reads what it will show and not where it is.
+   * Lays the strip out 300 pixels wide, with a label of 80 pixels and a place of 60 by 24 pixels. On a phone it has one
+   * line. Elsewhere it wraps 3 places to a line, and 4 lines show. The strip scrolls to the acting place only when it's
+   * asked to, so the test reads what it will show and not where it is.
    */
   function layOut(places: number): void {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
-    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(80 + 60 * places);
+    const wraps = window.matchMedia === realMatchMedia;
+    const size = (name: 'clientWidth' | 'scrollWidth' | 'clientHeight' | 'scrollHeight', value: number) =>
+      vi.spyOn(HTMLElement.prototype, name, 'get').mockReturnValue(value);
+    size('clientWidth', 300);
+    size('scrollWidth', wraps ? 300 : 80 + 60 * places);
+    size('clientHeight', wraps ? 4 * 24 : 24);
+    size('scrollHeight', wraps ? Math.ceil(places / 3) * 24 : 24);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(24);
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.hasAttribute('data-strip-label') ? 80 : 60;
     });
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const list = this.closest('li') === this ? this.parentElement : null;
-      const left = list === null ? 0 : 80 + 60 * Array.from(list.children).indexOf(this);
-      return new DOMRect(left, 0, list === null ? 300 : 60, 24);
+      if (list === null) return new DOMRect(0, 0, 300, wraps ? 4 * 24 : 24);
+      const at = Array.from(list.children).indexOf(this);
+      return wraps
+        ? new DOMRect(80 + 60 * (at % 3), 24 * Math.floor(at / 3), 60, 24)
+        : new DOMRect(80 + 60 * at, 0, 60, 24);
     });
     HTMLElement.prototype.scrollTo = () => undefined;
   }
 
-  /** Brenna acts last in an order of so many, and the one at `acting` in it has the turn. */
-  function delayed(places: number, acting = 0) {
+  interface Delay {
+    /** How many combatants are in the order. */
+    places: number;
+    /** Where in the order the turn is. */
+    acting?: number;
+    /** Whether Brenna is first in the order, and not last. */
+    first?: boolean;
+    api?: ReturnType<typeof createFakeApi>;
+  }
+
+  /** Brenna has acted last. */
+  function delayedIn({ places, acting = 0, first = false, api }: Delay) {
     layOut(places);
     const snapshot = individually(fixtureSnapshot('tactical-round', 'player'));
     const view = viewOf(snapshot);
@@ -605,46 +627,147 @@ describe('the result of acting last, on a phone', () => {
       ...view.combatants.map(({ id }) => id),
     ];
     view.order = [...new Set(others)].filter((id) => id !== 'character-0001').slice(0, places - 1);
-    while (view.order.length < places - 1) view.order.push(`monster-00${50 + view.order.length}`);
-    view.order.push('character-0001');
+    while (view.order.length < places - 1) {
+      const id = `monster-00${50 + view.order.length}`;
+      const [like] = view.combatants.filter((combatant) => combatant.id.startsWith('monster-'));
+      if (like) view.combatants.push({ ...like, id });
+      view.order.push(id);
+    }
+    if (first) view.order.unshift('character-0001');
+    else view.order.push('character-0001');
+    // Wren, second in the order, has a target in reach.
+    const { turns = {} } = snapshot.tactical ?? {};
+    const [wren, tamsin] = [turns['character-0002'], turns['character-0004']];
+    if (wren && tamsin) wren.attacks = tamsin.attacks;
     actingAlone(snapshot, view.order.slice(acting, acting + 1));
     view.delayed = ['character-0001'];
-    renderWithTable(
+    const rendered = renderWithTable(
       <>
         <OrderStrip view={view} referee={null} />
         <BattleSheet />
+        <StoryProvider visible>
+          <ShellActionBar />
+        </StoryProvider>
       </>,
-      { snapshot },
+      { snapshot, ...(api === undefined ? {} : { api }) },
     );
     act(() => useTacticalUi.getState().setResult({ memberId: 'character-0001', text: FOLLOWS }));
-    return within(screen.getByRole('region', { name: 'Battle' }));
+    const sheet = screen.queryByRole('region', { name: 'Battle' });
+    return { snapshot, view: rendered, sheet: within(sheet ?? document.body) };
   }
 
-  it("peeks with whom the member follows for 5 seconds when the strip doesn't show the new place", () => {
+  /** On a phone, Brenna acts last in an order of so many, and the one at `acting` in it has the turn. */
+  const delayed = (places: number, acting = 0) => delayedIn({ places, acting }).sheet;
+
+  /** The line above the bar. */
+  const notice = () => {
+    const line = document.querySelector('[data-status-line]');
+    if (!(line instanceof HTMLElement)) throw new Error('There is no line above the bar.');
+    return line;
+  };
+
+  it("says above the bar whom the member follows for 5 seconds when the strip doesn't show the new place", () => {
     const sheet = delayed(8);
-    expect(sheet.getByText(FOLLOWS)).toBeInTheDocument();
+    expect(notice()).toHaveTextContent(FOLLOWS);
+    // The board's own announcement says it, so the line isn't read out a second time.
+    expect(within(notice()).getByRole('status')).toBeEmptyDOMElement();
+    // The folded sheet keeps its line for the turn.
+    expect(sheet.getByText('Waiting for Ruth (Osric).')).toBeInTheDocument();
     // The selection moves on to the next member by itself, which is no command.
     act(() => useTacticalUi.getState().setSelected('character-0002'));
     act(() => void vi.advanceTimersByTime(4900));
-    expect(sheet.getByText(FOLLOWS)).toBeInTheDocument();
+    expect(notice()).toHaveTextContent(FOLLOWS);
     act(() => void vi.advanceTimersByTime(200));
-    expect(sheet.queryByText(FOLLOWS)).not.toBeInTheDocument();
-    expect(sheet.getByText('Waiting for Ruth (Osric).')).toBeInTheDocument();
+    expect(notice()).toHaveTextContent(/^$/);
   });
 
-  it('gives the line back at the next command', () => {
-    const sheet = delayed(8);
+  it('shows what an attack costs while the notice is up', () => {
+    const sheet = delayed(8, 1);
+    act(() => useTacticalUi.getState().setSelected('character-0002'));
+    expect(notice()).toHaveTextContent(FOLLOWS);
+    expect(sheet.getByText('Attacking ends the turn.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['accepts', true],
+    ['refuses', false],
+  ])('takes the notice away at the next attack, which the game %s', async (_name, accepts) => {
+    const api = createFakeApi();
+    let answer: () => void = () => undefined;
+    api.sendCommand.mockImplementation(
+      (_tableId) =>
+        new Promise((resolve) => {
+          answer = () =>
+            resolve({
+              accepted: accepts,
+              rejections: accepts ? [] : [{ code: 'tactical.turn.not_yours', params: {} }],
+              events: [],
+              messages: [],
+              mode: 'battle',
+              ended: false,
+              revision: 1,
+              game: snapshot.game,
+            } as never);
+        }),
+    );
+    const { snapshot, sheet } = delayedIn({ places: 8, acting: 1, api });
+    act(() => useTacticalUi.getState().setSelected('character-0002'));
+    fireEvent.click(sheet.getByRole('button', { name: 'Expand' }));
+    expect(notice()).toHaveTextContent(FOLLOWS);
+    fireEvent.click(sheet.getAllByRole('button', { name: /^(Attack|Throw|Shoot)/ })[0] as HTMLElement);
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
+      command_type: 'take_tactical_action',
+      action: { action: 'attack', character_id: 'character-0002' },
+    });
+    expect(screen.queryByText(FOLLOWS)).not.toBeInTheDocument();
+    await act(async () => {
+      answer();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(screen.queryByText(FOLLOWS)).not.toBeInTheDocument();
+    expect(sheet.queryAllByRole('alert')).toHaveLength(accepts ? 0 : 1);
+  });
+
+  it('leaves a newer notice on the line at the next command', () => {
+    delayed(8);
+    act(() => useActionLine.getState().setNotice('Sam acted first.'));
     act(() => useTacticalUi.getState().setRefusal(null));
-    expect(sheet.queryByText(FOLLOWS)).not.toBeInTheDocument();
+    expect(notice()).toHaveTextContent('Sam acted first.');
+  });
+
+  describe('beside the dock, where the strip wraps', () => {
+    beforeEach(() => {
+      window.matchMedia = realMatchMedia;
+    });
+
+    it('says whom the member follows when the new place is below the lines that show', () => {
+      delayedIn({ places: 20 });
+      expect(notice()).toHaveTextContent(FOLLOWS);
+    });
+
+    it('says it when the new place is above the lines that show', () => {
+      delayedIn({ places: 20, acting: 19, first: true });
+      expect(notice()).toHaveTextContent(FOLLOWS);
+    });
+
+    it('says nothing when the strip scrolls to the new place, or shows every line', () => {
+      const { view } = delayedIn({ places: 20, acting: 17 });
+      expect(screen.queryByText(FOLLOWS)).not.toBeInTheDocument();
+      view.unmount();
+      delayedIn({ places: 8 });
+      expect(screen.queryByText(FOLLOWS)).not.toBeInTheDocument();
+    });
   });
 
   it('says nothing when the strip shows the whole new place', () => {
-    expect(delayed(3).queryByText(FOLLOWS)).not.toBeInTheDocument();
+    delayed(3);
+    expect(screen.queryByText(FOLLOWS)).not.toBeInTheDocument();
   });
 
   it('says nothing when the strip scrolls and ends at the new place', () => {
     // The strip can't scroll far enough to put the fourth of 5 places in the middle, so its end is in view.
-    expect(delayed(5, 3).queryByText(FOLLOWS)).not.toBeInTheDocument();
+    delayed(5, 3);
+    expect(screen.queryByText(FOLLOWS)).not.toBeInTheDocument();
   });
 });
 

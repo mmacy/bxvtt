@@ -729,6 +729,18 @@ export function stealthLists(
     : { canHide: encounter.can_hide, canBackStab: encounter.can_back_stab };
 }
 
+/** The facts of an encounter that say what makes a back-stab legal. */
+type StabFacts = Pick<EncounterView, 'hiding' | 'party_free_round'>;
+
+/**
+ * What makes a member's back-stab legal this round: the party's free round, or a hide, whose roll the players don't see.
+ * It's `null` when neither does, as for a saved back-stab that no longer works.
+ */
+export function backStabCause(encounter: StabFacts, memberId: string): 'surprise' | 'hiding' | null {
+  if (encounter.party_free_round) return 'surprise';
+  return encounter.hiding.includes(memberId) ? 'hiding' : null;
+}
+
 // Words for declarations ---------------------------------------------------------------------------------------
 
 function targetPhrase(ids: readonly string[], ctx: TextContext): string {
@@ -784,16 +796,19 @@ export function indefiniteItem(name: string): string {
  * @param manner - Whether the attack strikes, throws, or shoots.
  * @param group - How the target group reads, such as "the goblins".
  * @param backStab - Whether the attack is a back-stab.
+ * @param ifHidden - Whether the back-stab depends on a hide, whose roll the players don't see.
  */
 export function attackLabel(
   option: Pick<AttackOption, 'close' | 'weapon'>,
   manner: AttackManner,
   group: string,
   backStab = false,
+  ifHidden = false,
 ): string {
   const weapon = option.weapon?.name;
   const close = option.close ? 'Close in and ' : '';
-  if (backStab) return `${close ? 'Close in and back-stab' : 'Back-stab'} ${group}`;
+  if (backStab)
+    return `${close ? 'Close in and back-stab' : 'Back-stab'} ${group}${ifHidden ? ' if hidden' : ''}`;
   if (manner === 'throw' && weapon) return `${close ? 'Close in and throw' : 'Throw'} ${weapon} at ${group}`;
   if (manner === 'shoot' && weapon)
     return `${close ? 'Close in and shoot' : 'Shoot'} at ${group} with ${weapon}`;
@@ -896,6 +911,8 @@ export interface DeclarationScene {
   view?:
     | (Pick<PlayerView, 'spell_modes' | 'reversed_spell_modes'> & Partial<Pick<PlayerView, 'encounter'>>)
     | null;
+  /** The encounter in the round of the declaration, for what a back-stab depends on. */
+  encounter?: StabFacts | null;
   /** The declaring member, the centre of an area cast that names no one. */
   memberId?: string;
   /** Whether the declaring member is a retainer who deserts, whose retreat reads as the **Flee** that declared it. */
@@ -930,8 +947,9 @@ function creatureAttackLabel(
   creature: string,
   fallen: boolean,
   backStab: boolean,
+  ifHidden: boolean,
 ): string {
-  if (!fallen) return attackLabel(option, manner, creature, backStab);
+  if (!fallen) return attackLabel(option, manner, creature, backStab, ifHidden);
   const weapon = option.weapon?.name;
   const close = option.close ? 'Close in and ' : '';
   if (manner === 'throw' && weapon)
@@ -971,10 +989,21 @@ export function describeDeclaration(
       const weapon = (d.weapon_id ? gear?.wielded.find((w) => w.id === d.weapon_id) : undefined) ?? null;
       const option = { close: d.move === 'close', weapon };
       const manner = attackManner(option, kind);
+      const ifHidden =
+        scene.encounter != null &&
+        scene.memberId !== undefined &&
+        backStabCause(scene.encounter, scene.memberId) === 'hiding';
       text =
         creature !== undefined && targets.length === 1
-          ? creatureAttackLabel(option, manner, monsterName(creature, ctx), fallen, d.back_stab === true)
-          : attackLabel(option, manner, anyGroup, d.back_stab === true);
+          ? creatureAttackLabel(
+              option,
+              manner,
+              monsterName(creature, ctx),
+              fallen,
+              d.back_stab === true,
+              ifHidden,
+            )
+          : attackLabel(option, manner, anyGroup, d.back_stab === true, ifHidden);
       // A shot that names ammunition says which (spec B-5). The plain kind names none.
       if (d.ammunition_id) text += ` and ${ammunitionPlural(d.ammunition_id, gear, ctx)}`;
       break;

@@ -245,17 +245,23 @@ export function TacticalActions() {
   };
   const startRound = () => {
     if (!between || !ready || unavailable || startReason !== null || busy) return;
-    // C1 names the other people who are undecided about a member with something to declare.
-    askOrRun(
-      (at) =>
+    const run = async () => {
+      const { status } = await declare.startRound();
+      if (status === 'done') focusBoardForRound();
+    };
+    // C1 asks when another person is undecided about a member with something to declare. Once it's open, it stays for as
+    // long as anyone gives something up, the user's own members included.
+    if (now === null || !now.undecided.others) {
+      void run();
+      return;
+    }
+    ask({
+      words: (at) =>
         at.view.round_open || roundToShow(at.view) !== round || at.undecided.members.length === 0
           ? null
           : confirm.startRound(round, at.undecided),
-      async () => {
-        const { status } = await declare.startRound();
-        if (status === 'done') focusBoardForRound();
-      },
-    );
+      run,
+    });
   };
   const endTurn = () => {
     if (current === null || !ready || busy || preview?.rejection) return;

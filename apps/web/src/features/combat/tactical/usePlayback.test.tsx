@@ -738,7 +738,8 @@ describe('tactical playback', () => {
       await waitFor(() => expect(panel.at(-1)).toMatchObject({ fresh: true, held: false }), {
         timeout: HOLD_GRACE_MS + 1000,
       });
-      expect(held()).toBe(false);
+      // The scene has a timer of its own, as long as the panel's.
+      await waitFor(() => expect(held()).toBe(false));
     });
 
     it('plays the rest and lets go when the board fails', async () => {
