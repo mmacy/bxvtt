@@ -29,11 +29,17 @@ import { declarationState, hasSomethingToDeclare } from './model';
  */
 export type Loss = 'spell' | 'scroll' | 'slow' | 'moves' | 'retreat';
 
-/** The members for whom somebody has yet to decide what they declare for the next round, without the person's own. */
+/** The members for whom somebody has yet to decide what they declare for the next round. */
 export interface Undecided {
-  /** The people who decide for them, "You" or "The referee" first. A member whom nobody plays adds none. */
+  /**
+   * The people who decide for them, "You" or "The referee" first, without the person who reads this. A member whom nobody
+   * plays adds none.
+   */
   people: readonly string[];
+  /** Every undecided member, the person's own among them. */
   members: readonly { name: string; losses: readonly Loss[] }[];
+  /** Whether any of the members is somebody else's to decide for. Only then does starting the round ask. */
+  others: boolean;
 }
 
 /** What a member loses in a round that starts without their declaration: each choice that the game offers them. */
@@ -59,7 +65,7 @@ export interface BattleNow {
   /** The members who have moved this round, as far as this browser knows (see {@link movedThisRound}). */
   moved: ReadonlySet<string>;
   groups: readonly EncounterGroupView[] | undefined;
-  /** The members who are undecided between rounds, without the person's own. */
+  /** The members who are undecided between rounds. */
   undecided: Undecided;
   ctx: TextContext;
 }
@@ -90,23 +96,25 @@ export function useBattleNow(): BattleNow | null {
     const owners = new Set<string>();
     const members: Undecided['members'][number][] = [];
     let nobodyPlaysOne = false;
+    let others = false;
     for (const option of state.options?.members ?? []) {
       const id = option.character_id;
       if (!hasSomethingToDeclare(option)) continue;
       const owner = people.ownerOf(id)?.name;
       // Anyone may give the orders of a member whom nobody plays, so with friends in the game they are nobody's own.
       const anyones = owner === undefined && noReferee && !alone;
-      if (people.isMine(id) && !anyones) continue;
       // What a confused member declares might not happen, so the round doesn't wait for it.
       if (people.isConfused(id)) continue;
       if (declarationState(state.declarations[id]) !== 'undecided') continue;
+      members.push({ name: memberName(id, ctx), losses: lossesOf(option) });
+      if (people.isMine(id) && !anyones) continue;
+      others = true;
       if (owner === undefined) nobodyPlaysOne = true;
       else owners.add(owner);
-      members.push({ name: memberName(id, ctx), losses: lossesOf(option) });
     }
     // The referee gives the orders of a member whom nobody plays. A game with no referee has nobody to name for one.
     const referee = nobodyPlaysOne && !noReferee ? [isReferee ? 'You' : 'The referee'] : [];
-    const undecided = { people: [...referee, ...owners], members };
+    const undecided = { people: [...referee, ...owners], members, others };
     return { view, turns: state.turns, phase, workOf, moved, groups, undecided, ctx };
   }, [view, state, phase, workOf, moved, groups, people, isReferee, noReferee, alone, ctx]);
 }

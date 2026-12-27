@@ -128,7 +128,7 @@ If the row shows **Won't work:**, read the reason beside it. **Start round** sta
 
 As caller or referee, choose **Start round** in the action bar or press `Ctrl+Enter` (`Cmd+Enter` on macOS). If **Who moves the party** is **Anyone with a character**, any player with a seated character can start the round. At a table with a referee, the round never starts on its own. If you can't start it, the action bar shows who you're waiting for.
 
-If you start before another player finishes giving orders, the game asks you to confirm. A question such as **Start round 2?** lists who still has choices and what each character gives up. A character might give up casting a spell, reading a scroll, attacking with a slow weapon, making a fighting withdrawal or retreating. The question skips confused characters, characters who **Declared nothing** and those whose only choice is a guard against a gaze.
+If you start before another player finishes giving orders, the game asks you to confirm. A question such as **Start round 2?** lists the other players who still have choices and what each undecided character gives up, your own included. A character might give up casting a spell, reading a scroll, attacking with a slow weapon, making a fighting withdrawal or retreating. The question skips confused characters, characters who **Declared nothing** and those whose only choice is a guard against a gaze.
 
 As a player, you don't see the choices of a companion the referee controls. If you play with friends and no referee, the warning includes characters without a player. If you play alone without a referee, the round starts without a warning.
 
@@ -200,7 +200,7 @@ To choose a body and a weapon, open the square's menu and select an attack by na
 When your thief can back-stab, the **Back-stab** button or its menu shows the reason beside each weapon. If all the weapons share a reason, you see it on the button before you open the menu.
 
 - **By surprise** means the party has a free round because it surprised the monsters.
-- **From hiding** means your thief has tried to hide. The button doesn't reveal whether the attempt succeeded.
+- **If hidden** means your thief has tried to hide. The game rolls in secret, so you don't see whether the attempt succeeded.
 - **From behind** means your thief stands behind a monster that someone else has attacked in melee since the start of its last turn. This option requires **Back-stab in melee**.
 
 Point at a monster that's asleep, paralysed, or turned to stone to see **Helpless** under its name. When you move the keyboard cursor to its square, your screen reader announces the monster's name followed by "helpless".
@@ -246,7 +246,7 @@ The card shows **Confused** while the condition lasts, also in a round when the 
 
 ### Act last
 
-With individual initiative, choose **Act last** or press `D` to move your character's turn to the end of the order. You can do this once per round, before you spend movement or take an action. A blocked step counts if it costs movement. **Act last** is unavailable if nobody comes after your character in the order strip. For a referee with the referee lens on, the strip includes monsters that the party can't see.
+With individual initiative, choose **Act last** or press `D` to move your character's turn to the end of the order. You can do this once per round, before you spend movement or take an action. A blocked step counts if it costs movement. **Act last** is unavailable if nobody comes after your character in the order strip. For a referee with the referee lens on, the strip includes monsters that the party can't see. On a narrow screen, the new place can fall outside the strip. A line above the action bar then shows whom your character follows, such as "Edda follows Garrick in the order." It stays for 5 seconds or until your next command.
 
 Your screen reader names the combatant your character follows in the new order. The **Party** list shows **Delayed** until your character's turn comes around again, then **Acting**.
 
@@ -297,7 +297,7 @@ At any width under 1100 pixels, a battle on a grid fills the screen between the 
 
 The **Battle** sheet shows the same choices as the **Battle** tab. You can use the board above the sheet. The **Board view** buttons appear there in one or two columns. The buttons disappear if neither layout fits.
 
-- **Peek:** The sheet folds down to about 120 pixels when your character's turn starts. You see the selected character's name, status and one line. If the game refuses your action, you see the reason in red. While you aim, you see a prompt such as **Choose a target for Charm Person**. If the strip cuts off your new place after **Act last**, the line shows whom you follow for up to 5 seconds. When you can attack, you see "Attacking ends the turn." Otherwise, you see a move hint or who you're waiting for. While the monsters act, you see a heading such as **The goblins are acting**. Expand the sheet to read their account.
+- **Peek:** The sheet folds down to about 120 pixels when your character's turn starts. You see the selected character's name, status and one line. If the game refuses your action, you see the reason in red. While you aim, you see a prompt such as **Choose a target for Charm Person**. When you can attack, you see "Attacking ends the turn." Otherwise, you see a move hint or who you're waiting for. While the monsters act, you see a heading such as **The goblins are acting**. Expand the sheet to read their account.
 - **Expanded:** Select **Expand** on its handle to fill up to 70 percent of the screen, and **Collapse** to return to peek. Between rounds, it opens expanded for a player who has something to declare, and it stays at peek for a player whose characters have only a guard against a gaze to choose.
 
 ![A battle on a grid at 390 pixels wide: the order strip names Round 1, the board fills the screen with the squares Flarg can move to, and the Battle sheet at its short height shows Flarg with Eyes averted and the move hint](../images/grid-phone.webp)

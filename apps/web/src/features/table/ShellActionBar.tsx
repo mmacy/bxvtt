@@ -114,6 +114,7 @@ function ActionLine() {
   const message = useMapFeedback((s) => s.message);
   useMessageLife();
   const notice = useActionLine((s) => s.notice);
+  const noticeOptions = useActionLine((s) => s.noticeOptions);
   const noticeCount = useActionLine((s) => s.noticeCount);
   const hint = useActionLine((s) => s.hint);
   const setNotice = useActionLine((s) => s.setNotice);
@@ -137,9 +138,10 @@ function ActionLine() {
     if (notice === null) return;
     const feedback = useMapFeedback.getState();
     if (feedback.message !== null) feedback.clear(feedback.message.id);
+    if (noticeOptions.kept === true) return;
     const timer = setTimeout(() => setNotice(null), messageDuration(notice));
     return () => clearTimeout(timer);
-  }, [notice, noticeCount, setNotice]);
+  }, [notice, noticeOptions, noticeCount, setNotice]);
   const { asked } = useOrderQuestions();
   const askedId = asked?.id;
   // What the last act did is old once the person asks a friend.
@@ -183,7 +185,8 @@ function ActionLine() {
   const tells = friends === null && (told?.read === true ? notice === null && hint === null : told !== null);
   const whole = !shown && (tells ? told?.whole === true : friends?.whole === true);
   // The story reads out the same act while it is on screen.
-  const spoken = friends === null ? said !== null : stop !== undefined || !shown;
+  const heard = said === notice && noticeOptions.spoken === true;
+  const spoken = friends === null ? said !== null && !heard : stop !== undefined || !shown;
   if (walk !== null) {
     return (
       <div className={styles.actionLine}>

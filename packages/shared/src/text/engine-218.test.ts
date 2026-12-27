@@ -272,7 +272,7 @@ describe('osrlib 2.18.0 feed lines', () => {
       );
       expect(describeEvent(roll, ctx)).toMatchObject({
         text: 'Goblin 2 and Goblin 1 win initiative.',
-        detail: 'Goblin 1 rolled 3. Goblin 2 rolled 4.',
+        detail: 'Goblin 2 rolled 4. Goblin 1 rolled 3.',
       });
       expect(describeRoll(roll, ctx)?.label).toBe('Initiative against Goblin 2 and Goblin 1');
       // On a grid, the event lists the creatures.
@@ -328,7 +328,7 @@ describe('osrlib 2.18.0 feed lines', () => {
         const ctx = pair(first, second);
         expect(describeEvent(roll, ctx)).toMatchObject({
           text: 'The second group of goblins and the first group of goblins win initiative.',
-          detail: 'The first group of goblins rolled 3. The second group of goblins rolled 4.',
+          detail: 'The second group of goblins rolled 4. The first group of goblins rolled 3.',
         });
         expect(describeRoll(roll, ctx)?.label).toBe(
           'Initiative against the second group of goblins and the first group of goblins',
@@ -344,13 +344,13 @@ describe('osrlib 2.18.0 feed lines', () => {
           ...ctx.groups,
         };
         const entry = (id: string, total: number) => ({ key: id, rolls: [total], modifier: 0, total });
-        const detail = (...entries: object[]) =>
+        const detail = (...entries: { key: string }[]) =>
           describeEvent(
             event(
               initiative({
                 mode: 'individual',
                 winner: undefined,
-                order: ['group-0006'],
+                order: entries.map(({ key }) => key),
                 fixed: [],
                 entries,
               }),
@@ -383,13 +383,13 @@ describe('osrlib 2.18.0 feed lines', () => {
         const ctx = pair({ count: 0, size: 1 }, { count: 1, size: 1 });
         delete ctx.monsters['monster-0022'];
         expect(describeEvent(roll, ctx).detail).toBe(
-          'The first group of goblins rolled 3. The second group of goblins rolled 4.',
+          'The second group of goblins rolled 4. The first group of goblins rolled 3.',
         );
       });
 
       it('leaves a group of several and a lone goblin as they read', () => {
         expect(describeEvent(roll, pair({ count: 2, size: 2 }, { count: 1, size: 1 })).detail).toBe(
-          'The goblins rolled 3. The goblin rolled 4.',
+          'The goblin rolled 4. The goblins rolled 3.',
         );
       });
 

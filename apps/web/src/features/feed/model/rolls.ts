@@ -6,6 +6,7 @@ import type { GameEntry, Seat } from '@bxvtt/shared/protocol';
 import {
   advanceGroupCounts,
   describeRoll,
+  type DetailLine,
   entryGroupCounts,
   extendContextWithEntryNames,
   type RollOwner,
@@ -21,6 +22,8 @@ export type RollsWhose = 'everyone' | 'yours';
 /** One engine roll row, with a key that is stable across renders. */
 export interface EngineRoll extends RollRow {
   key: string;
+  /** The lines of the combatants who aren't the reader's, when "Yours" lists `detailLines` apart from them. */
+  otherLines?: readonly DetailLine[];
 }
 
 /**
@@ -86,6 +89,17 @@ export function isReadersRoll(owner: RollOwner, reader: RollReader): boolean {
   return seat.user_id === reader.userId;
 }
 
+/** An initiative roll with the lines of the reader's own combatants apart from the others. Any other roll stays as it is. */
+function readersFirst(roll: EngineRoll, reader: RollReader): EngineRoll {
+  if (roll.owner.kind !== 'initiative' || roll.detailLines === undefined) return roll;
+  const own = ({ id }: DetailLine) => isReadersRoll({ kind: 'creature', id }, reader);
+  return {
+    ...roll,
+    detailLines: roll.detailLines.filter(own),
+    otherLines: roll.detailLines.filter((line) => !own(line)),
+  };
+}
+
 /**
  * A function that lists the engine rolls of a game entry for one reader, narrowed to the reader's for "Yours". It
  * works out each entry once, so the feed can call it on every render.
@@ -106,7 +120,10 @@ export function rollLister(
     let rolls = cache.get(entry);
     if (rolls === undefined) {
       const all = engineRolls(entry, ctx, lens);
-      rolls = whose === 'yours' ? all.filter((roll) => isReadersRoll(roll.owner, reader)) : all;
+      rolls =
+        whose === 'yours'
+          ? all.filter((roll) => isReadersRoll(roll.owner, reader)).map((roll) => readersFirst(roll, reader))
+          : all;
       cache.set(entry, rolls);
     }
     return rolls;

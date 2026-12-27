@@ -743,6 +743,23 @@ describe('starting a round with someone undecided', () => {
     ).toBeInTheDocument();
   });
 
+  it("counts the starter's own undecided members among the losses, and names only the others", async () => {
+    const dialog = await questionOf(
+      declareOf('player', ({ table, game, user }) => {
+        const sam = table?.members.find((member) => member.name === 'Sam');
+        if (!table || !game || !sam) throw new Error('The fixture has no declare step.');
+        table.settings.party_control = 'anyone';
+        table.members.push({ ...sam, user_id: 'usr_theo', name: 'Theo' });
+        for (const seat of game.seats) seat.user_id = seat.name === 'Osric' ? 'usr_theo' : user.id;
+      }),
+    );
+    expect(
+      dialog.getByText(
+        "Theo hasn't finished giving orders. Brenna, Wren, Osric, and Tamsin won't get to make a fighting withdrawal or retreat this round.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   /** A declare step in which only Osric has something to declare, and nobody plays him. */
   function unplayed(people: 'alone' | 'friends') {
     return declareOf('player', ({ table, game, tactical }) => {
@@ -827,12 +844,15 @@ describe('starting a round with someone undecided', () => {
     expect(api.openTacticalRound).not.toHaveBeenCalled();
   });
 
-  it('asks a player only about the members of other people', async () => {
-    const { user } = declareOf('player');
+  it('asks a player nothing while only their own members are undecided', async () => {
+    const { user, api } = declareOf('player', ({ tactical }) => {
+      if (!tactical?.options) throw new Error('The fixture has no declare step.');
+      tactical.declarations = Object.fromEntries(
+        ['character-0003', 'character-0004'].map((id) => [id, { character_id: id, reversed: false }]),
+      );
+    });
     await user.click(screen.getByRole('button', { name: /^Start round 1/ }));
-    const dialog = await screen.findByRole('alertdialog', { name: 'Start round 1?' });
-    const text = dialog.textContent ?? '';
-    expect(text).toMatch(/Osric|Tamsin/);
-    expect(text).not.toMatch(/Brenna|Wren/);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(api.openTacticalRound).toHaveBeenCalledTimes(1);
   });
 });

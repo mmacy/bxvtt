@@ -245,10 +245,10 @@ export function TacticalActions() {
   };
   const startRound = () => {
     if (!between || !ready || unavailable || startReason !== null || busy) return;
-    // C1 names the other people who are undecided about a member with something to declare.
+    // C1 asks while another person is undecided about a member with something to declare.
     askOrRun(
       (at) =>
-        at.view.round_open || roundToShow(at.view) !== round || at.undecided.members.length === 0
+        at.view.round_open || roundToShow(at.view) !== round || !at.undecided.others
           ? null
           : confirm.startRound(round, at.undecided),
       async () => {

@@ -21,8 +21,8 @@ interface TacticalUiState {
   /** Shows a refusal, or clears it as a command goes out. Either way the last command's result is over. */
   setRefusal: (text: string | null) => void;
   /**
-   * What **Act last** did, for the folded battle sheet, or `null`. The sheet says it only once `said` is set,
-   * because the order strip doesn't show the member's new place (see {@link useDelayResult}).
+   * What **Act last** did, or `null`. The line above the action bar says it only once `said` is set, because the order
+   * strip doesn't show the member's new place (see {@link useDelayResult}).
    */
   result: { memberId: string; text: string; said: boolean } | null;
   setResult: (result: { memberId: string; text: string } | null) => void;

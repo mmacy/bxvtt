@@ -19,7 +19,7 @@ import {
 } from './context';
 import { describeEvent, rollersAudience } from './events';
 import { classLabel, saveVersus } from './labels';
-import type { GameEvent, LooseEvent } from './types';
+import type { DetailLine, GameEvent, LooseEvent } from './types';
 
 /** Whose roll an engine roll is, for the "Yours" filter. */
 export type RollOwner =
@@ -38,6 +38,8 @@ export interface RollRow {
   badge?: string;
   /** The dice behind it, the event's detail line, or `undefined` when the reader has no numbers. */
   detail?: string;
+  /** The sentences of `detail`, one for each combatant, for a roll of individual initiative. */
+  detailLines?: readonly DetailLine[];
   /** The d20's face, for an attack or a saving throw with a roll the reader can see. */
   d20?: number;
   owner: RollOwner;
@@ -88,11 +90,12 @@ function num(event: GameEvent | LooseEvent, field: string): number | undefined {
  * @param ctx - The text context, with the entry's names.
  */
 export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): RollRow | null {
-  const detail = describeEvent(event, ctx).detail;
+  const { detail, detailLines } = describeEvent(event, ctx);
   const refereeOnly = (event as { visibility?: string }).visibility === 'referee';
-  const row = (fields: Omit<RollRow, 'refereeOnly' | 'eventType' | 'detail'>): RollRow => ({
+  const row = (fields: Omit<RollRow, 'refereeOnly' | 'eventType' | 'detail' | 'detailLines'>): RollRow => ({
     ...fields,
     ...(detail === undefined ? {} : { detail }),
+    ...(detailLines === undefined ? {} : { detailLines }),
     refereeOnly,
     eventType: event.event_type,
   });

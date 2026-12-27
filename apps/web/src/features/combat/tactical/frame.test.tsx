@@ -2,10 +2,12 @@ import type { TacticalView } from '@bxvtt/shared/bxapi';
 import { osrlibDefaultRuleset } from '@bxvtt/shared/protocol';
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ShortcutLayer, useRefereeState, usePreferences, useTableUi } from '@/app';
+import { ShortcutLayer, useActionLine, useRefereeState, usePreferences, useTableUi } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { ActionBar } from '@/ui';
+import { StoryProvider } from '@/features/feed/StoryState';
+import { ShellActionBar } from '@/features/table/ShellActionBar';
 import { BattleKeys } from './BattleKeys';
 import { BattleSheet } from './BattleSheet';
 import { BattleTab } from './BattleTab';
@@ -607,12 +609,19 @@ describe('the result of acting last, on a phone', () => {
     view.order = [...new Set(others)].filter((id) => id !== 'character-0001').slice(0, places - 1);
     while (view.order.length < places - 1) view.order.push(`monster-00${50 + view.order.length}`);
     view.order.push('character-0001');
+    // Wren, second in the order, has a target in reach.
+    const { turns = {} } = snapshot.tactical ?? {};
+    const [wren, tamsin] = [turns['character-0002'], turns['character-0004']];
+    if (wren && tamsin) wren.attacks = tamsin.attacks;
     actingAlone(snapshot, view.order.slice(acting, acting + 1));
     view.delayed = ['character-0001'];
     renderWithTable(
       <>
         <OrderStrip view={view} referee={null} />
         <BattleSheet />
+        <StoryProvider visible>
+          <ShellActionBar />
+        </StoryProvider>
       </>,
       { snapshot },
     );
@@ -620,31 +629,55 @@ describe('the result of acting last, on a phone', () => {
     return within(screen.getByRole('region', { name: 'Battle' }));
   }
 
-  it("peeks with whom the member follows for 5 seconds when the strip doesn't show the new place", () => {
+  /** The line above the bar. */
+  const notice = () => {
+    const line = document.querySelector('[data-status-line]');
+    if (!(line instanceof HTMLElement)) throw new Error('There is no line above the bar.');
+    return line;
+  };
+
+  it("says above the bar whom the member follows for 5 seconds when the strip doesn't show the new place", () => {
     const sheet = delayed(8);
-    expect(sheet.getByText(FOLLOWS)).toBeInTheDocument();
+    expect(notice()).toHaveTextContent(FOLLOWS);
+    // The board's own announcement says it, so the line isn't read out a second time.
+    expect(within(notice()).getByRole('status')).toBeEmptyDOMElement();
+    // The folded sheet keeps its line for the turn.
+    expect(sheet.getByText('Waiting for Ruth (Osric).')).toBeInTheDocument();
     // The selection moves on to the next member by itself, which is no command.
     act(() => useTacticalUi.getState().setSelected('character-0002'));
     act(() => void vi.advanceTimersByTime(4900));
-    expect(sheet.getByText(FOLLOWS)).toBeInTheDocument();
+    expect(notice()).toHaveTextContent(FOLLOWS);
     act(() => void vi.advanceTimersByTime(200));
-    expect(sheet.queryByText(FOLLOWS)).not.toBeInTheDocument();
-    expect(sheet.getByText('Waiting for Ruth (Osric).')).toBeInTheDocument();
+    expect(notice()).toHaveTextContent(/^$/);
   });
 
-  it('gives the line back at the next command', () => {
-    const sheet = delayed(8);
+  it('shows what an attack costs while the notice is up', () => {
+    const sheet = delayed(8, 1);
+    act(() => useTacticalUi.getState().setSelected('character-0002'));
+    expect(notice()).toHaveTextContent(FOLLOWS);
+    expect(sheet.getByText('Attacking ends the turn.')).toBeInTheDocument();
+  });
+
+  it('takes the notice away at the next command, and leaves a newer one', () => {
+    delayed(8);
     act(() => useTacticalUi.getState().setRefusal(null));
-    expect(sheet.queryByText(FOLLOWS)).not.toBeInTheDocument();
+    expect(screen.queryByText(FOLLOWS)).not.toBeInTheDocument();
+    act(() => useTacticalUi.getState().setResult({ memberId: 'character-0001', text: FOLLOWS }));
+    expect(notice()).toHaveTextContent(FOLLOWS);
+    act(() => useActionLine.getState().setNotice('Sam acted first.'));
+    act(() => useTacticalUi.getState().setRefusal(null));
+    expect(notice()).toHaveTextContent('Sam acted first.');
   });
 
   it('says nothing when the strip shows the whole new place', () => {
-    expect(delayed(3).queryByText(FOLLOWS)).not.toBeInTheDocument();
+    delayed(3);
+    expect(screen.queryByText(FOLLOWS)).not.toBeInTheDocument();
   });
 
   it('says nothing when the strip scrolls and ends at the new place', () => {
     // The strip can't scroll far enough to put the fourth of 5 places in the middle, so its end is in view.
-    expect(delayed(5, 3).queryByText(FOLLOWS)).not.toBeInTheDocument();
+    delayed(5, 3);
+    expect(screen.queryByText(FOLLOWS)).not.toBeInTheDocument();
   });
 });
 

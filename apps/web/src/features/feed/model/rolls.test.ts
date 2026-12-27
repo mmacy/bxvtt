@@ -166,7 +166,7 @@ describe('the engine rolls of an entry', () => {
     const [roll] = engineRolls(entry, base, false);
     expect(roll?.label).toBe('Initiative against the second group of goblins and the first group of goblins');
     expect(roll?.detail).toMatch(
-      /The first group of goblins rolled 4\. The second group of goblins rolled 5\.$/,
+      /^The second group of goblins rolled 5\. The first group of goblins rolled 4\./,
     );
     const lines = narrateEntry(entry, base, { lens: false }).items.flatMap((item) =>
       item.kind === 'line' ? [item.line.detail] : [],
@@ -273,6 +273,32 @@ describe('the Rolls filter', () => {
     expect(rollLister(ctx, false, 'yours', reader(SAM))(fight).map((roll) => roll.label)).toEqual([
       "Flarg's attack on Goblin 1",
     ]);
+  });
+
+  it("puts the reader's members before the others in an initiative roll, each in the order of initiative", () => {
+    const total = (key: string, value: number) => ({ key, rolls: [value], modifier: 0, total: value });
+    const initiative = round([
+      {
+        event_type: 'tactical_initiative_rolled',
+        code: 'combat.initiative.rolled',
+        visibility: 'player',
+        mode: 'individual',
+        entries: [total('character-0001', 2), total('character-0002', 3), total('monster-0001', 6)],
+        order: ['monster-0001', 'character-0002', 'character-0001'],
+        fixed: [],
+        unseen: [],
+      },
+    ]);
+    const flarg = { id: 'character-0001', text: 'Flarg rolled 2.' };
+    const mazpar = { id: 'character-0002', text: 'Mazpar rolled 3.' };
+    const goblin = { id: 'monster-0001', text: 'Goblin 1 rolled 6.' };
+    const [everyone] = rollLister(ctx, false, 'everyone', reader(SAM))(initiative);
+    expect(everyone?.detailLines).toEqual([goblin, mazpar, flarg]);
+    expect(everyone?.otherLines).toBeUndefined();
+    const [sams] = rollLister(ctx, false, 'yours', reader(SAM))(initiative);
+    expect([sams?.detailLines, sams?.otherLines]).toEqual([[flarg], [goblin, mazpar]]);
+    const [ruths] = rollLister(ctx, true, 'yours', reader(RUTH, true))(initiative);
+    expect([ruths?.detailLines, ruths?.otherLines]).toEqual([[goblin], [mazpar, flarg]]);
   });
 
   it("searches a roll's label and detail", () => {

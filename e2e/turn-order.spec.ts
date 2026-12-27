@@ -268,7 +268,7 @@ test('a delayed turn comes back as acting, and a member who has moved can only e
   await expect(delay).toHaveAccessibleDescription(`${mover} has spent movement this turn.`);
 });
 
-test('on a phone, the battle sheet says whom a member follows when the strip has no room for the place', async ({
+test('on a phone, the line above the bar says whom a member follows when the strip has no room for the place', async ({
   crew,
 }) => {
   const table = await corridorTable(crew, 5);
@@ -279,9 +279,10 @@ test('on a phone, the battle sheet says whom a member follows when the strip has
   await page.setViewportSize({ width: 390, height: 844 });
   const sheet = page.getByRole('region', { name: 'Battle' });
   await page.getByRole('button', { name: /^Act last/ }).click();
-  const follows = sheet.getByText(new RegExp(`^${first} follows .+ in the order\\.$`));
-  // The turns of the monsters who act next play before the sheet has a line again.
+  const words = new RegExp(`^${first} follows .+ in the order\\.$`);
+  const follows = page.locator('[data-status-line]').getByText(words);
   await expect(follows).toBeVisible({ timeout: 30_000 });
+  await expect(sheet.getByText(words)).toHaveCount(0);
   await expect(place(page, first)).not.toBeInViewport({ ratio: 1 });
   await expect(follows).toHaveCount(0, { timeout: 7_000 });
 });
