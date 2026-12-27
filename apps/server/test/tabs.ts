@@ -96,6 +96,13 @@ export class Tab {
     });
   }
 
+  /** The same page on a new connection, after the old one dropped. It remembers when its person last did something. */
+  async reconnected(server: TestServer, user: TestUser, tableId: string): Promise<Tab> {
+    const tab = await Tab.open(server, user, tableId, this.busy);
+    tab.inputAt = this.inputAt;
+    return tab;
+  }
+
   /** Sends a heartbeat and waits for the answer, so the server has read what the tab said. */
   async beat(): Promise<void> {
     if (this.busy) this.inputAt = clock.now();

@@ -10,6 +10,7 @@ import { conditionLabel } from '@bxvtt/shared/text';
 import { BattleBody, BattleHeading } from './BattleTab';
 import { CONFUSED } from '../confusion';
 import { isConfused } from '../people';
+import { useFriendOrders } from './friendOrders';
 import { useFrame } from './frame';
 import { usePartyInPhases, useUndirectedTurn } from './frameHooks';
 import {
@@ -94,7 +95,10 @@ function useSheetState(): void {
   const mine = useMyCombatants();
   const people = useShownPeople();
   const setExpanded = useFrame((s) => s.setSheetExpanded);
-  const myTurn = view !== null && view.round_open && view.acting.some((id) => mine.includes(id));
+  const { isLent } = useFriendOrders();
+  // It's still the person's turn while a friend gives the orders, so the sheet stays put when those come back.
+  const myTurn =
+    view !== null && view.round_open && view.acting.some((id) => mine.includes(id) || isLent(id));
   const toDeclare =
     view !== null &&
     !view.round_open &&

@@ -107,7 +107,8 @@ export type ReportedActivity = z.infer<typeof ReportedActivity>;
  * Orders for one member of a friend who is away cover all of that friend's members. The server adds them to the orders
  * that the person has, and leaves out each member whom the person may not stand in for or whose orders someone else has.
  * `take_over_from` names the person whom the sender takes the orders over from. When someone else took them over before,
- * the orders stay with that person.
+ * the orders stay with that person. A player who sends it with a member of their own has all their own members back, from
+ * whoever has them. That also ends the time that they stepped away and the round's long wait for those members.
  */
 export const ClientActivityMessage = z.strictObject({
   type: z.literal('activity'),

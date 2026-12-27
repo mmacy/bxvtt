@@ -18,7 +18,7 @@ export interface PickMember {
 export function usePickMember(): PickMember {
   const view = useTacticalView();
   const mine = useMyCombatants();
-  const { mayTake } = useFriendOrders();
+  const { mayTake, mayTakeBack } = useFriendOrders();
   const selected = useTacticalUi((s) => s.selected);
   const setSelected = useTacticalUi((s) => s.setSelected);
   const toggleCard = useTacticalUi((s) => s.toggleCard);
@@ -26,9 +26,9 @@ export function usePickMember(): PickMember {
     (id: string) => {
       if (view === null || !view.round_open || id === selected) return false;
       if (!view.acting.some((one) => mine.includes(one))) return false;
-      return !(view.acting.includes(id) && (mine.includes(id) || mayTake(id)));
+      return !(view.acting.includes(id) && (mine.includes(id) || mayTake(id) || mayTakeBack(id)));
     },
-    [view, mine, mayTake, selected],
+    [view, mine, mayTake, mayTakeBack, selected],
   );
   const pickMember = useCallback(
     (id: string) => {

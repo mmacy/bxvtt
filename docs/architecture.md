@@ -273,7 +273,7 @@ A game with no referee continues when someone leaves the screen. While a person 
 
 | Reason | Begins | Ends |
 | --- | --- | --- |
-| They stepped away | When they send `PUT /api/tables/{table_id}/away` with `away: true` | When they send it with `away: false` |
+| They stepped away | When they send `PUT /api/tables/{table_id}/away` with `away: true` | When they send `away: false` or select **Take over** on a turn for one of their characters |
 | Their browser is gone | 30 seconds after the server last heard from any of their browsers | When a browser of theirs connects or answers, or they send an order |
 | They stop giving input while another player waits for them | After 1 minute without input on their turn on a grid with individual initiative, or 2 minutes for other waits | When a tab reports new input or they send an order |
 
@@ -290,7 +290,11 @@ The server checks for these waits while another player is present.
 
 When several people do nothing, the server marks the one who has been idle longest first and leaves one person present. A person who is the only member of a game is never away.
 
-The five-minute limit applies even if the player still gives input. After a round waits five minutes for a character, anyone present can give that character's orders until the round ends. The player can still give orders. On a grid, each action restarts the wait unless the character has already reached the limit. Without a map, the wait stops if everyone present still has to declare. Once anyone can give orders for that character, a delay or a change of player doesn't revoke that permission. The limit applies only to that round. The request below to declare `hold` still skips characters whose players are present.
+If the round waits five minutes for your character, anyone present can give that character's orders for the rest of the round. Moving the pointer or pressing a key doesn't restart the wait. That permission lasts even if you delay the turn or give the character to another player.
+
+On a grid, each action restarts your character's wait until the wait reaches five minutes. If a friend gives your character's orders, you can select **Take over** on that character's turn. The server then restarts the wait for all your characters.
+
+Without a map, the server counts the wait only while at least one player present has finished declaring. When the server declares `hold` for absent players, it skips characters whose players are present.
 
 Someone who stands in may give any order the player could give, including one that gives away items from the character's pack. They can't give the character to someone, take it, remove a member from the party, leave a member behind, take control of a companion, or dismiss a retainer. A person who stepped away gives only their own characters' orders until they come back, and can't take a character that has no player.
 
@@ -323,9 +327,12 @@ A notice ends when the person's browser says so, when the connection that opened
 
 - If your friend is away, you give orders for every party member they play. If a member has no player or the [five-minute wait](#people-who-are-away) lets you stand in for a player who is here, you take only that member's orders.
 - Your browser shows you the member's choices. Other players who may stand in see your name and **Take over**. A takeover request names the current holder in `take_over_from`. If two players try to take over from you, the server accepts the first request.
-- You give orders until the battle ends, your friend returns, you go away or leave the game, or someone takes over. If you lose your connection, the server allows up to 10 seconds from the last renewal. Someone else can take over during that time.
+- During a round, your friend sees your name and the acting character's card. Only you see the choices on that card. If your friend goes idle, their browser reports the next keystroke, click, tap, or pointer movement to the server. Moving the pointer can bring your friend back before they click. Their browser ignores input on the choices for one second after the orders return (`RETURN_MS` in `friendOrders.ts`).
+- Between rounds, your friend can still see what their characters can declare. If your friend goes idle, their browser disables those choices until one second after they return.
+- If your friend selects **Step away** or the round waits five minutes for a character, moving the pointer or pressing a key leaves you in charge. Your friend can select **Take over** on that character's turn. Their browser sends an `orders` activity with the character's ID and your user ID in `take_over_from`. The server marks your friend as present and returns all their characters' orders. It restarts each character's five-minute wait.
+- You give orders until the battle ends, your friend returns, you go away or leave the game, or someone takes over. If you lose your connection, you have up to 10 seconds from the last renewal to reconnect. Another player can take over sooner. When your browser detects the loss, it shows **Reconnecting** and disables orders on the grid until it receives a new snapshot.
 - When you stand in for a friend, the server counts [your idle time](#people-who-are-away) while the round waits for that character. If another player takes over, the server starts a new count for that player.
-- If you're the only person here who can stand in, your browser takes the orders automatically. If you're the only person in the game, it sends nothing.
+- If you're the only player who can stand in for an absent friend, your browser requests the orders automatically on your friend's turn. If you're idle, it sends the request as soon as you return, and it ignores input on the choices for one second after your return. You see the choices when the server confirms the request. If your friend is present and the round waits five minutes for their character, select **Give orders**. If you play alone, you see the choices without a request.
 - Between rounds, anyone who can stand in for your friend can change a member's declaration, even when you have the orders.
 - When you choose a guard against a gaze in the turn panel, your browser sends `PUT /api/tables/{t}/game/tactical/guards/{member_id}`. Your browser includes the `revision` and `round` you see on screen. The server refuses a choice from another battle or round. The guard takes effect next round. The server declares it each round even if you close the browser. If `bxapi` accepts your declaration only without the guard, the server removes the guard before it sends the state to anyone. To stop using the guard, choose **No guard** or clear the declaration. The server forgets the choice when the battle ends or you restore a save.
 - The browser uses the notice to decide who sees the choices (`apps/web/src/features/combat/tactical/friendOrders.ts`). The server still accepts orders from anyone who passes `checkMayOrder`. Once an order changes the game, the server refuses a second order for the old revision with `revision_conflict`.

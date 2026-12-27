@@ -2,9 +2,10 @@
  * The orders of a friend who is away, in a battle on a grid with no referee: one person at a time has them, everyone sees
  * who that is, and a person who is the only one here has them without a press.
  */
-import type { Page } from '@playwright/test';
+import type { Page, WebSocketRoute } from '@playwright/test';
+import { boardOf } from './support/combat';
 import { expect, test, type Actor, type Crew } from './support/fixtures';
-import { meetTheGoblins, openGame, startGameWithNoReferee } from './support/game';
+import { gameInThePriory, meetTheGoblins, openGame, startGameWithNoReferee } from './support/game';
 import { screenshot } from './support/referee';
 import { enterDungeon, send } from './support/table';
 
@@ -115,7 +116,7 @@ test('one person at a time gives the orders of a friend who is away', async ({ c
   // Ana has the orders of Cy's other members too.
   const second = await untilCys(first.id);
   await expect(end(ana.page, second.name)).toBeVisible({ timeout: 60_000 });
-  await end(ana.page, second.name).focus();
+  await boardOf(ana.page).focus();
   await button(ben.page, 'Take over').click();
   await expect(end(ben.page, second.name)).toBeFocused();
   await expect(bar(ana.page).getByText(`Waiting for Ben (${second.name}).`)).toBeVisible();
@@ -170,4 +171,43 @@ test('two people who press together see the same name', async ({ crew }) => {
   const [taker, other] = (await has(ana)) ? [ana, ben] : [ben, ana];
   await expect(bar(other.page).getByText(`Waiting for ${taker.name} (${first.name}).`)).toBeVisible();
   await expect(button(other.page, 'Take over')).toBeVisible();
+});
+
+test('a person alone has no choices while the connection is lost, and has them again as soon as it is back', async ({
+  crew,
+}) => {
+  const ana = await crew.person('Ana');
+  const { client, page } = ana;
+  const { tableId } = await gameInThePriory({ starter: ana, seed: SEED, grid: 'default' });
+  await meetTheGoblins(client, tableId);
+  await send(client, tableId, { command_type: 'engage_battle' });
+  await client.openTacticalRound(tableId);
+  let lost = false;
+  let connection: WebSocketRoute | null = null;
+  await page.routeWebSocket(/\/ws$/, (socket) => {
+    if (lost) {
+      void socket.close({ code: 4000 });
+      return;
+    }
+    connection = socket;
+    socket.connectToServer();
+  });
+  await openGame(page, tableId);
+  const ends = button(page, /^End .*'s turn$/).first();
+  await expect(ends).toBeEnabled({ timeout: 30_000 });
+  const { revision } = await client.getGame(tableId);
+
+  lost = true;
+  await (connection as WebSocketRoute | null)?.close({ code: 4000 });
+  await expect(page.getByText('Reconnecting', { exact: true })).toBeVisible();
+  await expect(ends).toBeDisabled();
+  await page.keyboard.press('e');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await screenshot(page, 'grid-reconnecting-1440');
+
+  lost = false;
+  await expect(page.getByText('Reconnecting', { exact: true })).toHaveCount(0, { timeout: 20_000 });
+  // No second passes, because no friend had the orders.
+  await expect(ends).toBeEnabled({ timeout: 500 });
+  expect((await client.getGame(tableId)).revision).toBe(revision);
 });
