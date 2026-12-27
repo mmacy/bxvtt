@@ -28,6 +28,7 @@ import {
   type Pick,
 } from './pick';
 import { heldGame, useFrame } from './frame';
+import { useReturnState } from './friendOrders';
 import { useTacticalUi } from './state';
 import { partyIdsOf } from './usePlayback';
 
@@ -133,11 +134,14 @@ export function usePartyIds(): ReadonlySet<string> {
 
 /** The game and its turns when they can be sent from, or `null`, such as while the board still plays the turn before. */
 export function currentTurns(store: TableStore): { game: GameState; turns: TacticalState['turns'] } | null {
-  const { game, tactical } = store.getState();
+  const { game, tactical, status } = store.getState();
+  // The orders can have gone to someone else since the connection was lost.
+  if (status !== 'open') return null;
   // A state older than the game's is not one to send from.
   if (tactical === null || game === null || tactical.revision < game.revision) return null;
   // Nor is one whose turn the board has yet to reach.
   if (heldGame(useFrame.getState().before, game) !== null) return null;
+  if (useReturnState.getState().returning) return null;
   return { game, turns: tactical.turns };
 }
 

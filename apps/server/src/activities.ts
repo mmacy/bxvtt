@@ -11,7 +11,7 @@ import type {
   WalkActivity,
   WalkStep,
 } from '@bxvtt/shared/protocol';
-import { membersTakenWith } from '@bxvtt/shared/protocol';
+import { membersOrderedBy, membersTakenWith } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
 import { rateLimited } from './auth';
 import { ApiError } from './errors';
@@ -186,7 +186,8 @@ export class ActivityService {
    * @param connection - The connection that reports it.
    * @param activity - The place or the orders, or `null` when the person closed the place or their walk is over. It ends
    *   only a place that the same connection opened, or a walk from the same browser.
-   * @param takeOverFrom - The person whom the orders come from, when someone else has them.
+   * @param takeOverFrom - The person whom the orders come from, when someone else has them. A player who names someone has
+   *   the orders of all their own members back.
    */
   report(connection: Connection, activity: ReportedActivity | null, takeOverFrom?: string): void {
     const { tableId, userId, socket, signInId } = connection;
@@ -200,7 +201,10 @@ export class ActivityService {
     }
     this.ctx.away.update(tableId);
     const live = this.ctx.game.held(tableId);
-    if (live === null || this.ctx.away.isAway(tableId, userId)) return;
+    if (live === null) return;
+    if (activity.kind === 'orders' && takeOverFrom !== undefined && this.isForBattle(live, activity))
+      this.takeBack(live, userId, activity.character_ids);
+    if (this.ctx.away.isAway(tableId, userId)) return;
     if (activity.kind === 'orders') {
       if (this.isForBattle(live, activity))
         this.takeOrders(live, connection, activity.character_ids, takeOverFrom);
@@ -231,6 +235,17 @@ export class ActivityService {
       this.keepOrders(tableId, takeOverFrom, (id) => !mine.includes(id));
     const activity: OrdersActivity = { kind: 'orders', character_ids: mine };
     this.set(live, userId, { activity, walkId: null, socket: null, signInId });
+  }
+
+  /**
+   * Gives a player the orders of their own members back, from whoever has them, when they ask for one of those members.
+   * Input alone doesn't, once the round has waited long for the member or after the player stepped away.
+   */
+  private takeBack(live: LiveGame, userId: string, memberIds: readonly string[]): void {
+    const { view, seats } = ordersQuestion(this.ctx, live, { id: userId });
+    const own = membersOrderedBy(view, seats, userId);
+    if (!memberIds.some((id) => own.includes(id))) return;
+    this.ctx.away.tookBack(live.tableId, userId, own);
   }
 
   /**
