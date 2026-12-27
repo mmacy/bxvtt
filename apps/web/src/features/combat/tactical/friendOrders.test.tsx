@@ -231,6 +231,20 @@ describe('on the turn of a friend who is away', () => {
     expect(choices('Osric')).toBe(true);
   });
 
+  it('asks by itself as soon as you are back, and not while you are idle, when the server takes no orders from you', () => {
+    vi.useFakeTimers();
+    const { snapshot, data, sam } = fixture([OSRIC]);
+    const idle = { user_id: sam, since: '2026-12-26T10:00:00Z', stepped_away: false };
+    const { say, sendActivity } = show(snapshot, { ...data, online: [sam], away: [...data.away, idle] });
+    vi.advanceTimersByTime(4000);
+    expect(sendActivity).not.toHaveBeenCalled();
+    expect(button(/^(End .*|Give orders|Take over)$/)).toBeNull();
+    say({ away: data.away });
+    expect(sendActivity.mock.calls).toEqual([[asked(OSRIC)]]);
+    say({ activities: [orders(sam, OSRIC)] });
+    expect(choices('Osric')).toBe(true);
+  });
+
   it('sends nothing for a person who plays alone', () => {
     const { snapshot, data, sam } = fixture([OSRIC]);
     if (snapshot.table)

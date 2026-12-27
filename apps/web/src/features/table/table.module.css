@@ -496,9 +496,14 @@
     min-height: calc(2 * var(--text-sm) * var(--leading-snug) + var(--space-1));
   }
 
-  /* The open battle board has every control of the round, so a phone gives the empty bar's height to the board. */
+  /*
+   * The open battle board has every control of the round, so a phone gives the empty bar's height to the board. A bar that
+   * says whom the round waits for isn't empty.
+   */
   .actions:not([data-caller])
-    > :has(> [role='toolbar']):not(:has([role='toolbar'] button:not([data-action-bar-more]))) {
+    > :has(> [role='toolbar']):not(
+      :has([role='toolbar'] :is(button:not([data-action-bar-more]), [data-action-bar-note]))
+    ) {
     display: none;
   }
 }

@@ -140,11 +140,15 @@ export function useBoardInput({
   const [armed, setArmed] = useState<string | null>(null);
   // The first tap is for one character's turn and one spell or item, so another of either needs a first tap of its own.
   const option = pick?.option;
-  const { member: turnKey } = useTurnKeys();
-  const [tapper, setTapper] = useState({ turnKey, option });
+  const { member: turnKey, side } = useTurnKeys();
+  const [tapper, setTapper] = useState({ turnKey, side, selected, option });
   if (tapper.turnKey !== turnKey || tapper.option !== option) {
-    setTapper({ turnKey, option });
+    setTapper({ turnKey, side, selected, option });
     setArmed(null);
+    // The tip of an earlier turn's tap says "Tap again", which would be a first tap now. A tap on another member selects
+    // them, and its tip stays.
+    if (tapper.side !== side || (tapper.turnKey !== turnKey && tapper.selected === selected))
+      setPointer((was) => (was?.touch ? null : was));
   }
 
   const partyIds = useMemo(

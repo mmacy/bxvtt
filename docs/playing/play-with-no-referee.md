@@ -127,13 +127,15 @@ If your friends have to wait for you, the usual limit is 2 minutes without input
 - With **individual initiative**, the limit is **1 minute** without input on your turn. Time you spend waiting for your turn doesn't count. If you choose **Act last**, you get a full minute when your turn comes around again.
 - With **side initiative**, you have **2 minutes** without input. If the party acts in phases, the wait doesn't start while someone can still act in an earlier phase.
 
-On a grid, select **Give orders** on an absent friend's turn. You give orders for all their characters. If you're the only player here, you get their choices automatically. If your friend is here but the round waits five minutes for one character, **Give orders** applies to that character alone.
+On a grid, select **Give orders** on an absent friend's turn. You give orders for all their characters. If only you can stand in, you get the orders automatically. If your friend is present and the round waits five minutes for one character, **Give orders** applies only to that character.
 
 The same time limits apply on your friend's turns. Your friends see your name and can select **Take over**. The wait for that character starts again when someone takes over. Otherwise, you give orders until your friend returns, you go away or leave the game, or the battle ends. Between rounds, anyone who can stand in can change what your friend's characters declare.
 
-While a friend gives your character's orders during a round, you see your friend's name and your character's card without choices. If the game marks you as away for lack of input, press a key, click, tap, or move the pointer. That input brings you back without giving an order. You can use your choices one second after they return. The same applies when you come back between rounds: your first input declares nothing.
+When a friend takes over during a round, you see their name and your character's card. Your friend sees the choices.
 
-If a friend gives orders for your character after you select **Step away** or the round waits five minutes, select **Take over** on that character's turn. You get all your characters' orders back. Each character's five-minute wait starts again.
+If the game marks you as away for lack of input, press a key, click, tap, or move the pointer. You get your choices back without giving an order. Between rounds, your choices stay on screen. You return without declaring anything. You can use the choices one second after you return.
+
+If a friend takes over after you select **Step away** or the round waits five minutes for your character, select **Take over** on that character's turn. You get all your characters' orders back. Each character's five-minute wait starts again.
 
 An order that a friend gives in your place shows both names in the story, such as "Ana, for Garrick". When you come back, a notice names who gave orders for your characters and what your characters gave away.
 

@@ -46,7 +46,9 @@ export interface FriendOrders {
   asksFor: (memberId: string) => boolean;
   /** Whether the member is the user's own and someone else has their orders. */
   isLent: (memberId: string) => boolean;
-  /** Whether the member is the user's own, and the server counts the user as away until they do something. */
+  /** Whether the server counts the user as away until they do something. */
+  idle: boolean;
+  /** Whether the member is the user's own and the user is `idle`. */
   isIdle: (memberId: string) => boolean;
   /**
    * Whether the user has to ask for the orders of their own member back, because their input alone doesn't end the other
@@ -101,6 +103,7 @@ export function friendOrders(
       return !others.some((id) => id === player || mayStandIn(id, memberId));
     },
     isLent,
+    idle,
     isIdle: (memberId) => idle && playerOf(memberId) === userId,
     mayTakeBack: (memberId) => isLent(memberId) && !idle,
   };
@@ -224,12 +227,13 @@ export function useKeepOrders(): void {
     shown.current = game;
   }, [game]);
   useEffect(() => {
-    if (key === '' || !connected) return;
+    // The server takes no request from someone who is away, so a person who is back asks at once.
+    if (key === '' || !connected || orders.idle) return;
     const renew = () => {
       if (shown.current !== null) store.getState().sendActivity(requestFor(shown.current, key.split(' ')));
     };
     renew();
     const timer = setInterval(renew, RENEW_MS);
     return () => clearInterval(timer);
-  }, [store, key, connected]);
+  }, [store, key, connected, orders.idle]);
 }

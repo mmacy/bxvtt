@@ -488,7 +488,11 @@ export function TacticalActions() {
           />
         </>
       )}
-      {sentence && <span className={styles.barNote}>{sentence}</span>}
+      {sentence && (
+        <span className={styles.barNote} data-action-bar-note="">
+          {sentence}
+        </span>
+      )}
     </>
   );
 }
