@@ -83,6 +83,8 @@ export interface MonsterInfo {
   tableName?: string;
   /** The group the creature belongs to in the player view's encounter, such as `group-0001`. */
   groupId?: string;
+  /** Whether the creature is down at the event the text describes. Missing when nothing says. */
+  down?: boolean;
 }
 
 export interface TextContext {
@@ -179,6 +181,11 @@ export interface TextContext {
    * entry's `rest_in_town`.
    */
   restInTown?: boolean;
+  /**
+   * The members who were dead when the party changed its marching order, whom the line about the new order leaves out.
+   * `describeGameEntry` sets it from the entry's `dead_members`.
+   */
+  deadMembers?: readonly string[];
   /**
    * The `command_type` of the command whose events are being described, for an event that doesn't say who caused it, such
    * as the end of an encounter. `describeGameEntry` sets it from the entry.
@@ -1261,6 +1268,7 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.stance !== undefined) copy.stance = ctx.stance;
   if (ctx.entryRounds !== undefined) copy.entryRounds = ctx.entryRounds;
   if (ctx.restInTown !== undefined) copy.restInTown = ctx.restInTown;
+  if (ctx.deadMembers !== undefined) copy.deadMembers = [...ctx.deadMembers];
   if (ctx.command !== undefined) copy.command = ctx.command;
   return copy;
 }
@@ -1332,6 +1340,23 @@ export interface InitiativeWin {
   monsters: string[];
 }
 
+/** An initiative event's `order`, or an empty list for an entry that was stored without one. */
+export function initiativeOrder(event: object): string[] {
+  const order: unknown[] = 'order' in event && Array.isArray(event.order) ? event.order : [];
+  return order.filter((key): key is string => typeof key === 'string');
+}
+
+/** Whether an initiative event has dice and doesn't say who goes first, as an entry stored without its order. */
+export function rolledWithoutOrder(event: object): boolean {
+  const entries: unknown[] = 'entries' in event && Array.isArray(event.entries) ? event.entries : [];
+  return (
+    initiativeOrder(event).length === 0 &&
+    entries.some(
+      (entry) => typeof entry === 'object' && entry !== null && 'total' in entry && entry.total !== undefined,
+    )
+  );
+}
+
 /** The keys of an initiative event's `order` that rolled, which leaves out the ones with a fixed place. */
 export function initiativeRollers(event: object): string[] {
   const listed: unknown[] = 'fixed' in event && Array.isArray(event.fixed) ? event.fixed : [];
@@ -1340,8 +1365,7 @@ export function initiativeRollers(event: object): string[] {
       typeof entry === 'object' && entry !== null && 'key' in entry ? entry.key : undefined,
     ),
   );
-  const order: unknown[] = 'order' in event && Array.isArray(event.order) ? event.order : [];
-  return order.filter((key): key is string => typeof key === 'string' && !fixed.has(key));
+  return initiativeOrder(event).filter((key) => !fixed.has(key));
 }
 
 /** The last total of a side under side initiative, or `undefined` when the reader's copy has none. */
@@ -1357,10 +1381,12 @@ function sideTotal(event: object, side: 'party' | 'monsters'): number | undefine
  * Who won an `initiative_rolled` or `tactical_initiative_rolled` event's roll, or `null` when a side has nobody who
  * rolled, or when the reader's copy doesn't say.
  *
- * Under side initiative, a player's copy states the `winner`, and the totals of the two sides say it in a referee's,
- * even when a slow weapon puts the monsters first in `order`. Otherwise the first combatant in `order` that rolled
- * decides. A player's copy of a roll on a grid leaves out the monsters the party couldn't see, so it names a winner
- * only when it lists a monster that rolled.
+ * Under side initiative, the totals of the two sides say it. A player's copy that was stored without the monsters' total
+ * can state the `winner` instead. `order` can't say it, because a slow weapon puts the monsters first whoever won, so a
+ * copy with neither names no winner. Under individual initiative, the first combatant in `order` that rolled decides.
+ *
+ * A player's copy of a roll on a grid leaves out the monsters the party couldn't see, so `monsters` can be empty when the
+ * monsters' side rolled.
  *
  * Winning isn't acting first: a group with a fixed place can act before the winners, and surprised monsters that win
  * don't act.
@@ -1375,14 +1401,16 @@ export function initiativeWin(
   const rolled = initiativeRollers(event);
   const party = (key: string) => key === 'party' || isMember(key);
   const monsters = rolled.filter((key) => !party(key));
+  const ours = sideTotal(event, 'party');
+  const theirs = sideTotal(event, 'monsters');
+  if (ours !== undefined && theirs !== undefined)
+    return ours === theirs ? null : { side: ours > theirs ? 'party' : 'monsters', monsters };
   const [first] = rolled;
   if (first === undefined || monsters.length === 0 || monsters.length === rolled.length) return null;
   if ('winner' in event && (event.winner === 'party' || event.winner === 'monsters'))
     return { side: event.winner, monsters };
-  const ours = sideTotal(event, 'party');
-  const theirs = sideTotal(event, 'monsters');
-  const won = ours !== undefined && theirs !== undefined && ours !== theirs ? ours > theirs : party(first);
-  return { side: won ? 'party' : 'monsters', monsters };
+  if ('mode' in event && event.mode === 'side') return null;
+  return { side: party(first) ? 'party' : 'monsters', monsters };
 }
 
 /** True when a string has the form of an ID that osrlib allocates, such as `character-0003`. */

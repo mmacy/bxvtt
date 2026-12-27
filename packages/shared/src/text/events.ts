@@ -36,8 +36,10 @@ import {
   isProperLabel,
   isUnnamedReference,
   idKind,
+  initiativeOrder,
   initiativeRollers,
   initiativeWin,
+  rolledWithoutOrder,
   isPluralGroup,
   definiteItemList,
   itemList,
@@ -84,8 +86,10 @@ import {
   withArticle,
   type Coins,
   type TimeUnitName,
+  ordinal,
 } from './format';
 import { advanceGroupCounts, entryGroupCounts, withGroupCounts, type GroupCounts } from './group-counts';
+import { byId } from './creatures';
 import { removeDashes, humanizeMessage } from './humanize';
 import { namedLevelInDungeon, recordedLevelName } from './places';
 import {
@@ -805,6 +809,8 @@ export function describeEvent(
     visibility,
   };
   if (parts.detail) line.detail = removeDashes(parts.detail);
+  if (parts.detailLines)
+    line.detailLines = parts.detailLines.map(({ id, text }) => ({ id, text: removeDashes(text) }));
   if (parts.refereeDetail) line.refereeDetail = parts.refereeDetail;
   if (parts.importance !== undefined) line.importance = parts.importance;
   if (parts.amount !== undefined) line.amount = parts.amount;
@@ -892,52 +898,159 @@ function withEventGroup(typed: GameEvent | LooseEvent, ctx: TextContext): TextCo
 
 type InitiativeEvent = Extract<GameEvent, { event_type: 'initiative_rolled' | 'tactical_initiative_rolled' }>;
 
-/** The groups that rolled initiative for the monsters. On a grid the event lists creatures, which count for their groups. */
-export function rollersAudience(rollers: readonly string[], ctx: TextContext): Audience {
-  return groupsAudience(
-    rollers.flatMap((key) => (idKind(key) === 'group' ? key : (ctx.monsters[key]?.groupId ?? []))),
-    ctx,
+const ORDINALS = [
+  'first',
+  'second',
+  'third',
+  'fourth',
+  'fifth',
+  'sixth',
+  'seventh',
+  'eighth',
+  'ninth',
+  'tenth',
+];
+
+/**
+ * The one creature alive in a group, by its number, such as "Goblin 2", or `null` when the group has several or none,
+ * or the context can't tell which one it is.
+ */
+function loneCreature(groupId: string, ctx: TextContext): string | null {
+  const group = ctx.groups[groupId];
+  if (group?.count !== 1) return null;
+  const [creature, ...more] = Object.values(ctx.monsters).filter(
+    (monster) => monster.groupId === groupId && monster.down !== true,
   );
+  // In a group that has lost creatures, a creature that nothing says is up can be one of the dead.
+  if (creature === undefined || more.length > 0 || (group.size !== 1 && creature.down !== false)) return null;
+  return creature.name ?? creature.tableName ?? null;
+}
+
+/** What to call several of a group's creatures: `goblins`, or `monsters` for a group the context doesn't know. */
+function groupKind(groupId: string, ctx: TextContext): string {
+  const group = ctx.groups[groupId];
+  return group === undefined ? 'monsters' : pluralNoun(group.label, group.labelPlural);
+}
+
+/**
+ * Names each group of an initiative roll. Groups that would share a name go by their one living creature's number when
+ * the context knows it for each of them, such as "Goblin 2". Otherwise each goes by its place among the encounter's groups
+ * of its kind: "the first group of goblins". The encounter keeps its slain and fled groups, and a new one gets a higher ID,
+ * so a group has the same number in every roll.
+ */
+function initiativeGroups(event: object, ctx: TextContext): Map<string, Audience> {
+  const entries: unknown[] = 'entries' in event && Array.isArray(event.entries) ? event.entries : [];
+  const order = initiativeOrder(event);
+  const keys = entries.map((entry) =>
+    typeof entry === 'object' && entry !== null && 'key' in entry ? entry.key : undefined,
+  );
+  const rolled = new Set([...keys, ...order].flatMap((key) => initiativeGroup(key, ctx) ?? []));
+  const encounter = [...new Set([...(ctx.audienceGroups ?? Object.keys(ctx.groups)), ...rolled])].sort(byId);
+  const numbered = (id: string) => {
+    const kind = groupKind(id, ctx);
+    const place = encounter.filter((other) => groupKind(other, ctx) === kind).indexOf(id);
+    return `the ${ORDINALS[place] ?? ordinal(place + 1)} group of ${kind}`;
+  };
+  const alike = new Map<string, string[]>();
+  for (const id of rolled) {
+    const name = groupName(id, ctx);
+    alike.set(name, [...(alike.get(name) ?? []), id]);
+  }
+  return new Map(
+    [...alike].flatMap(([name, ids]) => {
+      if (ids.length === 1)
+        return ids.map((id): [string, Audience] => [id, { text: name, plural: groupIsPlural(id, ctx) }]);
+      const creatures = ids.map((id) => loneCreature(id, ctx));
+      const known = new Set(creatures).size === ids.length && !creatures.includes(null);
+      return ids.map((id, index): [string, Audience] => [
+        id,
+        { text: (known ? creatures[index] : null) ?? numbered(id), plural: false },
+      ]);
+    }),
+  );
+}
+
+/** The group of a combatant in an initiative roll. On a grid the event lists creatures, which count for their groups. */
+function initiativeGroup(key: unknown, ctx: TextContext): string | null {
+  if (typeof key !== 'string') return null;
+  return idKind(key) === 'group' ? key : (ctx.monsters[key]?.groupId ?? null);
+}
+
+/**
+ * The groups that rolled initiative for the monsters. With no roller the party can see, the name is "the monsters",
+ * because a group in view may be one that didn't roll.
+ *
+ * @param event - The initiative event, whose other groups decide which names need a number.
+ * @param rollers - The combatants that rolled for the monsters, by ID.
+ * @param ctx - The text context.
+ */
+export function rollersAudience(event: object, rollers: readonly string[], ctx: TextContext): Audience {
+  if (rollers.length === 0) return { text: 'the monsters', plural: true };
+  const ids = [...new Set(rollers.flatMap((key) => initiativeGroup(key, ctx) ?? []))].filter(
+    (id) => ctx.groups[id] !== undefined,
+  );
+  const named = initiativeGroups(event, ctx);
+  const groups = ids.flatMap((id) => named.get(id) ?? []);
+  const [only] = groups;
+  if (only === undefined) return groupsAudience(ids, ctx);
+  return groups.length === 1 ? only : { text: joinList(groups.map((group) => group.text)), plural: true };
 }
 
 /**
  * A sentence for each fixed place in the order, with the groups or, on a grid, the creatures that have it. It doesn't
- * say that they act, because surprised monsters lose their turns.
+ * say that they act, because surprised monsters lose their turns. For the place `last`, it says only that they
+ * don't roll, because a member with a slow weapon comes after them.
  */
 function fixedPlaces(event: InitiativeEvent, ctx: TextContext): string[] {
+  const named = initiativeGroups(event, ctx);
   return (['first', 'last'] as const).flatMap((place) => {
     const keys = (event.fixed ?? []).flatMap((entry) => (entry.place === place ? [entry.key] : []));
     const [first] = keys;
     if (first === undefined) return [];
-    const plural = keys.length > 1 || (idKind(first) === 'group' && groupIsPlural(first, ctx));
-    const names = joinList(keys.map((key) => entityName(key, ctx)));
-    return `${capitalizeFirst(names)} ${plural ? 'come' : 'comes'} ${place} in the order without rolling.`;
+    const plural = keys.length > 1 || named.get(first)?.plural === true;
+    const names = capitalizeFirst(joinList(keys.map((key) => named.get(key)?.text ?? entityName(key, ctx))));
+    return place === 'first'
+      ? `${names} ${plural ? 'come' : 'comes'} first in the order without rolling.`
+      : `${names} ${plural ? "don't" : "doesn't"} roll for initiative.`;
   });
 }
 
 /**
  * The text of an initiative roll. It says who won, and never who acts first, because surprised monsters that win lose
  * their turns. When a side has nobody who rolled, there is nothing to win, and only the fixed places are left to say.
- * The text is empty when there are none of those either.
+ * The text is empty when there are none of those either. A copy that doesn't say who won says only that the party rolled,
+ * and an entry stored without its order says only that the combatants did.
  */
 function initiativeText(event: InitiativeEvent, ctx: TextContext): string {
   const places = fixedPlaces(event, ctx);
-  if (event.event_type === 'tactical_initiative_rolled' && event.mode === 'individual')
-    return [`Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`, ...places].join(
-      ' ',
-    );
+  const order = initiativeOrder(event);
+  if (event.event_type === 'tactical_initiative_rolled' && event.mode === 'individual' && order.length > 0)
+    return [`Initiative order: ${joinList(order.map((id) => entityName(id, ctx)))}.`, ...places].join(' ');
   const win = initiativeWin(event, (id) => isParty(id, ctx));
   if (win?.side === 'party') return ['The party wins initiative.', ...places].join(' ');
   if (win?.side === 'monsters') {
-    const { text, plural } = rollersAudience(win.monsters, ctx);
+    const { text, plural } = rollersAudience(event, win.monsters, ctx);
     return [`${capitalizeFirst(text)} ${plural ? 'win' : 'wins'} initiative.`, ...places].join(' ');
   }
-  // On a grid, a player's copy leaves out the monsters the party can't see, so it can hold the party's roll alone.
-  const alone =
-    places.length === 0 &&
-    event.event_type === 'tactical_initiative_rolled' &&
-    initiativeRollers(event).some((id) => isParty(id, ctx));
-  return alone ? 'The party rolls initiative.' : places.join(' ');
+  if (rolledWithoutOrder(event)) return ['The combatants roll for initiative.', ...places].join(' ');
+  // A player's copy that was stored without the monsters' total doesn't say who won.
+  const rollers = initiativeRollers(event);
+  const rolled =
+    rollers.some((id) => isParty(id, ctx)) &&
+    (event.event_type === 'tactical_initiative_rolled'
+      ? places.length === 0
+      : rollers.some((id) => !isParty(id, ctx)));
+  return [...(rolled ? ['The party rolls initiative.'] : []), ...places].join(' ');
+}
+
+/**
+ * A combatant's place in the order that the roll gives, for a sort. One that the order leaves out comes after the others, so
+ * an older entry with no order keeps its own.
+ */
+function initiativePlace(event: InitiativeEvent, key: string): number {
+  const order = initiativeOrder(event);
+  const place = order.indexOf(key);
+  return place === -1 ? order.length : place;
 }
 
 function describeKnown(
@@ -949,35 +1062,38 @@ function describeKnown(
     // Combat ----------------------------------------------------------------------------------------------------
     case 'initiative_rolled':
     case 'tactical_initiative_rolled': {
-      // A player's copy has no numbers for the monsters' entries, so their detail lists only the party's rolls.
+      // A companion whose sheet the players don't see has no numbers, nor have the monsters in an older player's copy.
       const monsters = initiativeRollers(event).filter((id) => !isParty(id, ctx));
-      const detail = event.entries
+      const named = initiativeGroups(event, ctx);
+      const individual = event.mode === 'individual';
+      const rolls = event.entries
         .flatMap(({ rolls, modifier = 0, total, ...entry }) =>
           rolls === undefined || total === undefined ? [] : [{ ...entry, rolls, modifier, total }],
         )
+        .sort((a, b) => (individual ? initiativePlace(event, a.key) - initiativePlace(event, b.key) : 0))
         .map((entry) => {
           const key =
             entry.key === 'party'
               ? 'Party'
               : entry.key === 'monsters'
-                ? capitalizeFirst(rollersAudience(monsters, ctx).text)
-                : capitalizeFirst(entityName(entry.key, ctx));
+                ? capitalizeFirst(rollersAudience(event, monsters, ctx).text)
+                : capitalizeFirst(named.get(entry.key)?.text ?? entityName(entry.key, ctx));
           // Under side initiative, a tied side rolls again and its last roll counts. Under individual initiative the
           // first roll plus the modifier is the total, and any later rolls broke a tie with the combatants who had the
           // same total, which only `order` shows the result of (osrlib 2.17.0).
           const [first, ...later] = entry.rolls;
-          if (event.mode === 'individual') {
+          if (individual) {
             const roll = `${first ?? entry.total}${entry.modifier !== 0 ? ` ${signed(entry.modifier)} = ${entry.total}` : ''}`;
             const rollOff = later.length > 0 ? `, then ${later.join(', then ')} in the roll-off` : '';
-            return `${key} rolled ${roll}${rollOff}`;
+            return { id: entry.key, text: `${key} rolled ${roll}${rollOff}.` };
           }
           const modifier = entry.modifier !== 0 ? ` ${signed(entry.modifier)} = ${entry.total}` : '';
-          return `${key} rolled ${entry.rolls.join(', then ')}${modifier}`;
-        })
-        .join('. ');
+          return { id: entry.key, text: `${key} rolled ${entry.rolls.join(', then ')}${modifier}.` };
+        });
       return {
         text: initiativeText(event, ctx),
-        detail: detail ? `${detail}.` : undefined,
+        detail: rolls.length > 0 ? rolls.map(({ text }) => text).join(' ') : undefined,
+        ...(individual && rolls.length > 0 ? { detailLines: rolls } : {}),
         // The referee's copy of a tactical roll lists the monsters the party couldn't see. A player's copy lists none.
         refereeDetail:
           'unseen' in event && event.unseen.length > 0
@@ -989,7 +1105,7 @@ function describeKnown(
         category: 'battle',
         tone: 'neutral',
         icon: 'dice',
-        ids: event.order,
+        ids: initiativeOrder(event),
       };
     }
     case 'attack_rolled': {
@@ -1671,14 +1787,17 @@ function describeKnown(
         tone: 'neutral',
         icon: 'party',
       };
-    case 'party_reordered':
+    case 'party_reordered': {
+      // The event states every member, and the dead have no place in the line.
+      const marching = event.order.filter((id) => ctx.deadMembers?.includes(id) !== true);
       return {
-        text: `The marching order is ${joinList(event.order.map((id) => memberName(id, ctx)))}.`,
+        text: `The marching order is ${joinList(marching.map((id) => memberName(id, ctx)))}.`,
         category: 'movement',
         tone: 'neutral',
         icon: 'party',
-        ids: event.order,
+        ids: marching,
       };
+    }
     case 'location_entered':
       return describeLocation(event, ctx);
     case 'door': {
@@ -4479,6 +4598,8 @@ export interface GameEntryLike {
   confused_turns?: readonly string[];
   /** Whether the command was a rest in town. */
   rest_in_town?: boolean;
+  /** The members who were dead when the command changed the marching order. */
+  dead_members?: readonly string[];
 }
 
 /**
@@ -4509,6 +4630,7 @@ export function describeGameEntry(
     ...(entry.names === undefined ? {} : { audienceGroups: Object.keys(entry.names.groups ?? {}) }),
     ...(stance === undefined ? {} : { stance }),
     restInTown: entry.rest_in_town === true,
+    deadMembers: entry.dead_members ?? [],
     command: entry.command_type ?? null,
   };
   const counts = options.groupCounts ?? entryGroupCounts(entry.names);

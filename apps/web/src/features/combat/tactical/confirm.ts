@@ -3,7 +3,7 @@
  * be undone and that leaves something unused or someone behind. The text is the spec's.
  */
 import { joinList } from '@bxvtt/shared/text';
-import type { BattleNow, Undecided } from './battleNow';
+import type { BattleNow, Loss, Undecided } from './battleNow';
 import type { Phase, Work } from './tactics';
 
 /** What a confirmation dialog shows. */
@@ -17,6 +17,11 @@ export interface Draft {
 /** A question that waits for an answer. */
 export interface Confirmation {
   /**
+   * The members whose turns it is about. The question is over when none of them still acts with the user giving their
+   * orders.
+   */
+  memberIds?: readonly string[];
+  /**
    * What the dialog shows in the battle as it is now, or `null` when the question is over: its action is no longer
    * offered, or nobody loses anything by it. The dialog asks again each time the battle changes.
    */
@@ -25,30 +30,28 @@ export interface Confirmation {
   run: (now: BattleNow) => void;
 }
 
-/** What an undecided member can't do in a round that starts without their declaration, or `null` for nothing to say. */
-function undeclaredLoss({ spells, scrolls }: { spells: boolean; scrolls: boolean }): string | null {
-  const lost = [spells ? 'cast a spell' : null, scrolls ? 'read a scroll' : null].filter(
-    (entry): entry is string => entry !== null,
-  );
-  return lost.length === 0 ? null : joinList(lost, 'or');
-}
+/** What a member who declared nothing in time won't get to do, in the order that the question says it. */
+const LOSSES: readonly [Loss, string][] = [
+  ['spell', 'cast a spell'],
+  ['scroll', 'read a scroll'],
+  ['slow', 'attack with a slow weapon'],
+  ['moves', 'make a fighting withdrawal or retreat'],
+  ['retreat', 'retreat'],
+];
 
 /** C1: starting a round while another person's member has something to declare and is undecided. */
-export function startRound(round: number, undecided: readonly Undecided[]): Draft {
-  const losses = new Map<string, string[]>();
-  for (const member of undecided.flatMap(({ members }) => members)) {
-    const loss = undeclaredLoss(member);
-    if (loss !== null) losses.set(loss, [...(losses.get(loss) ?? []), member.name]);
-  }
+export function startRound(round: number, { people, members }: Pick<Undecided, 'people' | 'members'>): Draft {
+  const has = people.length === 1 && people[0] !== 'You' ? "hasn't" : "haven't";
+  const lost = LOSSES.flatMap(([loss, words]) => {
+    const names = members.flatMap(({ name, losses }) => (losses.includes(loss) ? [name] : []));
+    return names.length === 0 ? [] : [`${joinList(names)} won't get to ${words} this round.`];
+  });
   return {
     id: 'C1',
     title: `Start round ${round}?`,
     body: [
-      ...undecided.map(
-        ({ owner, members }) =>
-          `${owner} ${owner === 'You' ? "haven't" : "hasn't"} decided for ${joinList(members.map(({ name }) => name))}.`,
-      ),
-      ...[...losses].map(([loss, names]) => `${joinList(names)} won't get to ${loss} this round.`),
+      ...(people.length === 0 ? [] : [`${joinList(people)} ${has} finished giving orders.`]),
+      ...lost,
     ].join(' '),
     confirm: `Start round ${round}`,
   };

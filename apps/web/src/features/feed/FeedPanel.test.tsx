@@ -652,6 +652,80 @@ describe('FeedPanel', () => {
   });
 });
 
+describe('an initiative roll with a line for each combatant', () => {
+  function initiative(): Snapshot {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const total = (key: string, value: number) => ({ key, rolls: [value], modifier: 0, total: value });
+    const entry: GameEntry = {
+      seq: 9000,
+      created_at: '2026-11-22T05:40:00Z',
+      user_id: RUTH,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'declare_tactical_round',
+      revision: 9000,
+      session_id: snapshot.game?.session_id ?? '',
+      events: [
+        {
+          event_type: 'tactical_initiative_rolled',
+          code: 'combat.initiative.rolled',
+          visibility: 'player',
+          mode: 'individual',
+          entries: [
+            total('character-0001', 2),
+            total('character-0002', 5),
+            total('character-0003', 3),
+            total('monster-0001', 4),
+          ],
+          order: ['character-0002', 'monster-0001', 'character-0003', 'character-0001'],
+          fixed: [],
+          unseen: [],
+        } as unknown as GameEntry['events'][number],
+      ],
+      messages: [''],
+    };
+    snapshot.feed.entries = [...snapshot.feed.entries, entry];
+    return snapshot;
+  }
+  const linesOf = (list: HTMLElement) =>
+    within(list)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+
+  it('lists them in the order of initiative in the story', async () => {
+    const { user } = renderWithTable(<Story />, { snapshot: initiative() });
+    const button = await screen.findByRole('button', { name: /^Initiative order:/ });
+    await user.click(button);
+    const detail = document.getElementById(button.getAttribute('aria-controls') ?? '');
+    if (detail === null) throw new Error('The entry has no detail.');
+    expect(linesOf(within(detail).getByRole('list'))).toEqual([
+      'Wren rolled 5.',
+      expect.stringMatching(/ rolled 4\.$/),
+      'Osric rolled 3.',
+      'Brenna rolled 2.',
+    ]);
+  });
+
+  it("lists the reader's members above the others in Yours", async () => {
+    const { user } = renderWithTable(<Story />, { snapshot: initiative() });
+    await user.click(screen.getByRole('button', { name: 'Filter the story: All' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Rolls' }));
+    const row = () => screen.getByText('Initiative').closest('li') as HTMLElement;
+    expect(within(row()).queryByText('Others')).toBeNull();
+    expect(linesOf(within(row()).getByRole('list'))).toHaveLength(4);
+    await user.click(screen.getByRole('radio', { name: 'Yours' }));
+    expect(linesOf(within(row()).getByRole('list', { name: 'Others' }))).toEqual([
+      expect.stringMatching(/ rolled 4\.$/),
+      'Osric rolled 3.',
+    ]);
+    expect(linesOf(within(row()).getAllByRole('list')[0] as HTMLElement)).toEqual([
+      'Wren rolled 5.',
+      'Brenna rolled 2.',
+    ]);
+  });
+});
+
 describe('the Rolls view’s Yours for a referee', () => {
   /** The exploring snapshot, with a goblin's attack on Brenna, whom a player plays. */
   function goblinAttack(): Snapshot {

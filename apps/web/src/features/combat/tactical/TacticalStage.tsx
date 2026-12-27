@@ -4,16 +4,7 @@
  * the person does on the board (hover, click, tap, Enter) into the commands that the previews offer.
  */
 import { entityName, memberName } from '@bxvtt/shared/text';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type Ref,
-  type RefObject,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import {
   useGame,
   useMonsterCatalog,
@@ -27,9 +18,18 @@ import { breakpoints, IconButton, StageLiveRegion, useMediaQuery } from '@/ui';
 import { closeEncounter, gameGaveWay, openEncounter } from '../encounterEnd';
 import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
+import { useBoardRoom } from './boardRoom';
 import { centreOnParty, centreOnSelected, toggleFollow, useTurnCamera } from './camera';
 import { boardField } from './field';
-import { useLatestTacticalView, useMyCombatants, useTacticalSelection, useTacticalSlice } from './hooks';
+import { useKeepOrders } from './friendOrders';
+import {
+  useLatestTacticalView,
+  useMyCombatants,
+  useTacticalSelection,
+  useTacticalSlice,
+  useTacticalView,
+  useShownGame,
+} from './hooks';
 import { attackTargetIds } from './model';
 import { BattleKeys } from './BattleKeys';
 import { BattleSheet, useCompactBattle } from './BattleSheet';
@@ -38,6 +38,7 @@ import { useResetFrame, useUndirectedTurn } from './frameHooks';
 import { useLensFraming } from './lensFraming';
 import { OrderStrip } from './OrderStrip';
 import { usePickState } from './pick';
+import { useCloseCard } from './openCard';
 import { PickKeys } from './PickKeys';
 import { PointerTip } from './PointerTip';
 import { SquareMenu } from './SquareMenu';
@@ -46,6 +47,8 @@ import { useMonstersAccount } from './useAccount';
 import { useTacticalUi } from './state';
 import { tacticalTokens } from './tokens';
 import { useBoardInput } from './useBoardInput';
+import { TurnControls, useTurnKeys } from './turnControls';
+import { useTurnFocusOnBoard } from './turnFocus';
 import { useTipInput } from './useTipInput';
 import { useTacticalPlayback, type Scene } from './usePlayback';
 import frame from './frame.module.css';
@@ -85,31 +88,6 @@ function useHitDice(): (family: string | undefined) => number | undefined {
   );
 }
 
-/** How much of the board's foot the battle sheet covers while it is open, in CSS pixels. */
-function useSheetCover(
-  compact: boolean,
-  board: RefObject<HTMLDivElement | null>,
-  sheet: RefObject<HTMLElement | null>,
-): number {
-  const [cover, setCover] = useState(0);
-  useLayoutEffect(() => {
-    if (!compact || sheet.current === null || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const [area, over] = [board.current, sheet.current];
-      if (area === null || over === null) return;
-      const covered = area.getBoundingClientRect().bottom - over.getBoundingClientRect().top;
-      setCover(Math.max(0, Math.round(covered)));
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(sheet.current);
-    return () => {
-      observer.disconnect();
-      setCover(0);
-    };
-  }, [compact, board, sheet]);
-  return cover;
-}
-
 /** The board and the controls around it, for the scene given. */
 function BoardView({
   scene,
@@ -126,7 +104,7 @@ function BoardView({
   speed: number;
   boardRef: (board: Board | null) => void;
 }) {
-  const { state, fresh } = useTacticalSlice();
+  const { state, fresh, held } = useTacticalSlice();
   const mine = useMyCombatants();
   const selected = useTacticalUi((s) => s.selected);
   const ctx = useTextContext();
@@ -134,35 +112,44 @@ function BoardView({
   const compact = useCompactBattle();
   // The order of play ends with the battle: the board stays under the summary, and the strip doesn't.
   const shownMode = useShownMode();
+  const shownView = useTacticalView();
   // On a phone the view controls would cover the end of a rank, so the battlefield fits beside them.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const controls = useRef<HTMLDivElement>(null);
-  const [covered, setCovered] = useState(0);
-  useLayoutEffect(() => {
-    const node = controls.current;
-    setCovered(phone && node?.parentElement ? node.parentElement.clientWidth - node.offsetLeft : 0);
-  }, [phone]);
-
   const boardArea = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLElement>(null);
-  const coveredBottom = useSheetCover(compact, boardArea, sheet);
+  const { covered, coveredBottom } = useBoardRoom({ compact, phone, board: boardArea, sheet, controls });
   const follow = usePreferences((s) => s.followFight);
   const setWhole = useTacticalUi((s) => s.setWhole);
   const picking = usePickState((s) => s.pick !== null);
 
+  // Whose turn it is comes from the game that the panel shows, for the figures and the board's input too. The scene can
+  // be older, while the board plays a move that passes no turn.
+  const shownGame = useShownGame();
+  const inHand = useMemo<Scene>(() => {
+    if (shownView === null || shownGame === null) return scene;
+    const { party, companions, encounter, marching_order: marchingOrder } = shownGame.view;
+    return { ...scene, view: shownView, party, companions, groups: encounter?.groups, marchingOrder };
+  }, [scene, shownView, shownGame]);
+
   const turn = useMemo(() => {
     if (!interactive || !fresh || !state || selected === null) return undefined;
-    if (!mine.includes(selected) || !scene.view.acting.includes(selected)) return undefined;
+    if (!mine.includes(selected) || !inHand.view.acting.includes(selected)) return undefined;
     const preview = state.turns[selected];
     return preview && !preview.rejection ? preview : undefined;
-  }, [interactive, fresh, state, selected, mine, scene.view.acting]);
+  }, [interactive, fresh, state, selected, mine, inHand]);
 
   const attackTargets = useMemo(() => new Set(attackTargetIds(turn)), [turn]);
-  const input = useBoardInput({ scene, turn, selected, attackTargets });
+  const input = useBoardInput({ scene: inHand, turn, selected, attackTargets });
   const targets = input.targets;
 
-  // While events play, the figures keep the marks they had when playback began, so a change of selection never
-  // resets a figure in mid-walk.
+  // A press on the board belongs to the turn in which it began, and one that comes while the panel holds is for no turn.
+  const turnKey = `${useTurnKeys().member}:${held}`;
+  const openMenu = usePickState((s) => s.openMenu);
+  // A menu offers the choices of the turn in which it opened.
+  useLayoutEffect(() => () => openMenu(null), [turnKey, openMenu]);
+
+  // While events play, new figures would reset one in mid-walk, so a change of the marks goes to the figures on the board.
   const [marks, setMarks] = useState({ selected, targets });
   if (settled && (marks.selected !== selected || marks.targets !== targets)) setMarks({ selected, targets });
 
@@ -185,6 +172,12 @@ function BoardView({
       }),
     [scene, hitDiceOf, marks],
   );
+  const board = useTacticalUi((s) => s.board);
+  useEffect(() => {
+    if (settled || board === null) return;
+    for (const { id } of board.tokens.values())
+      board.patchToken(id, { selected: id === selected, target: targets.has(id) });
+  }, [settled, board, tokens, selected, targets]);
   useLensFraming(scene.referee?.battle?.grid != null, tokens);
   useTurnCamera(scene.view, settled, mine);
   const bodies = useMemo(
@@ -202,7 +195,7 @@ function BoardView({
     [scene.view.effects],
   );
 
-  const tipInput = useTipInput({ scene, turn, selected, tokens, input });
+  const tipInput = useTipInput({ scene: inHand, turn, selected, tokens, input });
 
   // Someone who is dead or left has a card to read and no figure to centre on.
   const figure = scene.view.combatants.find((combatant) => combatant.id === selected);
@@ -210,9 +203,13 @@ function BoardView({
 
   return (
     <div className={frame.stage} data-tactical-stage="">
-      {shownMode === 'tactical' && <OrderStrip view={scene.view} referee={scene.referee} />}
+      {/* The strip shows the same game as the panel, so the two name the same turn. */}
+      {shownMode === 'tactical' && <OrderStrip view={shownView ?? scene.view} referee={scene.referee} />}
       <div ref={boardArea} className={frame.boardArea} data-sheet={compact || undefined}>
-        <div className={styles.stage}>
+        <div
+          className={styles.stage}
+          style={{ '--covered-bottom': `${coveredBottom}px` } as React.CSSProperties}
+        >
           <TacticalBoard
             ref={boardRef}
             field={field}
@@ -221,6 +218,7 @@ function BoardView({
             effects={effects}
             highlights={input.highlights}
             speed={speed}
+            turn={turnKey}
             covered={covered}
             coveredBottom={coveredBottom}
             follow={follow}
@@ -232,13 +230,16 @@ function BoardView({
             onHover={input.onHover}
             onClick={input.onClick}
             onCancel={input.onCancel}
+            leavesEscape={input.leavesEscape}
             onContext={input.onContext}
             onChoose={input.onChoose}
             onCursor={input.onCursor}
             cursorStart={input.cursorStart}
           />
           {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
-          <SquareMenu menu={input.menu} />
+          <TurnControls key={turnKey}>
+            <SquareMenu menu={input.menu} />
+          </TurnControls>
           <ViewControls ref={controls} selectedName={selectedName} />
         </div>
       </div>
@@ -330,7 +331,10 @@ export function TacticalStage() {
   );
   const playback = useTacticalPlayback({ latest, boardRef, hitDiceOf });
   useTacticalSelection();
+  useCloseCard();
+  useKeepOrders();
   useResetFrame();
+  useTurnFocusOnBoard();
   useMonstersAccount(playback.playing, playback.opening);
 
   // When the battle ends and its last round has played, the board stays, and the summary takes the map's place over
@@ -405,7 +409,10 @@ export function TacticalStage() {
       />
       <TacticalShortcuts />
       <PickKeys />
-      <ConfirmHost />
+      {/* A question closes by itself when its turn is over, and its words can change while it's open, so it needs no key. */}
+      <TurnControls>
+        <ConfirmHost />
+      </TurnControls>
       <BattleKeys />
       <Announcer />
     </>

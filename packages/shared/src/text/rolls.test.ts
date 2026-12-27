@@ -93,6 +93,7 @@ describe('engine roll rows', () => {
           code: 'combat.initiative.rolled',
           mode: 'side',
           entries: [],
+          winner: 'monsters',
           order: ['group-0001', 'character-0001'],
         }),
         ctx,
@@ -105,20 +106,21 @@ describe('engine roll rows', () => {
   });
 
   it('names the side that won the roll when a group with a fixed place leads the order', () => {
-    const initiative = (order: string[]) =>
+    const initiative = (winner: string, order: string[]) =>
       describeRoll(
         event({
           event_type: 'initiative_rolled',
           code: 'combat.initiative.rolled',
           mode: 'side',
           entries: [],
+          winner,
           order,
           fixed: [{ key: 'group-0001', place: 'first' }],
         }),
         context(),
       );
-    expect(initiative(['group-0001', 'character-0001', 'group-0002'])?.badge).toBe('Party won');
-    expect(initiative(['group-0001', 'group-0002', 'character-0001'])?.badge).toBe('Enemy won');
+    expect(initiative('party', ['group-0001', 'character-0001', 'group-0002'])?.badge).toBe('Party won');
+    expect(initiative('monsters', ['group-0001', 'group-0002', 'character-0001'])?.badge).toBe('Enemy won');
   });
 
   it('says which side won in individual initiative without a map, and no side on a grid', () => {
@@ -129,6 +131,7 @@ describe('engine roll rows', () => {
           code: 'combat.initiative.rolled',
           mode,
           entries: [],
+          ...(mode === 'side' ? { winner: 'party' } : {}),
           order: ['character-0001', 'monster-0001'],
           unseen: [],
         }),

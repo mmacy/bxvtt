@@ -75,6 +75,27 @@ describe('the monsters account', () => {
     expect(useTacticalUi.getState().announcement?.text).toBe('Goblin 1 attacked and missed.');
   });
 
+  it('is announced together with the turn that starts in the same moment', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const { store } = renderWithTable(<Probe />, { snapshot });
+    const game = store.getState().game;
+    const seq = (store.getState().feed.at(-1)?.seq ?? 0) + 1;
+    act(() => setPlaying(true));
+    act(() => {
+      store.getState().receive({
+        type: 'feed',
+        entry: monstersEntry(seq, game?.session_id ?? '', game?.revision ?? 0),
+      } as never);
+    });
+    act(() => {
+      useTacticalUi.getState().announce('Your turn: Wren.', false, game?.revision ?? 0);
+      setPlaying(false);
+    });
+    expect(useTacticalUi.getState().announcement?.text).toBe(
+      'Goblin 1 attacked and missed. Your turn: Wren.',
+    );
+  });
+
   it('appears after a short wait when no playback starts', () => {
     vi.useFakeTimers();
     const snapshot = fixtureSnapshot('tactical-round', 'player');
@@ -119,7 +140,7 @@ describe('the monsters account', () => {
       }
     });
     act(() => setPlaying(false));
-    expect(useFrame.getState().account?.lines).toEqual(['The goblins attacked twice and hit once.']);
+    expect(useFrame.getState().account?.lines).toEqual(['Goblin 1 attacked twice and hit once.']);
   });
 
   it('stays when the round closes and closes when the next round opens', () => {

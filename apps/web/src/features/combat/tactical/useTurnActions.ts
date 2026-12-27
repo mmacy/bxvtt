@@ -37,7 +37,7 @@ import {
   useTacticalSlice,
   useTacticalView,
 } from './hooks';
-import { offersNow, useActionCommands } from './useActions';
+import { currentTurns, offersNow, useActionCommands } from './useActions';
 
 export interface TurnActions {
   /** Whether a command is on its way. */
@@ -118,7 +118,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
         );
       };
       if (at === null || words(at) === null) go();
-      else ask({ words, run: go });
+      else ask({ memberIds: [memberId], words, run: go });
     },
     [memberId, ask],
   );
@@ -173,6 +173,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
       const unseen = (at: BattleNow) => !partySeesUndead(at.view, at.groups);
       if (kind === 'turn_undead' && now !== null && unseen(now)) {
         ask({
+          memberIds: [memberId],
           words: (at) => (offered(at.turns[memberId]) && unseen(at) ? confirm.turnUndead(name) : null),
           run: go,
         });
@@ -184,7 +185,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
       ) {
         // Readying an unidentified item doesn't use its magic, so only a use asks first.
         const draft = confirm.useUnknown(itemNoun(option.item_id, ctx), name);
-        ask({ words: (at) => (offered(at.turns[memberId]) ? draft : null), run: go });
+        ask({ memberIds: [memberId], words: (at) => (offered(at.turns[memberId]) ? draft : null), run: go });
       } else go(now);
     };
 
@@ -197,7 +198,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
         });
       if (option.item_id && isUnidentified(member, option.item_id)) {
         const draft = confirm.useUnknown(itemNoun(option.item_id, ctx), name);
-        ask({ words: (at) => (offered(at.turns[memberId]) ? draft : null), run: go });
+        ask({ memberIds: [memberId], words: (at) => (offered(at.turns[memberId]) ? draft : null), run: go });
       } else go(now);
     };
     /** Hands an item over, or wakes someone, which bxapi counts in the phase of magic. */
@@ -210,9 +211,16 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
         () => void actions.act({ ...magicAction(memberId, option), targets: [target] }),
       );
 
+    /** Drops a choice from a menu that stayed open while the board went on to a turn that isn't on screen. */
+    const whenCurrent =
+      <Args extends unknown[]>(act: (...args: Args) => void) =>
+      (...args: Args) => {
+        if (currentTurns(store) !== null) act(...args);
+      };
+
     return {
       pending: actions.pending || commands.pending || !fresh,
-      attack: (option) =>
+      attack: whenCurrent((option) =>
         guardPhase(now, attackPhase(option), attackVerb(option), offersAttack(option), () => {
           void commands.attack(memberId, {
             target_id: option.target_id,
@@ -221,7 +229,8 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
             back_stab: option.back_stab != null,
           });
         }),
-      strikeBody: (option) =>
+      ),
+      strikeBody: whenCurrent((option) =>
         guardPhase(now, attackPhase(option), attackVerb(option), offersBlow(option), () => {
           void actions.act({
             character_id: memberId,
@@ -231,12 +240,15 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
             ...(option.ammunition_id ? { ammunition_id: option.ammunition_id } : {}),
           });
         }),
-      chooseMagic,
-      giveToDrink,
-      hide: () => void actions.act({ character_id: memberId, action: 'hide' }),
-      door: (door) =>
-        void actions.act({ character_id: memberId, action: door.action, door_side: door.door_side }),
-      exit: (option) => {
+      ),
+      chooseMagic: whenCurrent(chooseMagic),
+      giveToDrink: whenCurrent(giveToDrink),
+      hide: whenCurrent(() => void actions.act({ character_id: memberId, action: 'hide' })),
+      door: whenCurrent(
+        (door) =>
+          void actions.act({ character_id: memberId, action: door.action, door_side: door.door_side }),
+      ),
+      exit: whenCurrent((option) => {
         if (!preview) return;
         const words = ({ view: field, turns }: BattleNow) => {
           if (!turns[memberId]?.exits.some((entry) => sameExit(entry, option))) return null;
@@ -246,10 +258,10 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
           return confirm.leaveBattle(name, others.length === 0);
         };
         const path = pathTo(preview, option.square);
-        ask({ words, run: () => void commands.move(memberId, path, option.exit) });
-      },
-      give: (option, target) => help(option, target, 'give'),
-      wake: (option, target) => help(option, target, 'wake'),
+        ask({ memberIds: [memberId], words, run: () => void commands.move(memberId, path, option.exit) });
+      }),
+      give: whenCurrent((option, target) => help(option, target, 'give')),
+      wake: whenCurrent((option, target) => help(option, target, 'wake')),
     };
   }, [
     playerView,

@@ -6,9 +6,9 @@
  * Hook points: the confirmations C1 (Start round), C2 (End the party's turn), and C5 (End turn) go in front of the
  * `run` of the matching command below.
  */
-import type { TacticalView } from '@bxvtt/shared/bxapi';
-import { orderSeat, turnsEndedTogether } from '@bxvtt/shared/protocol';
+import { orderSeat, turnsEndedTogether, type GameState } from '@bxvtt/shared/protocol';
 import { describeRejection, entityName, memberName } from '@bxvtt/shared/text';
+import { useEffect, useLayoutEffect, useRef, type ComponentProps, type Ref, type RefObject } from 'react';
 import {
   formatShortcut,
   toParamMap,
@@ -16,6 +16,7 @@ import {
   useCanActForParty,
   useIsReferee,
   useNoReferee,
+  useRefereeLens,
   useTableStoreApi,
   useTextContext,
 } from '@/app';
@@ -36,14 +37,19 @@ import { lossOf, useBattleNow, type BattleNow } from './battleNow';
 import { useCompactBattle } from './BattleSheet';
 import * as confirm from './confirm';
 import { useFrame } from './frame';
+import { useFriendOrders, useTakeOrders } from './friendOrders';
 import { useUndirectedTurn } from './frameHooks';
 import { roundToShow } from './model';
-import { usePickState } from './pick';
+import { fieldOrder } from './order';
+import { turnButton, usePickState } from './pick';
 import { useTacticalUi } from './state';
-import { useStatusSentence, useWaitingForOthers, waitingToStart } from './statusSentence';
+import { useTurnKeys, useTurnPress } from './turnControls';
+import { focusBoardForRound } from './turnFocus';
+import { useSheetLine, useWaitingForOthers, waitingToStart } from './statusSentence';
 import { useAutoRound } from './autoRound';
 import { hasWork } from './tactics';
 import styles from '../combat.module.css';
+import { unseenMonsters } from './tokens';
 import { useBattleShortcut } from '../useBattleShortcut';
 
 const GROUP = 'Battle';
@@ -56,34 +62,43 @@ function BarButton({
   keys,
   icon,
   primary = false,
+  secondary = false,
   disabled = false,
   reason = null,
   loading = false,
   keepLabel = false,
+  press,
+  ref,
   onClick,
 }: {
   label: string;
   /** Whether the bar hides this label only after every other one, for an action whose icon doesn't say it. */
   keepLabel?: boolean;
-  keys: string;
+  /** The action's key, if it has one. */
+  keys?: string;
   icon: IconName;
   primary?: boolean;
+  secondary?: boolean;
   disabled?: boolean;
   reason?: string | null;
   loading?: boolean;
+  press?: ReturnType<typeof useTurnPress>;
+  ref?: Ref<HTMLButtonElement>;
   onClick: () => void;
 }) {
   return (
     <ActionBarItem keepLabel={keepLabel}>
       <Button
+        ref={ref}
         size="sm"
-        variant={primary ? 'primary' : 'ghost'}
+        variant={primary ? 'primary' : secondary ? 'secondary' : 'ghost'}
         icon={icon}
         disabled={disabled}
         disabledReason={reason}
         loading={loading}
-        shortcut={formatShortcut(keys)}
+        shortcut={keys === undefined ? undefined : formatShortcut(keys)}
         aria-keyshortcuts={keys}
+        {...press}
         onClick={onClick}
       >
         {label}
@@ -92,18 +107,85 @@ function BarButton({
   );
 }
 
-/** The combatant on the field whose place in the order is directly before a member's, or `null` when there is none. */
-function actsBefore(view: TacticalView | null | undefined, id: string): string | null {
-  if (!view) return null;
-  const there = new Set(view.combatants.map((one) => one.id));
-  const order = view.order.filter((one) => there.has(one) && !view.left.includes(one));
-  return order[order.indexOf(id) - 1] ?? null;
+/**
+ * A button that belongs to a turn. Give it a key that names the turn, as {@link useTurnKeys} does. The bar measures its
+ * buttons, so nothing goes around them, and each one drops the presses of the turn before by itself.
+ *
+ * @param props.hadFocus - Takes whether the button had focus when it left the bar.
+ */
+function TurnButton({
+  hadFocus,
+  ...props
+}: Omit<ComponentProps<typeof BarButton>, 'press' | 'ref'> & { hadFocus?: RefObject<boolean> }) {
+  const press = useTurnPress();
+  useLayoutEffect(() => {
+    if (hadFocus === undefined) return;
+    const button = turnButton.current;
+    return () => {
+      hadFocus.current = button !== null && document.activeElement === button;
+    };
+  }, [hadFocus]);
+  return <BarButton {...props} ref={hadFocus && turnButton} press={press} />;
+}
+
+/**
+ * Keeps focus with a member's turn when the user takes their orders or loses them. The button they pressed, or were on,
+ * leaves the bar, and focus moves to the one that takes its place. So it does when the selection moves to another member
+ * while the side's turn lasts. Focus that is anywhere else on the page stays there.
+ *
+ * @param side - The side's turn, as {@link useTurnKeys} names it.
+ * @param control - The bar's button for the turn: which one, and whose turn it is. `null` when there is none.
+ */
+function useTurnFocus(
+  side: string,
+  control: { kind: 'end' | 'take' | 'takeover'; memberId: string } | null,
+): RefObject<boolean> {
+  const last = useRef(control === null ? null : { ...control, side });
+  const hadFocus = useRef(false);
+  const kind = control?.kind ?? null;
+  const memberId = control?.memberId ?? null;
+  useEffect(() => {
+    if (kind === null || memberId === null) return;
+    const before = last.current;
+    last.current = { kind, memberId, side };
+    const left = hadFocus.current;
+    hadFocus.current = false;
+    const moves = before?.memberId === memberId ? before.kind !== kind : before?.side === side && left;
+    if (!moves) return;
+    const { activeElement } = document;
+    if (activeElement === null || activeElement === document.body) turnButton.current?.focus();
+  }, [kind, memberId, side]);
+  return hadFocus;
+}
+
+/**
+ * The combatants who come directly before and after a member in the order that the strip shows, each `null` when there is
+ * none.
+ *
+ * @param lens - Whether the referee's lens is on, which adds the monsters that the party can't see.
+ */
+function neighboursOf(
+  game: GameState | null,
+  lens: boolean,
+  id: string,
+): { before: string | null; after: string | null } {
+  const view = game?.view.encounter?.tactical;
+  if (!view) return { before: null, after: null };
+  const referee = lens ? game?.referee : null;
+  const grid = referee?.battle?.grid ?? null;
+  const seen = new Set(view.combatants.map((one) => one.id));
+  const unseen = new Set(unseenMonsters(grid, referee?.monsters, seen).map(({ instance }) => instance.id));
+  const order = fieldOrder(view, grid, unseen);
+  const at = order.indexOf(id);
+  return at === -1
+    ? { before: null, after: null }
+    : { before: order[at - 1] ?? null, after: order[at + 1] ?? null };
 }
 
 /** The commands of a battle on the grid. */
 export function TacticalActions() {
   const view = useTacticalView();
-  const { state, fresh } = useTacticalSlice();
+  const { state, fresh, held } = useTacticalSlice();
   const mine = useMyCombatants();
   const workOf = useWorkOf();
   const ctx = useTextContext();
@@ -117,12 +199,13 @@ export function TacticalActions() {
   const undirected = useUndirectedTurn();
   const skip = useCombatUi((s) => s.skip);
   const waiting = useWaitingForOthers();
-  const sheetLine = useStatusSentence();
+  const sheetLine = useSheetLine();
   const compact = useCompactBattle();
   const sheetExpanded = useFrame((s) => s.sheetExpanded);
   const sheetAtRest = compact && !sheetExpanded;
   const game = useShownGame();
   const isReferee = useIsReferee();
+  const lens = useRefereeLens();
   const noReferee = useNoReferee();
   const startsItself = useAutoRound();
   const ask = usePickState((s) => s.ask);
@@ -130,6 +213,9 @@ export function TacticalActions() {
   const moved = useMoved();
   const store = useTableStoreApi();
   const announceResult = useTacticalUi((s) => s.announceResult);
+  const setResult = useTacticalUi((s) => s.setResult);
+  const orders = useFriendOrders();
+  const takeOrders = useTakeOrders();
 
   const round = view ? roundToShow(view) : 0;
   const between = view !== null && !view.round_open;
@@ -149,20 +235,33 @@ export function TacticalActions() {
   const startReason = state && state.refusals.length > 0 ? DECLARATION_REFUSED : null;
   const unavailable = state?.unavailable === true;
   /** Asks a question that the battle now calls for, and otherwise acts. */
-  const askOrRun = (words: (at: BattleNow) => confirm.Draft | null, run: () => void) => {
+  const askOrRun = (
+    words: (at: BattleNow) => confirm.Draft | null,
+    run: () => unknown,
+    memberIds?: readonly string[],
+  ) => {
     if (now === null || words(now) === null) run();
-    else ask({ words, run });
+    else ask({ words, run, ...(memberIds === undefined ? {} : { memberIds }) });
   };
   const startRound = () => {
     if (!between || !ready || unavailable || startReason !== null || busy) return;
-    // C1 names the other people who haven't decided for a member with something to declare.
-    askOrRun(
-      (at) =>
-        at.view.round_open || roundToShow(at.view) !== round || at.undecided.length === 0
+    const run = async () => {
+      const { status } = await declare.startRound();
+      if (status === 'done') focusBoardForRound();
+    };
+    // C1 asks when another person is undecided about a member with something to declare. Once it's open, it stays for as
+    // long as anyone gives something up, the user's own members included.
+    if (now === null || !now.undecided.others) {
+      void run();
+      return;
+    }
+    ask({
+      words: (at) =>
+        at.view.round_open || roundToShow(at.view) !== round || at.undecided.members.length === 0
           ? null
           : confirm.startRound(round, at.undecided),
-      () => void declare.startRound(),
-    );
+      run,
+    });
   };
   const endTurn = () => {
     if (current === null || !ready || busy || preview?.rejection) return;
@@ -174,6 +273,7 @@ export function TacticalActions() {
           : null;
       },
       () => void commands.endTurn(current),
+      [current],
     );
   };
   const endParty = () => {
@@ -184,6 +284,7 @@ export function TacticalActions() {
         return left.length === 0 ? null : confirm.endPartyTurn(left.map((id) => memberName(id, at.ctx)));
       },
       () => void commands.endPartyTurn(byName ? ending : null),
+      ending,
     );
   };
   // Why bxapi would refuse to delay the turn, as the refusal's own code.
@@ -196,26 +297,50 @@ export function TacticalActions() {
           ? 'tactical.turn.already_acting'
           : null;
   const canDelay = individual && current !== null;
+  const isLast =
+    current !== null &&
+    view?.order.includes(current) === true &&
+    neighboursOf(game, lens, current).after === null;
   const delay = async () => {
-    if (!canDelay || delayRefusal !== null || !ready || busy) return;
+    if (!canDelay || isLast || delayRefusal !== null || !ready || busy) return;
     const result = await commands.delay(current);
     if (result.status !== 'accepted') return;
     // The order strip shows the new place, and a screen reader hears it. A save that was restored meanwhile is
     // another game, so the answer no longer says anything about the one on screen.
     const { game: answered } = result.result;
     if (store.getState().game?.session_id !== answered.session_id) return;
-    const before = actsBefore(answered.view.encounter?.tactical, current);
-    if (before !== null)
-      announceResult(
-        `${memberName(current, ctx)} follows ${entityName(before, ctx)} in the order.`,
-        answered.revision,
-      );
+    const { before } = neighboursOf(answered, lens, current);
+    if (before === null) return;
+    const text = `${memberName(current, ctx)} follows ${entityName(before, ctx)} in the order.`;
+    announceResult(text, answered.revision);
+    setResult({ memberId: current, text });
   };
   const doSkip = () => skip?.();
+
+  // The member whose orders the user could take: the selected one, and otherwise the first to act while none of the user's
+  // own members acts. One whom nobody gives orders comes before one whose orders someone else has.
+  const free = acting.filter((id) => orders.mayTake(id) && !mine.includes(id));
+  const toTake =
+    selected !== null && free.includes(selected)
+      ? selected
+      : myActing.length > 0
+        ? null
+        : (free.find((id) => orders.holderOf(id) === null) ?? free[0] ?? null);
+  const holder = toTake === null ? null : orders.holderOf(toTake);
 
   const showStart = between && actForParty.allowed && !undirected && !startsItself;
   const showEnd = view?.round_open === true && current !== null && !undirected;
   const showParty = view?.round_open === true && ending.length > 1 && myActing.length > 0 && !undirected;
+  const showTake = view?.round_open === true && toTake !== null && !showEnd && !undirected;
+  const turn = useTurnKeys();
+  const hadFocus = useTurnFocus(
+    turn.side,
+    showEnd && current !== null
+      ? { kind: 'end', memberId: current }
+      : showTake
+        ? { kind: holder === null ? 'take' : 'takeover', memberId: toTake }
+        : null,
+  );
   const nobodyWorks = acting.every((id) => !hasWork(workOf(id)));
 
   useBattleShortcut({
@@ -264,9 +389,11 @@ export function TacticalActions() {
   const endReason = preview?.rejection
     ? describeRejection({ code: preview.rejection.code, params: toParamMap(preview.rejection.params) }, ctx)
     : null;
-  const delayReason = delayRefusal
-    ? describeRejection({ code: delayRefusal, params: { character: current } }, ctx)
-    : null;
+  const delayReason = isLast
+    ? `${memberName(current, ctx)} is already last.`
+    : delayRefusal
+      ? describeRejection({ code: delayRefusal, params: { character: current } }, ctx)
+      : null;
 
   let sentence: string | null = null;
   if (between && !actForParty.allowed) {
@@ -275,13 +402,14 @@ export function TacticalActions() {
     sentence = waiting;
   }
   // The battle sheet at rest sits directly above the bar and shows the same line.
-  if (sheetAtRest && sheetLine === sentence) sentence = null;
+  if (sheetAtRest && sheetLine?.text === sentence) sentence = null;
 
   return (
     <>
       {playing && skip && <BarButton label="Skip" keys="escape" icon="skip-forward" onClick={doSkip} />}
       {showStart && (
-        <BarButton
+        <TurnButton
+          key={`start:${round}`}
           label={`Start round ${round}`}
           keys="mod+enter"
           icon="play"
@@ -294,7 +422,9 @@ export function TacticalActions() {
       )}
       {showEnd && current !== null && (
         <>
-          <BarButton
+          <TurnButton
+            key={`end:${turn.member}`}
+            hadFocus={hadFocus}
             label={`End ${memberName(current, ctx)}'s turn`}
             keys="e"
             icon="step-forward"
@@ -304,22 +434,36 @@ export function TacticalActions() {
             onClick={endTurn}
           />
           {canDelay && (
-            <BarButton
+            <TurnButton
+              key={`delay:${turn.member}`}
               label="Act last"
               keepLabel
               keys="d"
               icon="hourglass"
-              disabled={!ready || delayRefusal !== null}
+              disabled={!ready || delayReason !== null}
               reason={delayReason}
               onClick={() => void delay()}
             />
           )}
         </>
       )}
+      {showTake && (
+        <TurnButton
+          key={`${holder === null ? 'take' : 'takeover'}:${turn.side}:${toTake}`}
+          hadFocus={hadFocus}
+          label={holder === null ? 'Give orders' : 'Take over'}
+          keepLabel
+          icon="user"
+          secondary={holder === null}
+          disabled={held}
+          onClick={() => takeOrders(toTake, holder)}
+        />
+      )}
       {showParty && (
         <>
           <ActionBarDivider />
-          <BarButton
+          <TurnButton
+            key={turn.side}
             label="End the party's turn"
             keepLabel
             keys="shift+e"

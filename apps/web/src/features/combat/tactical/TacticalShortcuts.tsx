@@ -7,6 +7,7 @@ import { audienceClause, capitalizeFirst, memberName, joinList } from '@bxvtt/sh
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useTextContext } from '@/app';
 import { centreOnSelected, toggleFollow } from './camera';
+import { useUndirectedTurn } from './frameHooks';
 import {
   useDeclareCommands,
   useMyCombatants,
@@ -18,16 +19,18 @@ import {
   useWorkOf,
 } from './hooks';
 import { attackTargetIds, declarationState, hasSomethingToDeclare, partyOnField } from './model';
+import { usePickMember } from './openCard';
 import { usePickState } from './pick';
 import { nextMember } from './tactics';
 import { useTacticalUi } from './state';
+import { useWaitingForOthers } from './statusSentence';
 import { useBattleShortcut } from '../useBattleShortcut';
 
 const GROUP = 'Battle';
 
-/** The nine number keys, each selecting a character by marching order. */
+/** The nine number keys, each picking a character by marching order, as a press on the character's row does. */
 function SelectKey({ slot, memberId }: { slot: number; memberId: string }) {
-  const setSelected = useTacticalUi((s) => s.setSelected);
+  const { pickMember } = usePickMember();
   useBattleShortcut({
     id: `tactical.select.${slot}`,
     keys: String(slot),
@@ -35,7 +38,7 @@ function SelectKey({ slot, memberId }: { slot: number; memberId: string }) {
     group: GROUP,
     // The help dialog lists the nine keys once.
     unlisted: slot > 1,
-    run: () => setSelected(memberId),
+    run: () => pickMember(memberId),
   });
   return null;
 }
@@ -55,11 +58,21 @@ function useTurnAnnouncements(): void {
   const key = `${view?.round ?? 0}:${view?.round_open ?? false}:${yours.join(',')}:${view?.phase ?? ''}`;
   const phase = view?.phase ?? null;
   const lastPhase = useRef<string | null>(null);
+  // Turns that are over already can play one after another, and nobody can take them.
+  const { held } = useTacticalSlice();
   useEffect(() => {
-    if (key === last.current) return;
+    if (held || key === last.current) return;
     last.current = key;
     if (text !== '') announce(text, false, revision);
-  }, [key, text, revision, announce]);
+  }, [held, key, text, revision, announce]);
+  // Whom the round waits for, as the action bar says it. The game plays a turn that it takes itself, so nobody waits then.
+  const undirected = useUndirectedTurn();
+  const waiting = useWaitingForOthers();
+  const waitsFor = undirected ? null : waiting;
+  const announceWait = useEffectEvent((sentence: string) => announce(sentence, false, revision));
+  useEffect(() => {
+    if (waitsFor !== null) announceWait(waitsFor);
+  }, [waitsFor]);
   // Announced once when the other side starts acting, with the names the context has then.
   const announceActing = useEffectEvent(() =>
     announce(`${capitalizeFirst(audienceClause(ctx, 'are acting', 'is acting'))}.`, false, revision),
@@ -125,7 +138,7 @@ export function TacticalShortcuts() {
   useBattleShortcut({
     id: 'tactical.nothing',
     keys: 'n',
-    label: 'Nothing this round for the selected character',
+    label: 'Declare nothing',
     group: GROUP,
     enabled: view !== null && !view.round_open,
     run: () => {

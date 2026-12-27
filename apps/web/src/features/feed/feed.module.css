@@ -911,6 +911,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The rolls of individual initiative, a combatant to a line. */
+.combatantRolls {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* The story's head: its name, its filter, and its search. */
 .heading {
   flex: 1;

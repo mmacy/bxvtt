@@ -4,7 +4,7 @@
  * else reads a status.
  */
 import type { TacticalDeclaration, TacticalDeclarationOption } from '@bxvtt/shared/bxapi';
-import type { TacticalDeclarationBody } from '@bxvtt/shared/protocol';
+import type { GazeGuard, TacticalDeclarationBody } from '@bxvtt/shared/protocol';
 import { battleMoveLabel, itemNoun, spellFormName } from '@bxvtt/shared/text';
 import { useEffect, useRef, useState } from 'react';
 import { Accordion, Badge, Button, Field, IconButton, Select, cx, type SelectOption } from '@/ui';
@@ -32,7 +32,7 @@ import {
 } from './model';
 import { bodyOf } from './autoRound';
 import { GuardSelect } from './GuardSelect';
-import { useTacticalUi, type GazeGuard } from './state';
+import { useTacticalUi } from './state';
 import styles from './tactical.module.css';
 
 const NONE = 'none';
@@ -215,7 +215,6 @@ function DeclareRow({
   const isReferee = useIsReferee();
   // With no referee, the guard is a lasting choice in the turn panel, so it's nothing to decide here.
   const noReferee = useNoReferee();
-  const setGuard = useTacticalUi((s) => s.setGuard);
   const ctx = useTextContext();
   const declare = useDeclareCommands();
   const row = useRef<HTMLLIElement>(null);
@@ -255,6 +254,8 @@ function DeclareRow({
   const confused = isConfused(member);
 
   const store = async (body: TacticalDeclarationBody) => {
+    // A menu can stay open while the board plays the start of the round.
+    if (!fresh) return;
     // Clearing every field returns a declared member to undecided, and a member who hasn't decided stays so.
     if (!isDeclared(body)) {
       if (status !== 'declared') return;
@@ -267,7 +268,6 @@ function DeclareRow({
   const clear = () => {
     // Without the declaration, a confused member's card would close under the person who uses it.
     if (confused) onOpen();
-    if (noReferee) setGuard(member.id, null);
     void declare.clear(member.id);
   };
   const nothing = async () => {
@@ -339,7 +339,7 @@ function DeclareRow({
       ) : status === 'undecided' ? (
         <Badge appearance="outline">Not decided</Badge>
       ) : status === 'nothing' ? (
-        <Badge>Nothing this round</Badge>
+        <Badge>Declared nothing</Badge>
       ) : (
         <Badge>{declarationSummary(declaration, ctx)}</Badge>
       );
@@ -402,7 +402,7 @@ function DeclareRow({
       )}
       {yours && !confused && something && status === 'nothing' && !editing && (
         <div className={styles.declareHead}>
-          <Badge>Nothing this round</Badge>
+          <Badge>Declared nothing</Badge>
           <Button size="sm" variant="ghost" onClick={() => setEditing(member.id, true)}>
             Change
           </Button>
@@ -436,7 +436,7 @@ function DeclareRow({
           disabled={waiting}
           onClick={() => void nothing()}
         >
-          Nothing this round
+          Declare nothing
         </Button>
       )}
     </li>

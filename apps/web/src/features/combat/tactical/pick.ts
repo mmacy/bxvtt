@@ -18,6 +18,7 @@ import {
 } from '@bxvtt/shared/protocol';
 import { joinList, entityName, type TextContext } from '@bxvtt/shared/text';
 import { create } from 'zustand';
+import type { PointerPress } from '@/ui';
 import { why } from './actions';
 import type { Square } from './board';
 import { keyOfSquare } from './board/util';
@@ -56,6 +57,8 @@ export interface Pick {
 export interface SquareMenu {
   place: { square: Square | null; cell: Square | null; exitEdge: string | null; tokenId: string | null };
   at: readonly [number, number];
+  /** The press on the board that opened it, or `null` when a key did. */
+  press: PointerPress | null;
 }
 
 interface PickState {
@@ -106,6 +109,12 @@ export const usePickState = create<PickState>()((set) => ({
   area: null,
   setArea: (area) => set({ area }),
 }));
+
+/**
+ * The action bar's button for the turn: **End**, **Give orders**, or **Take over**. A question gives focus to it when the
+ * button that opened the question has left the bar.
+ */
+export const turnButton: { current: HTMLButtonElement | null } = { current: null };
 
 /** Clears the pick, the menu, and the confirmation, when the battle ends and in tests. */
 export function resetPickState(): void {

@@ -50,7 +50,21 @@ To build rolls with buttons instead of typing formulas, select **Dice tray**. Wh
 
 ### Filter and search the story
 
-The menu at the top of the story reads **All**. Open it to list only **Rolls** or **Messages**. A referee with the referee lens on also has **Hidden from players**, for secret rolls and referee events. **Rolls** lists every roll you can see: the rolls people make with `/roll` or the dice tray, and each roll the game makes, such as an attack, damage, a saving throw, or initiative, under the round or action it belongs to. A player sees a monster's roll by its outcome, such as **Hit** or **Saved**, and the referee also sees its dice. Under **Rolls**, choose **Yours** to list only your own rolls and the rolls for the characters you play now, or, for a referee with the referee lens on, the rolls for the monsters and the rolls only the referee sees. A referee with the lens off gets the rolls for their own characters and for the characters nobody plays, without the monsters' rolls. Select **Search the story** to filter loaded messages by text, or scroll to the top and select **Load older entries** to page backward through earlier history.
+Open **All** at the top of the story and choose **Rolls** or **Messages**. If you referee with the referee lens on, choose **Hidden from players** for secret rolls and referee events.
+
+**Rolls** lists rolls from `/roll` and the dice tray. It groups the game's rolls by round or action.
+
+You can see the monsters' initiative dice, including any rolls that break a tie. On a grid, you see individual rolls only for monsters the party can see. With side initiative, you see the monsters' roll even if the party sees none of them. The story calls them "the monsters" in that case.
+
+With individual initiative, open the story entry or choose **Rolls**. Each roll appears on a separate line in initiative order. Some older entries omit the monsters' dice. If an entry lacks an initiative order, the story reads "The combatants roll for initiative." Both views list the rolls as the game recorded them.
+
+As a player, you see the outcome of a monster's attack or saving throw, such as **Hit** or **Saved**. You see how much damage the monster deals. Only the referee sees the dice for those rolls.
+
+Choose **Yours** to see your rolls and those of the characters you play. If you play a character, you also see initiative rolls for both sides. With individual initiative, your characters' rolls appear first. The rest appear under **Others**.
+
+If you referee, **Yours** includes rolls for characters without a player. Turn on the referee lens to see the monsters' other rolls and any rolls only the referee sees.
+
+Select **Search the story** to search the entries your browser has loaded. To read earlier entries, scroll to the top and select **Load older entries**.
 
 ## Track quests, chronicle entries, and shared notes
 

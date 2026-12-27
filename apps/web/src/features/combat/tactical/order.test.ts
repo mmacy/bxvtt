@@ -1,6 +1,17 @@
 import type { TacticalBattle, TacticalView } from '@bxvtt/shared/bxapi';
+import type { GameEvent } from '@bxvtt/shared/protocol';
 import { describe, expect, it } from 'vitest';
-import { buildStrip, clipOf, greyed, NOT_CLIPPED, placeName, placesHeight, stripLabel } from './order';
+import {
+  buildStrip,
+  clipOf,
+  NOT_CLIPPED,
+  placeName,
+  playedTurn,
+  placesHeight,
+  stripLabel,
+  viewSoFar,
+  type PlayedTurns,
+} from './order';
 
 function viewOf(fields: Partial<TacticalView>): TacticalView {
   return {
@@ -191,40 +202,76 @@ describe('between rounds', () => {
     expect(stripLabel(viewOf({ round_open: true, round: 2 }))).toBe('Round 2');
   });
 
-  it("greys the last round's order under the new label", () => {
-    const open = buildStrip({
-      view: viewOf({ order: ['character-0001', 'monster-0001'], acting: ['character-0001'] }),
-      individual: true,
-      phases: false,
+  it('has no names between rounds, only the label', () => {
+    const view = viewOf({ order: ['character-0001', 'monster-0001'], round_open: false, round: 18 });
+    expect(buildStrip({ view, individual: true, phases: false })).toEqual({
+      kind: 'none',
+      label: 'Before round 19',
     });
-    const grey = greyed(open, 'Before round 3');
-    expect(grey.kind === 'order' && grey.entries.map((e) => e.state)).toEqual(['done', 'done']);
-    expect(grey.label).toBe('Before round 3');
-    const side = greyed(
-      buildStrip({ view: viewOf({ side_acting: 'party', phase: 'movement' }), ...sides }),
-      'Before round 3',
-    );
-    expect(side.kind === 'sides' && side.segments.every((s) => s.state === 'done')).toBe(true);
   });
 });
 
-describe('the greyed strip', () => {
-  const entries = (strip: ReturnType<typeof greyed>) =>
-    strip.kind === 'order' ? strip.entries.map((e) => e.id) : [];
-  const lensed = () => {
-    const view = viewOf({ order: ['character-0001', 'monster-0001'] });
-    const grid = {
-      round: { order: ['monster-0009', 'character-0001', 'monster-0001'], finished: [] },
-    } as unknown as TacticalBattle;
-    return buildStrip({ view, grid, unseen: new Set(['monster-0009']), individual: true, phases: false });
+describe('the strip while an entry plays', () => {
+  const turn = (id: string, code: string) =>
+    ({ event_type: 'tactical_turn', code: `tactical.turn.${code}`, combatant_id: id }) as GameEvent;
+  const opened = { event_type: 'tactical_round', code: 'tactical.round.opened', round: 3 } as GameEvent;
+  const rolled = (order: string[]) => ({ event_type: 'tactical_initiative_rolled', order }) as GameEvent;
+  const ids = ['character-0001', 'monster-0001', 'character-0002'];
+  const after = (view: TacticalView, events: GameEvent[], playing: string | null = null) => {
+    const played = events.reduce<PlayedTurns | null>(playedTurn, null);
+    const strip = buildStrip({ view: viewSoFar(view, played), individual: true, phases: false, playing });
+    return [
+      strip.label,
+      ...(strip.kind === 'order' ? strip.entries.map(({ id, state }) => `${id} ${state}`) : []),
+    ];
   };
 
-  it('leaves out a monster the party cannot see unless the lens is on now', () => {
-    expect(entries(greyed(lensed(), 'Before round 3'))).toEqual(['character-0001', 'monster-0001']);
-    expect(entries(greyed(lensed(), 'Before round 3', null, true))).toEqual([
-      'monster-0009',
-      'character-0001',
-      'monster-0001',
+  it('has no order until the round that opened has rolled its initiative', () => {
+    const played = [opened].reduce<PlayedTurns | null>(playedTurn, null);
+    const view = viewSoFar(viewOf({ order: ids }), played);
+    expect(buildStrip({ view, individual: true, phases: false, playing: null })).toEqual({
+      kind: 'none',
+      label: 'Round 3',
+    });
+  });
+
+  it('shows the turn that ended as done while a monster acts', () => {
+    const view = viewOf({ order: ids, acting: ['character-0001'] });
+    const events = [turn('character-0001', 'ended'), turn('monster-0001', 'started')];
+    expect(after(view, events, 'monster-0001')).toEqual([
+      'Round 2',
+      'character-0001 done',
+      'monster-0001 acting',
+      'character-0002 waiting',
+    ]);
+  });
+
+  it('names the member whose turn has started, and moves one who acts last to the end', () => {
+    const view = viewOf({ order: ids, acting: ['character-0001'] });
+    const events = [
+      turn('character-0001', 'delayed'),
+      turn('monster-0001', 'started'),
+      turn('monster-0001', 'ended'),
+      turn('character-0002', 'started'),
+    ];
+    expect(after(view, events)).toEqual([
+      'Round 2',
+      'monster-0001 done',
+      'character-0002 acting',
+      'character-0001 delayed',
+    ]);
+  });
+
+  it('shows the order of a new round as soon as the board has rolled it', () => {
+    const view = viewOf({ round_open: false, round: 2, order: [], acting: [] });
+    expect(after(view, [])).toEqual(['Before round 3']);
+    const order = ['monster-0001', 'character-0002', 'character-0001'];
+    const events = [opened, rolled(order), turn('monster-0001', 'started')];
+    expect(after(view, events, 'monster-0001')).toEqual([
+      'Round 3',
+      'monster-0001 acting',
+      'character-0002 waiting',
+      'character-0001 waiting',
     ]);
   });
 });
@@ -267,7 +314,7 @@ describe('where the strip is clipped', () => {
 });
 
 describe("the strip while a confused member's turn plays", () => {
-  it('highlights the party under side initiative, and between rounds too', () => {
+  it('highlights the party under side initiative', () => {
     const strip = buildStrip({
       view: viewOf({ side_acting: 'monsters' }),
       ...sides,
@@ -278,10 +325,6 @@ describe("the strip while a confused member's turn plays", () => {
     expect(states(strip)).toEqual([
       ['party', 'acting'],
       ['monsters', null],
-    ]);
-    expect(states(greyed(strip, 'Before round 3', 'character-0002'))).toEqual([
-      ['party', 'acting'],
-      ['monsters', 'done'],
     ]);
   });
 });

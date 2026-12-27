@@ -140,8 +140,8 @@ export function useAwayPeople(): readonly AwayPerson[] {
 }
 
 /**
- * What the other people in a game with no referee are in the middle of, such as a walk. It never has the user, and it's
- * empty at a table with a referee.
+ * What the other people in a game with no referee are in the middle of, such as a walk. It has the user only for the orders
+ * that they give for others in a battle, and it's empty at a table with a referee.
  */
 export function useActivities(): readonly PersonActivity[] {
   return useTableStore((s) => s.activities);

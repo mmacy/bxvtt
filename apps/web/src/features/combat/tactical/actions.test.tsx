@@ -482,6 +482,45 @@ describe('the other actions', () => {
     });
   });
 
+  describe('when the game refuses every item', () => {
+    const refused = (item_id: string, code: string, params: Record<string, string>) =>
+      option({ action: 'ready_item', item_id, rejection: { code, params } as never });
+    const casting = { character: BRENNA };
+    const button = () => screen.getByRole('button', { name: /^Ready an item/ });
+
+    it('is off for one reason, which the panel says once', async () => {
+      const { user } = turnOf({
+        moves: [],
+        move_rejection: { code: 'tactical.move.casting', params: casting },
+        magic: ['torch', 'oil_flask'].map((id) => refused(id, 'tactical.action.casting', casting)),
+      });
+      const reason = 'Brenna is casting a spell this round.';
+      expect(button()).toHaveAttribute('aria-disabled', 'true');
+      expect(button()).toHaveAccessibleDescription(reason);
+      await user.click(button());
+      await user.hover(button());
+      expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+      expect(screen.getAllByText(reason)).toHaveLength(1);
+    });
+
+    it('is off with the reason of its own when the panel says something else', () => {
+      const spear = { class: 'magic_user', item: 'spear' };
+      turnOf({ magic: [refused('spear', 'items.equip.weapon_not_allowed', spear)] });
+      expect(button()).toHaveAttribute('aria-disabled', 'true');
+      expect(button()).toHaveAccessibleDescription("Magic-users can't wield a spear.");
+    });
+
+    it('still opens for different reasons', async () => {
+      const { user } = turnOf({
+        magic: ['spear', 'sword'].map((item) =>
+          refused(item, 'items.equip.weapon_not_allowed', { class: 'magic_user', item }),
+        ),
+      });
+      await user.click(button());
+      expect(await screen.findAllByRole('menuitem')).toHaveLength(2);
+    });
+  });
+
   it('readies an unidentified magic item by its masked name without asking first, since readying uses no magic', async () => {
     const { user, api } = turnOf(
       {
@@ -524,6 +563,23 @@ describe('the other actions', () => {
     expect(sent(api)).toMatchObject({
       action: { character_id: BRENNA, action: 'attack', targets: ['monster-0001'], weapon_id: 'sword' },
     });
+  });
+
+  it('lists a blow at a body once for each kind of ammunition', async () => {
+    const shot = { target_id: 'monster-0001', kind: 'missile' as const, weapon_id: 'short_bow' };
+    const { user } = turnOf({
+      body_attacks: [
+        { ...shot, ammunition_id: 'arrows' },
+        { ...shot, ammunition_id: 'silver_tipped_arrow' },
+        { ...shot, ammunition_id: 'arrows' },
+      ],
+    });
+    await user.click(screen.getByRole('button', { name: /^Strike a body/ }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Short bow on Goblin 1's body, arrows",
+      "Short bow on Goblin 1's body, silver tipped arrows",
+    ]);
   });
 
   it('back-stabs when the attack the preview lists is a back-stab', async () => {
@@ -836,17 +892,31 @@ describe('what ends the turn', () => {
     expect(screen.getByText(/highlighted square/)).toBeInTheDocument();
   });
 
-  it('is there for an exit alone, and gone when only a move is left', () => {
-    const { unmount } = turnOf({
-      exits: [{ square: [1, 1], exit: '1,1:north', cost: 2 }],
-    });
-    expect(within(group() as HTMLElement).getAllByRole('button')).toHaveLength(1);
-    unmount();
-    turnOf({ moves: [{ square: [1, 1], via: null, cost: 2, ends_move: false, hazards: [] }] });
+  const move = { square: [1, 1], via: null, cost: 2, ends_move: false, hazards: [] };
+  const north = { square: [1, 1], exit: '1,1:north', cost: 2 };
+
+  it('is gone when only a move and an exit are left, because an unseen monster can stop the member short', () => {
+    turnOf({ moves: [move], exits: [north] });
+    expect(screen.getByRole('button', { name: 'Leave by the north exit' })).toBeInTheDocument();
     expect(group()).not.toBeInTheDocument();
+    expect(screen.queryByText('Ends the turn')).not.toBeInTheDocument();
   });
 
-  it('is absent over a menu of refused items, which still gives the reason', async () => {
+  it('has the exits above it, below the move hint', () => {
+    turnOf({
+      moves: [move],
+      exits: [north],
+      attacks: [{ target_id: 'monster-0001', kind: 'melee', weapon_id: 'sword', back_stab: null }],
+    });
+    const exit = screen.getByRole('button', { name: 'Leave by the north exit' });
+    expect(group()).not.toContainElement(exit);
+    const follows = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(screen.getByText(/highlighted square/), exit)).toBe(true);
+    expect(follows(exit, group() as HTMLElement)).toBe(true);
+  });
+
+  it('is absent over a menu of refused items', () => {
     const spear = option({
       action: 'ready_item',
       item_id: 'spear',
@@ -855,13 +925,9 @@ describe('what ends the turn', () => {
         params: { class: 'magic_user', item: 'spear' },
       } as never,
     });
-    const { user, unmount } = turnOf({ attacks: [], exits: [], doors: [], can_hide: false, magic: [spear] });
+    const { unmount } = turnOf({ attacks: [], exits: [], doors: [], can_hide: false, magic: [spear] });
     expect(screen.queryByText('Ends the turn')).not.toBeInTheDocument();
     expect(group()).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Ready an item/ }));
-    const entry = await screen.findByRole('menuitem', { name: /spear/i });
-    expect(entry).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getAllByText(/Magic-users can't wield a spear\./).length).toBeGreaterThan(0);
     unmount();
     const torch = option({ action: 'ready_item', item_id: 'torch', accepted_untargeted: true });
     turnOf({ attacks: [], exits: [], doors: [], can_hide: false, magic: [spear, torch] });
@@ -881,7 +947,7 @@ describe('what makes a back-stab legal', () => {
 
   it.each([
     ['surprise', 'Dagger, by surprise'],
-    ['hiding', 'Dagger, from hiding'],
+    ['hiding', 'Dagger, if hidden'],
     ['engaged', 'Dagger, from behind'],
   ])('follows the weapon, for %s', (reason, detail) => {
     turnOf({ attacks: [{ ...stab, back_stab: reason }] });
@@ -895,9 +961,27 @@ describe('what makes a back-stab legal', () => {
     });
     await user.click(screen.getByRole('button', { name: /^Back-stab / }));
     expect((await screen.findAllByRole('menuitem')).map((line) => line.textContent)).toEqual([
-      'Dagger, from hiding',
-      'Sword, from hiding',
+      'Dagger, if hidden',
+      'Sword, if hidden',
     ]);
+  });
+
+  it('is on the closed button when every weapon has the same one', () => {
+    turnOf({
+      attacks: ['dagger', 'sword'].map((weapon_id) => ({ ...stab, weapon_id, back_stab: 'hiding' })),
+    });
+    const button = screen.getByRole('button', { name: /^Back-stab .+, if hidden$/ });
+    expect(within(button).getByText('If hidden')).toBeVisible();
+  });
+
+  it('is only on the lines of the menu when the weapons have different ones', () => {
+    turnOf({
+      attacks: [
+        { ...stab, back_stab: 'hiding' },
+        { ...stab, weapon_id: 'sword', back_stab: 'engaged' },
+      ],
+    });
+    expect(screen.getByRole('button', { name: /^Back-stab / })).toHaveAccessibleName(/^Back-stab [^,]+$/);
   });
 });
 

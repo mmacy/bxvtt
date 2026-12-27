@@ -106,7 +106,7 @@ export async function buildSnapshot(
       },
       server_time: now(),
       ...(role === 'referee' || !refereed ? { rejoin_requests: ctx.rejoin.pending(tableId) } : {}),
-      ...(refereed ? {} : { activities: ctx.activities.others(tableId, user.id) }),
+      ...(refereed ? {} : { activities: ctx.activities.seenBy(tableId, user.id) }),
       ...(refereed ? {} : { restore_question: ctx.game.restores.question(tableId) }),
       ...(refereed ? {} : { order_questions: ctx.game.orderQuestions.forPerson(tableId, user.id) }),
     };
@@ -368,7 +368,8 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
             fail('rate_limited', detail, { refused: message.type, retry_after: wait });
             return;
           }
-          if (message.type === 'activity') ctx.activities.report(current, message.activity);
+          if (message.type === 'activity')
+            ctx.activities.report(current, message.activity, message.take_over_from);
           else ctx.activities.stop(current.tableId, current.userId, message.user_id);
           return;
         }

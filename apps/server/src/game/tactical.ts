@@ -13,6 +13,7 @@ import type {
 import type {
   DeclarationRefusal,
   GameEvent,
+  GazeGuard,
   OpenTacticalRoundResult,
   RefereeState,
   Role,
@@ -22,9 +23,10 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import {
+  ChooseGuardRequest,
+  ClearTacticalDeclarationQuery,
   OPEN_TACTICAL_ROUND,
   OpenTacticalRoundRequest,
-  OrderQuery,
   SaveTacticalDeclarationRequest,
   TacticalActionBody,
   TacticalDeclarationBody,
@@ -32,8 +34,8 @@ import {
 } from '@bxvtt/shared/protocol';
 import { confusedTurns } from '@bxvtt/shared/text';
 import type { Context } from '../context';
-import { json, str, strOrNull } from '../db';
-import { ApiError, parseBody, parseQuery } from '../errors';
+import { json, num, str, strOrNull } from '../db';
+import { ApiError, notFound, parseBody, parseQuery } from '../errors';
 import { now } from '../ids';
 import type { PreviewVisibility } from './companions';
 import { hiddenCompanions, playerRefusals, withoutHidden } from './companions';
@@ -189,6 +191,18 @@ interface Stored {
   declaredFor: Record<string, string>;
 }
 
+/** The guard against a gaze that a member keeps from round to round. */
+interface KeptGuard {
+  /** The guard, or `null` for none. */
+  guard: GazeGuard | null;
+  /** The round in which someone chose it. */
+  round: number;
+  /** Who chose it. */
+  userId: string;
+  /** The member's player, when someone else chose it for them. */
+  forUserId: string | null;
+}
+
 /**
  * Coordination of a tactical battle at a shared table. Between rounds each player stores what their members
  * declare, and the server asks bxapi what each member may declare and whether it would accept the stored
@@ -203,6 +217,8 @@ export class TacticalService {
   private readonly refusals = new Map<string, Slot<DeclarationRefusal[]>>();
   private readonly areas = new Map<string, { key: string; answers: Map<string, TacticalAreaResult> }>();
   private readonly retries = new Map<string, NodeJS.Timeout>();
+  /** The declare steps that began while bxapi didn't answer, by table, with who began each. */
+  private readonly uncarried = new Map<string, { key: string; userId: string | null }>();
   /** The tables whose members were last sent a tactical state, so a table that never fights on a grid hears nothing. */
   private readonly sent = new Set<string>();
 
@@ -367,6 +383,41 @@ export class TacticalService {
     return { declarations, declaredBy, declaredFor };
   }
 
+  /**
+   * The guard against a gaze that each member keeps in this battle, by member ID. Only a game with no referee has any, because a referee's players declare a guard each round.
+   */
+  private keptGuards(live: LiveGame): Map<string, KeptGuard> {
+    const rows = this.ctx.db.all(
+      "SELECT * FROM tactical_declarations WHERE table_id = ? AND session_id = ? AND kind = 'guard'",
+      live.tableId,
+      live.sessionId,
+    );
+    return new Map(
+      rows.flatMap((row) => {
+        const parsed = TacticalDeclarationBody.safeParse(json<unknown>(row, 'declaration_json'));
+        if (!parsed.success) return [];
+        const kept = {
+          guard: parsed.data.gaze_defense ?? null,
+          round: num(row, 'round'),
+          userId: str(row, 'user_id'),
+          forUserId: strOrNull(row, 'for_user_id'),
+        };
+        return [[str(row, 'member_id'), kept] as const];
+      }),
+    );
+  }
+
+  /** Keeps a member's guard for the rest of the battle. The guard of a round that opens later is this one. */
+  private keepGuard(
+    live: LiveGame,
+    memberId: string,
+    guard: GazeGuard | null,
+    userId: string,
+    forUserId: string | null,
+  ): void {
+    this.write(live, 'guard', memberId, { gaze_defense: guard }, userId, forUserId);
+  }
+
   /** The declarations the server sends for a set of stored ones: those that declare something. */
   private outgoing(stored: Stored): TacticalDeclaration[] {
     return Object.values(stored.declarations).filter((declaration) => !isEmptyDeclaration(declaration));
@@ -408,6 +459,11 @@ export class TacticalService {
       if (answer !== null) refusals = playerRefusals(answer, hidden);
     }
     if (unavailable) this.retryLater(live.tableId);
+    const chosen = open
+      ? [...this.keptGuards(live)].flatMap(([id, kept]) =>
+          kept.round === tactical.round ? [[id, kept.guard] as const] : [],
+        )
+      : [];
     return {
       active: true,
       revision,
@@ -421,6 +477,7 @@ export class TacticalService {
       ...(Object.keys(stored.declaredFor).length === 0
         ? {}
         : { declared_for: withoutHidden(stored.declaredFor, hidden) }),
+      ...(chosen.length === 0 ? {} : { guards: Object.fromEntries(chosen) }),
       refusals,
       previous: withoutHidden(previous, hidden),
       turns,
@@ -456,7 +513,11 @@ export class TacticalService {
     const timer = setTimeout(() => {
       this.retries.delete(tableId);
       void this.game
-        .locked(tableId, () => this.pushLocked(tableId))
+        .locked(tableId, async () => {
+          const live = await this.game.current(tableId);
+          if (live !== null) await this.settleLocked(live);
+          await this.pushLocked(tableId);
+        })
         .catch((error: unknown) => {
           this.ctx.log.warn({ err: error, table: tableId }, 'could not send the tactical state again');
         });
@@ -494,6 +555,7 @@ export class TacticalService {
   forgetTable(tableId: string): void {
     this.forgetPreviews(tableId);
     this.sent.delete(tableId);
+    this.uncarried.delete(tableId);
     const timer = this.retries.get(tableId);
     if (timer !== undefined) clearTimeout(timer);
     this.retries.delete(tableId);
@@ -514,7 +576,8 @@ export class TacticalService {
    * goes on, a member with nothing stored gets a declaration of only a slow weapon in two cases, judged only by the
    * lists of bxapi's new preview of what each member may declare: the member declared that slow weapon in the round
    * just played and the preview still lists it in the member's `slow_weapons`, or the preview lists exactly one
-   * weapon for the member and it is in `slow_weapons`. The caller holds the table's lock.
+   * weapon for the member and it is in `slow_weapons`. In a game with no referee, the member also gets the guard against
+   * a gaze that they keep in this battle, while the preview lists it. The caller holds the table's lock.
    *
    * @param live - The game after the command.
    * @param before - The player view before the command.
@@ -528,7 +591,7 @@ export class TacticalService {
       return;
     }
     this.ctx.db.run(
-      'DELETE FROM tactical_declarations WHERE table_id = ? AND (session_id <> ? OR round <> ?)',
+      "DELETE FROM tactical_declarations WHERE table_id = ? AND (session_id <> ? OR (round <> ? AND kind <> 'guard'))",
       live.tableId,
       live.sessionId,
       tactical.round,
@@ -538,14 +601,66 @@ export class TacticalService {
     // session plays every turn, such as when the whole party is confused, so the round number tells that round's end
     // from a command between rounds.
     const betweenRounds = previous?.round_open === false && previous.round === tactical.round;
-    if (tactical.round_open || betweenRounds) return;
-    await this.carryOverLocked(live, userId);
+    if (tactical.round_open) return;
+    if (!betweenRounds) await this.carryOverLocked(live, userId);
+    await this.dropRefusedGuardsLocked(live);
   }
 
-  /** Stores the slow weapons that carry into the new declare step. The caller holds the table's lock. */
+  /**
+   * Keeps the guards of a battle that began before the server kept any, in a game with no referee that the server has just
+   * read. A member's stored declaration says which guard they have. A member with none stored has the guard of the last
+   * round, which goes into the declare step that is on. A guard that the server already keeps, or keeps off, stays as it
+   * is. The caller holds the table's lock.
+   *
+   * @param live - The game.
+   */
+  async adoptGuardsLocked(live: LiveGame): Promise<void> {
+    const tactical = tacticalOf(live);
+    if (tactical === null || this.ctx.tables.isRefereed(live.tableId)) return;
+    const known = this.keptGuards(live);
+    const stored = this.read(live, 'stored');
+    const played = this.read(live, 'sent');
+    for (const memberId of this.partyOnField(live)) {
+      if (known.has(memberId)) continue;
+      const from = stored.declarations[memberId] === undefined ? played : stored;
+      const guard = from.declarations[memberId]?.gaze_defense ?? null;
+      const before = played.declarations[memberId]?.gaze_defense ?? null;
+      const userId = from.declaredBy[memberId];
+      if ((guard === null && before === null) || userId === undefined) continue;
+      const forUserId = from.declaredFor[memberId] ?? null;
+      // Nobody chose it since the round opened, so it counts as the choice of an earlier round.
+      this.write(live, 'guard', memberId, { gaze_defense: guard }, userId, forUserId, tactical.round - 1);
+      if (!tactical.round_open && from === played)
+        this.write(live, 'stored', memberId, { character_id: memberId, gaze_defense: guard }, userId);
+    }
+    if (!tactical.round_open) await this.dropRefusedGuardsLocked(live);
+  }
+
+  /** The declare step that a game is in, which tells it from the step of another round or session. */
+  private stepOf(live: LiveGame): string {
+    return `${live.sessionId}#${tacticalOf(live)?.round ?? 0}`;
+  }
+
+  /**
+   * Finishes what a declare step stores by itself, when bxapi didn't answer while the step began: stores what carries over,
+   * and drops the guards that bxapi refuses. The caller holds the table's lock.
+   */
+  private async settleLocked(live: LiveGame): Promise<void> {
+    const late = this.uncarried.get(live.tableId);
+    this.uncarried.delete(live.tableId);
+    if (tacticalOf(live)?.round_open !== false) return;
+    if (late?.key === this.stepOf(live)) await this.carryOverLocked(live, late.userId);
+    await this.dropRefusedGuardsLocked(live);
+  }
+
+  /** Stores the slow weapons and the guards that carry into the new declare step. The caller holds the table's lock. */
   private async carryOverLocked(live: LiveGame, userId: string | null): Promise<void> {
     const options = await this.declarable(live, 'referee');
-    if (options === null) return;
+    if (options === null) {
+      this.uncarried.set(live.tableId, { key: this.stepOf(live), userId });
+      return;
+    }
+    const guards = this.keptGuards(live);
     const stored = this.read(live, 'stored').declarations;
     const played = this.read(live, 'sent').declarations;
     const seats = readSeats(this.ctx.db, live.tableId, live.sessionId);
@@ -561,18 +676,63 @@ export class TacticalService {
             ? only
             : null;
       const owner = orderedBy(live.view, seats, memberId) ?? userId;
-      if (carried === null || owner === null) continue;
-      this.write(live, 'stored', memberId, { character_id: memberId, weapon_id: carried }, owner);
+      const kept = guards.get(memberId);
+      const guard = kept?.guard != null && member.gaze_defenses.includes(kept.guard) ? kept.guard : null;
+      if ((carried === null && guard === null) || owner === null) continue;
+      const declaration = {
+        character_id: memberId,
+        ...(carried === null ? {} : { weapon_id: carried }),
+        ...(guard === null ? {} : { gaze_defense: guard }),
+      };
+      // A guard that a friend chose for the member's player still says so, until the player chooses or the seat changes.
+      const friend = guard !== null && kept?.forUserId === owner ? kept.userId : null;
+      this.write(live, 'stored', memberId, declaration, friend ?? owner, friend === null ? null : owner);
     }
+  }
+
+  /**
+   * Takes out each stored guard that bxapi would refuse, in a game with no referee, so it never holds up a round. A guard
+   * is what bxapi refuses when the member's declaration gets no refusal without it. The caller holds the table's lock.
+   */
+  private async dropRefusedGuardsLocked(live: LiveGame): Promise<void> {
+    if (this.ctx.tables.isRefereed(live.tableId)) return;
+    const { declarations, declaredBy, declaredFor } = this.read(live, 'stored');
+    const refusals = await this.refuse(live, this.outgoing(this.read(live, 'stored')));
+    const refused = (list: readonly DeclarationRefusal[] | null, memberId: string) =>
+      list?.some((refusal) => refusal.member_id === memberId) === true;
+    for (const [memberId, declaration] of Object.entries(declarations)) {
+      if (declaration.gaze_defense == null || !refused(refusals, memberId)) continue;
+      const { gaze_defense: _guard, ...rest } = declaration;
+      const others = this.outgoing(this.read(live, 'stored')).filter(
+        (sent) => sent.character_id !== memberId,
+      );
+      const without = await this.refuse(live, isEmptyDeclaration(rest) ? others : [...others, rest]);
+      if (without === null || refused(without, memberId)) continue;
+      const userId = declaredBy[memberId] ?? '';
+      if (isEmptyDeclaration(rest)) this.erase(live, memberId);
+      else this.write(live, 'stored', memberId, rest, userId, declaredFor[memberId] ?? null);
+      this.keepGuard(live, memberId, null, userId, declaredFor[memberId] ?? null);
+    }
+  }
+
+  /** Takes away a member's stored declaration. */
+  private erase(live: LiveGame, memberId: string): void {
+    this.ctx.db.run(
+      "DELETE FROM tactical_declarations WHERE table_id = ? AND session_id = ? AND member_id = ? AND kind = 'stored'",
+      live.tableId,
+      live.sessionId,
+      memberId,
+    );
   }
 
   private write(
     live: LiveGame,
-    kind: 'stored' | 'sent',
+    kind: 'stored' | 'sent' | 'guard',
     memberId: string,
     declaration: TacticalDeclarationBody,
     userId: string,
     forUserId: string | null = null,
+    round = tacticalOf(live)?.round ?? 0,
   ): void {
     this.ctx.db.run(
       `INSERT OR REPLACE INTO tactical_declarations
@@ -582,7 +742,7 @@ export class TacticalService {
       live.sessionId,
       memberId,
       kind,
-      tacticalOf(live)?.round ?? 0,
+      round,
       JSON.stringify(declaration),
       userId,
       forUserId,
@@ -606,62 +766,117 @@ export class TacticalService {
    * declaration is stored even when bxapi would refuse it, because the owner can change it. An empty declaration
    * is valid: it stores that the owner decided to declare nothing.
    *
+   * In a game with no referee, a guard in the declaration is the one that the member keeps, and a declaration that takes
+   * the stored guard out leaves the member with none. A guard that bxapi refuses goes at once, so no other browser hears of
+   * the refusal.
+   *
    * @param tableId - The table ID.
    * @param user - The user in the member's seat, or a referee.
    * @param role - The user's role.
    * @param memberId - The member.
-   * @param declaration - The declaration, parsed, so it holds only the fields bxapi defines.
-   * @param madeFor - The number of the game that the sender acted on, if they said.
+   * @param request - The declaration, parsed, so it holds only the fields bxapi defines, and the game and the revision
+   *   that the sender acted on, if they said.
+   * @throws ApiError `revision_conflict` when the game has moved on.
    */
   async save(
     tableId: string,
     user: User,
     role: Role,
     memberId: string,
-    declaration: TacticalDeclarationBody,
-    madeFor: number | undefined,
+    { declaration, expected_revision: expected, game_number: madeFor }: SaveTacticalDeclarationRequest,
   ): Promise<TacticalState> {
     this.ctx.away.ordered(tableId, user.id);
     return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
       const live = await this.game.require(tableId);
+      this.game.checkRevision(live, expected, user.id);
       this.requireTactical(live);
       if (tacticalOf(live)?.round_open === true) {
         throw new ApiError('not_a_declarer', 'The round is open, so nobody can declare for it.');
       }
       const forUserId = this.checkMember(live, user, role, memberId);
+      const guard = declaration.gaze_defense ?? null;
+      const before = this.read(live, 'stored').declarations[memberId]?.gaze_defense ?? null;
+      // A player who declares the guard that a friend chose for them makes it their own.
+      if (
+        !this.ctx.tables.isRefereed(tableId) &&
+        (guard !== before || (guard !== null && forUserId === null))
+      )
+        this.keepGuard(live, memberId, guard, user.id, forUserId);
       this.write(live, 'stored', memberId, { ...declaration, character_id: memberId }, user.id, forUserId);
+      await this.dropRefusedGuardsLocked(live);
       await this.pushLocked(tableId);
       return this.stateOrInactive(live, role);
     });
   }
 
   /**
-   * Clears one member's stored declaration, so the member has decided nothing.
+   * Chooses the guard against a gaze that a member keeps for the rest of the battle, in a game with no referee. During a
+   * round it counts from the next round on. Between rounds it goes into what the member declares, unless bxapi refuses it.
+   *
+   * @param tableId - The table ID.
+   * @param user - Whoever gives the member's orders.
+   * @param role - The user's role.
+   * @param memberId - The member.
+   * @param request - The guard, or `null` for none, and the game, revision, and round that the sender's screen showed.
+   * @throws ApiError `revision_conflict` when the request is for another battle or another round.
+   */
+  async chooseGuard(
+    tableId: string,
+    user: User,
+    role: Role,
+    memberId: string,
+    { guard, revision, round, game_number: madeFor }: ChooseGuardRequest,
+  ): Promise<TacticalState> {
+    if (this.ctx.tables.isRefereed(tableId)) notFound('game', tableId);
+    this.ctx.away.ordered(tableId, user.id);
+    return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
+      const live = await this.game.require(tableId);
+      this.requireTactical(live);
+      if (!this.ctx.activities.sawBattle(live, revision) || round !== tacticalOf(live)?.round)
+        this.game.refuseLate(live, revision, user.id);
+      const forUserId = this.checkMember(live, user, role, memberId);
+      this.keepGuard(live, memberId, guard, user.id, forUserId);
+      if (tacticalOf(live)?.round_open === false) {
+        const { gaze_defense: before = null, ...rest } = this.read(live, 'stored').declarations[memberId] ?? {
+          character_id: memberId,
+        };
+        if (guard !== null)
+          this.write(live, 'stored', memberId, { ...rest, gaze_defense: guard }, user.id, forUserId);
+        else if (before !== null && isEmptyDeclaration(rest)) this.erase(live, memberId);
+        else if (before !== null) this.write(live, 'stored', memberId, rest, user.id, forUserId);
+        await this.dropRefusedGuardsLocked(live);
+      }
+      await this.pushLocked(tableId);
+      return this.stateOrInactive(live, role);
+    });
+  }
+
+  /**
+   * Clears one member's stored declaration, so the member has decided nothing. In a game with no referee, the member also
+   * keeps no guard against a gaze any more.
    *
    * @param tableId - The table ID.
    * @param user - The user in the member's seat, or a referee.
    * @param role - The user's role.
    * @param memberId - The member.
-   * @param madeFor - The number of the game that the sender acted on, if they said.
+   * @param request - The game and the revision that the sender acted on, if they said.
+   * @throws ApiError `revision_conflict` when the game has moved on.
    */
   async clear(
     tableId: string,
     user: User,
     role: Role,
     memberId: string,
-    madeFor: number | undefined,
+    { expected_revision: expected, game_number: madeFor }: ClearTacticalDeclarationQuery,
   ): Promise<TacticalState> {
     this.ctx.away.ordered(tableId, user.id);
     return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
       const live = await this.game.require(tableId);
+      this.game.checkRevision(live, expected, user.id);
       this.requireTactical(live);
-      this.checkMember(live, user, role, memberId);
-      this.ctx.db.run(
-        "DELETE FROM tactical_declarations WHERE table_id = ? AND session_id = ? AND member_id = ? AND kind = 'stored'",
-        tableId,
-        live.sessionId,
-        memberId,
-      );
+      const forUserId = this.checkMember(live, user, role, memberId);
+      this.erase(live, memberId);
+      if (!this.ctx.tables.isRefereed(tableId)) this.keepGuard(live, memberId, null, user.id, forUserId);
       await this.pushLocked(tableId);
       return this.stateOrInactive(live, role);
     });
@@ -697,6 +912,7 @@ export class TacticalService {
       this.game.checkRevision(live, expectedRevision, user.id, !byItself);
       this.requireTactical(live);
       checkMayActForParty(this.ctx, live, user, role);
+      await this.settleLocked(live);
       const stored = this.read(live, 'stored');
       const send = this.outgoing(stored);
       const command = { command_type: OPEN_TACTICAL_ROUND, declarations: send };
@@ -756,7 +972,10 @@ export class TacticalService {
     const round = view?.encounter?.tactical?.round;
     const owners = this.read(live, 'stored').declaredBy;
     this.ctx.db.transaction(() => {
-      this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', live.tableId);
+      this.ctx.db.run(
+        "DELETE FROM tactical_declarations WHERE table_id = ? AND kind <> 'guard'",
+        live.tableId,
+      );
       if (round === undefined) return;
       for (const declaration of send) {
         this.ctx.db.run(
@@ -875,14 +1094,21 @@ export function registerTacticalRoutes(app: FastifyInstance, ctx: Context): void
         },
       );
     }
-    return tactical.save(tableId, user, role, memberId, body.declaration, body.game_number);
+    return tactical.save(tableId, user, role, memberId, body);
   });
 
   app.delete('/api/tables/:tableId/game/tactical/declarations/:memberId', async (request) => {
     const { tableId, memberId } = DeclarationParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
-    return tactical.clear(tableId, user, role, memberId, parseQuery(OrderQuery, request).game_number);
+    return tactical.clear(tableId, user, role, memberId, parseQuery(ClearTacticalDeclarationQuery, request));
+  });
+
+  app.put('/api/tables/:tableId/game/tactical/guards/:memberId', async (request) => {
+    const { tableId, memberId } = DeclarationParams.parse(request.params);
+    const user = ctx.auth.user(request);
+    const role = ctx.tables.requireMember(tableId, user);
+    return tactical.chooseGuard(tableId, user, role, memberId, parseBody(ChooseGuardRequest, request));
   });
 
   app.post('/api/tables/:tableId/game/tactical/round', async (request) => {

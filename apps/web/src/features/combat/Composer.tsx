@@ -63,6 +63,7 @@ import {
   attackOptions,
   attackMenuVerb,
   attackVerb,
+  backStabCause,
   battleSpells,
   battleUsages,
   carries,
@@ -1201,6 +1202,12 @@ export function ammunitionLabel(kind: AmmunitionKind): string {
   return `${capitalize(kind.plural)}, ${kind.count}`;
 }
 
+/** What the **Back-stab** box says about a back-stab, by what makes it legal. */
+const STAB_DESCRIPTIONS: Record<'surprise' | 'hiding', (name: string) => string> = {
+  surprise: () => 'Strike by surprise.',
+  hiding: (name) => `Back-stab if ${name} is hidden.`,
+};
+
 function AttackChoices({
   member,
   encounter,
@@ -1227,6 +1234,8 @@ function AttackChoices({
   // A saved attack keeps its choice. Otherwise a member in the list starts on a back-stab, the reason they're in it.
   const [stab, setStab] = useState(savedAttack ? savedAttack.back_stab === true : canBackStab);
   const stabbing = stab && canStab;
+  // A saved back-stab that neither allows has bxapi's refusal to explain it.
+  const cause = backStabCause(encounter, member.id);
   // The ammunition a shot fires: a saved shot's kind, and otherwise the plain kind. A kind the member no longer
   // carries, such as a stack fired off, reads as the plain kind.
   const [ammunitionChoice, setAmmunition] = useState<string | null>(savedAttack?.ammunition_id ?? null);
@@ -1303,7 +1312,7 @@ function AttackChoices({
           {canStab && (
             <Checkbox
               label="Back-stab"
-              description={`Strike an enemy that hasn't noticed ${member.name}.`}
+              description={cause === null ? undefined : STAB_DESCRIPTIONS[cause](member.name)}
               checked={stab}
               onCheckedChange={setStab}
             />

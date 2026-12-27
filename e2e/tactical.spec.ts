@@ -122,7 +122,7 @@ async function openAll(table: GridTable) {
 }
 
 /** The monsters' account, which opens when the monsters have acted. */
-const account = (page: Page) => page.getByRole('region', { name: 'What the goblins did' });
+const account = (page: Page) => page.getByRole('region', { name: 'Enemy actions' });
 
 test('a battle on a grid goes from the lobby to the aftermath', async ({ crew }) => {
   const table = await gridTable(crew, { lobby: true });
@@ -141,8 +141,8 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
   await expect(boardOf(sam.page)).toBeVisible();
   await expect(sam.page.getByRole('tab', { name: 'Battle', selected: true })).toBeVisible();
   await expect(battleTab(sam.page).getByRole('heading', { name: 'Declare round 1' })).toBeVisible();
-  // The Battle tab's heading names the round, so the order strip leaves "Before round 1" out.
-  await expect(sam.page.getByText('Before round 1')).toHaveCount(0);
+  // No order has been rolled, so the strip names the round to come.
+  await expect(sam.page.getByText('Before round 1')).toBeVisible();
   // The referee and the other player see the same battle.
   await expect(battleTab(ann.page).getByRole('heading', { name: 'Declare round 1' })).toBeVisible();
   await expect(battleTab(ruth.page).getByRole('heading', { name: /^Declare round 1/ })).toBeVisible();
@@ -176,10 +176,12 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
   ).toHaveText(['Movement', 'Missile fire', 'Spells', 'Melee']);
   await expect(order.getByRole('listitem', { name: 'Enemy' })).toBeVisible();
 
-  // Ann owns Clarence, so Flarg's card gives her nothing to do.
+  // Ann owns Clarence, who acts too, so Flarg's card opens under Flarg's row and gives her nothing to do.
   await memberRow(ann.page, 'Flarg').click();
-  await expect(turnPanel(ann.page, 'Flarg')).toBeVisible();
-  await expect(turnPanel(ann.page, 'Flarg').getByRole('button')).toHaveCount(0);
+  const flargsCard = rowOf(ann.page, 'Flarg').getByRole('group', { name: 'Flarg' });
+  await expect(flargsCard).toBeVisible();
+  await expect(flargsCard.getByRole('button')).toHaveCount(0);
+  await expect(turnPanel(ann.page, 'Clarence')).toBeVisible();
   await expect(ann.page.getByRole('button', { name: "End Flarg's turn" })).toHaveCount(0);
 
   // Sam moves Flarg on the board with the keyboard cursor: four squares north puts him beside a goblin.
@@ -224,7 +226,7 @@ test('a battle on a grid goes from the lobby to the aftermath', async ({ crew })
 
   // The party's turn is over and the monsters act. Their account names what they did.
   await expect(account(sam.page)).toBeVisible({ timeout: 30_000 });
-  await expect(account(sam.page).getByRole('heading', { name: 'What the goblins did' })).toBeVisible();
+  await expect(account(sam.page).getByRole('heading', { name: 'Enemy actions' })).toBeVisible();
   await expect(account(ann.page)).toBeVisible();
   await account(sam.page).getByRole('button', { name: 'Close' }).click();
   await expect(account(sam.page)).toHaveCount(0);

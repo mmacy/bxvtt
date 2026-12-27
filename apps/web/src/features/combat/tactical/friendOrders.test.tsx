@@ -1,0 +1,290 @@
+/** The orders of a friend who is away, in a battle on a grid with no referee. Sam reads the page, and Ruth is away. */
+import type { PersonActivity } from '@bxvtt/shared/protocol';
+import { memberName } from '@bxvtt/shared/text';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useTableStoreApi, useTextContext } from '@/app';
+import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
+import { renderWithTable } from '@/app/testing/renderWithTable';
+import { ActionBar } from '@/ui';
+import { BattleTab } from './BattleTab';
+import { ConfirmHost } from './ConfirmHost';
+import { useKeepOrders } from './friendOrders';
+import { useMyCombatants, useTacticalSelection } from './hooks';
+import { useCloseCard } from './openCard';
+import { resetPickState, usePickState } from './pick';
+import { resetTacticalUi, useTacticalUi } from './state';
+import { TacticalActions } from './TacticalActions';
+import { TacticalShortcuts } from './TacticalShortcuts';
+
+/** Sam's member, and two of Ruth's. */
+const BRENNA = 'character-0001';
+const OSRIC = 'character-0003';
+const TAMSIN = 'character-0004';
+const THEO = 'usr_theo';
+
+const fixture = (acting: string[], name: 'tactical-round' | 'tactical-declare' = 'tactical-round') => {
+  const snapshot = fixtureSnapshot(name, 'player');
+  const { table, game, tactical, user } = snapshot;
+  const view = game?.view.encounter?.tactical;
+  const ruth = table?.members.find((member) => member.name === 'Ruth');
+  if (!table || !view || !tactical || !ruth) throw new Error('The fixture has no battle on the grid.');
+  table.kind = 'no_referee';
+  table.settings.party_control = 'anyone';
+  ruth.role = 'player';
+  table.members.push({ ...ruth, user_id: THEO, name: 'Theo' });
+  view.acting = acting;
+  Object.assign(game, { game_number: 7, revision: 42 });
+  tactical.revision = 42;
+  for (const id of Object.keys(tactical.turns)) if (!acting.includes(id)) delete tactical.turns[id];
+  const here = { online: [user.id, THEO], longWaits: [] };
+  const away = [{ user_id: ruth.user_id, since: '2026-12-26T10:00:00Z', stepped_away: true }];
+  return { snapshot, sam: user.id, ruth: ruth.user_id, data: { ...here, away } };
+};
+
+const orders = (user_id: string, ...character_ids: string[]): PersonActivity => ({
+  user_id,
+  activity: { kind: 'orders', character_ids },
+});
+
+/** Hears what the browser sends from the first effect on, because a layout effect runs before those. */
+function Listen({ sendActivity }: { sendActivity: () => void }) {
+  const store = useTableStoreApi();
+  useLayoutEffect(() => store.setState({ sendActivity }), [store, sendActivity]);
+  return null;
+}
+
+/** A request for orders in the battle that the page shows. */
+const asked = (...character_ids: string[]) => ({
+  kind: 'orders',
+  character_ids,
+  game_number: 7,
+  revision: 42,
+});
+
+function Stage() {
+  useTacticalSelection();
+  useCloseCard();
+  useKeepOrders();
+  return null;
+}
+
+/** The members whom the user commands. */
+function Mine() {
+  const ctx = useTextContext();
+  return <output>{useMyCombatants().map((id) => memberName(id, ctx))}</output>;
+}
+
+const show = (snapshot: Snapshot, data: Record<string, unknown>) => {
+  const sendActivity = vi.fn();
+  const screenOf = renderWithTable(
+    <>
+      <Listen sendActivity={sendActivity} />
+      <Stage />
+      <BattleTab />
+      <TacticalShortcuts />
+      <ConfirmHost />
+      <ActionBar aria-label="Party actions">
+        <TacticalActions />
+      </ActionBar>
+    </>,
+    { snapshot, data },
+  );
+  const say = (state: Record<string, unknown>) => act(() => screenOf.store.setState(state));
+  return { ...screenOf, sendActivity, say };
+};
+
+const bar = () => within(screen.getByRole('toolbar'));
+const button = (name: string | RegExp) => bar().queryByRole('button', { name });
+/** Whether the turn panel offers a member's choices. */
+const choices = (name: string) => {
+  const turn = screen.queryByRole('region', { name: `${name}'s turn` });
+  return turn !== null && within(turn).queryByText(/highlighted square/) !== null;
+};
+
+beforeEach(() => {
+  resetTacticalUi();
+  resetPickState();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('on the turn of a friend who is away', () => {
+  it('offers the orders, and keeps the panel on your own member', async () => {
+    const { snapshot, data } = fixture([OSRIC]);
+    const { user, sendActivity } = show(snapshot, data);
+    expect(bar().getByText('Waiting for Ruth (Osric).')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
+    expect(button(/^End /)).toBeNull();
+    expect(button('Take over')).toBeNull();
+    expect(sendActivity).not.toHaveBeenCalled();
+    await user.click(button('Give orders') as HTMLElement);
+    expect(sendActivity).toHaveBeenCalledWith(asked(OSRIC), undefined);
+    // The server says who has them, so nothing changes before its answer.
+    expect(button('Give orders')).toBeInTheDocument();
+  });
+
+  it('gives the choices and the focus to the person who has the orders', async () => {
+    const { snapshot, data, sam } = fixture([OSRIC]);
+    const { user, say } = show(snapshot, data);
+    await user.click(button('Give orders') as HTMLElement);
+    say({ activities: [orders(sam, OSRIC, TAMSIN)] });
+    expect(screen.getByRole('region', { name: "Osric's turn" })).toBeInTheDocument();
+    expect(choices('Osric')).toBe(true);
+    expect(button(/^End Osric's turn/)).toHaveFocus();
+    expect(button('Give orders')).toBeNull();
+    expect(bar().queryByText(/^Waiting for/)).toBeNull();
+  });
+
+  it('names the person who has the orders, and lets another take them over', async () => {
+    const { snapshot, data } = fixture([OSRIC]);
+    const { user, sendActivity, say } = show(snapshot, data);
+    // Theo was quicker, so the press gets the same answer as everyone.
+    await user.click(button('Give orders') as HTMLElement);
+    say({ activities: [orders(THEO, OSRIC, TAMSIN)] });
+    expect(bar().getByText('Waiting for Theo (Osric).')).toBeInTheDocument();
+    expect(useTacticalUi.getState().announcement?.text).toBe('Waiting for Theo (Osric).');
+    expect(screen.getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
+    expect(button('Take over')).toHaveFocus();
+    sendActivity.mockClear();
+    await user.click(button('Take over') as HTMLElement);
+    expect(sendActivity).toHaveBeenCalledWith(asked(OSRIC), THEO);
+  });
+
+  it('takes the choices away when someone takes over, and goes back to your own member', async () => {
+    const { snapshot, data, sam } = fixture([OSRIC]);
+    const { say } = show(snapshot, { ...data, activities: [orders(sam, OSRIC, TAMSIN)] });
+    act(() => button(/^End Osric's turn/)?.focus());
+    say({ activities: [orders(THEO, OSRIC, TAMSIN)] });
+    expect(screen.getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
+    expect(button(/^End /)).toBeNull();
+    expect(bar().getByText('Waiting for Theo (Osric).')).toBeInTheDocument();
+    expect(button('Take over')).toHaveFocus();
+  });
+
+  it('closes a question about the friend’s turn when someone takes over', async () => {
+    const { snapshot, data, sam } = fixture([OSRIC]);
+    const { user, say } = show(snapshot, { ...data, activities: [orders(sam, OSRIC, TAMSIN)] });
+    await user.click(button(/^End Osric's turn/) as HTMLElement);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    say({ activities: [orders(THEO, OSRIC, TAMSIN)] });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(usePickState.getState().confirmation).toBeNull();
+    expect(button('Take over')).toHaveFocus();
+  });
+
+  it('closes the question about the party’s turn when nobody who acts is yours any more', async () => {
+    const { snapshot, data, sam } = fixture([OSRIC, TAMSIN]);
+    const { user, say } = show(snapshot, { ...data, activities: [orders(sam, OSRIC, TAMSIN)] });
+    await user.click(button("End the party's turn") as HTMLElement);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    say({ activities: [orders(sam, OSRIC), orders(THEO, TAMSIN)] });
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    say({ activities: [orders(THEO, OSRIC, TAMSIN)] });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(usePickState.getState().confirmation).toBeNull();
+    expect(button('Take over')).toHaveFocus();
+  });
+
+  it('leaves focus alone when it is elsewhere on the page', () => {
+    const { snapshot, data, sam } = fixture([OSRIC]);
+    const { say } = show(snapshot, { ...data, activities: [orders(sam, OSRIC)] });
+    const chat = document.body.appendChild(document.createElement('input'));
+    chat.focus();
+    say({ activities: [orders(THEO, OSRIC)] });
+    expect(chat).toHaveFocus();
+    chat.remove();
+  });
+
+  it('ends as soon as the friend is back, although the notice about the orders is still there', () => {
+    const { snapshot, data, sam, ruth } = fixture([OSRIC]);
+    const { say } = show(snapshot, { ...data, activities: [orders(sam, OSRIC)] });
+    say({ away: [], online: [sam, ruth, THEO] });
+    expect(bar().getByText('Waiting for Ruth (Osric).')).toBeInTheDocument();
+    expect(button('Give orders') ?? button('Take over')).toBeNull();
+    expect(choices('Osric')).toBe(false);
+  });
+
+  it('shows her choices at once when nobody else here could give the orders, and tells the server', () => {
+    vi.useFakeTimers();
+    const { snapshot, data, sam } = fixture([OSRIC]);
+    const { say, sendActivity } = show(snapshot, { ...data, online: [sam] });
+    expect(choices('Osric')).toBe(true);
+    expect(button('Give orders')).toBeNull();
+    const told = [asked(OSRIC)];
+    expect(sendActivity.mock.calls).toEqual([told]);
+    vi.advanceTimersByTime(5000);
+    expect(sendActivity.mock.calls).toEqual([told, told]);
+    // Theo opens the game, and the orders stay where they are.
+    say({ online: [sam, THEO], activities: [orders(sam, OSRIC, TAMSIN)] });
+    expect(choices('Osric')).toBe(true);
+    expect(sendActivity).toHaveBeenLastCalledWith(asked(OSRIC, TAMSIN));
+  });
+
+  it('sends nothing for a person who plays alone', () => {
+    const { snapshot, data, sam } = fixture([OSRIC]);
+    if (snapshot.table)
+      snapshot.table.members = snapshot.table.members.filter((member) => member.user_id === sam);
+    for (const seat of snapshot.game?.seats ?? []) if (seat.member_id === OSRIC) seat.user_id = null;
+    const { sendActivity } = show(snapshot, { ...data, online: [sam], away: [] });
+    expect(choices('Osric')).toBe(true);
+    expect(button('Give orders')).toBeNull();
+    expect(sendActivity).not.toHaveBeenCalled();
+  });
+});
+
+it('names a member whom nobody plays alone, and never the referee', () => {
+  const { snapshot, data } = fixture([OSRIC]);
+  for (const seat of snapshot.game?.seats ?? []) if (seat.member_id === OSRIC) seat.user_id = null;
+  const { say } = show(snapshot, data);
+  expect(bar().getByText('Waiting for Osric.')).toBeInTheDocument();
+  expect(button('Give orders')).toBeInTheDocument();
+  say({ activities: [orders(THEO, OSRIC)] });
+  expect(bar().getByText('Waiting for Theo (Osric).')).toBeInTheDocument();
+});
+
+it("closes an absent friend's card when you may take their orders", async () => {
+  const { snapshot, data } = fixture([BRENNA]);
+  const { user, store } = show(snapshot, data);
+  const osric = () => screen.getByRole('button', { name: /^Osric(,|$)/ });
+  await user.click(osric());
+  expect(screen.getByRole('group', { name: 'Osric' })).toBeInTheDocument();
+  act(() => {
+    const game = structuredClone(store.getState().game);
+    const view = game?.view.encounter?.tactical;
+    if (!game || !view) throw new Error('The battle is over.');
+    view.acting = [BRENNA, OSRIC];
+    store.setState({ game });
+  });
+  expect(screen.queryByRole('group', { name: 'Osric' })).not.toBeInTheDocument();
+  expect(osric()).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('offers the orders of the member you select while your own member acts too', async () => {
+  const { snapshot, data } = fixture([BRENNA, OSRIC]);
+  const { user } = show(snapshot, data);
+  expect(button('Give orders')).toBeNull();
+  await user.click(screen.getByRole('button', { name: /^Osric(,|$)/ }));
+  expect(choices('Osric')).toBe(false);
+  expect(button('Give orders')).toBeInTheDocument();
+});
+
+it('says who has the orders of the member you select while your own member acts too', () => {
+  const { snapshot, data } = fixture([BRENNA, OSRIC]);
+  show(snapshot, { ...data, activities: [orders(THEO, OSRIC, TAMSIN)] });
+  expect(bar().queryByText(/Theo/)).toBeNull();
+  act(() => useTacticalUi.getState().setSelected(OSRIC));
+  expect(button('Take over')).toBeInTheDocument();
+  expect(bar().getByText("Theo gives Osric's orders.")).toBeInTheDocument();
+  expect(useTacticalUi.getState().announcement?.text).toBe("Theo gives Osric's orders.");
+});
+
+it('lets anyone change what is declared for the friend between rounds, whoever has the orders', () => {
+  const { snapshot, data } = fixture([], 'tactical-declare');
+  const { store } = renderWithTable(<Mine />, { snapshot, data });
+  expect(screen.getByRole('status')).toHaveTextContent('Osric');
+  act(() => store.setState({ activities: [orders(THEO, OSRIC)] }));
+  expect(screen.getByRole('status')).toHaveTextContent('Osric');
+});

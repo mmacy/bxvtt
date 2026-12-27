@@ -3,6 +3,7 @@ import { memberTest, redactForPlayers, redactEvent, type GameEvent } from '../pr
 import {
   describeEvents,
   describeRejection,
+  describeRoll,
   emptyContext,
   SILENT_EVENT_CODES,
   type TextContext,
@@ -88,7 +89,7 @@ describe("a player's copy of a tactical event", () => {
     expect(redactEvent(walked, isMember)).toBe(walked);
   });
 
-  it("leaves the monsters that were unseen out of the roll, and the numbers behind the monsters' rolls out too", () => {
+  it('leaves the monsters that were unseen out of the roll, and keeps the numbers of those in view', () => {
     const roll = event({
       event_type: 'tactical_initiative_rolled',
       code: 'combat.initiative.rolled',
@@ -104,7 +105,10 @@ describe("a player's copy of a tactical event", () => {
     });
     expect(redactEvent(roll, isMember)).toEqual({
       ...roll,
-      entries: [{ key: 'character-0001', rolls: [4], modifier: 1, total: 5 }, { key: 'monster-0001' }],
+      entries: [
+        { key: 'character-0001', rolls: [4], modifier: 1, total: 5 },
+        { key: 'monster-0001', rolls: [3], modifier: 0, total: 3 },
+      ],
       order: ['character-0001', 'monster-0001'],
       fixed: [],
       unseen: [],
@@ -317,6 +321,81 @@ describe('the wording of a battle on the grid', () => {
   });
 });
 
+describe('the rolls of an individual initiative', () => {
+  const wren = { key: 'character-0001', rolls: [4, 5], modifier: 1, total: 5 };
+  const brenna = { key: 'character-0002', rolls: [2], modifier: 0, total: 2 };
+  const goblin = { key: 'monster-0001', rolls: [5, 2], modifier: 0, total: 5 };
+  const lineOf = (order: string[], entries: object[] = [brenna, wren, goblin]) =>
+    describeEvents(
+      [
+        event({
+          event_type: 'tactical_initiative_rolled',
+          code: 'combat.initiative.rolled',
+          mode: 'individual',
+          fixed: [],
+          unseen: [],
+          entries,
+          order,
+        }),
+      ],
+      context(),
+    )[0];
+  const said = {
+    wren: { id: 'character-0001', text: 'Wren rolled 4 +1 = 5, then 5 in the roll-off.' },
+    goblin: { id: 'monster-0001', text: 'Goblin 1 rolled 5, then 2 in the roll-off.' },
+    brenna: { id: 'character-0002', text: 'Brenna rolled 2.' },
+  };
+
+  it('has a line for each combatant, in the order that the roll gives', () => {
+    const line = lineOf(['character-0001', 'monster-0001', 'character-0002']);
+    expect(line?.detailLines).toEqual([said.wren, said.goblin, said.brenna]);
+    expect(line?.detail).toBe([said.wren, said.goblin, said.brenna].map(({ text }) => text).join(' '));
+  });
+
+  it('keeps the order of the rolls in an entry with no order, and puts one that the order leaves out last', () => {
+    expect(lineOf([])?.detailLines).toEqual([said.brenna, said.wren, said.goblin]);
+    expect(lineOf(['monster-0001', 'character-0001'])?.detailLines).toEqual([
+      said.goblin,
+      said.wren,
+      said.brenna,
+    ]);
+  });
+
+  it('has a neutral heading and its dice in the story and in Rolls when the entry has no order', () => {
+    for (const [event_type, order] of [
+      ['tactical_initiative_rolled', []],
+      ['tactical_initiative_rolled', undefined],
+      ['initiative_rolled', []],
+    ] as const) {
+      const roll = event({
+        event_type,
+        code: 'combat.initiative.rolled',
+        mode: 'individual',
+        fixed: [],
+        unseen: [],
+        entries: [brenna, goblin, wren],
+        order,
+      });
+      const lines = [said.brenna, said.goblin, said.wren];
+      const [line] = describeEvents([roll], context());
+      expect(line).toMatchObject({ text: 'The combatants roll for initiative.', detailLines: lines });
+      const row = describeRoll(roll, context());
+      expect(row).toMatchObject({ label: 'Initiative', detailLines: lines });
+      expect(row?.badge).toBeUndefined();
+    }
+  });
+
+  it('has no line and no roll when the entry has neither an order nor dice', () => {
+    expect(lineOf([], [{ key: 'monster-0001' }])).toBeUndefined();
+  });
+
+  it('has no line for a combatant whose roll the reader has no numbers of', () => {
+    expect(lineOf(['monster-0001', 'character-0001'], [wren, { key: 'monster-0001' }])?.detailLines).toEqual([
+      said.wren,
+    ]);
+  });
+});
+
 describe('the line of a side initiative roll', () => {
   const roll = (fields: Record<string, unknown>) =>
     describeEvents(
@@ -348,12 +427,13 @@ describe('the line of a side initiative roll', () => {
     expect(monstersWin?.text).toBe('The monsters win initiative.');
   });
 
-  it('reads the order of a player copy that holds a member and a monster', () => {
-    const copy = roll({
+  it('reads the winner that a player copy states, and names none in a copy stored without it', () => {
+    const copy = {
       entries: [party(5), { key: 'monsters' }],
-      order: ['character-0001', 'monster-0001'],
-    });
-    expect(copy?.text).toBe('The party wins initiative.');
+      order: ['monster-0001', 'character-0001'],
+    };
+    expect(roll({ ...copy, winner: 'party' })?.text).toBe('The party wins initiative.');
+    expect(roll(copy)?.text).toBe('The party rolls initiative.');
   });
 
   it('names no winner when a player copy holds only members, and keeps the party roll in the detail', () => {

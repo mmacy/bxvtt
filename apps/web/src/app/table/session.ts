@@ -127,7 +127,7 @@ function openSession(tableId: string, token: string): Entry {
   const store = createTableStore(tableId, {
     transport: {
       sendPing: (ping) => connection.sendPing(ping),
-      sendActivity: (activity) => connection.sendActivity(activity),
+      sendActivity: (activity, takeOverFrom) => connection.sendActivity(activity, takeOverFrom),
       stopWalk: (userId) => connection.stopWalk(userId),
       resync: () => {
         const now = Date.now();

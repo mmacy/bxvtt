@@ -110,8 +110,8 @@ export function advanceGroupCounts(
 }
 
 /**
- * A context whose groups have the living counts of `counts`, and whose monsters are in the groups it says. A group with
- * none alive has a count of 0, so it no longer counts among the groups the party faces, and it reads by the most it has
+ * A context whose groups have the living counts of `counts`, and whose monsters are in the groups it says, up or down. A
+ * group with none alive has a count of 0, so it no longer counts among the groups the party faces, and it reads by the most it has
  * had alive.
  *
  * @param ctx - The context, which isn't changed.
@@ -127,7 +127,8 @@ export function withGroupCounts(ctx: TextContext, counts: GroupCounts): TextCont
   }
   for (const [id, groupId] of Object.entries(counts.monsterGroups)) {
     const monster = next.monsters[id];
-    if (monster !== undefined) next.monsters[id] = { ...monster, groupId };
+    if (monster !== undefined)
+      next.monsters[id] = { ...monster, groupId, down: counts.fallen?.includes(id) === true };
   }
   return next;
 }

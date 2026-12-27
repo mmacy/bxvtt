@@ -58,7 +58,7 @@ export const BATTLES_ON_A_GRID: RulePage = {
           "A guard against a monster's gaze.",
         ),
         paragraph(
-          'A member who declares nothing can still move and act on their turn. Each player declares for their own characters, or sets "Nothing this round". Then someone who can move the party starts the round.',
+          'A member who declares nothing can still move and act on their turn. Each player declares for their own characters, or chooses "Declare nothing". Then someone who can move the party starts the round.',
         ),
         paragraph(
           'If a member who declared a spell is hit, or fails a saving throw, before their turn, the spell is disrupted and lost.',

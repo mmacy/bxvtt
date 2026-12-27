@@ -6,7 +6,7 @@ import { catalogUsage } from '@bxvtt/shared/protocol';
 import { useEffect, useRef } from 'react';
 import { useSpellDetail } from '@/app';
 import { usageOf } from './actions';
-import { useShownGame, useTacticalSlice, useTacticalView } from './hooks';
+import { useMyCombatants, useShownGame, useTacticalSlice, useTacticalView } from './hooks';
 import { deadOf, pickSide, pickStartSquare, refreshPick, usePickState } from './pick';
 import { useTacticalUi } from './state';
 import { useAreaDriver } from './useActions';
@@ -58,11 +58,19 @@ export function PickKeys() {
     if (started === null || board === null) return;
     let timer = 0;
     let tries = 0;
+    let asked = false;
     const take = () => {
       const current = usePickState.getState().pick;
       if (!current || `${current.memberId}|${current.kind}|${current.name}` !== started) return;
       if (document.querySelector('[role="alertdialog"]') && tries < 40) {
         tries += 1;
+        asked = true;
+        timer = window.setTimeout(take, 30);
+        return;
+      }
+      // The confirmation returns focus a moment after it leaves the page.
+      if (asked) {
+        asked = false;
         timer = window.setTimeout(take, 30);
         return;
       }
@@ -85,7 +93,10 @@ export function PickKeys() {
     return () => window.clearTimeout(timer);
   }, [started, board]);
 
-  const acting = view?.acting.includes(pick?.memberId ?? '') ?? false;
+  // The pick also ends when someone else takes over the member's orders.
+  const mine = useMyCombatants();
+  const acting =
+    pick !== null && view?.acting.includes(pick.memberId) === true && mine.includes(pick.memberId);
   useEffect(() => {
     if (pick && (pick.memberId !== selected || !acting)) cancel();
   }, [pick, selected, acting, cancel]);

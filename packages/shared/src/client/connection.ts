@@ -1,4 +1,4 @@
-import type { ClientMessage, MapPing, ServerMessage, ServerMessageOf, TownPlaceActivity } from '../protocol';
+import type { ClientMessage, MapPing, ServerMessage, ServerMessageOf, ReportedActivity } from '../protocol';
 import { WS_CLOSE_CODES, WS_PATH } from '../protocol';
 import type { BxvttClient } from './http';
 import { pageLocation } from './http';
@@ -202,13 +202,19 @@ export class TableConnection {
   }
 
   /**
-   * Tells the others in a game with no referee which place in town the person has open. Call it again every 5 seconds
-   * while the place stays open, because the server drops a notice that nobody renews.
+   * Tells the people in a game with no referee which place in town the person has open, or whose orders they give in a
+   * battle on a grid. Call it again every 5 seconds while that stays true, because the server drops a notice that nobody
+   * renews.
    *
-   * @param activity - The place, or `null` when the person closed it or their walk is over.
+   * @param activity - The place or the orders, or `null` when the person closed the place or their walk is over.
+   * @param takeOverFrom - The person whom the orders come from, when someone else has them.
    */
-  sendActivity(activity: TownPlaceActivity | null): void {
-    this.send({ type: 'activity', activity });
+  sendActivity(activity: ReportedActivity | null, takeOverFrom?: string): void {
+    this.send({
+      type: 'activity',
+      activity,
+      ...(takeOverFrom === undefined ? {} : { take_over_from: takeOverFrom }),
+    });
   }
 
   /**

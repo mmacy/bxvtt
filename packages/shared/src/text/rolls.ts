@@ -1,6 +1,6 @@
 /**
  * The engine's dice rolls in a game entry, one row each, for the feed's Rolls view: what was rolled for whom,
- * how it came out, and the dice behind it. A player's copy of a monster's roll has no numbers, so its row states
+ * how it came out, and the dice behind it. A player's copy of a monster's attack or saving throw has no numbers, so its row states
  * only the outcome.
  */
 
@@ -15,11 +15,12 @@ import {
   initiativeWin,
   isPluralGroup,
   memberName,
+  rolledWithoutOrder,
   type TextContext,
 } from './context';
 import { describeEvent, rollersAudience } from './events';
 import { classLabel, saveVersus } from './labels';
-import type { GameEvent, LooseEvent } from './types';
+import type { DetailLine, GameEvent, LooseEvent } from './types';
 
 /** Whose roll an engine roll is, for the "Yours" filter. */
 export type RollOwner =
@@ -38,6 +39,8 @@ export interface RollRow {
   badge?: string;
   /** The dice behind it, the event's detail line, or `undefined` when the reader has no numbers. */
   detail?: string;
+  /** The sentences of `detail`, one for each combatant, for a roll of individual initiative. */
+  detailLines?: readonly DetailLine[];
   /** The d20's face, for an attack or a saving throw with a roll the reader can see. */
   d20?: number;
   owner: RollOwner;
@@ -88,11 +91,12 @@ function num(event: GameEvent | LooseEvent, field: string): number | undefined {
  * @param ctx - The text context, with the entry's names.
  */
 export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): RollRow | null {
-  const detail = describeEvent(event, ctx).detail;
+  const { detail, detailLines } = describeEvent(event, ctx);
   const refereeOnly = (event as { visibility?: string }).visibility === 'referee';
-  const row = (fields: Omit<RollRow, 'refereeOnly' | 'eventType' | 'detail'>): RollRow => ({
+  const row = (fields: Omit<RollRow, 'refereeOnly' | 'eventType' | 'detail' | 'detailLines'>): RollRow => ({
     ...fields,
     ...(detail === undefined ? {} : { detail }),
+    ...(detailLines === undefined ? {} : { detailLines }),
     refereeOnly,
     eventType: event.event_type,
   });
@@ -132,7 +136,7 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
     case 'initiative_rolled':
     case 'tactical_initiative_rolled': {
       // Fixed places alone are no roll.
-      if (initiativeRollers(event).length === 0) return null;
+      if (initiativeRollers(event).length === 0 && !rolledWithoutOrder(event)) return null;
       // On a grid with individual initiative, the combatants act one by one, so no side wins.
       const oneByOne =
         event.event_type === 'tactical_initiative_rolled' && str(event, 'mode') === 'individual';
@@ -140,8 +144,10 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
         ? null
         : initiativeWin(event, (id) => id in ctx.members || idKind(id) === 'character');
       return row({
-        // A player's copy has no numbers for the monsters, so only the label can name the groups that rolled.
-        label: win === null ? 'Initiative' : `Initiative against ${rollersAudience(win.monsters, ctx).text}`,
+        label:
+          win === null
+            ? 'Initiative'
+            : `Initiative against ${rollersAudience(event, win.monsters, ctx).text}`,
         ...(win === null ? {} : { badge: win.side === 'party' ? 'Party won' : 'Enemy won' }),
         owner: { kind: 'initiative' },
       });

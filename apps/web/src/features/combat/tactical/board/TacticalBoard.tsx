@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Board } from './board';
 import styles from './TacticalBoard.module.css';
 import type {
@@ -39,6 +39,8 @@ export interface TacticalBoardProps {
   highlights?: BoardHighlights;
   /** Animation speed: 1 is normal, 0 shows each result at once, and more than 1 is slower. Defaults to 1. */
   speed?: number;
+  /** The turn that the board takes orders for. A press or a long press during which it changes does nothing. */
+  turn?: string;
   /** The width at the canvas's right edge that the screen covers, in CSS pixels. The view fits beside it. Defaults to 0. */
   covered?: number;
   /** The height at the canvas's bottom that the screen covers for a while, in CSS pixels. Defaults to 0. */
@@ -72,6 +74,8 @@ export interface TacticalBoardProps {
   onCursor?: (cursor: BoardCursor | null) => void;
   /** Escape, with the keyboard cursor showing. */
   onCancel?: () => void;
+  /** Whether Escape belongs to the screen now, as {@link BoardHandlers.leavesEscape} says. */
+  leavesEscape?: () => boolean;
   /** A right-click, a long press, or Shift+F10 on the keyboard cursor's square. */
   onContext?: (context: BoardContext) => void;
   /** Space on the keyboard cursor's square. Return true when the screen used it. */
@@ -145,6 +149,7 @@ export function TacticalBoard(props: TacticalBoardProps) {
       onClick: (click) => latest.current.onClick?.(click),
       onCamera: (whole) => latest.current.onCamera?.(whole),
       onCancel: () => latest.current.onCancel?.(),
+      leavesEscape: () => latest.current.leavesEscape?.() ?? false,
       onContext: (context) => latest.current.onContext?.(context),
       onChoose: (cursor) => latest.current.onChoose?.(cursor) ?? false,
       cursorStart: () => latest.current.cursorStart?.(),
@@ -163,6 +168,7 @@ export function TacticalBoard(props: TacticalBoardProps) {
     };
   }, [board]);
 
+  useLayoutEffect(() => board?.setTurn(props.turn ?? ''), [board, props.turn]);
   useEffect(() => {
     board?.setSpeed(props.speed ?? 1);
   }, [board, props.speed]);

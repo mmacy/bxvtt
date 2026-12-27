@@ -7,8 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/ui';
 import { useBattleNow } from './battleNow';
 import type { Confirmation, Draft } from './confirm';
-import { useLatestTacticalView, useTacticalSlice } from './hooks';
-import { usePickState } from './pick';
+import { useLatestTacticalView, useMyCombatants, useTacticalSlice } from './hooks';
+import { turnButton, usePickState } from './pick';
 
 /**
  * How long new words show in an open dialog before its confirm button answers them, in milliseconds. A click or a key
@@ -29,6 +29,7 @@ export function ConfirmHost() {
   const now = useBattleNow();
   const { fresh, held } = useTacticalSlice();
   const latest = useLatestTacticalView();
+  const mine = useMyCombatants();
   // The dialog keeps its words while it closes, and for the moment in which the turns are older than the game.
   const [shown, setShown] = useState<Shown | null>(null);
   const [open, setOpen] = useState(false);
@@ -38,7 +39,12 @@ export function ConfirmHost() {
   }, [shown]);
   const unanswered = useRef(false);
   // While the board plays turns that the game took, the battle that the question was about is over.
-  const over = now === null || latest === null || held;
+  const about = confirmation?.memberIds;
+  const over =
+    now === null ||
+    latest === null ||
+    held ||
+    (about !== undefined && !about.some((id) => mine.includes(id) && now.view.acting.includes(id)));
   const kept = shown?.confirmation === confirmation ? shown?.words : undefined;
   const words =
     confirmation === null || over ? null : fresh || kept === undefined ? confirmation.words(now) : kept;
@@ -66,6 +72,7 @@ export function ConfirmHost() {
       title={shown.words.title}
       description={shown.words.body}
       confirmLabel={shown.words.confirm}
+      returnFocus={turnButton}
       onConfirm={() => {
         // The button still takes a click while the dialog of a question that is over closes.
         if (now === null || usePickState.getState().confirmation !== shown.confirmation) return;

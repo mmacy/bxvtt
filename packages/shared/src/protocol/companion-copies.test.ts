@@ -48,11 +48,16 @@ describe("a player's copy of an event about the referee's companion", () => {
       entries: [
         { key: 'character-0001', rolls: [4], modifier: 1, total: 5 },
         { key: 'character-0002', rolls: [3], modifier: 2, total: 5 },
+        { key: 'monster-0001', rolls: [2], modifier: 0, total: 2 },
       ],
-      order: ['character-0001', 'character-0002'],
+      order: ['character-0001', 'character-0002', 'monster-0001'],
     } as unknown as GameEvent;
-    const copy = redactEvent(roll, isMember, (id) => id === 'character-0002');
-    expect(copy).toMatchObject({ order: ['character-0001', 'character-0002'] });
-    expect((copy as unknown as { entries: unknown[] }).entries[1]).toEqual({ key: 'character-0002' });
+    const { entries } = roll as unknown as { entries: unknown[] };
+    // The server's event log counts everyone outside the party as hidden, monsters too, and their rolls stay.
+    for (const isHidden of [(id: string) => id === 'character-0002', (id: string) => id !== 'character-0001'])
+      expect(redactEvent(roll, isMember, isHidden)).toEqual({
+        ...roll,
+        entries: [entries[0], { key: 'character-0002' }, entries[2]],
+      });
   });
 });

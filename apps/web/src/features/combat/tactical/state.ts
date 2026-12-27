@@ -3,35 +3,39 @@
  * member, the refusal on screen, whether playback runs, and which declare rows are open. It lives apart from the
  * game state because it belongs to this browser.
  */
-import type { TacticalDeclarationBody } from '@bxvtt/shared/protocol';
+import type { GazeGuard } from '@bxvtt/shared/protocol';
 import { create } from 'zustand';
 import type { Board, Square } from './board';
-
-/** A guard against a gaze, as a declaration names it. */
-export type GazeGuard = NonNullable<TacticalDeclarationBody['gaze_defense']>;
 
 interface TacticalUiState {
   /** The member the person selected, who may be another person's. */
   selected: string | null;
   setSelected: (id: string | null) => void;
+  /** The member whose card is open under their row, while the panel shows the selected member's turn, or `null`. */
+  card: string | null;
+  /** Opens a member's card under their row in place of any other, or closes it when it's open. */
+  toggleCard: (id: string) => void;
+  closeCard: () => void;
   /** The refusal of the last command, shown at the top of the turn panel until the next command or selection. */
   refusal: { text: string; id: number } | null;
+  /** Shows a refusal, or clears it as a command goes out. Either way the last command's result is over. */
   setRefusal: (text: string | null) => void;
+  /**
+   * What **Act last** did, or `null`. The line above the action bar says it only once `said` is set, because the order
+   * strip doesn't show the member's new place (see {@link useDelayResult}).
+   */
+  result: { memberId: string; text: string; said: boolean } | null;
+  setResult: (result: { memberId: string; text: string } | null) => void;
+  sayResult: () => void;
   /** Set after a command is accepted, so the selection moves on once the new turn previews arrive. */
   reselect: boolean;
   setReselect: (reselect: boolean) => void;
   /** Whether playback shows a monster's turn now. */
   monstersActing: boolean;
   setMonstersActing: (acting: boolean) => void;
-  /** The members whose "nothing this round" row is open to change again. */
+  /** The members whose "declared nothing" row is open to change again. */
   editing: readonly string[];
   setEditing: (id: string, editing: boolean) => void;
-  /**
-   * The guard against a gaze that this person chose in each member's turn panel, in a game with no referee. A member who
-   * isn't here keeps the guard of the last round.
-   */
-  guards: Readonly<Record<string, GazeGuard | null>>;
-  setGuard: (id: string, guard: GazeGuard | null) => void;
   /** The guards each member could use at the last declare step, because the game lists them only between rounds. */
   guardChoices: Readonly<Record<string, readonly GazeGuard[]>>;
   setGuardChoices: (choices: Readonly<Record<string, readonly GazeGuard[]>>) => void;
@@ -109,9 +113,16 @@ function following(
 
 export const useTacticalUi = create<TacticalUiState>()((set) => ({
   selected: null,
-  setSelected: (selected) => set({ selected, refusal: null }),
+  setSelected: (selected) =>
+    set((state) => ({ selected, refusal: null, card: state.selected === selected ? state.card : null })),
+  card: null,
+  toggleCard: (id) => set((state) => ({ card: state.card === id ? null : id })),
+  closeCard: () => set({ card: null }),
   refusal: null,
-  setRefusal: (text) => set({ refusal: text === null ? null : { text, id: ++counter } }),
+  setRefusal: (text) => set({ refusal: text === null ? null : { text, id: ++counter }, result: null }),
+  result: null,
+  setResult: (result) => set({ result: result === null ? null : { ...result, said: false } }),
+  sayResult: () => set(({ result }) => ({ result: result && { ...result, said: true } })),
   reselect: false,
   setReselect: (reselect) => set({ reselect }),
   monstersActing: false,
@@ -122,8 +133,6 @@ export const useTacticalUi = create<TacticalUiState>()((set) => ({
     set((state) => ({
       editing: editing ? [...new Set([...state.editing, id])] : state.editing.filter((entry) => entry !== id),
     })),
-  guards: {},
-  setGuard: (id, guard) => set((state) => ({ guards: { ...state.guards, [id]: guard } })),
   guardChoices: {},
   setGuardChoices: (guardChoices) => set({ guardChoices }),
   board: null,
@@ -160,11 +169,12 @@ export const useTacticalUi = create<TacticalUiState>()((set) => ({
 export function resetTacticalUi(): void {
   useTacticalUi.setState({
     selected: null,
+    card: null,
     refusal: null,
+    result: null,
     reselect: false,
     monstersActing: false,
     editing: [],
-    guards: {},
     guardChoices: {},
     whole: true,
     ended: false,

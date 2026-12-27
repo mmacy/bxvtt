@@ -171,7 +171,7 @@ export function playerToAsk(ctx: Context, live: OrdersGame, user: User, memberId
 }
 
 /** What the shared rules of a game with no referee ask about: this game, and the person who would give an order. */
-function ordersQuestion(ctx: Context, live: OrdersGame, user: User): OrdersQuestion {
+export function ordersQuestion(ctx: Context, live: OrdersGame, user: Pick<User, 'id'>): OrdersQuestion {
   const { tableId } = live;
   ctx.away.update(tableId);
   return {

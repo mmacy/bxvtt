@@ -127,6 +127,10 @@ If your friends have to wait for you, the usual limit is 2 minutes without input
 - With **individual initiative**, the limit is **1 minute** without input on your turn. Time you spend waiting for your turn doesn't count. If you choose **Act last**, you get a full minute when your turn comes around again.
 - With **side initiative**, you have **2 minutes** without input. If the party acts in phases, the wait doesn't start while someone can still act in an earlier phase.
 
+If a friend is away during a battle on a grid, select **Give orders** on their character's turn. You give orders for all of that friend's characters. If you're the only one here who can stand in, you see the choices automatically.
+
+The same time limits apply on your friend's turns. Your friends see your name and can select **Take over**. The wait for that character starts again when someone takes over. Otherwise, you give orders until your friend returns, you go away or leave the game, or the battle ends. Between rounds, anyone who can stand in can change what your friend's characters declare.
+
 An order that a friend gives in your place shows both names in the story, such as "Ana, for Garrick". When you come back, a notice names who gave orders for your characters and what your characters gave away.
 
 ## Rest, and use what you find

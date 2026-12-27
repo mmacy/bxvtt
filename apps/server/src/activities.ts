@@ -2,18 +2,21 @@ import type { WebSocket } from 'ws';
 import type {
   ActedFirst,
   Activity,
+  OrdersActivity,
+  OrdersRequest,
   PersonActivity,
   PlayerView,
-  TownPlaceActivity,
+  ReportedActivity,
   User,
   WalkActivity,
   WalkStep,
 } from '@bxvtt/shared/protocol';
+import { membersTakenWith } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
 import { rateLimited } from './auth';
 import { ApiError } from './errors';
 import { CHANGED_BEFORE } from './game-words';
-import { checkHere, personName } from './game/authority';
+import { checkHere, ordersQuestion, personName } from './game/authority';
 import type { LiveGame } from './game/service';
 import type { Connection } from './hub';
 import { RateLimiter, waitFor } from './util';
@@ -50,9 +53,12 @@ interface Notice {
   sessionId: string;
   /** When it ends by itself. */
   until: number;
-  /** The walk's ID, or `null` for a place in town. */
+  /** The walk's ID, or `null` for a place in town and for orders. */
   walkId: string | null;
-  /** The connection that has the place open, or `null` for a walk, whose steps come over HTTP. */
+  /**
+   * The connection that has the place open, or `null` for a walk, whose steps come over HTTP, and for orders, which every
+   * tab of the person renews.
+   */
   socket: WebSocket | null;
   /** The sign-in of the browser that it comes from, or `null` when the server doesn't know it. */
   signInId: string | null;
@@ -64,15 +70,32 @@ interface WalkEnd {
   actedFirst?: ActedFirst;
 }
 
+/** Where the battle on a grid began that a game is in: the number of the game, and its first revision with the battle. */
+interface BattleStart {
+  number: number;
+  revision: number;
+}
+
 /** The notices of one game. */
 interface GameNotices {
+  /** The battle whose orders people give, or `null` outside one. */
+  battle: BattleStart | null;
   now: Map<string, Notice>;
   /** The walks that are over, by person and then by ID. */
   over: Map<string, Map<string, WalkEnd>>;
 }
 
-/** Whether the players' view shows the place that a notice names, so that relaying it tells nobody anything. */
+/** Whether a battle on a grid is open. */
+function onGrid(view: PlayerView): boolean {
+  return view.mode === 'tactical' && view.encounter?.tactical != null;
+}
+
+/**
+ * Whether the players' view shows the place that a notice names, so that relaying it tells nobody anything. For orders it's
+ * whether a battle on a grid is open, and {@link ActivityService} checks the members.
+ */
 function shows(view: PlayerView, activity: Activity): boolean {
+  if (activity.kind === 'orders') return onGrid(view);
   if (activity.kind === 'town_place') {
     return (
       view.mode === 'town' &&
@@ -100,13 +123,21 @@ function shows(view: PlayerView, activity: Activity): boolean {
 }
 
 /**
- * Tells the people in each game with no referee what the others are in the middle of: a walk, or a place in town. The
- * notices are in memory only. One ends when the person's browser says so, when the person disconnects or goes away, when
- * the game moves on so that it is no longer true, and after {@link ACTIVITY_MS} with no renewal.
+ * Tells the people in each game with no referee what the others are in the middle of: a walk, a place in town, or the
+ * orders of a friend who is away. The notices are in memory only. One ends when the person's browser says so, when the
+ * person disconnects or goes away, when the game moves on so that it is no longer true, and after {@link ACTIVITY_MS} with
+ * no renewal.
  *
  * A walk is a series of ordinary commands that each contain the walk's ID and where it goes. The first one begins the
  * notice. When a walk is over, {@link step} refuses every later command with its ID, so a stopped walk ends even in a
- * browser that ignores the stop. A refereed table has no part in any of this.
+ * browser that ignores the stop.
+ *
+ * In a battle on a grid, one person at a time has the orders of a member whom nobody here plays. The first to ask gets
+ * them, and everyone hears who that is, that person too. The game then waits for that person, so `AwayService` counts their
+ * time. This says who has the choices on their screen and decides nothing about an order, which `checkMayOrder` allows to
+ * anyone who may stand in.
+ *
+ * A refereed table has no part in any of this.
  */
 export class ActivityService {
   private readonly games = new Map<string, GameNotices>();
@@ -126,14 +157,14 @@ export class ActivityService {
   }
 
   /**
-   * What the others in a game are in the middle of.
+   * What the others in a game are in the middle of, and whose orders the person who asks has.
    *
    * @param tableId - The game.
-   * @param userId - The person who asks. Their own notice isn't in the answer.
+   * @param userId - The person who asks. Their own walk or place isn't in the answer.
    */
-  others(tableId: string, userId: string): PersonActivity[] {
+  seenBy(tableId: string, userId: string): PersonActivity[] {
     return [...(this.games.get(tableId)?.now ?? [])].flatMap(([id, { activity }]) =>
-      id === userId ? [] : [{ user_id: id, activity }],
+      id === userId && activity.kind !== 'orders' ? [] : [{ user_id: id, activity }],
     );
   }
 
@@ -149,27 +180,127 @@ export class ActivityService {
   }
 
   /**
-   * Notes the place in town that a person has open. The server ignores one that isn't true, such as a place that the
-   * browser still had open as the party left town.
+   * Notes the place in town that a person has open, or the orders that they give for others. The server ignores one that
+   * isn't true, such as a place that the browser still had open as the party left town.
    *
-   * @param connection - The connection that has it open.
-   * @param activity - The place, or `null` when the person closed it or their walk is over. It ends only what the same
-   *   connection opened, or a walk from the same browser.
+   * @param connection - The connection that reports it.
+   * @param activity - The place or the orders, or `null` when the person closed the place or their walk is over. It ends
+   *   only a place that the same connection opened, or a walk from the same browser.
+   * @param takeOverFrom - The person whom the orders come from, when someone else has them.
    */
-  report(connection: Connection, activity: TownPlaceActivity | null): void {
+  report(connection: Connection, activity: ReportedActivity | null, takeOverFrom?: string): void {
     const { tableId, userId, socket, signInId } = connection;
     if (this.ctx.tables.isRefereed(tableId)) return;
     if (activity === null) {
       const notice = this.games.get(tableId)?.now.get(userId);
-      if (notice === undefined) return;
+      if (notice === undefined || notice.activity.kind === 'orders') return;
       if (notice.socket === null ? notice.signInId === signInId : notice.socket === socket)
         this.end(tableId, userId);
       return;
     }
     this.ctx.away.update(tableId);
     const live = this.ctx.game.held(tableId);
-    if (live === null || !shows(live.view, activity) || this.ctx.away.isAway(tableId, userId)) return;
-    this.set(live, userId, { activity, walkId: null, socket, signInId });
+    if (live === null || this.ctx.away.isAway(tableId, userId)) return;
+    if (activity.kind === 'orders') {
+      if (this.isForBattle(live, activity))
+        this.takeOrders(live, connection, activity.character_ids, takeOverFrom);
+    } else if (shows(live.view, activity))
+      this.set(live, userId, { activity, walkId: null, socket, signInId });
+  }
+
+  /**
+   * Gives a person the orders that they ask for, except those that someone else has, and renews the ones they had. Each
+   * request runs to its end before the next, so of two people who ask together the first has them.
+   */
+  private takeOrders(
+    live: LiveGame,
+    { tableId, userId, signInId }: Connection,
+    memberIds: readonly string[],
+    takeOverFrom: string | undefined,
+  ): void {
+    const question = ordersQuestion(this.ctx, live, { id: userId });
+    const asked = memberIds.flatMap((id) => membersTakenWith(question, id));
+    const had = this.ordersOf(tableId, userId);
+    const others = [...this.game(tableId).now.keys()].filter((id) => id !== userId);
+    const taken = new Set(
+      others.filter((id) => id !== takeOverFrom).flatMap((id) => this.ordersOf(tableId, id)),
+    );
+    const mine = [...new Set([...had, ...asked])].filter((id) => !taken.has(id));
+    if (mine.length === 0) return;
+    if (takeOverFrom !== undefined && takeOverFrom !== userId)
+      this.keepOrders(tableId, takeOverFrom, (id) => !mine.includes(id));
+    const activity: OrdersActivity = { kind: 'orders', character_ids: mine };
+    this.set(live, userId, { activity, walkId: null, socket: null, signInId });
+  }
+
+  /**
+   * The battle on a grid that a game is in, or `null`. The server notes where it began when it first sees it, so after a
+   * restart the battle counts from the revision that the server found.
+   */
+  private battleOf({ tableId, view, number, revision }: LiveGame): BattleStart | null {
+    const game = this.game(tableId);
+    if (!onGrid(view)) game.battle = null;
+    else if (game.battle?.number !== number) game.battle = { number, revision };
+    return game.battle;
+  }
+
+  /** Whether a browser made a request for the battle that is on, and not for one before it. */
+  private isForBattle(live: LiveGame, { game_number, revision }: OrdersRequest): boolean {
+    return game_number === live.number && this.sawBattle(live, revision);
+  }
+
+  /**
+   * Whether a screen of this game shows the battle that is on, and not one before it.
+   *
+   * @param live - The game.
+   * @param revision - The revision that the screen shows.
+   */
+  sawBattle(live: LiveGame, revision: number): boolean {
+    const battle = this.battleOf(live);
+    return battle !== null && revision >= battle.revision;
+  }
+
+  /**
+   * Who gives a member's orders for someone else.
+   *
+   * @param tableId - The game.
+   * @param memberId - The party member.
+   * @returns Their user ID, or `null` while nobody has the orders.
+   */
+  holderOf(tableId: string, memberId: string): string | null {
+    const holders = [...(this.games.get(tableId)?.now.keys() ?? [])];
+    return holders.find((userId) => this.ordersOf(tableId, userId).includes(memberId)) ?? null;
+  }
+
+  /** The members whose orders a person gives for someone else. */
+  private ordersOf(tableId: string, userId: string): string[] {
+    const activity = this.games.get(tableId)?.now.get(userId)?.activity;
+    return activity?.kind === 'orders' ? activity.character_ids : [];
+  }
+
+  /** Leaves a person only some of the orders that they have, and tells nobody. Returns whether that changed anything. */
+  private keepOrders(tableId: string, userId: string, keeps: (memberId: string) => boolean): boolean {
+    const notice = this.games.get(tableId)?.now.get(userId);
+    if (notice?.activity.kind !== 'orders') return false;
+    const { character_ids: had } = notice.activity;
+    const kept = had.filter(keeps);
+    if (kept.length === had.length) return false;
+    if (kept.length === 0) this.drop(tableId, userId);
+    else notice.activity = { kind: 'orders', character_ids: kept };
+    return true;
+  }
+
+  /** Takes from each person the orders that aren't theirs to give any more, because the friend is back. */
+  private reviewOrders(live: LiveGame): boolean {
+    const { tableId } = live;
+    let changed = false;
+    for (const userId of [...(this.games.get(tableId)?.now.keys() ?? [])]) {
+      if (this.ordersOf(tableId, userId).length === 0) continue;
+      const question = ordersQuestion(this.ctx, live, { id: userId });
+      const keeps = (id: string) => membersTakenWith(question, id).length > 0;
+      changed = this.keepOrders(tableId, userId, keeps) || changed;
+    }
+    return changed;
   }
 
   /**
@@ -250,7 +381,7 @@ export class ActivityService {
 
   /**
    * Ends the notices that the game has made untrue: the party left the town or the level, a fight began, or the table
-   * plays another session or none.
+   * plays another session or none. Orders end when the battle does, and when the friend is back.
    *
    * @param tableId - The table.
    * @param live - The game now, or `null` when none runs.
@@ -260,17 +391,21 @@ export class ActivityService {
       tableId,
       (_userId, notice) => notice.sessionId !== live?.sessionId || !shows(live.view, notice.activity),
     );
+    if (live === null || this.ctx.tables.isRefereed(tableId)) return;
+    this.battleOf(live);
+    if (this.reviewOrders(live)) this.send(tableId, null);
   }
 
   /**
    * Ends what a person was doing in a connection that closed: the place it had open, or a walk when it was the last
-   * connection of the browser that the steps come from. The person may still be here in another browser.
+   * connection of the browser that the steps come from. The person may still be here in another browser. Orders stay until
+   * nobody renews them, so a connection that comes back at once keeps them.
    *
    * @param connection - The connection, which the hub has removed.
    */
   disconnected({ tableId, userId, socket, signInId }: Connection): void {
     const notice = this.games.get(tableId)?.now.get(userId);
-    if (notice === undefined) return;
+    if (notice === undefined || notice.activity.kind === 'orders') return;
     const { hub } = this.ctx;
     const over =
       notice.socket === null
@@ -313,7 +448,8 @@ export class ActivityService {
     const until = this.ctx.config.clock.now() + ACTIVITY_MS;
     this.game(tableId).now.set(userId, { ...next, sessionId, until });
     // The others hear of a renewal only when it says something new.
-    if (JSON.stringify(before?.activity) !== JSON.stringify(next.activity)) this.send(tableId, userId);
+    if (JSON.stringify(before?.activity) === JSON.stringify(next.activity)) return;
+    this.send(tableId, next.activity.kind === 'orders' ? null : userId);
   }
 
   /** Takes a notice away and tells nobody. Returns whether there was one. */
@@ -340,7 +476,7 @@ export class ActivityService {
   private game(tableId: string): GameNotices {
     let game = this.games.get(tableId);
     if (game === undefined) {
-      game = { now: new Map(), over: new Map() };
+      game = { battle: null, now: new Map(), over: new Map() };
       this.games.set(tableId, game);
     }
     return game;
@@ -348,17 +484,22 @@ export class ActivityService {
 
   private sweep(): void {
     const now = this.ctx.config.clock.now();
-    for (const tableId of this.games.keys())
+    for (const tableId of this.games.keys()) {
       this.dropWhere(
         tableId,
         (userId, notice) => notice.until <= now || this.ctx.away.isAway(tableId, userId),
       );
+      const live = this.ctx.game.held(tableId);
+      if (live !== null && this.reviewOrders(live)) this.send(tableId, null);
+    }
   }
 
-  /** Sends each person what the others are doing. `about` is the one person whose notice changed, who sees no change. */
+  /**
+   * Sends each person what the others are doing. `about` is the one person whose walk or place changed, who sees no change.
+   */
   private send(tableId: string, about: string | null): void {
     this.ctx.hub.send(tableId, ({ userId }) =>
-      userId === about ? null : { type: 'activities', activities: this.others(tableId, userId) },
+      userId === about ? null : { type: 'activities', activities: this.seenBy(tableId, userId) },
     );
   }
 }

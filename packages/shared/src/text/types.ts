@@ -2,7 +2,7 @@ import type { components } from '../bxapi';
 
 /**
  * Any event that a bxapi command outcome or event page can contain, as the bxvtt server sends it: a player's copy
- * leaves out the numbers behind a monster's roll (see the protocol's `GameEvent`).
+ * leaves out the numbers behind a monster's attack, saving throw, and damage (see the protocol's `GameEvent`).
  */
 export type { GameEvent } from '../protocol/game';
 
@@ -113,12 +113,23 @@ export type EventIcon =
   | 'food'
   | 'warning';
 
+/** One sentence of a line's detail, and the creature or the group it's about. */
+export interface DetailLine {
+  id: string;
+  text: string;
+}
+
 /** One line of the game log. */
 export interface EventLine {
   /** The line as a referee would narrate it, in a sentence or two. */
   text: string;
   /** Dice and numbers behind the line (attack roll, target number, damage dice), for display on demand. */
   detail?: string;
+  /**
+   * The sentences of `detail`, each with the ID of the creature or group it's about, when they read better one to a line: the
+   * rolls of individual initiative, in the order of initiative.
+   */
+  detailLines?: readonly DetailLine[];
   /**
    * Facts for a referee alone, such as the map cell of a step or a door. Players think in directions, not
    * coordinates, so show this only to a referee (with the referee lens on), and never in a player's log.

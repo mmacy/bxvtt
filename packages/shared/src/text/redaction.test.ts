@@ -235,23 +235,34 @@ describe('a player sees only the outcome of a monster’s roll', () => {
       order: ['character-0002', 'monster-0001', 'character-0001'],
     } as unknown as GameEvent;
 
-    it('leaves the monsters’ side’s roll out of side initiative for a player, and keeps the outcome', () => {
-      const player = redactForPlayers(
-        [side],
-        ['Initiative (side): party 2, monsters 4. Order: …'],
-        memberTest([]),
-      );
-      expect(player.events[0]).toEqual({
+    const grid = { ...side, event_type: 'tactical_initiative_rolled', fixed: [], unseen: [] };
+    const lineOf = (event: GameEvent) => describeEvents([event], ctx())[0];
+    /** A player's copy of one roll, with bxapi's line for it. */
+    const copyOf = (event: unknown, line = 'line') => {
+      const { events, messages } = redactForPlayers([event as GameEvent], [line], memberTest([]));
+      const [copy] = events;
+      if (copy === undefined) throw new Error('The player has no copy of the roll.');
+      return { copy, message: messages[0] };
+    };
+
+    it('is the same event for a player, with the monsters’ rolls, every roll-off, and bxapi’s own line', () => {
+      const tied = {
         ...side,
-        winner: 'monsters',
-        entries: [{ key: 'party', rolls: [2], modifier: 0, total: 2 }, { key: 'monsters' }],
-      });
-      expect(player.messages[0]).toBe('Initiative (side): party 2. Order: group-0001, character-0001.');
-      expect(describeEvents(player.events, ctx())[0]).toMatchObject({
+        entries: [
+          { key: 'party', rolls: [3, 5], modifier: 0, total: 5 },
+          { key: 'monsters', rolls: [3, 2], modifier: 0, total: 2 },
+        ],
+      } as unknown as GameEvent;
+      for (const roll of [side, individual, tied, grid as unknown as GameEvent])
+        expect(copyOf(roll)).toEqual({ copy: roll, message: 'line' });
+      expect(lineOf(copyOf(side).copy)).toMatchObject({
         text: 'The goblin wins initiative.',
-        detail: 'Party rolled 2.',
+        detail: 'Party rolled 2. The goblin rolled 4.',
       });
-      expect(describeEvents([side], ctx())[0]?.detail).toBe('Party rolled 2. The goblin rolled 4.');
+      expect(lineOf(copyOf(tied).copy)?.detail).toBe('Party rolled 3, then 5. The goblin rolled 3, then 2.');
+      expect(lineOf(copyOf(individual).copy)?.detail).toBe(
+        'Brenna rolled 4 +1 = 5, then 5 in the roll-off. Goblin 1 rolled 5, then 2 in the roll-off. Flarg rolled 3.',
+      );
     });
 
     it('names the winner of side initiative although a slow weapon puts the winner last in the order', () => {
@@ -261,143 +272,67 @@ describe('a player sees only the outcome of a monster’s roll', () => {
           { key: 'party', rolls: [5], modifier: 0, total: 5 },
           { key: 'monsters', rolls: [3], modifier: 0, total: 3 },
         ],
-      } as unknown as GameEvent;
-      const player = redactForPlayers([slow], [''], memberTest([])).events;
-      expect(JSON.stringify(player)).not.toMatch(/"(rolls|total)":(\[3\]|3)/);
-      for (const events of [[slow], player, redactForPlayers(player, [''], memberTest([])).events]) {
-        expect(describeEvents(events, ctx())[0]?.text).toBe('The party wins initiative.');
-        expect(events.map((event) => describeRoll(event, ctx())?.badge)).toEqual(['Party won']);
-      }
+      };
+      expect(lineOf(copyOf(slow).copy)?.text).toBe('The party wins initiative.');
+      expect(describeRoll(copyOf(slow).copy, ctx())?.badge).toBe('Party won');
     });
 
-    it('never says that monsters the party can’t see won or lost', () => {
-      const grid = {
+    it('names no winner in a player’s copy that was stored without one, because the order can’t say it', () => {
+      const stored = {
         ...side,
-        event_type: 'tactical_initiative_rolled',
-        order: ['monster-0001', 'character-0001'],
-        fixed: [],
-        unseen: ['monster-0001'],
+        entries: [{ key: 'party', rolls: [5], modifier: 0, total: 5 }, { key: 'monsters' }],
       } as unknown as GameEvent;
-      const [player] = redactForPlayers([grid], [''], memberTest([])).events;
+      const [player] = redactForPlayers([stored], [''], memberTest([])).events;
+      if (player === undefined) throw new Error('The copy has no roll.');
       expect(player).not.toHaveProperty('winner');
-      // The entry for the monsters' side would say that something the party can't see rolled.
-      const party = { key: 'party', rolls: [2], modifier: 0, total: 2 };
-      expect(player).toHaveProperty('entries', [party]);
-      // Nor does a visible monster that has a fixed place, such as a zombie, stand for the unseen one that rolled.
-      const [beside] = redactForPlayers(
-        [
-          {
-            ...grid,
-            order: ['monster-0001', 'character-0001', 'monster-0002'],
-            fixed: [{ key: 'monster-0002', place: 'last' }],
-          } as unknown as GameEvent,
-        ],
-        [''],
-        memberTest([]),
-      ).events;
-      expect(beside).toMatchObject({ entries: [party], order: ['character-0001', 'monster-0002'] });
-      expect(beside).not.toHaveProperty('winner');
-      if (beside === undefined) throw new Error('The copy has no roll.');
-      expect(describeEvents([beside], ctx())[0]).toMatchObject({
-        text: 'A goblin comes last in the order without rolling.',
-        detail: 'Party rolled 2.',
+      expect(describeEvents([player], ctx())[0]).toMatchObject({
+        text: 'The party rolls initiative.',
+        detail: 'Party rolled 5.',
       });
-      const row = describeRoll(beside, ctx());
-      expect(row).toMatchObject({ label: 'Initiative', detail: 'Party rolled 2.' });
+      const row = describeRoll(player, ctx());
+      expect(row?.label).toBe('Initiative');
       expect(row?.badge).toBeUndefined();
-      const [seen] = redactForPlayers([{ ...grid, unseen: [] } as GameEvent], [''], memberTest([])).events;
-      expect(seen).toHaveProperty('winner', 'monsters');
     });
 
-    it('lists only the party’s rolls in a player’s individual initiative, with the order unchanged', () => {
-      const player = redactForPlayers([individual], [''], memberTest([]));
-      const [line] = describeEvents(player.events, ctx());
-      const [refereeLine] = describeEvents([individual], ctx());
-      expect(line?.text).toBe(refereeLine?.text);
-      // Brenna's roll-off was against the goblin, whose total was hers, so her roll-off roll is left out too.
-      expect(line?.detail).toBe('Brenna rolled 4 +1 = 5. Flarg rolled 3.');
-      expect(refereeLine?.detail).toBe(
-        'Brenna rolled 4 +1 = 5, then 5 in the roll-off. Goblin 1 rolled 5, then 2 in the roll-off. Flarg rolled 3.',
+    it('names no monster that the party can’t see, and says what the monsters rolled', () => {
+      const { copy, message } = copyOf({
+        ...grid,
+        order: ['monster-0001', 'character-0001', 'monster-0002'],
+        fixed: [{ key: 'monster-0002', place: 'last' }],
+        unseen: ['monster-0001'],
+      });
+      expect(copy).toEqual({
+        ...grid,
+        order: ['character-0001', 'monster-0002'],
+        fixed: [{ key: 'monster-0002', place: 'last' }],
+      });
+      expect(message).toBe(
+        'Initiative (side): party 2, monsters 4. monster-0002 always last, no roll. Order: character-0001, monster-0002.',
       );
+      // The visible goblin has a fixed place, so it never stands for the monster that rolled.
+      expect(lineOf(copy)).toMatchObject({
+        text: "The monsters win initiative. A goblin doesn't roll for initiative.",
+        detail: 'Party rolled 2. The monsters rolled 4.',
+      });
+      expect(describeRoll(copy, ctx())).toMatchObject({
+        label: 'Initiative against the monsters',
+        badge: 'Enemy won',
+        detail: 'Party rolled 2. The monsters rolled 4.',
+      });
     });
 
-    it('keeps only the party’s last roll when a player’s side initiative tied the monsters', () => {
-      // Both sides rolled 3 and rolled again, so the party's first roll is the monsters' first roll.
-      const tied = {
+    it('still reads a player’s copy that was stored without the monsters’ numbers', () => {
+      const stored = {
         ...side,
-        entries: [
-          { key: 'party', rolls: [3, 5], modifier: 0, total: 5 },
-          { key: 'monsters', rolls: [3, 2], modifier: 0, total: 2 },
-        ],
-        order: ['character-0001', 'group-0001'],
-      } as unknown as GameEvent;
-      const player = redactForPlayers(
-        [tied],
-        ['Initiative (side): party 5, monsters 2. Order: …'],
-        memberTest([]),
-      );
-      expect(player.events[0]).toEqual({
-        ...tied,
         winner: 'party',
         entries: [{ key: 'party', rolls: [5], modifier: 0, total: 5 }, { key: 'monsters' }],
+      };
+      expect(copyOf(stored)).toEqual({ copy: stored, message: 'line' });
+      expect(lineOf(copyOf(stored).copy)).toMatchObject({
+        text: 'The party wins initiative.',
+        detail: 'Party rolled 5.',
       });
-      expect(player.messages[0]).toBe('Initiative (side): party 5. Order: character-0001, group-0001.');
-      expect(describeEvents(player.events, ctx())[0]?.detail).toBe('Party rolled 5.');
-      expect(describeEvents([tied], ctx())[0]?.detail).toBe(
-        'Party rolled 3, then 5. The goblin rolled 3, then 2.',
-      );
-      // A copy stored before the tie was redacted has no monsters' rolls left to show the tie, and is trimmed too.
-      const stored = {
-        ...tied,
-        entries: [{ key: 'party', rolls: [3, 5], modifier: 0, total: 5 }, { key: 'monsters' }],
-      } as unknown as GameEvent;
-      expect(redactForPlayers([stored], [''], memberTest([])).events[0]).toEqual(player.events[0]);
-    });
-
-    it('keeps a roll-off among members alone in a player’s individual initiative', () => {
-      const tiedMembers = [
-        { key: 'character-0002', rolls: [4, 5], modifier: 1, total: 5 },
-        { key: 'character-0001', rolls: [5, 2], modifier: 0, total: 5 },
-      ];
-      const members = {
-        ...individual,
-        entries: [...tiedMembers, { key: 'monster-0001', rolls: [3], modifier: 0, total: 3 }],
-        order: ['character-0002', 'character-0001', 'monster-0001'],
-      } as unknown as GameEvent;
-      const player = redactForPlayers([members], [''], memberTest([]));
-      expect(describeEvents(player.events, ctx())[0]?.detail).toBe(
-        'Brenna rolled 4 +1 = 5, then 5 in the roll-off. Flarg rolled 5, then 2 in the roll-off.',
-      );
-      // When a monster had the same total, the roll-off was against it too, and both members keep their first roll.
-      const three = {
-        ...members,
-        entries: [...tiedMembers, { key: 'monster-0001', rolls: [5, 1], modifier: 0, total: 5 }],
-      } as unknown as GameEvent;
-      expect(describeEvents(redactForPlayers([three], [''], memberTest([])).events, ctx())[0]?.detail).toBe(
-        'Brenna rolled 4 +1 = 5. Flarg rolled 5.',
-      );
-    });
-
-    it('trims a stored player’s copy of individual initiative whose monsters’ totals are already gone', () => {
-      // A copy redacted before the tie rule kept Brenna's roll-off, and no other member has her total.
-      const stored = {
-        ...individual,
-        entries: [
-          { key: 'character-0002', rolls: [4, 5], modifier: 1, total: 5 },
-          { key: 'monster-0001' },
-          { key: 'character-0001', rolls: [3], modifier: 0, total: 3 },
-        ],
-      } as unknown as GameEvent;
-      const player = redactForPlayers([stored], ['old line'], memberTest([]));
-      expect(describeEvents(player.events, ctx())[0]?.detail).toBe('Brenna rolled 4 +1 = 5. Flarg rolled 3.');
-      expect(player.messages[0]).toBe(
-        'Initiative (individual): character-0002 5, character-0001 3. Order: character-0002, monster-0001, character-0001.',
-      );
-    });
-
-    it('leaves an initiative roll with no monster entries as it is', () => {
-      const party = { ...side, entries: [{ key: 'party', rolls: [2], modifier: 0, total: 2 }] } as GameEvent;
-      expect(redactForPlayers([party], ['line'], memberTest([])).events[0]).toBe(party);
+      expect(describeRoll(copyOf(stored).copy, ctx())?.badge).toBe('Party won');
     });
   });
 

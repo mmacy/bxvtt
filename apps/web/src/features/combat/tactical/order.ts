@@ -4,6 +4,7 @@
  * decides whose turn it is. The view says that, and a referee's grid adds the monsters that the party can't see.
  */
 import type { TacticalBattle, TacticalView } from '@bxvtt/shared/bxapi';
+import type { GameEvent, GameState } from '@bxvtt/shared/protocol';
 import { PHASES, asPhase, type Phase } from './tactics';
 
 /** Where a combatant or a side stands in the round. */
@@ -43,8 +44,8 @@ export interface PhaseStep {
 /** One side's segment of the strip under side initiative. */
 export interface Segment {
   side: 'party' | 'monsters';
-  /** `acting` for the side the view names, `done` for a greyed last round, and `null` otherwise: the view states no more. */
-  state: 'acting' | 'done' | null;
+  /** `acting` for the side the view names, and `null` otherwise: the view states no more. */
+  state: 'acting' | null;
   /** The phases of the party's turn, on the party's segment when the table plays them. */
   phases: PhaseStep[] | null;
 }
@@ -116,25 +117,38 @@ export function stripLabel(view: TacticalView): string {
   return view.round_open ? `Round ${view.round}` : `Before round ${view.round + 1}`;
 }
 
+/**
+ * The combatants on the field in the round's order. One who fell or left keeps a place in the game's order, and has none
+ * here.
+ *
+ * @param grid - The referee's `battle.grid`, for a referee with the lens on, whose order has every monster.
+ * @param unseen - The monsters on that grid that the party can't see and that still stand.
+ */
+export function fieldOrder(
+  view: TacticalView,
+  grid: TacticalBattle | null = null,
+  unseen: ReadonlySet<string> = new Set(),
+): string[] {
+  const present = new Set(view.combatants.map((combatant) => combatant.id));
+  const ids = grid?.round?.order?.length ? grid.round.order : view.order;
+  return ids.filter((id) => !view.left.includes(id) && (present.has(id) || unseen.has(id)));
+}
+
 /** The order of combatants under individual initiative. */
 function orderEntries(input: StripInput): OrderEntry[] {
   const { view, grid, unseen, playing } = input;
   const present = new Map(view.combatants.map((combatant) => [combatant.id, combatant]));
-  const hidden = unseen ?? new Set<string>();
-  const ids = grid?.round?.order?.length ? grid.round.order : view.order;
   const finished = new Set(grid?.round?.finished ?? []);
   // While a turn plays, it is that one's turn alone, whoever the view says may act.
   const acting = playing ? [playing] : view.acting;
-  return ids
-    .filter((id) => !view.left.includes(id) && (present.has(id) || hidden.has(id)))
-    .map((id): OrderEntry => {
-      const combatant = present.get(id);
-      let state: PlaceState = 'waiting';
-      if (acting.includes(id)) state = 'acting';
-      else if (combatant ? combatant.turn_over : finished.has(id)) state = 'done';
-      else if (view.delayed.includes(id)) state = 'delayed';
-      return { id, side: combatant?.side ?? sideOf(id), state, unseen: !combatant };
-    });
+  return fieldOrder(view, grid, unseen).map((id): OrderEntry => {
+    const combatant = present.get(id);
+    let state: PlaceState = 'waiting';
+    if (acting.includes(id)) state = 'acting';
+    else if (combatant ? combatant.turn_over : finished.has(id)) state = 'done';
+    else if (view.delayed.includes(id)) state = 'delayed';
+    return { id, side: combatant?.side ?? sideOf(id), state, unseen: !combatant };
+  });
 }
 
 /**
@@ -162,39 +176,76 @@ function sideSegments(input: StripInput): Segment[] {
 export function buildStrip(input: StripInput): Strip {
   const label = stripLabel(input.view);
   if (!input.view.round_open) return { kind: 'none', label };
-  if (input.individual) return { kind: 'order', label, entries: orderEntries(input) };
+  if (input.individual) {
+    // While the round opens on the board, its initiative isn't rolled yet.
+    const entries = orderEntries(input);
+    return entries.length === 0 ? { kind: 'none', label } : { kind: 'order', label, entries };
+  }
   return { kind: 'sides', label, segments: sideSegments(input) };
 }
 
-/** The same strip with every place greyed, for the last round's order before the next one starts. */
-export function greyed(
-  strip: Strip,
-  label: string,
-  playing?: string | null,
-  /** Whether the lens is on now, which alone shows a monster the party can't see. */
-  lens = false,
-): Strip {
-  if (strip.kind === 'order') {
-    return {
-      kind: 'order',
-      label,
-      entries: strip.entries
-        .filter((entry) => lens || !entry.unseen)
-        .map((entry) => ({ ...entry, state: entry.id === playing ? 'acting' : 'done' })),
-    };
+/** The turns of an entry that the board has played so far. */
+export interface PlayedTurns {
+  /** The round that opened in the entry, or `null` when none did. */
+  opened: number | null;
+  /** The order that was rolled for that round. */
+  order: readonly string[];
+  /** The party's members whose turns started. */
+  started: readonly string[];
+  ended: readonly string[];
+  delayed: readonly string[];
+}
+
+const NO_TURNS: PlayedTurns = { opened: null, order: [], started: [], ended: [], delayed: [] };
+
+/** The turns played so far once an event has played too, or the same ones when it changes no turn. */
+export function playedTurn(before: PlayedTurns | null, event: GameEvent): PlayedTurns | null {
+  const played = before ?? NO_TURNS;
+  switch (event.event_type) {
+    case 'tactical_round':
+      return event.code === 'tactical.round.opened' ? { ...NO_TURNS, opened: event.round } : before;
+    case 'tactical_initiative_rolled':
+      return { ...played, order: event.order };
+    case 'tactical_turn': {
+      const id = event.combatant_id;
+      if (event.code === 'tactical.turn.ended') return { ...played, ended: [...played.ended, id] };
+      if (event.code === 'tactical.turn.delayed') return { ...played, delayed: [...played.delayed, id] };
+      return sideOf(id) === 'party' ? { ...played, started: [...played.started, id] } : before;
+    }
+    default:
+      return before;
   }
-  if (strip.kind === 'sides') {
-    return {
-      kind: 'sides',
-      label,
-      segments: strip.segments.map((segment) => ({
-        ...segment,
-        state: playing && segment.side === sideOf(playing) ? 'acting' : 'done',
-        phases: segment.phases?.map((step) => ({ ...step, state: 'past' })) ?? null,
-      })),
-    };
-  }
-  return { kind: 'none', label };
+}
+
+/** The view from before an entry with the turns that the board has played since, so the strip keeps up with the board. */
+export function viewSoFar(view: TacticalView, played: PlayedTurns | null): TacticalView {
+  if (played === null) return view;
+  const { opened, started, ended, delayed } = played;
+  const opens = opened !== null;
+  const over = new Set([...ended, ...delayed]);
+  const acting = [...new Set([...(opens ? [] : view.acting), ...started])].filter((id) => !over.has(id));
+  const order = opens ? played.order : view.order;
+  return {
+    ...view,
+    round: opened ?? view.round,
+    round_open: opens || view.round_open,
+    order: [...order.filter((id) => !delayed.includes(id)), ...delayed.filter((id) => order.includes(id))],
+    acting,
+    side_acting: started.length > 0 ? 'party' : opens ? null : view.side_acting,
+    delayed: [...(opens ? [] : view.delayed), ...delayed],
+    combatants: view.combatants.map((combatant) => ({
+      ...combatant,
+      turn_over: ended.includes(combatant.id) || (!opens && combatant.turn_over),
+    })),
+  };
+}
+
+/** The game from before some turns, with the turns that the board has played since, so the next turn starts from there. */
+export function gameSoFar(game: GameState, played: PlayedTurns | null): GameState {
+  const { encounter } = game.view;
+  if (played === null || !encounter?.tactical) return game;
+  const tactical = viewSoFar(encounter.tactical, played);
+  return { ...game, view: { ...game.view, encounter: { ...encounter, tactical } } };
 }
 
 /** What a screen reader hears for an entry of the strip: "Wren, acting". */

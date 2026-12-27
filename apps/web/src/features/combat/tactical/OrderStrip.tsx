@@ -8,9 +8,10 @@ import type { TacticalView } from '@bxvtt/shared/bxapi';
 import type { RefereeState } from '@bxvtt/shared/protocol';
 import { creatureNames, memberName } from '@bxvtt/shared/text';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { usePreferences, useRefereeLens, useTextContext } from '@/app';
+import { useTextContext } from '@/app';
 import { Badge, Icon, useReducedMotion } from '@/ui';
 import { useCompactBattle } from './BattleSheet';
+import { useDelayResult, type ScrollTarget } from './delayResult';
 import { useFrame } from './frame';
 import { useSideTurns } from './frameHooks';
 import { useIndividualInitiative, useShownEncounter } from './hooks';
@@ -19,7 +20,6 @@ import {
   clipOf,
   NOT_CLIPPED,
   type Clip,
-  greyed,
   PHASE_NAMES,
   placeName,
   placesHeight,
@@ -28,6 +28,7 @@ import {
   type PlaceState,
   type Segment,
   type Strip,
+  viewSoFar,
 } from './order';
 import { refereeMonsterName, unseenMonsters } from './tokens';
 import styles from './frame.module.css';
@@ -49,15 +50,15 @@ function fitPlaces(scroller: HTMLElement): void {
 }
 
 /**
- * Fixes the height of the wrapped places when a round starts, so the board never changes its height while combatants fall.
+ * Fixes the height of the wrapped places when a round's order shows, so the board never changes its height while combatants fall.
  * The height changes within a round only with the strip's width. Monsters that the lens adds can take more lines, and the
  * strip then scrolls.
  *
  * @param host - The strip's scroller.
  * @param wraps - Whether the places wrap. Where they don't, the strip is one line high.
- * @param round - What the height is for: the round, and whether its order is known.
+ * @param round - The last round whose order has shown, or 0 before the first.
  */
-function useRoundHeight(host: React.RefObject<HTMLDivElement | null>, wraps: boolean, round: string): void {
+function useRoundHeight(host: React.RefObject<HTMLDivElement | null>, wraps: boolean, round: number): void {
   useLayoutEffect(() => {
     const element = host.current;
     if (!element || !wraps) return;
@@ -71,11 +72,14 @@ function useRoundHeight(host: React.RefObject<HTMLDivElement | null>, wraps: boo
     width = element.offsetWidth;
     measure();
     observer.observe(element);
-    // The names take their own font once it has loaded, which can come after the first measure.
+    // The names take their own font once it has loaded, which can come after the first measure. By then the strip can have
+    // scrolled to the acting place, and measuring scrolls it back to its top.
     let gone = false;
     if ('fonts' in document)
       void document.fonts.ready.then(() => {
-        if (!gone) measure();
+        if (gone) return;
+        measure();
+        showActing(element, true, 'auto');
       });
     return () => {
       gone = true;
@@ -85,26 +89,42 @@ function useRoundHeight(host: React.RefObject<HTMLDivElement | null>, wraps: boo
   }, [host, wraps, round]);
 }
 
-/** Scrolls the strip itself, and nothing around it, so that the acting place is in the middle of what shows. */
-function showActing(element: HTMLElement, wraps: boolean, behavior: ScrollBehavior): void {
+/** The scroll that puts the acting place of a strip of one line in the middle of what shows, or `null` for none. */
+function centredLeft(element: HTMLElement): number | null {
   const steps = element.querySelectorAll<HTMLElement>('[aria-current="step"]');
   // The innermost step is the phase when a phase is current, otherwise the combatant or the side.
   const now = steps.item(steps.length - 1);
-  if (!now) return;
-  const at = now.getBoundingClientRect();
-  const box = element.getBoundingClientRect();
-  if (wraps) {
-    if (element.scrollHeight <= element.clientHeight) return;
-    const top = element.scrollTop + at.top - box.top - (element.clientHeight - now.offsetHeight) / 2;
-    element.scrollTo({ top: Math.max(0, top), behavior });
-    return;
-  }
-  if (element.scrollWidth <= element.clientWidth) return;
+  if (!now || element.scrollWidth <= element.clientWidth) return null;
   // The round's label stays at the left edge, so the step is centred in the room beside it.
   const labelWidth = element.querySelector<HTMLElement>('[data-strip-label]')?.offsetWidth ?? 0;
   const room = element.clientWidth - labelWidth;
-  const left = element.scrollLeft + at.left - box.left - (labelWidth + (room - now.offsetWidth) / 2);
-  element.scrollTo({ left: Math.max(0, left), behavior });
+  const at = now.getBoundingClientRect().left - element.getBoundingClientRect().left;
+  return Math.max(0, element.scrollLeft + at - (labelWidth + (room - now.offsetWidth) / 2));
+}
+
+/** The scroll that puts the acting place of a strip that wraps in the middle of what shows, or `null` for none. */
+function centredTop(element: HTMLElement): number | null {
+  const steps = element.querySelectorAll<HTMLElement>('[aria-current="step"]');
+  const now = steps.item(steps.length - 1);
+  if (!now || element.scrollHeight <= element.clientHeight) return null;
+  const at = now.getBoundingClientRect().top - element.getBoundingClientRect().top;
+  return Math.max(0, element.scrollTop + at - (element.clientHeight - now.offsetHeight) / 2);
+}
+
+/** Where the scroll to the acting place goes in a strip of one line, or in one that wraps. */
+function lineTarget(element: HTMLElement): ScrollTarget | null {
+  const left = centredLeft(element);
+  return left === null ? null : { left };
+}
+function wrappedTarget(element: HTMLElement): ScrollTarget | null {
+  const top = centredTop(element);
+  return top === null ? null : { top };
+}
+
+/** Scrolls the strip itself, and nothing around it, so that the acting place is in the middle of what shows. */
+function showActing(element: HTMLElement, wraps: boolean, behavior: ScrollBehavior): void {
+  const target = wraps ? wrappedTarget(element) : lineTarget(element);
+  if (target !== null) element.scrollTo({ ...target, behavior });
 }
 
 /**
@@ -171,6 +191,7 @@ function Entry({ entry, name }: { entry: OrderEntry; name: string }) {
           : placeName(name, entry.state)
       }
       aria-current={entry.state === 'acting' ? 'step' : undefined}
+      data-place={entry.id}
     >
       <span aria-hidden="true" className={styles.name} data-name={name}>
         {name}
@@ -217,31 +238,21 @@ function SegmentPlace({ segment, free }: { segment: Segment; free: boolean }) {
   );
 }
 
-/** Whether the dock's Battle tab is open beside the stage, where it names the round in its own heading. */
-function usePanelHeading(): boolean {
-  const compact = useCompactBattle();
-  const collapsed = usePreferences((s) => s.dockCollapsed);
-  const tab = usePreferences((s) => s.dockTab);
-  const lens = useRefereeLens();
-  // A stored Referee tab shows the Battle tab for someone without the lens.
-  return !compact && !collapsed && (tab === 'party' || (tab === 'referee' && !lens));
-}
-
 /**
  * The strip for the scene on the board.
  *
  * @param props.view - The tactical view the board shows.
  * @param props.referee - The referee's state, for a referee with the lens on, and `null` for everyone else.
  */
-export function OrderStrip({ view, referee }: { view: TacticalView; referee: RefereeState | null }) {
+export function OrderStrip({ view: shown, referee }: { view: TacticalView; referee: RefereeState | null }) {
+  const played = useFrame((s) => (s.before === null ? null : s.played));
+  const view = useMemo(() => viewSoFar(shown, played), [shown, played]);
   const ctx = useTextContext();
   const encounter = useShownEncounter();
   const groups = encounter?.groups;
   const individual = useIndividualInitiative();
   const phases = useSideTurns() === 'phases';
   const playing = useFrame((s) => s.playingTurn);
-  const lastStrip = useFrame((s) => s.lastStrip);
-  const setLastStrip = useFrame((s) => s.setLastStrip);
   const host = useRef<HTMLDivElement>(null);
   const grid = referee?.battle?.grid ?? null;
 
@@ -261,17 +272,19 @@ export function OrderStrip({ view, referee }: { view: TacticalView; referee: Ref
     return refereeMonsterName(referee, id) ?? 'Monster';
   };
 
-  const strip: Strip = useMemo(() => {
-    const live = buildStrip({ view, grid, unseen, individual, phases, playing });
-    if (live.kind !== 'none') return live;
-    // Round 0 has no last round, and a monster the party can't see shows only while the lens is on.
-    return lastStrip && view.round > 0 ? greyed(lastStrip, live.label, playing, referee !== null) : live;
-  }, [view, grid, unseen, individual, phases, playing, lastStrip, referee]);
-
-  // The round that is open becomes the last round's order when it ends.
-  useEffect(() => {
-    if (view.round_open) setLastStrip(buildStrip({ view, grid, unseen, individual, phases, playing: null }));
-  }, [view, grid, unseen, individual, phases, setLastStrip]);
+  const strip: Strip = useMemo(
+    () =>
+      buildStrip({
+        view,
+        // The referee's own order is the one from before a round that has just opened on the board.
+        grid: view.round === shown.round ? grid : null,
+        unseen,
+        individual,
+        phases,
+        playing,
+      }),
+    [view, shown.round, grid, unseen, individual, phases, playing],
+  );
 
   const acting =
     strip.kind === 'order'
@@ -280,31 +293,30 @@ export function OrderStrip({ view, referee }: { view: TacticalView; referee: Ref
         ? strip.segments.find((segment) => segment.state === 'acting')?.side
         : undefined;
   const free = encounter?.party_free_round === true;
-  // Between rounds, the dock's Battle tab heads the round when it is open beside the stage, so the strip doesn't.
-  const panelHeads = usePanelHeading();
-  const label = view.round_open || !panelHeads ? strip.label : '';
+  const { label } = strip;
   const freeBadge = free && strip.kind === 'order';
   const wraps = !useCompactBattle();
-  useRoundHeight(host, wraps, `${view.round}:${strip.kind}`);
-  const clip = useKeepInView(host, wraps, `${strip.label}:${acting ?? ''}:${view.phase ?? ''}:${label}`);
-  const empty = label === '' && !freeBadge && strip.kind === 'none';
+  // The strip takes the height of a round once its order shows, and keeps it until the next order does, so the board
+  // stays in place between rounds and while the initiative rolls.
+  const [ordered, setOrdered] = useState(0);
+  if (strip.kind !== 'none' && ordered !== view.round) setOrdered(view.round);
+  useRoundHeight(host, wraps, ordered);
+  const clip = useKeepInView(host, wraps, `${label}:${acting ?? ''}:${view.phase ?? ''}`);
+  useDelayResult(host, view, wraps ? wrappedTarget : lineTarget);
 
   return (
     <div
       className={styles.strip}
-      hidden={empty}
       data-wraps={wraps || undefined}
       data-fade-start={clip.start || undefined}
       data-fade-end={clip.end || undefined}
       style={{ '--strip-label': `${clip.labelWidth}px` } as React.CSSProperties}
     >
       <div ref={host} className={styles.scroller} tabIndex={clip.scrolls ? 0 : undefined}>
-        {(label !== '' || freeBadge) && (
-          <span className={styles.label} data-strip-label>
-            {label}
-            {freeBadge && <Badge tone="info">Free round</Badge>}
-          </span>
-        )}
+        <span className={styles.label} data-strip-label>
+          {label}
+          {freeBadge && <Badge tone="info">Free round</Badge>}
+        </span>
         {strip.kind === 'order' && (
           <ol className={styles.places} data-strip-places aria-label={`Turn order, round ${view.round}`}>
             {strip.entries.map((entry) => (

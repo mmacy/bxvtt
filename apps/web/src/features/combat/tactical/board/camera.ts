@@ -23,14 +23,11 @@ export interface Viewport {
 }
 
 /** The part of the canvas that nothing covers, where the camera fits what it shows. */
-function clearView({ width, height, covered = 0 }: Viewport): { width: number; height: number } {
-  return { width: Math.max(1, width - covered), height };
-}
-
-/** The part of the canvas that nothing covers now, where the close view shows a square. */
-function openView(viewport: Viewport): { width: number; height: number } {
-  const { width, height } = clearView(viewport);
-  return { width, height: Math.max(1, height - (viewport.coveredBottom ?? 0)) };
+function clearView({ width, height, covered = 0, coveredBottom = 0 }: Viewport): {
+  width: number;
+  height: number;
+} {
+  return { width: Math.max(1, width - covered), height: Math.max(1, height - coveredBottom) };
 }
 
 /** The part of a field that the camera needs. */
@@ -166,7 +163,7 @@ export function showCamera(
   margin: number,
 ): Camera {
   const { scale } = camera;
-  const view = openView(viewport);
+  const view = clearView(viewport);
   const most = Math.min(view.width / TILE_W, view.height / TILE_H) / scale / 3;
   const inset = Math.min(margin, most) * TILE_W;
   const spans = spansOf(field, square);
@@ -183,7 +180,7 @@ export function showCamera(
   return Math.abs(x - camera.x) < SLACK && Math.abs(y - camera.y) < SLACK ? camera : { scale, x, y };
 }
 
-/** Whether a square shows whole beside what covers the right edge of the canvas. What covers its bottom doesn't count. */
+/** Whether a square shows whole in the clear part of the canvas. */
 export function showsSquare(camera: Camera, field: FieldBox, viewport: Viewport, square: Square): boolean {
   const { width, height } = clearView(viewport);
   const [x, y] = squareCentre(camera, field, square);
@@ -202,7 +199,7 @@ export function centreCamera(
   scale: number,
   { within = false }: { within?: boolean } = {},
 ): Camera {
-  const view = openView(viewport);
+  const view = clearView(viewport);
   const spans = spansOf(field, square);
   const along = (room: number, axis: 0 | 1): number => {
     const [near, far] = spans.square[axis];

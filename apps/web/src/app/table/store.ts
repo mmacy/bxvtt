@@ -27,7 +27,7 @@ import type {
   RestoreQuestion,
   ServerMessageOf,
   TableDetail,
-  TownPlaceActivity,
+  ReportedActivity,
   User,
 } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, emptyContext, type TextContext } from '@bxvtt/shared/text';
@@ -60,7 +60,7 @@ export type TableConnectionStatus = ConnectionStatus;
 export interface TableTransport {
   sendPing: (ping: MapPing) => void;
   /** Tells the others which place in town the person has open, or that they have none. */
-  sendActivity?: (activity: TownPlaceActivity | null) => void;
+  sendActivity?: (activity: ReportedActivity | null, takeOverFrom?: string) => void;
   /** Stops the walk that a friend is taking the party on. */
   stopWalk?: (userId: string) => void;
   resync: () => void;
@@ -167,8 +167,11 @@ export interface TableActions {
   removePing: (id: string) => void;
   /** Sends a map ping. */
   sendPing: (ping: MapPing) => void;
-  /** Tells the others in a game with no referee which place in town the person has open, or `null` for none. */
-  sendActivity: (activity: TownPlaceActivity | null) => void;
+  /**
+   * Tells the people in a game with no referee which place in town the person has open, or `null` for none, or whose orders
+   * they give. `takeOverFrom` is the person whom the orders come from.
+   */
+  sendActivity: (activity: ReportedActivity | null, takeOverFrom?: string) => void;
   /** Stops the walk that a friend is taking the party on. */
   stopWalk: (userId: string) => void;
   /** Asks the server for a new snapshot. */
@@ -516,7 +519,7 @@ export function createTableStore(
 
     sendPing: (ping) => transport.sendPing(ping),
 
-    sendActivity: (activity) => transport.sendActivity?.(activity),
+    sendActivity: (activity, takeOverFrom) => transport.sendActivity?.(activity, takeOverFrom),
 
     stopWalk: (userId) => transport.stopWalk?.(userId),
 

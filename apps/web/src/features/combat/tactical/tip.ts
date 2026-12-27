@@ -38,6 +38,8 @@ export interface TipInput {
   place: Place;
   /** Whether the last touch of the board, rather than the pointer, made it. */
   touch: boolean;
+  /** Whether the keyboard cursor, rather than the pointer, is at the place. */
+  keyboard?: boolean;
   ctx: TextContext;
   /** The selected member's name, or `null` when the person has no member's turn to act on. */
   selectedName: string | null;
@@ -78,9 +80,15 @@ export function tipLines(input: TipInput): string[] {
   const { place, ctx, preview, choices, token, touch } = input;
   if (input.aiming !== null) return input.aiming === '' ? [] : [input.aiming];
   const lines: string[] = [];
-  const more = touch ? 'Press and hold for more choices' : 'Right-click for more choices';
+  const more = touch
+    ? 'Press and hold for more choices'
+    : input.keyboard === true
+      ? 'Shift+F10 for more choices'
+      : 'Right-click for more choices';
   const name = input.selectedName ?? '';
-  const several = menuChoices(choices, ctx).length > 1;
+  // A click on a figure leaves the body under it to the menu.
+  const several =
+    menuChoices(choices, ctx).length > 1 || choices.some((choice) => choice.kind === 'body' && choice.under);
 
   if (token) {
     lines.push(token.name);
@@ -108,6 +116,7 @@ export function tipLines(input: TipInput): string[] {
 
   if (input.body) {
     lines.push(`Body of ${input.body.name}`);
+    if (input.reach) lines.push(input.reach);
     const [first] = choices;
     if (first?.kind === 'move') lines.push(...moveLines(first.option, touch));
     else if (first) lines.push(choiceTipLine(first, ctx));
