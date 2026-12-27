@@ -80,6 +80,8 @@ export interface TacticalBoardProps {
   onContext?: (context: BoardContext) => void;
   /** Space on the keyboard cursor's square. Return true when the screen used it. */
   onChoose?: (cursor: BoardCursor) => boolean;
+  /** Enter while no keyboard cursor shows. Return true when the screen used it. */
+  onEnter?: () => boolean;
   /**
    * Where the keyboard cursor appears when the board takes focus or an arrow key brings it back. Return `undefined` to
    * start on the selected member, and `null` to show no cursor until an arrow key asks for one.
@@ -152,6 +154,7 @@ export function TacticalBoard(props: TacticalBoardProps) {
       leavesEscape: () => latest.current.leavesEscape?.() ?? false,
       onContext: (context) => latest.current.onContext?.(context),
       onChoose: (cursor) => latest.current.onChoose?.(cursor) ?? false,
+      onEnter: () => latest.current.onEnter?.() ?? false,
       cursorStart: () => latest.current.cursorStart?.(),
       onCursor: (cursor) => {
         announceSoon(sentence(cursor));

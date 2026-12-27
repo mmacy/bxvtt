@@ -97,6 +97,7 @@ export interface BoardInput {
   onClick: (click: BoardClick) => void;
   onContext: (context: BoardContext) => void;
   onChoose: (cursor: BoardCursor) => boolean;
+  onEnter: () => boolean;
   onCursor: (cursor: BoardCursor | null) => void;
   cursorStart: () => Square | null | undefined;
   onCancel: () => void;
@@ -271,12 +272,11 @@ export function useBoardInput({
         send(pick, { ...pick.base, targets: [creature] });
         return;
       }
+      // Enter commits what is chosen, as the Cast button does, wherever the cursor is.
+      if (click.keyboard && commit()) return;
       if (pick.kind === 'multi') {
-        // Enter commits what is chosen, as the Cast button does. A click or a tap chooses or unchooses.
-        if (click.keyboard) {
-          commit();
-          return;
-        }
+        if (click.keyboard) return;
+        // A click or a tap chooses or unchooses.
         if (creature !== null) setPicks(togglePick(pick, creature));
         return;
       }
@@ -286,15 +286,12 @@ export function useBoardInput({
         setStart(square);
         return;
       }
-      // A click only sets the aim. Enter, the Cast button, or a second tap on the same square sends it, once the area
-      // preview has answered for this aim.
+      // A click only sets the aim, and so does Enter until the area preview has answered for it. Then Enter, the Cast button,
+      // or a second tap on the same square sends it.
       const key = placeKey(place);
       const same = aim !== null && keyOfSquare(aim) === keyOfSquare(square);
       setAim(square);
-      if (click.keyboard) {
-        if (same) commit();
-        return;
-      }
+      if (click.keyboard) return;
       if (armed === key && same) {
         commit();
         return;
@@ -372,6 +369,12 @@ export function useBoardInput({
       return true;
     },
     [pick, turn, creatureAt, setPicks],
+  );
+
+  // The cursor can be gone while targets are chosen, such as after the pointer went past the field.
+  const onEnter = useCallback(
+    () => turn !== undefined && pick !== null && pick.kind !== 'target' && commit(),
+    [turn, pick, commit],
   );
 
   const onCursor = useCallback(
@@ -556,6 +559,7 @@ export function useBoardInput({
     onClick,
     onContext,
     onChoose,
+    onEnter,
     onCursor,
     cursorStart,
     onCancel,

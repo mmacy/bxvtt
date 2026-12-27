@@ -560,6 +560,119 @@ describe('an area aimed on the board', () => {
   });
 });
 
+describe('several targets chosen on the board', () => {
+  const missile = {
+    action: 'cast',
+    spell_id: 'magic_missile',
+    spell_mode: null,
+    reversed: false,
+    item_id: null,
+    accepted_untargeted: true,
+    targets: [],
+    aim: null,
+    rejection: null,
+  };
+
+  /** Brenna aims Magic Missile, and the focus was elsewhere on the page before a click on the board. */
+  async function afterReading() {
+    sizeCanvas();
+    const { api, snapshot } = round();
+    const preview = snapshot.tactical?.turns['character-0001'];
+    if (!preview) throw new Error('The fixture has no preview.');
+    preview.magic = [missile] as never;
+    api.previewTacticalArea.mockResolvedValue({
+      revision: snapshot.game?.revision ?? 0,
+      rejections: [],
+      squares: [],
+      affected: [],
+      unavailable: false,
+    });
+    const { user } = renderWithTable(
+      <>
+        <TacticalStage />
+        <BattleTab />
+      </>,
+      { snapshot, api },
+    );
+    const board = useTacticalUi.getState().board;
+    if (!board) throw new Error('The stage has no board.');
+    act(() => {
+      board.setSpeed(0);
+      board.fit();
+      usePickState.getState().startPick({
+        kind: 'multi',
+        memberId: 'character-0001',
+        option: missile as never,
+        name: 'Magic Missile',
+        base: { character_id: 'character-0001', action: 'cast', spell_id: 'magic_missile' },
+        candidates: ['monster-0001', 'monster-0002'],
+        standing: [],
+        want: 1,
+        repeat: true,
+        picks: [],
+        start: null,
+        aimKind: null,
+      });
+    });
+    await waitFor(() => expect(board.canvas).toHaveFocus());
+    const row = () => screen.getByRole('button', { name: /^Osric(,|$)/ });
+    await user.click(row());
+    await user.click(row());
+    expect(board.canvas).not.toHaveFocus();
+    expect(board.cursor).toBeNull();
+    const [clientX, clientY] = board.pointOf(board.tokens.get('monster-0001')?.square ?? [0, 0]) ?? [0, 0];
+    const pointer = (type: string, at = [clientX, clientY]) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: at[0], clientY: at[1] });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+      act(() => void board.canvas.dispatchEvent(event));
+    };
+    // The browser says that a click gives no focus that shows.
+    vi.spyOn(board.canvas, 'matches').mockReturnValue(false);
+    pointer('pointermove');
+    pointer('pointerdown');
+    act(() => board.canvas.focus());
+    pointer('pointerup');
+    expect(usePickState.getState().pick?.picks).toEqual(['monster-0001']);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cast' })).toBeEnabled());
+    const press = (key: string, init: KeyboardEventInit = {}) =>
+      act(() => {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+        board.canvas.dispatchEvent(event);
+      });
+    return { api, board, press, pointer };
+  }
+
+  it('casts with Enter after a card opened and closed, as Cast does', async () => {
+    const { api, press } = await afterReading();
+    press('Enter');
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    expect(api.sendCommand.mock.calls[0]?.[1]).toMatchObject({
+      action: { action: 'cast', spell_id: 'magic_missile', targets: ['monster-0001'] },
+    });
+  });
+
+  it('picks a target with Space after a card opened and closed', async () => {
+    const { api, press } = await afterReading();
+    press(' ');
+    expect(usePickState.getState().pick?.picks).toEqual([]);
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    press('Enter');
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it('casts with Enter while no cursor shows, once for a held key', async () => {
+    const { api, board, press, pointer } = await afterReading();
+    // The pointer goes past the field, where the cursor can't.
+    pointer('pointermove', [1, 1]);
+    expect(board.cursor).toBeNull();
+    press('Enter', { repeat: true });
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    press('Enter');
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+  });
+});
+
 /** The shell's hold on the fight's mode, which keeps the board on screen after the game moves on. */
 function HeldStage() {
   const mode = useHeldMode();

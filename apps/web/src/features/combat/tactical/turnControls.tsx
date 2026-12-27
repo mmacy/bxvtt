@@ -5,6 +5,7 @@
  * press that they didn't get ({@link useTurnPress}). The board keeps a record of its own for each pointer.
  */
 import { useMemo, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useReturnState } from './friendOrders';
 import { useIndividualInitiative, useTacticalView } from './hooks';
 import { useTacticalUi } from './state';
 import styles from './tactical.module.css';
@@ -12,6 +13,8 @@ import styles from './tactical.module.css';
 /** The React keys of the controls that belong to a turn. */
 export interface TurnKeys {
   /** The side's turn: the round, and who acts under individual initiative, or the phase under side initiative. */
+  turn: string;
+  /** The same turn, and a new one when the orders of a member of the user's go to someone else or come back. */
   side: string;
   /** The selected member's part of it. Under side initiative, the selection moves on while the side's turn lasts. */
   member: string;
@@ -22,8 +25,11 @@ export function useTurnKeys(): TurnKeys {
   const view = useTacticalView();
   const individual = useIndividualInitiative();
   const selected = useTacticalUi((s) => s.selected);
-  const side = [view?.round, view?.round_open, individual ? view?.acting.join('+') : view?.phase].join(':');
-  return { side, member: `${side}:${selected ?? ''}` };
+  const returns = useReturnState((s) => s.times);
+  const acting = individual ? view?.acting.join('+') : view?.phase;
+  const turn = [view?.round, view?.round_open, acting].join(':');
+  const side = `${turn}:${returns}`;
+  return { turn, side, member: `${side}:${selected ?? ''}` };
 }
 
 /** Whether a pointer made the click. A click from a script, a key, or assistive technology has no detail or no pointer. */

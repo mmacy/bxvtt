@@ -131,17 +131,21 @@ function TurnButton({
 /**
  * Keeps focus with a member's turn when the user takes their orders or loses them. The button they pressed, or were on,
  * leaves the bar, and focus moves to the one that takes its place. So it does when the selection moves to another member
- * while the side's turn lasts. Focus that is anywhere else on the page stays there.
+ * while the side's turn lasts. Focus on the board moves too when someone else takes the orders, because the board then
+ * offers nothing. Focus that is anywhere else on the page stays there.
  *
- * @param side - The side's turn, as {@link useTurnKeys} names it.
+ * @param side - The side's turn, as the `turn` of {@link useTurnKeys} names it.
  * @param control - The bar's button for the turn: which one, and whose turn it is. `null` when there is none.
+ * @param waits - Whether the button is off for a moment, so focus moves to it afterwards.
  */
 function useTurnFocus(
   side: string,
   control: { kind: 'end' | 'take' | 'takeover'; memberId: string } | null,
+  waits: boolean,
 ): RefObject<boolean> {
   const last = useRef(control === null ? null : { ...control, side });
   const hadFocus = useRef(false);
+  const wanted = useRef<'page' | 'board' | null>(null);
   const kind = control?.kind ?? null;
   const memberId = control?.memberId ?? null;
   useEffect(() => {
@@ -151,10 +155,16 @@ function useTurnFocus(
     const left = hadFocus.current;
     hadFocus.current = false;
     const moves = before?.memberId === memberId ? before.kind !== kind : before?.side === side && left;
-    if (!moves) return;
+    if (moves) {
+      const lost = before?.memberId === memberId && before.side === side && before.kind === 'end';
+      wanted.current = lost ? 'board' : 'page';
+    }
+    if (wanted.current === null || waits) return;
     const { activeElement } = document;
-    if (activeElement === null || activeElement === document.body) turnButton.current?.focus();
-  }, [kind, memberId, side]);
+    const onBoard = wanted.current === 'board' && activeElement === useTacticalUi.getState().board?.canvas;
+    wanted.current = null;
+    if (activeElement === null || activeElement === document.body || onBoard) turnButton.current?.focus();
+  }, [kind, memberId, side, waits]);
   return hadFocus;
 }
 
@@ -311,9 +321,9 @@ export function TacticalActions() {
   };
   const doSkip = () => skip?.();
 
-  // The member whose orders the user could take: the selected one, and otherwise the first to act while none of the user's
+  // The member whose orders the user could take, or take back for a member of their own: the selected one, and otherwise the first to act while none of the user's
   // own members acts. One whom nobody gives orders comes before one whose orders someone else has.
-  const free = acting.filter((id) => orders.mayTake(id) && !mine.includes(id));
+  const free = acting.filter((id) => (orders.mayTake(id) || orders.mayTakeBack(id)) && !mine.includes(id));
   const toTake =
     selected !== null && free.includes(selected)
       ? selected
@@ -328,12 +338,13 @@ export function TacticalActions() {
   const showTake = view?.round_open === true && toTake !== null && !showEnd && !undirected;
   const turn = useTurnKeys();
   const hadFocus = useTurnFocus(
-    turn.side,
+    turn.turn,
     showEnd && current !== null
       ? { kind: 'end', memberId: current }
       : showTake
         ? { kind: holder === null ? 'take' : 'takeover', memberId: toTake }
         : null,
+    held,
   );
   const nobodyWorks = acting.every((id) => !hasWork(workOf(id)));
 
@@ -443,7 +454,7 @@ export function TacticalActions() {
       )}
       {showTake && (
         <TurnButton
-          key={`${holder === null ? 'take' : 'takeover'}:${turn.side}:${toTake}`}
+          key={`${holder === null ? 'take' : 'takeover'}:${turn.turn}:${toTake}`}
           hadFocus={hadFocus}
           label={holder === null ? 'Give orders' : 'Take over'}
           keepLabel

@@ -3,6 +3,7 @@
  * who that is, and a person who is the only one here has them without a press.
  */
 import type { Page } from '@playwright/test';
+import { boardOf } from './support/combat';
 import { expect, test, type Actor, type Crew } from './support/fixtures';
 import { meetTheGoblins, openGame, startGameWithNoReferee } from './support/game';
 import { screenshot } from './support/referee';
@@ -115,7 +116,7 @@ test('one person at a time gives the orders of a friend who is away', async ({ c
   // Ana has the orders of Cy's other members too.
   const second = await untilCys(first.id);
   await expect(end(ana.page, second.name)).toBeVisible({ timeout: 60_000 });
-  await end(ana.page, second.name).focus();
+  await boardOf(ana.page).focus();
   await button(ben.page, 'Take over').click();
   await expect(end(ben.page, second.name)).toBeFocused();
   await expect(bar(ana.page).getByText(`Waiting for Ben (${second.name}).`)).toBeVisible();

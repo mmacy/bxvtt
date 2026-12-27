@@ -10,7 +10,7 @@ import { renderWithTable } from '@/app/testing/renderWithTable';
 import { ActionBar } from '@/ui';
 import { BattleTab } from './BattleTab';
 import { ConfirmHost } from './ConfirmHost';
-import { useKeepOrders } from './friendOrders';
+import { RETURN_MS, useKeepOrders, useOrdersReturn } from './friendOrders';
 import { useMyCombatants, useTacticalSelection } from './hooks';
 import { useCloseCard } from './openCard';
 import { resetPickState, usePickState } from './pick';
@@ -18,7 +18,8 @@ import { resetTacticalUi, useTacticalUi } from './state';
 import { TacticalActions } from './TacticalActions';
 import { TacticalShortcuts } from './TacticalShortcuts';
 
-/** Sam's member, and two of Ruth's. */
+/** Sam's members, and two of Ruth's. */
+const WREN = 'character-0002';
 const BRENNA = 'character-0001';
 const OSRIC = 'character-0003';
 const TAMSIN = 'character-0004';
@@ -67,6 +68,7 @@ function Stage() {
   useTacticalSelection();
   useCloseCard();
   useKeepOrders();
+  useOrdersReturn();
   return null;
 }
 
@@ -233,6 +235,112 @@ describe('on the turn of a friend who is away', () => {
     expect(button('Give orders')).toBeNull();
     expect(sendActivity).not.toHaveBeenCalled();
   });
+});
+
+describe('on your own turn, when a friend has the orders', () => {
+  /** Sam did nothing, or stepped away, or took too long, and Theo has Brenna's orders. */
+  const lent = (why: 'idle' | 'stepped away' | 'long wait') => {
+    const { snapshot, data, sam } = fixture([BRENNA]);
+    const away =
+      why === 'long wait'
+        ? []
+        : [{ user_id: sam, since: '2026-12-26T10:00:00Z', stepped_away: why === 'stepped away' }];
+    const longWaits = why === 'long wait' ? [BRENNA] : [];
+    return { snapshot, data: { ...data, away: [...data.away, ...away], longWaits } };
+  };
+
+  it('takes your choices away and says whom the round waits for, until you do something', async () => {
+    const { snapshot, data } = lent('idle');
+    const { user, say } = show(snapshot, data);
+    expect(choices('Brenna')).toBe(true);
+    await user.click(button(/^End Brenna's turn/) as HTMLElement);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    say({ activities: [orders(THEO, BRENNA)] });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(bar().getByText('Waiting for Theo (Brenna).')).toBeInTheDocument();
+    expect(useTacticalUi.getState().announcement?.text).toBe('Waiting for Theo (Brenna).');
+    expect(screen.getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
+    expect(choices('Brenna')).toBe(false);
+    expect(button(/^(End .*|Act last|Give orders|Take over)$/)).toBeNull();
+    await user.keyboard('e');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('shows your member’s card when the page opens then', () => {
+    const { snapshot, data } = lent('idle');
+    show(snapshot, { ...data, activities: [orders(THEO, WREN, BRENNA)] });
+    expect(screen.getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
+    expect(choices('Brenna')).toBe(false);
+  });
+
+  it('gives no order with the input that brings the choices back', async () => {
+    const { snapshot, data } = lent('idle');
+    const { user, say } = show(snapshot, { ...data, activities: [orders(THEO, BRENNA)] });
+    // The pointer moves, and the click follows as soon as the choices are there.
+    say({ away: [], activities: [] });
+    expect(choices('Brenna')).toBe(true);
+    expect(bar().queryByText(/^Waiting for/)).toBeNull();
+    const end = button(/^End Brenna's turn/) as HTMLElement;
+    expect(end).toBeDisabled();
+    await user.click(end);
+    await user.keyboard('e');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(button(/^End Brenna's turn/)).toBeEnabled(), { timeout: RETURN_MS + 1000 });
+    // A finger that went down before the choices took a tap lifts on the new button.
+    const lift = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    Object.defineProperty(lift, 'pointerType', { value: 'touch' });
+    act(() => void button(/^End Brenna's turn/)?.dispatchEvent(lift));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(useTacticalUi.getState().announcement?.text).toBe('Your turn: Brenna.');
+    await user.click(button(/^End Brenna's turn/) as HTMLElement);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  it.each(['stepped away', 'long wait'] as const)(
+    'offers Take over after a %s, when input alone doesn’t bring the choices back',
+    async (why) => {
+      const { snapshot, data } = lent(why);
+      const { user, sendActivity, say } = show(snapshot, data);
+      expect(choices('Brenna')).toBe(true);
+      act(() => button(/^End Brenna's turn/)?.focus());
+      say({ activities: [orders(THEO, BRENNA)] });
+      expect(bar().getByText('Waiting for Theo (Brenna).')).toBeInTheDocument();
+      expect(choices('Brenna')).toBe(false);
+      expect(button('Take over')).toHaveFocus();
+      await user.click(button('Take over') as HTMLElement);
+      expect(sendActivity.mock.calls).toEqual([[asked(BRENNA), THEO]]);
+      say({ away: [], longWaits: [], activities: [] });
+      await waitFor(() => expect(button(/^End Brenna's turn/)).toHaveFocus(), { timeout: RETURN_MS + 1000 });
+    },
+  );
+
+  it('leaves the turn with a slow player who is here until someone presses Give orders', () => {
+    const { snapshot, data, ruth } = fixture([OSRIC]);
+    const { sam } = fixture([OSRIC]);
+    const { sendActivity } = show(snapshot, { ...data, away: [], longWaits: [OSRIC], online: [sam, ruth] });
+    expect(choices('Osric')).toBe(false);
+    expect(button('Give orders')).toBeInTheDocument();
+    expect(sendActivity).not.toHaveBeenCalled();
+  });
+
+  it('keeps the choices between rounds, when anyone may change what is declared', () => {
+    const { snapshot, data, sam } = fixture([], 'tactical-declare');
+    const away = [{ user_id: sam, since: '2026-12-26T10:00:00Z', stepped_away: false }];
+    renderWithTable(<Mine />, { snapshot, data: { ...data, away, activities: [orders(THEO, BRENNA)] } });
+    expect(screen.getByRole('status')).toHaveTextContent('Brenna');
+  });
+});
+
+it('moves focus from the board to Take over when someone takes the orders over', () => {
+  const { snapshot, data, sam } = fixture([OSRIC]);
+  const { say } = show(snapshot, { ...data, activities: [orders(sam, OSRIC)] });
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  canvas.tabIndex = 0;
+  act(() => useTacticalUi.setState({ board: { canvas } as never }));
+  canvas.focus();
+  say({ activities: [orders(THEO, OSRIC)] });
+  expect(button('Take over')).toHaveFocus();
+  canvas.remove();
 });
 
 it('names a member whom nobody plays alone, and never the referee', () => {

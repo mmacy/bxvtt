@@ -24,8 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Orders for a friend who is away (`@bxvtt/web`):** In a battle on a grid with no referee, **Give orders** lets you act for all of an absent friend's characters. Your friends see your name and can select **Take over**. If only you can stand in, you see the choices automatically.
-- **Orders in the `activity` message (`@bxvtt/server`, `@bxvtt/shared`):** Send `orders` with the acting member's ID. Include `game_number` and `revision` from the latest `GameState` in each request and renewal. To take over, set `take_over_from` to the current holder's user ID.
+- **Orders for a friend who is away (`@bxvtt/web`):** In a battle on a grid with no referee, **Give orders** lets you act for all of an absent friend's characters. Your friends see your name and can select **Take over**. If you're the only one here, you see the choices automatically. While you have the orders, your friend's own screen shows no choices for their characters. Your friend's next key, click, or move of the pointer gives them the turn back and gives no order. If your friend stepped away, or the round has waited five minutes for their character, they select **Take over**.
+- **Orders in the `activity` message (`@bxvtt/server`, `@bxvtt/shared`):** Send `orders` with the acting member's ID. Include `game_number` and `revision` from the latest `GameState` in each request and renewal. To take over, or to take back the orders of your own characters, set `take_over_from` to the current holder's user ID.
 - **A page on designing adventures for play with no referee (docs):** [Design an adventure for play with no referee](adventures/designing-for-no-referee.md) covers choices, people, room texts, danger, and endings.
 - **`by_itself` in the request that opens a round on a grid (`@bxvtt/server`, `@bxvtt/shared`):** A client that opens a round without the user asking sends `by_itself: true` to `POST /api/tables/{t}/game/tactical/round`, or passes `byItself` to `openTacticalRound`. If the round is already open, the server doesn't send the user a `table_changed` notice.
 - **You can choose a guard against a gaze for the battle (`@bxvtt/server`, `@bxvtt/shared`).** In a game with no referee, call `chooseGuard` or send `PUT /api/tables/{t}/game/tactical/guards/{member_id}`. During a round, `TacticalState.guards` lists the choices you and your friends make for the next round.
@@ -33,6 +33,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Enter casts while you choose targets on the grid (`@bxvtt/web`).** With the board in focus and **Cast** available, `Enter` casts at the targets you chose. `Space` adds or removes a target. Opening or closing a card no longer changes what either key does.
+- **Focus after a friend takes over (`@bxvtt/web`).** If the board is in focus when a friend takes over, focus moves to **Take over**. Focus in the story and in chat stays there.
 - **Guards last from round to round (`@bxvtt/server`, `@bxvtt/web`).** In a battle on a grid with no referee, the server declares each member's guard even when a friend is away. Other tabs no longer repeat an earlier choice after you change or clear the guard.
 - **Target square on the grid (`@bxvtt/web`):** Move the pointer or press an arrow key to choose a square. The frame, tip, and screen reader follow your choice. If the board pans under a still pointer, the target stays on the same square.
 - **Battlefield on a phone (`@bxvtt/web`):** The board fits the battlefield above the **Battle** sheet each time you expand or collapse it. In the close view, **Follow the fight** uses the same space. The **Board view** buttons appear there when they fit.

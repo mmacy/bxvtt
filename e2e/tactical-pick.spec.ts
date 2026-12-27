@@ -3,7 +3,7 @@
  * loses focus and takes it again, and never moves to the caster. Another member's card opens beside the choice.
  */
 import type { Page } from '@playwright/test';
-import { meetGoblinsUpTheCorridor } from './support/combat';
+import { boardOf, meetGoblinsUpTheCorridor, pointWithTip } from './support/combat';
 import { expect, test, type Crew } from './support/fixtures';
 import { ADVENTURES, enterDungeon, openTable, send, setupTable } from './support/table';
 
@@ -56,7 +56,6 @@ async function missileTable(crew: Crew, individual: boolean) {
   return { sam, ann, tableId, path, memberId };
 }
 
-const boardOf = (page: Page) => page.getByRole('application', { name: /^Battle board/ });
 const row = (page: Page, name: string) =>
   page.getByRole('region', { name: 'Party' }).getByRole('button', { name: new RegExp(`^${name}(,|$)`) });
 
@@ -145,4 +144,18 @@ test("another member's card opens under its row while a spell is aimed, and noth
   await row(page, 'Clarence').click();
   await expect(card).toHaveCount(0);
   await expect(targets).toBeVisible();
+
+  // The mouse goes back to the board, where Space still picks and Enter still casts.
+  const goblin = await pointWithTip(page, 'Goblin 1');
+  await page.mouse.click(goblin.x, goblin.y);
+  await expect(boardOf(page)).toBeFocused();
+  await expect(targets.getByText('Goblin 1')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(targets.getByText('Goblin 1')).toHaveCount(0);
+  await page.mouse.click(goblin.x, goblin.y);
+  await expect(targets.getByRole('button', { name: 'Cast' })).toBeEnabled();
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('region', { name: 'Story' }).getByText(/Mazpar casts magic missile/i),
+  ).toBeVisible();
 });

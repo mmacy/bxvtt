@@ -28,6 +28,7 @@ import {
   type Pick,
 } from './pick';
 import { heldGame, useFrame } from './frame';
+import { useReturnState } from './friendOrders';
 import { useTacticalUi } from './state';
 import { partyIdsOf } from './usePlayback';
 
@@ -138,6 +139,7 @@ export function currentTurns(store: TableStore): { game: GameState; turns: Tacti
   if (tactical === null || game === null || tactical.revision < game.revision) return null;
   // Nor is one whose turn the board has yet to reach.
   if (heldGame(useFrame.getState().before, game) !== null) return null;
+  if (useReturnState.getState().returning) return null;
   return { game, turns: tactical.turns };
 }
 

@@ -53,7 +53,7 @@ import {
 } from '../people';
 import type { Square } from './board';
 import { movedThisRound } from './moved';
-import { useFriendOrders } from './friendOrders';
+import { useFriendOrders, useJustReturned } from './friendOrders';
 import { heldGame, useFrame, type GameMoment } from './frame';
 import { useTacticalUi } from './state';
 import { asPhase, nextMember, work, type Phase, type Work } from './tactics';
@@ -117,7 +117,10 @@ export interface TacticalSlice {
    * state that is older, and its controls wait. It's false while the state is `held`.
    */
   fresh: boolean;
-  /** Whether the state is the one held from before the turns that the board plays. */
+  /**
+   * Whether the screen shows the state and takes no order from it: it's the one from before the turns that the board plays,
+   * or the orders of the person's own member have just come back from someone else.
+   */
   held: boolean;
 }
 
@@ -146,20 +149,21 @@ export function useTacticalSlice(): TacticalSlice {
       : { ...latest, turns: { ...latest.turns, ...Object.fromEntries(turns) } };
   }, [latest, party]);
   const revision = useTableStore((s) => s.game?.revision ?? null);
+  const waits = useJustReturned() || held !== null;
   return useMemo(
     () => ({
       state: state?.active ? state : null,
-      fresh: held === null && state?.active === true && revision !== null && state.revision >= revision,
-      held: held !== null,
+      fresh: !waits && state?.active === true && revision !== null && state.revision >= revision,
+      held: waits,
     }),
-    [state, revision, held],
+    [state, revision, waits],
   );
 }
 
 /**
  * The party members in the battle that the person may command: the ones they give the orders of, and for a referee every
  * member. The companions whom the referee controls count while the lens is on. In a game with no referee, a member whom
- * nobody here plays counts for the one person who has their orders. Between rounds such a member counts for everyone who may
+ * nobody here plays counts for the one person who has their orders, and not for a player who is idle or stepped away. Between rounds such a member counts for everyone who may
  * stand in, whoever has the orders, so anyone can correct a declaration that won't work. The members on the field come first, in the combatants' order in
  * the view, then those waiting to enter and those who left.
  */
@@ -177,7 +181,8 @@ export function useMyCombatants(): readonly string[] {
     const lent = (game?.view.party ?? [])
       .map((member) => member.id)
       .filter((id) => orders.has(id) || free(id));
-    const own = controllable.filter((id) => !orders.mayTake(id));
+    const lost = (id: string) => view?.round_open === true && orders.isLent(id);
+    const own = controllable.filter((id) => !orders.mayTake(id) && !lost(id));
     const mine = new Set([...own, ...hidden, ...lent]);
     const onField = (view?.combatants ?? [])
       .filter((combatant) => combatant.side === 'party' && mine.has(combatant.id))
@@ -263,7 +268,12 @@ export function useTacticalSelection(): void {
     const mineActing = view.acting.filter((id) => mine.includes(id));
     const before = acted.current;
     const own = mine.find((id) => !orders.mayTake(id));
-    const lost = selected !== null && had.current.includes(selected) && !mine.includes(selected);
+    // While someone else has the orders of the user's own member, the member's card stays.
+    const lost =
+      selected !== null &&
+      had.current.includes(selected) &&
+      !mine.includes(selected) &&
+      !orders.isLent(selected);
     had.current = mine;
     // A member who starts acting, after someone else's command or in a new round, takes the selection from one who isn't.
     const started = mineActing.filter((id) => acted.current !== null && !acted.current.includes(id));
@@ -313,7 +323,13 @@ export function useTacticalSelection(): void {
       fighters.some(({ person }) => person.id === selected);
     if (reading) return;
     const first =
-      mineActing[0] ?? own ?? mine[0] ?? view.combatants.find((c) => c.side === 'party')?.id ?? null;
+      mineActing[0] ??
+      view.acting.find(orders.isLent) ??
+      own ??
+      mine[0] ??
+      [...onField].find(orders.isLent) ??
+      view.combatants.find((c) => c.side === 'party')?.id ??
+      null;
     if (first !== selected) setSelected(first);
   }, [
     view,
