@@ -22,6 +22,7 @@ import {
   lineScroll,
   lineTail,
   NOT_CLIPPED,
+  numberedName,
   type Clip,
   PHASE_NAMES,
   placeName,
@@ -209,6 +210,7 @@ function stateClass(state: PlaceState): string | undefined {
 }
 
 function Entry({ entry, name }: { entry: OrderEntry; name: string }) {
+  const { words, number } = numberedName(name);
   const classes = [styles.place, styles[entry.side], stateClass(entry.state), entry.unseen && styles.unseen];
   return (
     <li
@@ -222,7 +224,14 @@ function Entry({ entry, name }: { entry: OrderEntry; name: string }) {
       data-place={entry.id}
     >
       <span aria-hidden="true" className={styles.name} data-name={name}>
-        {name}
+        <span className={styles.nameLine}>
+          <span className={styles.words}>{words}</span>
+          {number && (
+            <span className={styles.number} data-number="">
+              {number}
+            </span>
+          )}
+        </span>
       </span>
       {entry.unseen && <Icon name="eye-off" size={12} />}
     </li>

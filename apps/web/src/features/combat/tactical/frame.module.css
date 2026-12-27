@@ -20,6 +20,7 @@
 
 /* The order strip */
 .strip {
+  container-type: inline-size;
   position: relative;
   flex: none;
   min-width: 0;
@@ -100,11 +101,6 @@
   flex-wrap: wrap;
 }
 
-.strip[data-wraps] .name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .strip[data-wraps] .label {
   top: 0;
   align-self: flex-start;
@@ -182,6 +178,34 @@
 
 .monsters {
   border-left-color: var(--color-danger);
+}
+
+/* On one line, a long name is cut short, so the place that acts and the next one fit between the label and the fade. */
+.strip:not([data-wraps]) .place:not(.segment) {
+  max-width: calc(
+    (100cqw - var(--strip-label, 0px) - var(--space-3) - var(--space-1-5) - var(--space-8)) / 2
+  );
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nameLine {
+  display: flex;
+}
+
+.words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A name that is cut short keeps its number. */
+.number {
+  flex: none;
+  white-space: pre;
 }
 
 /* As wide as the bold name, so a turn that starts never moves the places after it. */

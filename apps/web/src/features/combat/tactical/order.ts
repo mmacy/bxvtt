@@ -105,7 +105,7 @@ export const NOT_CLIPPED: Clip = { scrolls: false, start: false, end: false, cut
 /** Where the strip is clipped, from its scroll position and size. Places under the sticky label count as clipped. */
 export function clipOf(scrolled: number, room: number, content: number, labelWidth = 0, cut = false): Clip {
   const scrolls = content > room + 1;
-  if (!scrolls) return NOT_CLIPPED;
+  if (!scrolls) return { ...NOT_CLIPPED, labelWidth };
   return {
     scrolls,
     start: scrolled > 1,
@@ -113,6 +113,12 @@ export function clipOf(scrolled: number, room: number, content: number, labelWid
     cut,
     labelWidth,
   };
+}
+
+/** A name in two parts, so that a name cut short keeps the number that tells a monster from the others of its kind. */
+export function numberedName(name: string): { words: string; number: string } {
+  const [, words = name, number = ''] = /^(.*\S)( \d+)$/.exec(name) ?? [];
+  return { words, number };
 }
 
 /** A strip of one line, in pixels from the left end of what it scrolls. */

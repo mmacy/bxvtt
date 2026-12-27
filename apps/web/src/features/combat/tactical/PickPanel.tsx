@@ -53,23 +53,21 @@ export function useCommit(pick: Pick) {
   return { ready, sentence, failed: answer.failed && pick.kind !== 'target' };
 }
 
-/** The area sentence. While it's in view, the tip on the board leaves it out. */
+/** The area sentence. Once all of it is known to be in view, the tip on the board leaves it out. */
 function Sentence({ text, tone }: { text: string; tone: string | undefined }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const setShown = usePickState((s) => s.setSentenceShown);
   useLayoutEffect(() => {
-    setShown(true);
     const element = ref.current;
-    // The dock and the open battle sheet scroll, and a low window can have the sentence out of view.
-    const observer =
-      element === null || typeof IntersectionObserver === 'undefined'
-        ? null
-        : new IntersectionObserver((entries) => setShown(entries.at(-1)?.isIntersecting === true), {
-            threshold: 0.9,
-          });
-    if (element !== null) observer?.observe(element);
+    if (element === null || typeof IntersectionObserver === 'undefined') return;
+    // The dock and the open battle sheet scroll, and a line of the sentence can be out of view.
+    const observer = new IntersectionObserver(
+      (entries) => setShown((entries.at(-1)?.intersectionRatio ?? 0) >= 1),
+      { threshold: 1 },
+    );
+    observer.observe(element);
     return () => {
-      observer?.disconnect();
+      observer.disconnect();
       setShown(false);
     };
   }, [setShown]);
@@ -115,6 +113,7 @@ export function PickPanel({ pick }: { pick: Pick }) {
       {failed && <p className={styles.sentence}>{CHOICES_DIDNT_LOAD}</p>}
       {(pick.kind === 'aim' || sentence?.refused === true) && sentence && sentence.text !== '' && (
         <Sentence
+          key={sentence.text}
           text={sentence.text}
           tone={sentence.refused ? styles.refused : sentence.warning ? styles.warning : undefined}
         />

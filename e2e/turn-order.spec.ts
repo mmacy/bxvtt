@@ -107,15 +107,18 @@ const stripOf = (page: Page) =>
     };
   });
 
-/** How far after the label the first name in a strip of one line starts, and whether that strip has scrolled. */
+/**
+ * Whether the first name in a strip of one line starts as far after the label as when nothing has scrolled, and whether
+ * that strip has scrolled. The browser scrolls by whole pixels.
+ */
 const firstOf = (page: Page) =>
   order(page).evaluate((list) => {
     const strip = list.parentElement as HTMLElement;
     const label = (strip.querySelector('[data-strip-label]') as HTMLElement).getBoundingClientRect().right;
     const starts = Array.from(list.children, (entry) => entry.getBoundingClientRect())
       .filter((at) => at.right > label + 12)
-      .map((at) => Math.round(at.left - label));
-    return { after: starts[0], scrolled: strip.scrollLeft > 0 };
+      .map((at) => at.left - label);
+    return { whole: Math.abs((starts[0] ?? 0) - 12) < 1, scrolled: strip.scrollLeft > 0 };
   });
 
 for (const combatants of [8, 12, 20]) {
@@ -143,7 +146,7 @@ for (const combatants of [8, 12, 20]) {
       await expect.poll(async () => (await stripOf(page)).lines).toBe(1);
       await expect(order(page).locator('[aria-current="step"]')).toBeInViewport({ ratio: 1 });
       // The first name in view is whole, as far from the label as when nothing has scrolled.
-      await expect.poll(async () => (await firstOf(page)).after).toBe(12);
+      await expect.poll(async () => (await firstOf(page)).whole).toBe(true);
       await screenshot(page, `turn-order-${combatants}-${width}`);
     }
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -225,13 +228,13 @@ test('on a phone, the strip scrolls to each turn with a whole name after its lab
   const { page } = sam;
   await page.setViewportSize({ width: 390, height: 844 });
   await startRound(table, 4);
-  const names = await order(page).getByRole('listitem').allInnerTexts();
+  const names = await order(page).getByRole('listitem').allTextContents();
   const last = names.filter((name) => (NAMES as readonly string[]).includes(name)).at(-1);
   let scrolled = false;
   for (let turn = 0; turn < NAMES.length; turn += 1) {
     const acting = await whoActs(sam);
     await expect(place(page, acting)).toHaveAttribute('aria-current', 'step');
-    await expect.poll(async () => (await firstOf(page)).after).toBe(12);
+    await expect.poll(async () => (await firstOf(page)).whole).toBe(true);
     await expect(place(page, acting)).toBeInViewport({ ratio: 1 });
     const next = names[names.indexOf(acting) + 1];
     if (next !== undefined) await expect(place(page, next)).toBeInViewport({ ratio: 1 });
@@ -241,6 +244,54 @@ test('on a phone, the strip scrolls to each turn with a whole name after its lab
     await expect(page.getByRole('button', { name: `End ${acting}'s turn` })).toHaveCount(0);
   }
   expect(scrolled).toBe(true);
+});
+
+test('on a phone 320 pixels wide, long names are cut short so that the acting name and the next one fit', async ({
+  crew,
+}) => {
+  const table = await corridorTable(crew, 5, ' Underhill of the Drowned Bell');
+  const { sam, tableId, memberId } = table;
+  const { page } = sam;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await startRound(table, 4);
+  const names = await order(page)
+    .locator('[data-name]')
+    .evaluateAll((all) => all.map((name) => name.getAttribute('data-name') ?? ''));
+  /** Whether a name's place is wholly between the label and the strip's right edge, or its fade while more names follow. */
+  const fits = (name: string) =>
+    place(page, name).evaluate((entry) => {
+      const strip = entry.closest('[data-strip-places]')?.parentElement as HTMLElement;
+      const label = strip.querySelector('[data-strip-label]') as HTMLElement;
+      const fade = entry.nextElementSibling === null ? 0 : 32;
+      const { left, right } = entry.getBoundingClientRect();
+      return (
+        left >= label.getBoundingClientRect().right && right <= strip.getBoundingClientRect().right - fade + 1
+      );
+    });
+  for (let turn = 0; turn < NAMES.length; turn += 1) {
+    const acting = await whoActs(sam);
+    // The place keeps the whole name for a screen reader.
+    await expect(place(page, acting)).toHaveAccessibleName(`${acting}, acting`);
+    const next = names[names.indexOf(acting) + 1];
+    await expect.poll(() => fits(acting)).toBe(true);
+    if (next !== undefined) await expect.poll(() => fits(next)).toBe(true);
+    await expect.poll(async () => (await firstOf(page)).whole).toBe(true);
+    await screenshot(page, `turn-order-320-${turn}`);
+    if (acting === names.filter((name) => name.includes('Underhill')).at(-1)) break;
+    await send(sam.client, tableId, { command_type: 'end_tactical_turn', character_id: memberId(acting) });
+    await expect(page.getByRole('button', { name: `End ${acting}'s turn` })).toHaveCount(0);
+  }
+  // A monster's number is never cut off.
+  const numbers = order(page).locator('[data-name^="Goblin"] [data-number]');
+  await expect(numbers).toHaveText([/^ ?\d$/, /^ ?\d$/, /^ ?\d$/, /^ ?\d$/]);
+  expect(
+    await numbers.evaluateAll((all) =>
+      all.every((number) => {
+        const place = (number.closest('[data-place]') as HTMLElement).getBoundingClientRect();
+        return number.getBoundingClientRect().right <= place.right;
+      }),
+    ),
+  ).toBe(true);
 });
 
 test('a delayed turn comes back as acting, and a member who has moved can only end their turn', async ({

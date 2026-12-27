@@ -68,6 +68,14 @@
   font-size: var(--text-sm);
   line-height: var(--leading-snug);
   pointer-events: none;
+  /* The pick's panel takes a frame or two to know that its sentence is in view. The tip that then goes away never shows. */
+  animation: tip-appears 1ms 40ms backwards;
+}
+
+@keyframes tip-appears {
+  from {
+    opacity: 0;
+  }
 }
 
 .tipFirst {

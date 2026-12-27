@@ -83,7 +83,7 @@ interface PickState {
   /** The latest answer of the area preview, by the key of the action it was asked for. */
   area: { key: string; result: TacticalAreaResult | null; failed: boolean } | null;
   setArea: (area: PickState['area']) => void;
-  /** Whether the pick's panel has the area sentence in view, so the tip on the board leaves it out. */
+  /** Whether the pick's panel has all of the area sentence in view, so the tip on the board leaves it out. */
   sentenceShown: boolean;
   setSentenceShown: (shown: boolean) => void;
 }

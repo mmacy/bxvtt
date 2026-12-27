@@ -14,8 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- **Order strip on a phone (`@bxvtt/web`).** When the strip scrolls to the current turn, the first name in view is whole. A name you scroll partly out of view fades out before the round number.
-- **Tip while you aim at an area (`@bxvtt/web`).** The tip on the board names the creatures the area catches only while the panel's sentence is out of view, such as when the battle sheet is folded on a phone. A creature's name and number stay on one line in the tip.
+- **Order strip on a phone (`@bxvtt/web`).** The strip scrolls to the current turn without cutting off the start of a name. If you drag a name to the left, it fades before it reaches the round number. The strip shortens a long name with an ellipsis so that you can read the current name and the next one. A monster keeps its number, and a screen reader reads the whole name.
+- **Aiming at an area (`@bxvtt/web`).** The tip on the board no longer repeats the "Catches" sentence while you can see all of it in the turn panel. With the battle sheet folded, the tip also names whom a cone catches when you aim past the edge of the battlefield. The tip keeps each creature's number on the same line as the last word of its name.
 
 ## [0.28.0] - 2026-12-26
 

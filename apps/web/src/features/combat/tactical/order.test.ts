@@ -8,6 +8,7 @@ import {
   lineScroll,
   lineTail,
   NOT_CLIPPED,
+  numberedName,
   placeName,
   playedTurn,
   placesHeight,
@@ -303,8 +304,9 @@ describe('how tall the wrapped places are', () => {
 
 describe('where the strip is clipped', () => {
   it('has no clipped edge when everything fits', () => {
-    expect(clipOf(0, 390, 390, 80)).toBe(NOT_CLIPPED);
-    expect(clipOf(0, 390, 390.5, 80)).toBe(NOT_CLIPPED);
+    // The width of the label still counts, because the longest name that fits beside it depends on it.
+    expect(clipOf(0, 390, 390, 80)).toEqual({ ...NOT_CLIPPED, labelWidth: 80 });
+    expect(clipOf(0, 390, 390.5, 80)).toEqual({ ...NOT_CLIPPED, labelWidth: 80 });
   });
 
   it('is clipped at the end while the strip rests at its start', () => {
@@ -320,6 +322,13 @@ describe('where the strip is clipped', () => {
   it('is clipped at both ends in the middle, and only at the start at the far end', () => {
     expect(clipOf(120, 390, 640, 80)).toMatchObject({ start: true, end: true });
     expect(clipOf(250, 390, 640, 80)).toMatchObject({ start: true, end: false });
+  });
+});
+
+describe('a name that can be cut short', () => {
+  it("keeps a monster's number apart from the words", () => {
+    expect(numberedName('Fire beetle 12')).toEqual({ words: 'Fire beetle', number: ' 12' });
+    expect(numberedName('Flarg')).toEqual({ words: 'Flarg', number: '' });
   });
 });
 
