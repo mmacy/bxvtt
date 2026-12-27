@@ -1039,7 +1039,87 @@ describe('BattleBoard', () => {
     await user.click(within(composer).getByRole('radio', { name: 'Attack' }));
     const box = within(composer).getByRole('checkbox', { name: 'Back-stab' });
     expect(box).toBeChecked();
-    expect(box).toHaveAccessibleDescription("Strike an enemy that hasn't noticed Wren.");
+    // The lists alone don't say what makes it legal.
+    expect(box).not.toHaveAccessibleDescription();
+  });
+
+  describe('a back-stab', () => {
+    /** Wren may back-stab, after these facts of the encounter, and has or hasn't declared it. */
+    async function stabbing(facts: { hiding?: string[]; party_free_round?: boolean }, saved = false) {
+      const api = createFakeApi();
+      stubRules(api);
+      const snapshot = withLists({ projection: { can_back_stab: ['character-0002'] } });
+      Object.assign(snapshot.game?.view.encounter ?? {}, facts);
+      const declarations = snapshot.declarations as DeclarationsState;
+      if (saved) {
+        declarations.declared = ['character-0002'];
+        declarations.declarations['character-0002'] = {
+          character_id: 'character-0002',
+          action: 'attack',
+          target_group_id: 'group-0001',
+          back_stab: true,
+        } as never;
+      }
+      api.previewCandidates.mockImplementation(async (_tableId, candidates) =>
+        judgeWith(candidates, () => null),
+      );
+      const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+      const offer = saved
+        ? await within(row('Wren')).findByText(/ack-stab the goblins/)
+        : await within(row('Wren')).findByRole('button', { name: /ack-stab the goblins/ });
+      const label = saved ? offer.textContent : offer.getAttribute('aria-label') || offer.textContent;
+      await user.click(within(row('Wren')).getByRole('button', { name: /^(Actions for Wren|Change Wren)/ }));
+      const composer = screen.getByRole('region', { name: 'Declare for Wren' });
+      await user.click(within(composer).getByRole('radio', { name: 'Attack' }));
+      return { label, box: within(composer).getByRole('checkbox', { name: 'Back-stab' }) };
+    }
+
+    it.each([false, true])('is conditional after a hide, saved: %s', async (saved) => {
+      const { label, box } = await stabbing({ hiding: ['character-0002'] }, saved);
+      expect(label).toMatch(/Back-stab the goblins if hidden$/);
+      expect(box).toHaveAccessibleDescription('Back-stab if Wren is hidden.');
+    });
+
+    it.each([false, true])('is certain in the free round, even after a hide, saved: %s', async (saved) => {
+      const { label, box } = await stabbing({ hiding: ['character-0002'], party_free_round: true }, saved);
+      expect(label).toMatch(/Back-stab the goblins$/);
+      expect(box).toHaveAccessibleDescription('Strike by surprise.');
+    });
+  });
+
+  it('keeps the condition of a back-stab from hiding while its round plays, after the hide is over', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('battle', 'player');
+    const encounter = snapshot.game?.view.encounter;
+    const declarations = snapshot.declarations;
+    if (!encounter || !declarations) throw new Error('No encounter in the fixture.');
+    encounter.hiding = ['character-0001'];
+    declarations.declarations['character-0001'] = {
+      character_id: 'character-0001',
+      action: 'attack',
+      target_group_id: 'group-0001',
+      move: 'close',
+      back_stab: true,
+    } as never;
+    const { store } = renderWithTable(<BattleBoard />, {
+      snapshot,
+      api,
+      preferences: { motion: 'full', playbackSpeed: 'slow' },
+    });
+    const words = 'Close in and back-stab the goblins if hidden';
+    expect(within(row('Brenna')).getByText(words)).toBeInTheDocument();
+    receiveRound(store, snapshot, 1, 1);
+    act(() => {
+      const next = structuredClone(store.getState().game);
+      if (!next?.view.encounter) throw new Error('No encounter in the fixture.');
+      next.view.encounter.hiding = [];
+      next.revision += 1;
+      store.getState().receive({ type: 'game', game: next });
+    });
+    expect(await screen.findByText('Round 1 begins.')).toBeInTheDocument();
+    expect(store.getState().game?.view.encounter?.hiding).toEqual([]);
+    expect(within(row('Brenna')).getByText(words)).toBeInTheDocument();
   });
 
   it('offers a thief outside can_back_stab the usual quick action, not a back-stab', async () => {

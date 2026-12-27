@@ -947,7 +947,7 @@ describe('what makes a back-stab legal', () => {
 
   it.each([
     ['surprise', 'Dagger, by surprise'],
-    ['hiding', 'Dagger, from hiding'],
+    ['hiding', 'Dagger, if hidden'],
     ['engaged', 'Dagger, from behind'],
   ])('follows the weapon, for %s', (reason, detail) => {
     turnOf({ attacks: [{ ...stab, back_stab: reason }] });
@@ -961,8 +961,8 @@ describe('what makes a back-stab legal', () => {
     });
     await user.click(screen.getByRole('button', { name: /^Back-stab / }));
     expect((await screen.findAllByRole('menuitem')).map((line) => line.textContent)).toEqual([
-      'Dagger, from hiding',
-      'Sword, from hiding',
+      'Dagger, if hidden',
+      'Sword, if hidden',
     ]);
   });
 
@@ -970,8 +970,8 @@ describe('what makes a back-stab legal', () => {
     turnOf({
       attacks: ['dagger', 'sword'].map((weapon_id) => ({ ...stab, weapon_id, back_stab: 'hiding' })),
     });
-    const button = screen.getByRole('button', { name: /^Back-stab .+, from hiding$/ });
-    expect(within(button).getByText('From hiding')).toBeVisible();
+    const button = screen.getByRole('button', { name: /^Back-stab .+, if hidden$/ });
+    expect(within(button).getByText('If hidden')).toBeVisible();
   });
 
   it('is only on the lines of the menu when the weapons have different ones', () => {

@@ -116,8 +116,8 @@ function theWeapon(
 
 /**
  * The menu line and the tip line of an attack: "Attack with the sword", "Shoot with the sling, short range", "Throw
- * the dagger, short range", "Back-stab with the dagger, from hiding". The verb comes from the option: a shot names
- * ammunition, a missile without any is thrown.
+ * the dagger, short range", "Back-stab with the dagger, from behind", "Back-stab with the dagger if hidden". The verb
+ * comes from the option: a shot names ammunition, a missile without any is thrown.
  *
  * @param band - Whether to name the range band.
  * @param naming - How the menu tells the option from the others.
@@ -130,7 +130,11 @@ export function attackText(
 ): string {
   const weapon = theWeapon(option.weapon_id, ctx, naming.weaponNth);
   const reason = backStabReason(option);
-  if (reason !== null) return `${weapon ? `Back-stab with ${weapon}` : 'Back-stab'}, ${reason}`;
+  if (reason !== null) {
+    // A condition belongs to the act, and any other reason stands beside it.
+    const join = option.back_stab === 'hiding' ? ' ' : ', ';
+    return `${weapon ? `Back-stab with ${weapon}` : 'Back-stab'}${join}${reason}`;
+  }
   if (option.kind === 'missile') {
     const verb = attackVerb(option);
     const base =
@@ -269,7 +273,10 @@ export function enterSentence(
       return choice.option.ends_move ? `Enter ends ${name}'s move here.` : `Enter moves ${name} here.`;
     case 'attack': {
       const weapon = theWeapon(choice.option.weapon_id, ctx) ?? 'no weapon';
-      if (choice.option.back_stab != null) return `Enter back-stabs with ${weapon}.`;
+      if (choice.option.back_stab != null) {
+        const condition = choice.option.back_stab === 'hiding' ? ` ${backStabReason(choice.option)}` : '';
+        return `Enter back-stabs with ${weapon}${condition}.`;
+      }
       if (choice.option.kind === 'missile') {
         const band = choice.option.range_band ? `, ${rangeBandLabel(choice.option.range_band)}` : '';
         return attackVerb(choice.option) === 'Shoot'
