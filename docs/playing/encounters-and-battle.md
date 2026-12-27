@@ -111,7 +111,7 @@ With side initiative, you can switch to another acting member if you give their 
 
 Between rounds, the **Battle** tab shows **Declare round 2**, or the number of the round to come, and one row for everyone in the party, your characters first and whoever isn't on the field last. Each row has the person's hit points and a button that opens their character sheet. Your characters' rows show only the choices the game offers that character. A choice saves the moment you make it, and you can change it until the round starts.
 
-![The Battle tab at the declare step for round 1: Flarg's row has the guard against a gaze open with Avert eyes chosen, Tinks's row has it closed, Clarence's row has nothing to choose, and Mazpar's row reads Not decided](../images/grid-declare.webp)
+![The Battle tab at the declare step for round 1: Flarg's row has the guard against a gaze open with Avert eyes chosen, Tinks's row has it closed, Clarence's row shows only the name, and Mazpar's row reads Not decided](../images/grid-declare.webp)
 
 - **Cast:** Choose **No spell**, a memorized spell such as **Sleep**, or a scroll such as **Read scroll of light**. A character who declares a spell or scroll can't move that round, and the cast is the only thing the character does.
 - **Slow weapon:** Choose **Not this round** or one of the character's slow weapons, such as a two-handed sword. When a character declared a slow weapon last round, or has only that weapon to use, the field already shows it. Change it or clear it like any other choice. Choosing a spell or a scroll clears it, because a character can't declare both.
