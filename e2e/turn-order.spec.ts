@@ -107,6 +107,17 @@ const stripOf = (page: Page) =>
     };
   });
 
+/** How far after the label the first name in a strip of one line starts, and whether that strip has scrolled. */
+const firstOf = (page: Page) =>
+  order(page).evaluate((list) => {
+    const strip = list.parentElement as HTMLElement;
+    const label = (strip.querySelector('[data-strip-label]') as HTMLElement).getBoundingClientRect().right;
+    const starts = Array.from(list.children, (entry) => entry.getBoundingClientRect())
+      .filter((at) => at.right > label + 12)
+      .map((at) => Math.round(at.left - label));
+    return { after: starts[0], scrolled: strip.scrollLeft > 0 };
+  });
+
 for (const combatants of [8, 12, 20]) {
   test(`the order strip shows ${combatants} combatants, and stays as high for the whole round`, async ({
     crew,
@@ -131,6 +142,8 @@ for (const combatants of [8, 12, 20]) {
       await page.setViewportSize({ width, height });
       await expect.poll(async () => (await stripOf(page)).lines).toBe(1);
       await expect(order(page).locator('[aria-current="step"]')).toBeInViewport({ ratio: 1 });
+      // The first name in view is whole, as far from the label as when nothing has scrolled.
+      await expect.poll(async () => (await firstOf(page)).after).toBe(12);
       await screenshot(page, `turn-order-${combatants}-${width}`);
     }
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -204,6 +217,30 @@ test('the order strip scrolls beyond three lines, and keeps the acting combatant
   await expect(page.locator('body[data-fonts-loaded]')).toHaveCount(1);
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await expect(now).toBeInViewport({ ratio: 1 });
+});
+
+test('on a phone, the strip scrolls to each turn with a whole name after its label', async ({ crew }) => {
+  const table = await corridorTable(crew, 5);
+  const { sam, tableId, memberId } = table;
+  const { page } = sam;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startRound(table, 4);
+  const names = await order(page).getByRole('listitem').allInnerTexts();
+  const last = names.filter((name) => (NAMES as readonly string[]).includes(name)).at(-1);
+  let scrolled = false;
+  for (let turn = 0; turn < NAMES.length; turn += 1) {
+    const acting = await whoActs(sam);
+    await expect(place(page, acting)).toHaveAttribute('aria-current', 'step');
+    await expect.poll(async () => (await firstOf(page)).after).toBe(12);
+    await expect(place(page, acting)).toBeInViewport({ ratio: 1 });
+    const next = names[names.indexOf(acting) + 1];
+    if (next !== undefined) await expect(place(page, next)).toBeInViewport({ ratio: 1 });
+    scrolled ||= (await firstOf(page)).scrolled;
+    if (acting === last) break;
+    await send(sam.client, tableId, { command_type: 'end_tactical_turn', character_id: memberId(acting) });
+    await expect(page.getByRole('button', { name: `End ${acting}'s turn` })).toHaveCount(0);
+  }
+  expect(scrolled).toBe(true);
 });
 
 test('a delayed turn comes back as acting, and a member who has moved can only end their turn', async ({

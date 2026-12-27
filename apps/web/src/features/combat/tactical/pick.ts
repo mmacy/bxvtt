@@ -83,6 +83,9 @@ interface PickState {
   /** The latest answer of the area preview, by the key of the action it was asked for. */
   area: { key: string; result: TacticalAreaResult | null; failed: boolean } | null;
   setArea: (area: PickState['area']) => void;
+  /** Whether the pick's panel has the area sentence in view, so the tip on the board leaves it out. */
+  sentenceShown: boolean;
+  setSentenceShown: (shown: boolean) => void;
 }
 
 export const usePickState = create<PickState>()((set) => ({
@@ -108,6 +111,8 @@ export const usePickState = create<PickState>()((set) => ({
   ask: (confirmation) => set({ confirmation }),
   area: null,
   setArea: (area) => set({ area }),
+  sentenceShown: false,
+  setSentenceShown: (sentenceShown) => set({ sentenceShown }),
 }));
 
 /**

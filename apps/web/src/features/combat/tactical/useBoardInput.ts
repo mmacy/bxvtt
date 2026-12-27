@@ -527,7 +527,9 @@ export function useBoardInput({
     ],
   );
 
-  const aiming = pick?.kind === 'aim' && pointer?.place.square ? (sentence ? sentence.text : '') : null;
+  const sentenceShown = usePickState((s) => s.sentenceShown);
+  const aiming =
+    pick?.kind === 'aim' && pointer?.place.square ? (sentence && !sentenceShown ? sentence.text : '') : null;
 
   const under = pointer === null ? null : creatureAt(pointer.place);
   const reach =

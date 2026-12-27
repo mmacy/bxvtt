@@ -27,7 +27,8 @@
   background: var(--color-surface-1);
 }
 
-/* A fade over each edge that hides places. The start fade begins after the sticky label. */
+/* A fade over each edge that hides places. The start fade fills the gap after the sticky label, and a name that is cut
+   off fades out before that gap. */
 .strip::before,
 .strip::after {
   content: '';
@@ -43,7 +44,13 @@
 
 .strip::before {
   left: var(--strip-label, 0px);
+  width: var(--space-3);
   background: linear-gradient(to right, var(--color-surface-1), transparent);
+}
+
+.strip[data-cut]::before {
+  width: calc(var(--space-3) + var(--space-8));
+  background: linear-gradient(to right, var(--color-surface-1) var(--space-3), transparent);
 }
 
 .strip::after {

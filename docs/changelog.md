@@ -34,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Order strip on a phone (`@bxvtt/web`):** When the strip scrolls to the current turn, the first name in view is whole. A name you scroll partly out of view fades out before the round number.
+- **Tip while you aim at an area (`@bxvtt/web`):** The tip on the board names the creatures the area catches only while the panel's sentence is out of view, such as when the battle sheet is folded on a phone. A creature's name and number stay on one line in the tip.
 - **Guards last from round to round (`@bxvtt/server`, `@bxvtt/web`).** In a battle on a grid with no referee, the server declares each member's guard even when a friend is away. Other tabs no longer repeat an earlier choice after you change or clear the guard.
 - **Target square on the grid (`@bxvtt/web`):** Move the pointer or press an arrow key to choose a square. The frame, tip, and screen reader follow your choice. If the board pans under a still pointer, the target stays on the same square.
 - **Battlefield on a phone (`@bxvtt/web`):** The board fits the battlefield above the **Battle** sheet each time you expand or collapse it. In the close view, **Follow the fight** uses the same space. The **Board view** buttons appear there when they fit.

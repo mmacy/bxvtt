@@ -53,7 +53,10 @@ export interface TipInput {
   body: (BodyAt & { name: string }) | undefined;
   /** What the board says the terrain of the place is, such as `Floor`, `Door, closed`, or `Exit`. */
   terrain: readonly string[];
-  /** The area sentence while a pick aims an area, which replaces every other line. */
+  /**
+   * The area sentence while a pick aims an area, which replaces every other line. It's empty before the game answers, and
+   * while the pick's panel shows the sentence.
+   */
   aiming: string | null;
   /** Whom else a spell or an item can reach from the figure, while a pick waits for a target. */
   reach?: string | null;
@@ -73,6 +76,11 @@ function moveLines(option: TacticalMoveOption, touch: boolean): string[] {
     if (text) lines.push(text);
   }
   return lines;
+}
+
+/** A line with each number on the same line as the word before it, so "Goblin 3" never breaks at its space. */
+export function keepNumbers(line: string): string {
+  return line.replace(/ (?=\d)/g, '\u00a0');
 }
 
 /** The lines of the tip for a place, at most {@link TIP_LINES}. */
