@@ -78,9 +78,12 @@ function moveLines(option: TacticalMoveOption, touch: boolean): string[] {
   return lines;
 }
 
-/** A line with each number on the same line as the word before it, so "Goblin 3" never breaks at its space. */
-export function keepNumbers(line: string): string {
-  return line.replace(/ (?=\d)/g, '\u00a0');
+/**
+ * A line in parts, where each second part is a word with the number after it, such as "Goblin 3.". The tip never breaks a
+ * line inside one of those.
+ */
+export function numberedParts(line: string): string[] {
+  return line.split(/(\S+ \d+\S*)/);
 }
 
 /** The lines of the tip for a place, at most {@link TIP_LINES}. */

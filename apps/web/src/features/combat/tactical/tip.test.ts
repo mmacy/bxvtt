@@ -1,7 +1,7 @@
 import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import type { Choice, Place } from './choices';
-import { keepNumbers, tipLines, TIP_LINES, type TipInput } from './tip';
+import { numberedParts, tipLines, TIP_LINES, type TipInput } from './tip';
 
 const ctx = emptyContext();
 ctx.monsters['monster-0001'] = { label: 'goblin', labelPlural: 'goblins', tableName: 'Goblin' };
@@ -196,9 +196,10 @@ describe('the pointer tip', () => {
   });
 
   it('never breaks a line between a name and its number', () => {
-    expect(keepNumbers('Catches Fire beetle 1, Goblin 2, and Goblin 13.')).toBe(
-      'Catches Fire beetle\u00a01, Goblin\u00a02, and Goblin\u00a013.',
-    );
+    const parts = numberedParts('Catches Fire beetle 1, Goblin 2, and Goblin 13.');
+    expect(parts.filter((_part, at) => at % 2 === 1)).toEqual(['beetle 1,', 'Goblin 2,', 'Goblin 13.']);
+    expect(parts.join('')).toBe('Catches Fire beetle 1, Goblin 2, and Goblin 13.');
+    expect(numberedParts('Move here')).toEqual(['Move here']);
   });
 
   it('names invisibility as the reason the party can’t see a monster when the referee’s state lists it', () => {

@@ -78,6 +78,11 @@
   color: var(--color-text-muted);
 }
 
+/* A name and its number. */
+.tipTogether {
+  white-space: nowrap;
+}
+
 /* A touch has no pointer, so its tip is a card at the stage's bottom left, clear of the view controls. */
 .tipTouch {
   right: auto;
