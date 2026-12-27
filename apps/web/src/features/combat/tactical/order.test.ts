@@ -4,13 +4,18 @@ import { describe, expect, it } from 'vitest';
 import {
   buildStrip,
   clipOf,
+  cutsName,
+  lineScroll,
+  lineTail,
   NOT_CLIPPED,
+  numberedName,
   placeName,
   playedTurn,
   placesHeight,
   stripLabel,
   viewSoFar,
   type PlayedTurns,
+  type StripLine,
 } from './order';
 
 function viewOf(fields: Partial<TacticalView>): TacticalView {
@@ -299,17 +304,96 @@ describe('how tall the wrapped places are', () => {
 
 describe('where the strip is clipped', () => {
   it('has no clipped edge when everything fits', () => {
-    expect(clipOf(0, 390, 390, 80)).toBe(NOT_CLIPPED);
-    expect(clipOf(0, 390, 390.5, 80)).toBe(NOT_CLIPPED);
+    // The width of the label still counts, because the longest name that fits beside it depends on it.
+    expect(clipOf(0, 390, 390, 80)).toEqual({ ...NOT_CLIPPED, labelWidth: 80 });
+    expect(clipOf(0, 390, 390.5, 80)).toEqual({ ...NOT_CLIPPED, labelWidth: 80 });
   });
 
   it('is clipped at the end while the strip rests at its start', () => {
-    expect(clipOf(0, 390, 640, 80)).toEqual({ scrolls: true, start: false, end: true, labelWidth: 80 });
+    expect(clipOf(0, 390, 640, 80)).toEqual({
+      scrolls: true,
+      start: false,
+      end: true,
+      cut: false,
+      labelWidth: 80,
+    });
   });
 
   it('is clipped at both ends in the middle, and only at the start at the far end', () => {
     expect(clipOf(120, 390, 640, 80)).toMatchObject({ start: true, end: true });
     expect(clipOf(250, 390, 640, 80)).toMatchObject({ start: true, end: false });
+  });
+});
+
+describe('a name that can be cut short', () => {
+  it("keeps a monster's number apart from the words", () => {
+    expect(numberedName('Fire beetle 12')).toEqual({ words: 'Fire beetle', number: ' 12' });
+    expect(numberedName('Flarg')).toEqual({ words: 'Flarg', number: '' });
+  });
+});
+
+describe('a strip of one line', () => {
+  /** A strip 390 pixels wide, with a label of 80, a gap of 12 after it, and names 6 apart. */
+  function line(...widths: number[]): StripLine {
+    let left = 92;
+    const names = widths.map((width) => {
+      const name = { left, right: left + width };
+      left += width + 6;
+      return name;
+    });
+    return { room: 390, content: left - 6 + 12, label: 80, names };
+  }
+  const WIDE = 32;
+  /** How far from the label's right edge each name starts and ends, and which names show whole, at a scroll. */
+  const shown = ({ names, label, room }: StripLine, at: number) =>
+    names.flatMap(({ left, right }, index) =>
+      left - at >= label && right - at <= room ? [{ index, from: left - at - label }] : [],
+    );
+
+  it('stays where it is when everything fits, or nobody acts', () => {
+    expect(lineScroll(line(80, 80), 1, WIDE)).toBeNull();
+    expect(lineTail(line(80, 80))).toBe(0);
+    expect(lineScroll(line(80, 80, 80, 80, 80), -1, WIDE)).toBeNull();
+  });
+
+  it.each([
+    ['names of one width', [80, 80, 80, 80, 80, 80, 80, 80]],
+    ['names of many widths', [64, 90, 71, 118, 66, 83, 95, 77, 101]],
+    ['long names', [150, 135, 140, 125, 145, 130]],
+  ])(
+    'has a whole name first, the usual gap after the label, and the next name in view: %s',
+    (_name, widths) => {
+      const strip = line(...widths);
+      const end = strip.content + lineTail(strip) - strip.room;
+      widths.forEach((_width, acting) => {
+        const at = lineScroll(strip, acting, WIDE) ?? -1;
+        expect(at).toBeGreaterThanOrEqual(0);
+        expect(at).toBeLessThanOrEqual(end);
+        expect(cutsName(strip, at)).toBe(false);
+        const whole = shown(strip, at);
+        expect(whole[0]?.from).toBe(12);
+        const indexes = whole.map(({ index }) => index);
+        expect(indexes).toContain(acting);
+        if (acting + 1 < widths.length) expect(indexes).toContain(acting + 1);
+      });
+    },
+  );
+
+  it('keeps the start of the order while the name that acts is near it', () => {
+    expect(lineScroll(line(80, 80, 80, 80, 80, 80), 0, WIDE)).toBe(0);
+    expect(lineScroll(line(80, 80, 80, 80, 80, 80), 1, WIDE)).toBe(0);
+  });
+
+  it('puts a name wider than the room first', () => {
+    expect(lineScroll(line(80, 400, 80), 1, WIDE)).toBe(86);
+  });
+
+  it('says when a person has scrolled a name halfway under the label', () => {
+    const strip = line(80, 80, 80, 80, 80, 80);
+    expect(cutsName(strip, 0)).toBe(false);
+    expect(cutsName(strip, 40)).toBe(true);
+    expect(cutsName(strip, 86)).toBe(false);
+    expect(cutsName(strip, 100)).toBe(true);
   });
 });
 

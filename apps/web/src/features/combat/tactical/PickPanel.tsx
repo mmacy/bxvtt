@@ -4,8 +4,9 @@
  * an area covers, come from the preview and the area preview, so nothing here judges reach or range.
  */
 import { entityName } from '@bxvtt/shared/text';
+import { useLayoutEffect, useRef } from 'react';
 import { useTextContext } from '@/app';
-import { Button, Tag } from '@/ui';
+import { Button, cx, Tag } from '@/ui';
 import { useTacticalSlice } from './hooks';
 import { CHOICES_DIDNT_LOAD, pickCommit, usePickState, type Pick } from './pick';
 import { useActionCommands, useAreaAnswer, usePartyIds, usePickCommit } from './useActions';
@@ -52,6 +53,31 @@ export function useCommit(pick: Pick) {
   return { ready, sentence, failed: answer.failed && pick.kind !== 'target' };
 }
 
+/** The area sentence. Once all of it is known to be in view, the tip on the board leaves it out. */
+function Sentence({ text, tone }: { text: string; tone: string | undefined }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const setShown = usePickState((s) => s.setSentenceShown);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null || typeof IntersectionObserver === 'undefined') return;
+    // The dock and the open battle sheet scroll, and a line of the sentence can be out of view.
+    const observer = new IntersectionObserver(
+      (entries) => setShown((entries.at(-1)?.intersectionRatio ?? 0) >= 1),
+      { threshold: 1 },
+    );
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      setShown(false);
+    };
+  }, [setShown]);
+  return (
+    <p ref={ref} className={cx(styles.sentence, tone)}>
+      {text}
+    </p>
+  );
+}
+
 /** The pick's panel, under the turn panel's label that its choice ends the turn. */
 export function PickPanel({ pick }: { pick: Pick }) {
   const ctx = useTextContext();
@@ -86,16 +112,11 @@ export function PickPanel({ pick }: { pick: Pick }) {
       )}
       {failed && <p className={styles.sentence}>{CHOICES_DIDNT_LOAD}</p>}
       {(pick.kind === 'aim' || sentence?.refused === true) && sentence && sentence.text !== '' && (
-        <p
-          className={[
-            styles.sentence,
-            sentence.refused ? styles.refused : sentence.warning ? styles.warning : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
-        >
-          {sentence.text}
-        </p>
+        <Sentence
+          key={sentence.text}
+          text={sentence.text}
+          tone={sentence.refused ? styles.refused : sentence.warning ? styles.warning : undefined}
+        />
       )}
       <div className={styles.row}>
         {pick.kind !== 'target' && (

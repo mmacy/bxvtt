@@ -584,10 +584,13 @@ describe('the result of acting last', () => {
    */
   function layOut(places: number): void {
     const wraps = window.matchMedia === realMatchMedia;
-    const size = (name: 'clientWidth' | 'scrollWidth' | 'clientHeight' | 'scrollHeight', value: number) =>
+    const size = (name: 'clientWidth' | 'clientHeight' | 'scrollHeight', value: number) =>
       vi.spyOn(HTMLElement.prototype, name, 'get').mockReturnValue(value);
     size('clientWidth', 300);
-    size('scrollWidth', wraps ? 300 : 80 + 60 * places);
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      const list = this.querySelector<HTMLElement>('[data-strip-places]');
+      return wraps ? 300 : 80 + 60 * places + (Number.parseFloat(list?.style.marginInlineEnd ?? '') || 0);
+    });
     size('clientHeight', wraps ? 4 * 24 : 24);
     size('scrollHeight', wraps ? Math.ceil(places / 3) * 24 : 24);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(24);

@@ -18,7 +18,11 @@ import { useIndividualInitiative, useShownEncounter } from './hooks';
 import {
   buildStrip,
   clipOf,
+  cutsName,
+  lineScroll,
+  lineTail,
   NOT_CLIPPED,
+  numberedName,
   type Clip,
   PHASE_NAMES,
   placeName,
@@ -28,6 +32,7 @@ import {
   type PlaceState,
   type Segment,
   type Strip,
+  type StripLine,
   viewSoFar,
 } from './order';
 import { refereeMonsterName, unseenMonsters } from './tokens';
@@ -89,17 +94,30 @@ function useRoundHeight(host: React.RefObject<HTMLDivElement | null>, wraps: boo
   }, [host, wraps, round]);
 }
 
-/** The scroll that puts the acting place of a strip of one line in the middle of what shows, or `null` for none. */
-function centredLeft(element: HTMLElement): number | null {
-  const steps = element.querySelectorAll<HTMLElement>('[aria-current="step"]');
-  // The innermost step is the phase when a phase is current, otherwise the combatant or the side.
-  const now = steps.item(steps.length - 1);
-  if (!now || element.scrollWidth <= element.clientWidth) return null;
-  // The round's label stays at the left edge, so the step is centred in the room beside it.
-  const labelWidth = element.querySelector<HTMLElement>('[data-strip-label]')?.offsetWidth ?? 0;
-  const room = element.clientWidth - labelWidth;
-  const at = now.getBoundingClientRect().left - element.getBoundingClientRect().left;
-  return Math.max(0, element.scrollLeft + at - (labelWidth + (room - now.offsetWidth) / 2));
+/** The names of a strip: the combatants, or the sides with the phases inside them. */
+const placesOf = (element: HTMLElement) =>
+  Array.from(element.querySelectorAll<HTMLElement>('[data-strip-places] li'));
+
+/** Measures a strip of one line, and gives it the space after its last name that {@link lineTail} asks for. */
+function measureLine(element: HTMLElement): StripLine {
+  const list = element.querySelector<HTMLElement>('[data-strip-places]');
+  const tail = Number.parseFloat(list?.style.marginInlineEnd ?? '') || 0;
+  const origin = element.getBoundingClientRect().left - element.scrollLeft;
+  const boxes = placesOf(element).map((place) => place.getBoundingClientRect());
+  const line: StripLine = {
+    room: element.clientWidth,
+    content: element.scrollWidth - tail,
+    label: element.querySelector<HTMLElement>('[data-strip-label]')?.offsetWidth ?? 0,
+    // The party's own name ends where its first phase starts.
+    names: boxes.map(({ left, right }, at) => ({
+      left: left - origin,
+      right: Math.min(right, boxes[at + 1]?.left ?? right) - origin,
+    })),
+  };
+  const next = lineTail(line);
+  // The strip's own width comes in whole pixels, so a smaller change is only rounding.
+  if (list && Math.abs(next - tail) >= 1) list.style.marginInlineEnd = next === 0 ? '' : `${next}px`;
+  return line;
 }
 
 /** The scroll that puts the acting place of a strip that wraps in the middle of what shows, or `null` for none. */
@@ -113,7 +131,12 @@ function centredTop(element: HTMLElement): number | null {
 
 /** Where the scroll to the acting place goes in a strip of one line, or in one that wraps. */
 function lineTarget(element: HTMLElement): ScrollTarget | null {
-  const left = centredLeft(element);
+  // The innermost step is the phase when a phase is current, otherwise the combatant or the side.
+  const acting = placesOf(element).findLastIndex((place) => place.getAttribute('aria-current') === 'step');
+  const fade = element.parentElement
+    ? Number.parseFloat(getComputedStyle(element.parentElement, '::after').width)
+    : 0;
+  const left = lineScroll(measureLine(element), acting, fade || 0);
   return left === null ? null : { left };
 }
 function wrappedTarget(element: HTMLElement): ScrollTarget | null {
@@ -121,7 +144,7 @@ function wrappedTarget(element: HTMLElement): ScrollTarget | null {
   return top === null ? null : { top };
 }
 
-/** Scrolls the strip itself, and nothing around it, so that the acting place is in the middle of what shows. */
+/** Scrolls the strip itself, and nothing around it, so that the acting place is near the middle of what shows. */
 function showActing(element: HTMLElement, wraps: boolean, behavior: ScrollBehavior): void {
   const target = wraps ? wrappedTarget(element) : lineTarget(element);
   if (target !== null) element.scrollTo({ ...target, behavior });
@@ -140,14 +163,20 @@ function useKeepInView(host: React.RefObject<HTMLDivElement | null>, wraps: bool
     const element = host.current;
     if (!element) return;
     const measure = () => {
-      const labelWidth = element.querySelector<HTMLElement>('[data-strip-label]')?.offsetWidth ?? 0;
-      const next = wraps
-        ? clipOf(element.scrollTop, element.clientHeight, element.scrollHeight, labelWidth)
-        : clipOf(element.scrollLeft, element.clientWidth, element.scrollWidth, labelWidth);
+      let next: Clip;
+      if (wraps) {
+        element.querySelector<HTMLElement>('[data-strip-places]')?.style.removeProperty('margin-inline-end');
+        next = clipOf(element.scrollTop, element.clientHeight, element.scrollHeight);
+      } else {
+        const line = measureLine(element);
+        const { scrollLeft } = element;
+        next = clipOf(scrollLeft, line.room, element.scrollWidth, line.label, cutsName(line, scrollLeft));
+      }
       setClip((was) =>
         was.scrolls === next.scrolls &&
         was.start === next.start &&
         was.end === next.end &&
+        was.cut === next.cut &&
         was.labelWidth === next.labelWidth
           ? was
           : next,
@@ -181,6 +210,7 @@ function stateClass(state: PlaceState): string | undefined {
 }
 
 function Entry({ entry, name }: { entry: OrderEntry; name: string }) {
+  const { words, number } = numberedName(name);
   const classes = [styles.place, styles[entry.side], stateClass(entry.state), entry.unseen && styles.unseen];
   return (
     <li
@@ -194,7 +224,14 @@ function Entry({ entry, name }: { entry: OrderEntry; name: string }) {
       data-place={entry.id}
     >
       <span aria-hidden="true" className={styles.name} data-name={name}>
-        {name}
+        <span className={styles.nameLine}>
+          <span className={styles.words}>{words}</span>
+          {number && (
+            <span className={styles.number} data-number="">
+              {number}
+            </span>
+          )}
+        </span>
       </span>
       {entry.unseen && <Icon name="eye-off" size={12} />}
     </li>
@@ -310,6 +347,7 @@ export function OrderStrip({ view: shown, referee }: { view: TacticalView; refer
       data-wraps={wraps || undefined}
       data-fade-start={clip.start || undefined}
       data-fade-end={clip.end || undefined}
+      data-cut={clip.cut || undefined}
       style={{ '--strip-label': `${clip.labelWidth}px` } as React.CSSProperties}
     >
       <div ref={host} className={styles.scroller} tabIndex={clip.scrolls ? 0 : undefined}>

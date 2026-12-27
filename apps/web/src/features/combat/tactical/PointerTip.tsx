@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useTextContext } from '@/app';
 import type { Pointer } from './useBoardInput';
 import type { TipInput } from './tip';
-import { tipLines } from './tip';
+import { numberedParts, tipLines } from './tip';
 import styles from './actions.module.css';
 
 /** A length that the tip's style gives as a custom property, in pixels. */
@@ -66,7 +66,15 @@ export function PointerTip({
     >
       {lines.map((line, index) => (
         <span key={`${index}:${line}`} className={index === 0 ? styles.tipFirst : styles.tipLine}>
-          {line}
+          {numberedParts(line).map((part, at) =>
+            at % 2 === 1 ? (
+              <span key={at} className={styles.tipTogether}>
+                {part}
+              </span>
+            ) : (
+              part
+            ),
+          )}
         </span>
       ))}
     </div>

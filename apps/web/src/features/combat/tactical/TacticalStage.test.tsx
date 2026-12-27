@@ -558,6 +558,151 @@ describe('an area aimed on the board', () => {
       action: { action: 'use_item', item_id: 'wand_of_fire_balls', aim: [16, 22] },
     });
   });
+
+  describe('the tip', () => {
+    const CATCHES = /^Catches Goblin 1/;
+    const realMatchMedia = window.matchMedia;
+    const onPhone = () => {
+      window.matchMedia = (query: string): MediaQueryList =>
+        ({
+          matches: query.includes('max-width'),
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList;
+    };
+    /** The elements that the panel watches, and what tells it how much of the last one is in view. */
+    let watched: Element[];
+    /** How much of an element has to be in view for the panel to hear of it. */
+    let threshold: IntersectionObserverInit['threshold'];
+    let see: (part: number) => void;
+    beforeEach(() => {
+      watched = [];
+      threshold = undefined;
+      see = () => undefined;
+      class Watcher extends QuietObserver {
+        constructor(
+          callback: (entries: Partial<IntersectionObserverEntry>[]) => void,
+          options?: IntersectionObserverInit,
+        ) {
+          super();
+          threshold = options?.threshold;
+          see = (part) => act(() => callback([{ isIntersecting: part > 0, intersectionRatio: part }]));
+        }
+        override observe(element?: Element): void {
+          if (element) watched.push(element);
+        }
+      }
+      vi.stubGlobal('IntersectionObserver', Watcher);
+    });
+    afterEach(() => {
+      window.matchMedia = realMatchMedia;
+      vi.unstubAllGlobals();
+    });
+
+    interface Aim {
+      aimKind?: 'point' | 'direction';
+      /** The square under the pointer, which can be past the edge of the battlefield. */
+      square?: [number, number];
+    }
+
+    /** The pointer aims the wand at the goblins, and the game has said whom it catches. */
+    async function aimed(beside: React.ReactNode = null, { aimKind = 'point', square = [16, 20] }: Aim = {}) {
+      sizeCanvas();
+      const { api, snapshot } = round();
+      const preview = snapshot.tactical?.turns['character-0001'];
+      if (!preview) throw new Error('The fixture has no preview.');
+      preview.magic = [bolt] as never;
+      api.previewTacticalArea.mockResolvedValue({
+        revision: 1,
+        rejections: [],
+        squares: [],
+        affected: ['monster-0001', 'monster-0002'],
+        unavailable: false,
+      } as never);
+      const view = renderWithTable(
+        <>
+          <TacticalStage />
+          {beside}
+        </>,
+        { snapshot, api },
+      );
+      const board = useTacticalUi.getState().board;
+      if (!board) throw new Error('The stage has no board.');
+      act(() => useTacticalUi.getState().setSelected('character-0001'));
+      act(() => {
+        board.setSpeed(0);
+        board.centreOn([16, 20]);
+      });
+      act(() =>
+        usePickState.getState().startPick({
+          kind: 'aim',
+          memberId: 'character-0001',
+          option: bolt as never,
+          name: 'wand of fire balls',
+          base: { character_id: 'character-0001', action: 'use_item', item_id: 'wand_of_fire_balls' },
+          candidates: [],
+          standing: [],
+          want: null,
+          repeat: false,
+          picks: [],
+          start: null,
+          aimKind,
+        }),
+      );
+      const point = () => {
+        const [clientX, clientY] = board.pointOf(square) ?? [0, 0];
+        const move = new MouseEvent('pointermove', { bubbles: true, clientX, clientY });
+        Object.defineProperty(move, 'pointerId', { value: 1 });
+        act(() => void screen.getByRole('application').dispatchEvent(move));
+      };
+      point();
+      await waitFor(() => expect(usePickState.getState().area?.result).toBeTruthy());
+      return { ...view, point };
+    }
+
+    it('says whom the area catches when no panel does', async () => {
+      await aimed();
+      expect(screen.getByTestId('pointer-tip')).toHaveTextContent(CATCHES);
+    });
+
+    it("leaves that to the panel beside the board once all of the panel's sentence is in view", async () => {
+      await aimed(<BattleTab />);
+      const sentence = screen.getAllByText(CATCHES).find((element) => element.tagName === 'P');
+      expect(watched.at(-1)).toBe(sentence);
+      expect(threshold).toBe(1);
+      // Nothing has said yet that the sentence is in view.
+      expect(screen.getByTestId('pointer-tip')).toHaveTextContent(CATCHES);
+      see(1);
+      expect(screen.getAllByText(CATCHES)).toEqual([sentence]);
+      expect(screen.queryByTestId('pointer-tip')).not.toBeInTheDocument();
+      // The first of several lines is scrolled out of view, and it can name a member of the party.
+      see(0.92);
+      expect(screen.getByTestId('pointer-tip')).toHaveTextContent(CATCHES);
+      see(0);
+      expect(screen.getByTestId('pointer-tip')).toHaveTextContent(CATCHES);
+    });
+
+    it('names whom a cone catches that is aimed past the edge of the battlefield', async () => {
+      onPhone();
+      await aimed(null, { aimKind: 'direction', square: [16, 17] });
+      expect(usePickState.getState().aim).toEqual([16, 17]);
+      expect(screen.getByTestId('pointer-tip')).toHaveTextContent(CATCHES);
+    });
+
+    it('says it on a phone while the battle sheet is folded', async () => {
+      onPhone();
+      const { user, point } = await aimed();
+      expect(screen.getByTestId('pointer-tip')).toHaveTextContent(CATCHES);
+      await user.click(screen.getByRole('button', { name: 'Expand' }));
+      point();
+      see(1);
+      expect(screen.queryByTestId('pointer-tip')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Collapse' }));
+      point();
+      expect(screen.getByTestId('pointer-tip')).toHaveTextContent(CATCHES);
+    });
+  });
 });
 
 describe('several targets chosen on the board', () => {

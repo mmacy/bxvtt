@@ -95,21 +95,84 @@ export interface Clip {
   scrolls: boolean;
   start: boolean;
   end: boolean;
+  /** Whether a strip of one line cuts a name off at its start, which happens only while a person scrolls it. */
+  cut: boolean;
   labelWidth: number;
 }
 
-export const NOT_CLIPPED: Clip = { scrolls: false, start: false, end: false, labelWidth: 0 };
+export const NOT_CLIPPED: Clip = { scrolls: false, start: false, end: false, cut: false, labelWidth: 0 };
 
 /** Where the strip is clipped, from its scroll position and size. Places under the sticky label count as clipped. */
-export function clipOf(scrolled: number, room: number, content: number, labelWidth: number): Clip {
+export function clipOf(scrolled: number, room: number, content: number, labelWidth = 0, cut = false): Clip {
   const scrolls = content > room + 1;
-  if (!scrolls) return NOT_CLIPPED;
+  if (!scrolls) return { ...NOT_CLIPPED, labelWidth };
   return {
     scrolls,
     start: scrolled > 1,
     end: scrolled + room < content - 1,
+    cut,
     labelWidth,
   };
+}
+
+/** A name in two parts, so that a name cut short keeps the number that tells a monster from the others of its kind. */
+export function numberedName(name: string): { words: string; number: string } {
+  const [, words = name, number = ''] = /^(.*\S)( \d+)$/.exec(name) ?? [];
+  return { words, number };
+}
+
+/** A strip of one line, in pixels from the left end of what it scrolls. */
+export interface StripLine {
+  /** How wide the part that shows is, the label included. */
+  room: number;
+  /** How wide everything in the strip is, without the space from {@link lineTail}. */
+  content: number;
+  /** How wide the label is, which stays over the left edge. */
+  label: number;
+  /** The names in the strip: the combatants, or the sides with each phase of the party's turn. */
+  names: readonly { left: number; right: number }[];
+}
+
+/** The scroll that puts each name first in view, as far from the label as the first name is when nothing has scrolled. */
+function snapsOf({ names }: StripLine): number[] {
+  const [first] = names;
+  return first === undefined ? [] : names.map(({ left }) => left - first.left);
+}
+
+/** The space after the last name that lets the strip scroll to its end and still have a whole name first in view. */
+export function lineTail(line: StripLine): number {
+  const most = line.content - line.room;
+  if (most <= 1) return 0;
+  const snap = snapsOf(line).find((at) => at >= most);
+  return snap === undefined ? 0 : snap - most;
+}
+
+/**
+ * Where a strip of one line scrolls for the name that acts: near the middle of the room beside the label, with a whole
+ * name first in view and the name that acts next in view too. It is `null` when nothing scrolls or no name acts.
+ *
+ * @param acting - The index of the name that acts.
+ * @param fade - How wide the fade over the right edge is while more names are beyond it.
+ */
+export function lineScroll(line: StripLine, acting: number, fade: number): number | null {
+  const { room, content, label, names } = line;
+  const now = names[acting];
+  const most = content - room;
+  if (now === undefined || most <= 1) return null;
+  const middle = now.left - label - (room - label - (now.right - now.left)) / 2;
+  const least = Math.min(Math.max(0, middle), most);
+  const next = names[acting + 1] ?? now;
+  const beyond = acting + 2 < names.length ? fade : 0;
+  const snaps = snapsOf(line).slice(0, acting + 1);
+  return snaps.find((at) => at >= least && next.right + beyond <= at + room) ?? snaps.at(-1) ?? null;
+}
+
+/** Whether a strip of one line cuts a name off beside its label. */
+export function cutsName({ names }: StripLine, scrolled: number): boolean {
+  const [first] = names;
+  if (first === undefined) return false;
+  const start = scrolled + first.left;
+  return names.some(({ left, right }) => left < start - 1 && right > start + 1);
 }
 
 /** The label over the strip: the round in progress, or the one that starts next. */
