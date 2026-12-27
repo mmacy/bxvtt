@@ -3,6 +3,7 @@ import { memberTest, redactForPlayers, redactEvent, type GameEvent } from '../pr
 import {
   describeEvents,
   describeRejection,
+  describeRoll,
   emptyContext,
   SILENT_EVENT_CODES,
   type TextContext,
@@ -358,6 +359,34 @@ describe('the rolls of an individual initiative', () => {
       said.wren,
       said.brenna,
     ]);
+  });
+
+  it('has a neutral heading and its dice in the story and in Rolls when the entry has no order', () => {
+    for (const [event_type, order] of [
+      ['tactical_initiative_rolled', []],
+      ['tactical_initiative_rolled', undefined],
+      ['initiative_rolled', []],
+    ] as const) {
+      const roll = event({
+        event_type,
+        code: 'combat.initiative.rolled',
+        mode: 'individual',
+        fixed: [],
+        unseen: [],
+        entries: [brenna, wren, goblin],
+        order,
+      });
+      const lines = [said.brenna, said.wren, said.goblin];
+      const [line] = describeEvents([roll], context());
+      expect(line).toMatchObject({ text: 'The combatants roll initiative.', detailLines: lines });
+      const row = describeRoll(roll, context());
+      expect(row).toMatchObject({ label: 'Initiative', detailLines: lines });
+      expect(row?.badge).toBeUndefined();
+    }
+  });
+
+  it('has no line and no roll when the entry has neither an order nor dice', () => {
+    expect(lineOf([], [{ key: 'monster-0001' }])).toBeUndefined();
   });
 
   it('has no line for a combatant whose roll the reader has no numbers of', () => {

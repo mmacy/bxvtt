@@ -38,7 +38,7 @@ export interface Undecided {
   people: readonly string[];
   /** Every undecided member, the person's own among them. */
   members: readonly { name: string; losses: readonly Loss[] }[];
-  /** Whether any of the members is somebody else's to decide for. Only then does starting the round ask. */
+  /** Whether any of the members is somebody else's to decide for. Only then does starting the round open a question. */
   others: boolean;
 }
 

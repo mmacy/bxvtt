@@ -268,6 +268,25 @@ test('a delayed turn comes back as acting, and a member who has moved can only e
   await expect(delay).toHaveAccessibleDescription(`${mover} has spent movement this turn.`);
 });
 
+test('beside the dock, the line above the bar says whom a member follows when the place is below the lines that show', async ({
+  crew,
+}) => {
+  const table = await corridorTable(crew, 5);
+  const { sam } = table;
+  const { page } = sam;
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await startRound(table, 16);
+  const first = await whoActs(sam);
+  await page.getByRole('button', { name: /^Act last/ }).click();
+  const follows = page
+    .locator('[data-status-line]')
+    .getByText(new RegExp(`^${first} follows .+ in the order\\.$`));
+  await expect(follows).toBeVisible({ timeout: 30_000 });
+  await expect(place(page, first)).not.toBeInViewport({ ratio: 1 });
+  await screenshot(page, 'act-last-wrapped');
+  await expect(follows).toHaveCount(0, { timeout: 7_000 });
+});
+
 test('on a phone, the line above the bar says whom a member follows when the strip has no room for the place', async ({
   crew,
 }) => {

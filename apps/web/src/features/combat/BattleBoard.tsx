@@ -210,7 +210,7 @@ export function useBattleQuickActions(enabled: boolean): QuickAnswer {
   const view = usePlayerView();
   const itemKinds = useCatalogItemKinds();
   const scene = useMemo(
-    () => ({ fallen: fallenCreatures(encounter), view, itemKinds }),
+    () => ({ fallen: fallenCreatures(encounter), view, encounter, itemKinds }),
     [encounter, view, itemKinds],
   );
   return useQuickActions(lists, gear, ctx, state, enabled && encounter !== null, scene);
@@ -627,7 +627,11 @@ export function BattleBoard() {
       },
       ctx,
     );
-    return { ctx: startCtx, fallen: fallenCreatures(roundStart.encounter) };
+    return {
+      ctx: startCtx,
+      fallen: fallenCreatures(roundStart.encounter),
+      encounter: roundStart.encounter,
+    };
   }, [roundStart, ctx]);
   if (encounter === null) return null;
   // The game ended in this round, and the shell keeps the board up while the round plays back.
@@ -941,7 +945,11 @@ interface MemberRowProps {
    * The text context and the fallen creatures from the start of the round playing back, which describe `played`, or
    * `null` when the board has no view from before the round.
    */
-  playedScene?: { ctx: TextContext; fallen: ReadonlySet<string> } | null;
+  playedScene?: {
+    ctx: TextContext;
+    fallen: ReadonlySet<string>;
+    encounter: EncounterView | null;
+  } | null;
   encounter: EncounterView;
   declarations: DeclarationsState | null;
   people: CombatPeople;
@@ -1002,6 +1010,7 @@ function MemberRow({
   const scene = {
     fallen: fallenCreatures(encounter),
     view,
+    encounter,
     memberId: member.id,
     deserting: member.deserting,
     itemKinds,
@@ -1085,6 +1094,7 @@ function MemberRow({
           {describeDeclaration(played, sceneCtx, gear, null, {
             ...scene,
             fallen: playedScene?.fallen ?? scene.fallen,
+            encounter: playedScene?.encounter ?? encounter,
           })}
         </span>
       </span>

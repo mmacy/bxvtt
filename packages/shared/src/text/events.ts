@@ -36,8 +36,10 @@ import {
   isProperLabel,
   isUnnamedReference,
   idKind,
+  initiativeOrder,
   initiativeRollers,
   initiativeWin,
+  rolledWithoutOrder,
   isPluralGroup,
   definiteItemList,
   itemList,
@@ -938,7 +940,7 @@ function groupKind(groupId: string, ctx: TextContext): string {
  */
 function initiativeGroups(event: object, ctx: TextContext): Map<string, Audience> {
   const entries: unknown[] = 'entries' in event && Array.isArray(event.entries) ? event.entries : [];
-  const order: unknown[] = 'order' in event && Array.isArray(event.order) ? event.order : [];
+  const order = initiativeOrder(event);
   const keys = entries.map((entry) =>
     typeof entry === 'object' && entry !== null && 'key' in entry ? entry.key : undefined,
   );
@@ -1016,20 +1018,21 @@ function fixedPlaces(event: InitiativeEvent, ctx: TextContext): string[] {
 /**
  * The text of an initiative roll. It says who won, and never who acts first, because surprised monsters that win lose
  * their turns. When a side has nobody who rolled, there is nothing to win, and only the fixed places are left to say.
- * The text is empty when there are none of those either. A copy that doesn't say who won says only that the party rolled.
+ * The text is empty when there are none of those either. A copy that doesn't say who won says only that the party rolled,
+ * and an entry stored without its order says only that the combatants did.
  */
 function initiativeText(event: InitiativeEvent, ctx: TextContext): string {
   const places = fixedPlaces(event, ctx);
-  if (event.event_type === 'tactical_initiative_rolled' && event.mode === 'individual')
-    return [`Initiative order: ${joinList(event.order.map((id) => entityName(id, ctx)))}.`, ...places].join(
-      ' ',
-    );
+  const order = initiativeOrder(event);
+  if (event.event_type === 'tactical_initiative_rolled' && event.mode === 'individual' && order.length > 0)
+    return [`Initiative order: ${joinList(order.map((id) => entityName(id, ctx)))}.`, ...places].join(' ');
   const win = initiativeWin(event, (id) => isParty(id, ctx));
   if (win?.side === 'party') return ['The party wins initiative.', ...places].join(' ');
   if (win?.side === 'monsters') {
     const { text, plural } = rollersAudience(event, win.monsters, ctx);
     return [`${capitalizeFirst(text)} ${plural ? 'win' : 'wins'} initiative.`, ...places].join(' ');
   }
+  if (rolledWithoutOrder(event)) return ['The combatants roll initiative.', ...places].join(' ');
   // A player's copy that was stored without the monsters' total doesn't say who won.
   const rollers = initiativeRollers(event);
   const rolled =
@@ -1045,8 +1048,9 @@ function initiativeText(event: InitiativeEvent, ctx: TextContext): string {
  * an older entry with no order keeps its own.
  */
 function initiativePlace(event: InitiativeEvent, key: string): number {
-  const place = event.order.indexOf(key);
-  return place === -1 ? event.order.length : place;
+  const order = initiativeOrder(event);
+  const place = order.indexOf(key);
+  return place === -1 ? order.length : place;
 }
 
 function describeKnown(
@@ -1101,7 +1105,7 @@ function describeKnown(
         category: 'battle',
         tone: 'neutral',
         icon: 'dice',
-        ids: event.order,
+        ids: initiativeOrder(event),
       };
     }
     case 'attack_rolled': {

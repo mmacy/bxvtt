@@ -11,6 +11,7 @@ import {
   blockedReason,
   blockingMembers,
   describeDeclaration,
+  type DeclarationScene,
   attackManner,
   attackNote,
   attackMenuVerb,
@@ -170,6 +171,23 @@ describe('describeDeclaration', () => {
     expect(attack({ weapon_id: 'short_bow' })).toBe('Shoot at the goblins with a short bow');
     expect(attack({ move: 'close', back_stab: true })).toBe('Close in and back-stab the goblins');
     expect(attack({ back_stab: true })).toBe('Back-stab the goblins');
+    // Last round's action, offered again to a thief who has hidden since.
+    const encounter = { hiding: ['character-0002'], party_free_round: false };
+    const stab = (body: Partial<DeclarationBody>, scene: DeclarationScene) =>
+      describeDeclaration(
+        { action: 'attack', target_group_id: 'group-0001', back_stab: true, ...body },
+        ctx,
+        gear,
+        null,
+        scene,
+      );
+    expect(stab({ move: 'close' }, { encounter, memberId: 'character-0002' })).toBe(
+      'Close in and back-stab the goblins if hidden',
+    );
+    expect(stab({}, { encounter, memberId: 'character-0001' })).toBe('Back-stab the goblins');
+    expect(stab({ targets: ['monster-0001'] }, { encounter, memberId: 'character-0002' })).toMatch(
+      /^Back-stab .+ if hidden$/,
+    );
     expect(describeDeclaration({ action: 'move', move: 'close', target_group_id: 'group-0001' }, ctx)).toBe(
       'Close in on the goblins',
     );

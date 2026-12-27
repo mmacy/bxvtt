@@ -760,6 +760,53 @@ describe('starting a round with someone undecided', () => {
     ).toBeInTheDocument();
   });
 
+  it('stays open while anyone is undecided, and goes once nobody is or another round comes', async () => {
+    const moves = "won't get to make a fighting withdrawal or retreat this round.";
+    const shown = declareOf('player', ({ table, game, user }) => {
+      const sam = table?.members.find((member) => member.name === 'Sam');
+      if (!table || !game || !sam) throw new Error('The fixture has no declare step.');
+      table.settings.party_control = 'anyone';
+      table.members.push({ ...sam, user_id: 'usr_theo', name: 'Theo' });
+      for (const seat of game.seats) seat.user_id = seat.name === 'Osric' ? 'usr_theo' : user.id;
+    });
+    const dialog = await questionOf(shown);
+    expect(dialog.getByText(/^Theo hasn't finished giving orders\./)).toBeInTheDocument();
+    const decided = (...ids: string[]) =>
+      act(() => {
+        const { tactical } = shown.store.getState();
+        if (!tactical) throw new Error('The fixture has no declare step.');
+        shown.store.getState().receiveTactical({
+          ...tactical,
+          declarations: Object.fromEntries(ids.map((id) => [id, { character_id: id, reversed: false }])),
+        });
+      });
+    decided('character-0003');
+    // Only the starter's own members are left, so nobody is named, and what they give up stays.
+    expect(dialog.getByText(`Brenna, Wren, and Tamsin ${moves}`)).toBeInTheDocument();
+    decided('character-0003', 'character-0001', 'character-0004');
+    expect(dialog.getByText(`Wren ${moves}`)).toBeInTheDocument();
+    decided('character-0003', 'character-0001', 'character-0004', 'character-0002');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(shown.api.openTacticalRound).not.toHaveBeenCalled();
+  });
+
+  it('goes when the round opens on another screen', async () => {
+    const shown = declareOf('player');
+    await questionOf(shown);
+    act(() => {
+      const { game } = shown.store.getState();
+      const next = structuredClone(game);
+      const view = next?.view.encounter?.tactical;
+      if (!next || !view) throw new Error('The fixture has no battle on the grid.');
+      next.revision += 1;
+      view.round_open = true;
+      shown.store.getState().receiveGame(next);
+      const { tactical } = shown.store.getState();
+      if (tactical) shown.store.getState().receiveTactical({ ...tactical, revision: next.revision });
+    });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  });
+
   /** A declare step in which only Osric has something to declare, and nobody plays him. */
   function unplayed(people: 'alone' | 'friends') {
     return declareOf('player', ({ table, game, tactical }) => {

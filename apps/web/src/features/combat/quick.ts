@@ -25,6 +25,7 @@ import {
   distanceNow,
   attackBody,
   attackLabel,
+  backStabCause,
   attackManner,
   declarationBody,
   describeDeclaration,
@@ -82,6 +83,8 @@ export type QuickCandidate =
       group: string;
       option: AttackOption;
       backStab: boolean;
+      /** Whether the back-stab depends on a hide, whose roll the players don't see. */
+      ifHidden?: boolean;
     }
   | { type: 'close'; group: string; body: DeclarationBody }
   | { type: 'planned'; action: QuickAction & { body: DeclarationBody } }
@@ -158,6 +161,7 @@ export function quickCandidates(
     group,
     option: { close, weapon, body: attackBody(weapon, { close, backStab }) },
     backStab,
+    ...(backStab && backStabCause(encounter, member.id) === 'hiding' ? { ifHidden: true } : {}),
   });
 
   if (facts.canBackStab) {
@@ -220,10 +224,10 @@ export function quickAction(
     const body = { ...entry.body, target_group_id: entry.group };
     return { kind: 'close', label: describeDeclaration(body, ctx, gear), body, reason: null, checked: true };
   }
-  const { option, backStab } = entry;
+  const { option, backStab, ifHidden } = entry;
   const body: DeclarationBody = { ...option.body, target_group_id: entry.group };
   const manner = attackManner(option, kind);
-  const label = attackLabel(option, manner, groupName(entry.group, ctx), backStab);
+  const label = attackLabel(option, manner, groupName(entry.group, ctx), backStab, ifHidden);
   const icon: QuickAction['kind'] = manner !== 'strike' ? 'missile' : option.close ? 'close' : 'melee';
   return { kind: icon, label, body, reason: null, checked: true };
 }

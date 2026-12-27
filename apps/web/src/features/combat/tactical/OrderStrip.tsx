@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTextContext } from '@/app';
 import { Badge, Icon, useReducedMotion } from '@/ui';
 import { useCompactBattle } from './BattleSheet';
-import { useDelayResult } from './delayResult';
+import { useDelayResult, type ScrollTarget } from './delayResult';
 import { useFrame } from './frame';
 import { useSideTurns } from './frameHooks';
 import { useIndividualInitiative, useShownEncounter } from './hooks';
@@ -102,21 +102,29 @@ function centredLeft(element: HTMLElement): number | null {
   return Math.max(0, element.scrollLeft + at - (labelWidth + (room - now.offsetWidth) / 2));
 }
 
-/** Scrolls the strip itself, and nothing around it, so that the acting place is in the middle of what shows. */
-function showActing(element: HTMLElement, wraps: boolean, behavior: ScrollBehavior): void {
-  if (!wraps) {
-    const left = centredLeft(element);
-    if (left !== null) element.scrollTo({ left, behavior });
-    return;
-  }
+/** The scroll that puts the acting place of a strip that wraps in the middle of what shows, or `null` for none. */
+function centredTop(element: HTMLElement): number | null {
   const steps = element.querySelectorAll<HTMLElement>('[aria-current="step"]');
   const now = steps.item(steps.length - 1);
-  if (!now) return;
-  const at = now.getBoundingClientRect();
-  const box = element.getBoundingClientRect();
-  if (element.scrollHeight <= element.clientHeight) return;
-  const top = element.scrollTop + at.top - box.top - (element.clientHeight - now.offsetHeight) / 2;
-  element.scrollTo({ top: Math.max(0, top), behavior });
+  if (!now || element.scrollHeight <= element.clientHeight) return null;
+  const at = now.getBoundingClientRect().top - element.getBoundingClientRect().top;
+  return Math.max(0, element.scrollTop + at - (element.clientHeight - now.offsetHeight) / 2);
+}
+
+/** Where the scroll to the acting place goes in a strip of one line, or in one that wraps. */
+function lineTarget(element: HTMLElement): ScrollTarget | null {
+  const left = centredLeft(element);
+  return left === null ? null : { left };
+}
+function wrappedTarget(element: HTMLElement): ScrollTarget | null {
+  const top = centredTop(element);
+  return top === null ? null : { top };
+}
+
+/** Scrolls the strip itself, and nothing around it, so that the acting place is in the middle of what shows. */
+function showActing(element: HTMLElement, wraps: boolean, behavior: ScrollBehavior): void {
+  const target = wraps ? wrappedTarget(element) : lineTarget(element);
+  if (target !== null) element.scrollTo({ ...target, behavior });
 }
 
 /**
@@ -294,7 +302,7 @@ export function OrderStrip({ view: shown, referee }: { view: TacticalView; refer
   if (strip.kind !== 'none' && ordered !== view.round) setOrdered(view.round);
   useRoundHeight(host, wraps, ordered);
   const clip = useKeepInView(host, wraps, `${label}:${acting ?? ''}:${view.phase ?? ''}`);
-  useDelayResult(host, view, wraps, centredLeft);
+  useDelayResult(host, view, wraps ? wrappedTarget : lineTarget);
 
   return (
     <div

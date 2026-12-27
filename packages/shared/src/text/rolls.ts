@@ -15,6 +15,7 @@ import {
   initiativeWin,
   isPluralGroup,
   memberName,
+  rolledWithoutOrder,
   type TextContext,
 } from './context';
 import { describeEvent, rollersAudience } from './events';
@@ -135,7 +136,7 @@ export function describeRoll(event: GameEvent | LooseEvent, ctx: TextContext): R
     case 'initiative_rolled':
     case 'tactical_initiative_rolled': {
       // Fixed places alone are no roll.
-      if (initiativeRollers(event).length === 0) return null;
+      if (initiativeRollers(event).length === 0 && !rolledWithoutOrder(event)) return null;
       // On a grid with individual initiative, the combatants act one by one, so no side wins.
       const oneByOne =
         event.event_type === 'tactical_initiative_rolled' && str(event, 'mode') === 'individual';
