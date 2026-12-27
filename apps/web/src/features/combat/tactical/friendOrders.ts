@@ -118,7 +118,7 @@ export function useFriendOrders(): FriendOrders {
 }
 
 interface OrdersReturn {
-  /** The user's own members who waited for their player ({@link useLent}), or did until a moment ago. */
+  /** The members who wait for the user ({@link useLent}), or did until a moment ago. */
   lent: string;
   /** Whether the orders of one of them have just come back. */
   returning: boolean;
@@ -130,17 +130,19 @@ interface OrdersReturn {
 export const useReturnState = create<OrdersReturn>()(() => ({ lent: '', returning: false, times: 0 }));
 
 /**
- * The user's own members who wait for their player, as a list with spaces: in an open round, those whose orders someone else
- * has. Between rounds anyone may change what is declared, so it's all of them while the user is idle.
+ * The members who wait for the user, as a list with spaces. In an open round, they are the user's own members whose orders
+ * someone else has, and while the user is idle, a friend's acting member whose orders their browser asks for when they are
+ * back. Between rounds anyone may change what is declared, so they are all the user's own members while the user is idle.
  */
 function useLent(): string {
   const { game } = usePermissionContext();
-  const { isLent, isIdle } = useFriendOrders();
+  const { isLent, isIdle, idle, asksFor } = useFriendOrders();
   const view = game?.view.encounter?.tactical;
   if (!game || !view) return '';
+  const waits = (id: string) => isLent(id) || (idle && view.acting.includes(id) && asksFor(id));
   return game.view.party
     .map((member) => member.id)
-    .filter(view.round_open ? isLent : isIdle)
+    .filter(view.round_open ? waits : isIdle)
     .join(' ');
 }
 

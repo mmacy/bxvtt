@@ -245,6 +245,21 @@ describe('on the turn of a friend who is away', () => {
     expect(choices('Osric')).toBe(true);
   });
 
+  it('gives the friend’s member no order with the input that brings you back from being idle', async () => {
+    const { snapshot, data, sam } = fixture([OSRIC]);
+    const idle = { user_id: sam, since: '2026-12-26T10:00:00Z', stepped_away: false };
+    const { user, say } = show(snapshot, { ...data, online: [sam], away: [...data.away, idle] });
+    say({ away: data.away });
+    say({ activities: [orders(sam, OSRIC)] });
+    expect(choices('Osric')).toBe(true);
+    await user.click(button(/^End Osric's turn/) as HTMLElement);
+    await user.keyboard('e');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(button(/^End Osric's turn/)).toBeEnabled(), { timeout: RETURN_MS + 1000 });
+    await user.keyboard('e');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  });
+
   it('sends nothing for a person who plays alone', () => {
     const { snapshot, data, sam } = fixture([OSRIC]);
     if (snapshot.table)
