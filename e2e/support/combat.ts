@@ -383,3 +383,23 @@ export async function fightThroughSdk(
   }
   return game;
 }
+
+/** The board of a battle on a grid. */
+export const boardOf = (page: Page): Locator => page.getByRole('application', { name: /^Battle board/ });
+
+/**
+ * Moves the pointer over the board of a battle on a grid until its tip starts with a text, such as "Move here" or
+ * "Goblin 1", and returns the point.
+ */
+export async function pointWithTip(page: Page, text: string): Promise<{ x: number; y: number }> {
+  const box = await boardOf(page).boundingBox();
+  if (box === null) throw new Error('The board has no place on the page.');
+  for (let y = 0.1; y < 0.9; y += 0.04)
+    for (let x = 0.2; x < 0.9; x += 0.03) {
+      const point = { x: box.x + box.width * x, y: box.y + box.height * y };
+      await page.mouse.move(point.x, point.y);
+      const tips = await page.getByTestId('pointer-tip').allInnerTexts();
+      if (tips.some((tip) => tip.startsWith(text))) return point;
+    }
+  throw new Error(`No place on the board has a tip that starts with "${text}".`);
+}

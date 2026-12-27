@@ -181,9 +181,12 @@ export interface BoardHandlers {
   onContext?: (context: BoardContext) => void;
   /** Space on the keyboard cursor's square. Return true when the screen used it, so the board keeps it from the page. */
   onChoose?: (cursor: BoardCursor) => boolean;
+  /** Enter while no keyboard cursor shows. Return true when the screen used it. */
+  onEnter?: () => boolean;
   /**
    * Where the keyboard cursor appears when the board takes focus or an arrow key brings it back. `undefined` leaves it to
-   * the board, which starts on the selected member. `null` shows no cursor until an arrow key asks for one.
+   * the board, which starts on the selected member when the focus comes from the keyboard, and shows no cursor when it comes
+   * from a pointer. `null` shows no cursor until an arrow key asks for one.
    */
   cursorStart?: () => Square | null | undefined;
 }

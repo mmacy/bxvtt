@@ -1,13 +1,15 @@
 /**
  * The limits that the server's clock decides in a game with no referee: a person who does nothing for 2 minutes while a
  * battle waits for them, a person whose browser is gone for 30 seconds, and a round that has waited 5 minutes for
- * someone who is here. The spec starts a server of its own, on `E2E_CLOCK_PORT`, and moves its clock.
+ * someone who is here. On a grid with individual initiative, a person has 1 minute for their own turn. The spec starts a server of its own, on `E2E_CLOCK_PORT`, and moves its clock.
  */
 import type { MemberView } from '@bxvtt/shared/bxapi';
-import { declarationRow } from './support/combat';
-import { expect, test, type Actor, type Crew } from './support/fixtures';
-import { gameInThePriory, openGame } from './support/game';
+import type { Locator, Page } from '@playwright/test';
+import { declarationRow, pointWithTip } from './support/combat';
+import { expect, test, type Actor, type Crew, type PersonOptions } from './support/fixtures';
+import { gameInThePriory, meetTheGoblins, openGame } from './support/game';
 import { HAS_BUILD, NO_BUILD, startClockServer, type ClockServer } from './support/own-server';
+import { screenshot } from './support/referee';
 import { send, waitForGame } from './support/table';
 
 const SECOND = 1000;
@@ -140,3 +142,225 @@ test('a person whose browser closed is away after 30 seconds, until they open th
   ).toBeVisible();
   await expect(story(ana).getByText('Ben is back.')).toBeVisible();
 });
+
+const bar = (page: Page) => page.getByRole('toolbar', { name: 'Party actions' });
+const button = (page: Page, name: string | RegExp) => bar(page).getByRole('button', { name });
+/** The button that only the person who gives a member's orders has. */
+const end = (page: Page, member: MemberView) => button(page, `End ${member.name}'s turn`);
+/** The hint in the turn panel of someone who may move the member. */
+const moves = (page: Page, member: MemberView) =>
+  page.getByRole('region', { name: `${member.name}'s turn` }).getByText(/highlighted square/);
+
+/** A battle on a grid in which each of three friends plays one character, on Ben's turn, with the game open for all. */
+async function gridBattleOnBensTurn(crew: Crew, bensScreen: PersonOptions = {}) {
+  const ana = await crew.person('Ana', { origin: server.origin });
+  const ben = await crew.person('Ben', { ...bensScreen, origin: server.origin });
+  const cy = await crew.person('Cy', { origin: server.origin });
+  const people = [ana, ben, cy];
+  const { tableId, game } = await gameInThePriory({
+    starter: ana,
+    friends: [ben, cy],
+    seed: SEED,
+    grid: 'default',
+  });
+  // The last member stands behind the others, so they have squares to move to.
+  const [anas, cys, bens] = game.view.party;
+  if (anas === undefined || bens === undefined || cys === undefined)
+    throw new Error('The party has fewer than three members.');
+  const owners: Record<string, Actor> = { [anas.id]: ana, [bens.id]: ben, [cys.id]: cy };
+  await ana.client.setSeat(tableId, bens.id, ben.id);
+  await ana.client.setSeat(tableId, cys.id, cy.id);
+  await meetTheGoblins(ana.client, tableId);
+  await send(ana.client, tableId, { command_type: 'engage_battle' });
+  await ana.client.openTacticalRound(tableId);
+  for (let turn = 0; turn < 3; turn += 1) {
+    const [acting = ''] = (await ana.client.getGame(tableId)).view.encounter?.tactical?.acting ?? [];
+    if (acting === bens.id) break;
+    await send(owners[acting]?.client ?? ana.client, tableId, {
+      command_type: 'end_tactical_turn',
+      character_id: acting,
+    });
+  }
+  for (const { page } of people) {
+    await page.clock.install();
+    await openGame(page, tableId);
+  }
+  await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+  const revision = async () => (await ana.client.getGame(tableId)).revision;
+  return { ana, ben, cy, people, tableId, bens, revision };
+}
+
+test("only the friend who has an idle player's orders has the choices, and the player's next input gives them back", async ({
+  crew,
+}) => {
+  test.slow();
+  const { ana, ben, cy, people, bens, revision } = await gridBattleOnBensTurn(crew);
+  const { page } = ben;
+  const square = await pointWithTip(page, 'Move here');
+  const before = await revision();
+
+  /** Ben does nothing for a minute, and Cy takes the orders over from Ana. */
+  const cyTakesOver = async () => {
+    await server.pass(MINUTE + 25 * SECOND, people, [ana, cy]);
+    await button(ana.page, 'Give orders').click();
+    await expect(end(ana.page, bens)).toBeEnabled();
+    await button(cy.page, 'Take over').click();
+    await expect(end(cy.page, bens)).toBeEnabled();
+    await expect(moves(cy.page, bens)).toBeVisible();
+    for (const other of [ana, ben]) {
+      await expect(bar(other.page).getByText(`Waiting for Cy (${bens.name}).`)).toBeVisible();
+      await expect(end(other.page, bens)).toHaveCount(0);
+      await expect(moves(other.page, bens)).toHaveCount(0);
+    }
+    await expect(page.getByRole('region', { name: `${bens.name}'s turn` })).toBeVisible();
+    await expect(button(page, /^(Act last|Give orders|Take over)$/)).toHaveCount(0);
+  };
+  /** Ben has the choices, nobody else does, and the input that did that gave no order. */
+  const bensAgain = async () => {
+    await expect(end(page, bens)).toBeEnabled();
+    await expect(moves(page, bens)).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    for (const other of [ana, cy]) {
+      await expect(bar(other.page).getByText(`Waiting for Ben (${bens.name}).`)).toBeVisible();
+      await expect(end(other.page, bens)).toHaveCount(0);
+    }
+    expect(await revision()).toBe(before);
+  };
+
+  const ending = await end(page, bens).boundingBox();
+  if (ending === null) throw new Error('Ben has no button to end the turn.');
+  const press = async (x: number, y: number) => {
+    // The pointer moves and clicks, and clicks again as soon as the choices are back.
+    await page.mouse.move(x - 3, y);
+    await page.mouse.click(x, y);
+    await end(page, bens).waitFor();
+    await page.mouse.click(x, y);
+  };
+
+  await test.step('a click on a square to move to', async () => {
+    await cyTakesOver();
+    await screenshot(page, 'idle-player-1440');
+    await press(square.x, square.y);
+    await bensAgain();
+  });
+  await test.step('a click on the button that ends the turn', async () => {
+    await cyTakesOver();
+    await press(ending.x + ending.width / 2, ending.y + ending.height / 2);
+    await bensAgain();
+  });
+  await test.step('E and Enter with the focus on the button', async () => {
+    await end(page, bens).focus();
+    await cyTakesOver();
+    await page.keyboard.press('e');
+    await end(page, bens).waitFor();
+    await page.keyboard.press('e');
+    await page.keyboard.press('Enter');
+    await bensAgain();
+  });
+  await test.step('Enter on the board', async () => {
+    await page.keyboard.press('m');
+    await page.keyboard.press('ArrowRight');
+    await cyTakesOver();
+    await page.keyboard.press('Enter');
+    await end(page, bens).waitFor();
+    await page.keyboard.press('Enter');
+    await bensAgain();
+  });
+
+  // The turn is Ben's.
+  await page.mouse.move(square.x + 2, square.y);
+  await page.mouse.click(square.x, square.y);
+  await expect.poll(revision).toBeGreaterThan(before);
+});
+
+test('a slow player whose orders a friend took has Take over', async ({ crew }) => {
+  test.slow();
+  const { ana, ben, cy, people, bens, revision } = await gridBattleOnBensTurn(crew);
+  const { page } = ben;
+  const before = await revision();
+  await server.pass(5 * MINUTE + 25 * SECOND, people, people);
+  await expect(end(page, bens)).toBeEnabled();
+  await end(page, bens).focus();
+  await button(cy.page, 'Give orders').click();
+  await expect(end(cy.page, bens)).toBeEnabled();
+
+  await page.mouse.move(420, 8);
+  await expect(bar(page).getByText(`Waiting for Cy (${bens.name}).`)).toBeVisible();
+  await expect(end(page, bens)).toHaveCount(0);
+  await expect(button(page, 'Take over')).toBeFocused();
+  await screenshot(page, 'slow-player-take-over-1440');
+  await page.keyboard.press('Enter');
+  await expect(end(page, bens)).toBeEnabled();
+  await expect(end(cy.page, bens)).toHaveCount(0);
+  for (const other of [ana, cy]) {
+    await expect(bar(other.page).getByText(`Waiting for Ben (${bens.name}).`)).toBeVisible();
+    await expect(button(other.page, /^(Give orders|Take over)$/)).toHaveCount(0);
+  }
+  expect(await revision()).toBe(before);
+});
+
+for (const sheet of ['folded', 'unfolded'] as const)
+  test(`on a phone, the tap that brings an idle player back gives no order, with the sheet ${sheet}`, async ({
+    crew,
+  }) => {
+    test.slow();
+    const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
+    const { ana, ben, cy, people, bens, revision } = await gridBattleOnBensTurn(crew, phone);
+    const { page } = ben;
+    const panel = page.getByRole('region', { name: 'Battle', exact: true });
+    if (sheet === 'unfolded') await panel.getByRole('button', { name: 'Expand' }).tap();
+    const square = await pointWithTip(page, 'Move here');
+    // The mouse that found the square leaves the board.
+    await page.mouse.move(200, 5);
+    const before = await revision();
+    const tap = ({ x, y }: { x: number; y: number }) => page.touchscreen.tap(x, y);
+    const middle = async (target: Locator) => {
+      const box = await target.boundingBox();
+      if (box === null) throw new Error('The button has no place on the page.');
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const places = [
+      { name: 'a square to move to', at: square },
+      { name: 'the button that ends the turn', at: await middle(end(page, bens)) },
+    ];
+    if (sheet === 'unfolded')
+      places.push({
+        name: 'an attack',
+        at: await middle(panel.getByRole('button', { name: /^Attack Goblin/ }).first()),
+      });
+
+    for (const { name, at } of places)
+      await test.step(`a tap on ${name}`, async () => {
+        await server.pass(MINUTE + 25 * SECOND, people, [ana, cy]);
+        await button(ana.page, 'Give orders').click();
+        await expect(end(ana.page, bens)).toBeEnabled();
+        await expect(end(page, bens)).toHaveCount(0);
+        // The folded sheet has the line, and otherwise the action bar.
+        await expect(panel.or(bar(page)).getByText(`Waiting for Ana (${bens.name}).`)).toBeInViewport({
+          ratio: 1,
+        });
+        await screenshot(page, `idle-player-390-${sheet}`);
+        await tap(at);
+        await end(page, bens).waitFor();
+        await tap(at);
+        await tap(at);
+        await expect(end(page, bens)).toBeEnabled();
+        await expect(end(ana.page, bens)).toHaveCount(0);
+        await expect(page.getByRole('alertdialog')).toHaveCount(0);
+        await expect(page.getByTestId('pointer-tip').getByText('Tap again to move here')).toHaveCount(0);
+        await expect(
+          panel.getByRole('button', { name: sheet === 'folded' ? 'Expand' : 'Collapse' }),
+        ).toBeVisible();
+        expect(await revision()).toBe(before);
+      });
+
+    // The turn is Ben's, so the button asks, and the square takes its two taps.
+    await tap(await middle(end(page, bens)));
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).tap();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await tap(square);
+    await expect(page.getByText('Tap again to move here')).toBeVisible();
+    expect(await revision()).toBe(before);
+    await tap(square);
+    await expect.poll(revision).toBeGreaterThan(before);
+  });

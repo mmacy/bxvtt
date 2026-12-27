@@ -97,6 +97,7 @@ export interface BoardInput {
   onClick: (click: BoardClick) => void;
   onContext: (context: BoardContext) => void;
   onChoose: (cursor: BoardCursor) => boolean;
+  onEnter: () => boolean;
   onCursor: (cursor: BoardCursor | null) => void;
   cursorStart: () => Square | null | undefined;
   onCancel: () => void;
@@ -139,11 +140,15 @@ export function useBoardInput({
   const [armed, setArmed] = useState<string | null>(null);
   // The first tap is for one character's turn and one spell or item, so another of either needs a first tap of its own.
   const option = pick?.option;
-  const { member: turnKey } = useTurnKeys();
-  const [tapper, setTapper] = useState({ turnKey, option });
+  const { member: turnKey, side } = useTurnKeys();
+  const [tapper, setTapper] = useState({ turnKey, side, selected, option });
   if (tapper.turnKey !== turnKey || tapper.option !== option) {
-    setTapper({ turnKey, option });
+    setTapper({ turnKey, side, selected, option });
     setArmed(null);
+    // The tip of an earlier turn's tap says "Tap again", which would be a first tap now. A tap on another member selects
+    // them, and its tip stays.
+    if (tapper.side !== side || (tapper.turnKey !== turnKey && tapper.selected === selected))
+      setPointer((was) => (was?.touch ? null : was));
   }
 
   const partyIds = useMemo(
@@ -271,12 +276,11 @@ export function useBoardInput({
         send(pick, { ...pick.base, targets: [creature] });
         return;
       }
+      // Enter commits what is chosen, as the Cast button does, wherever the cursor is.
+      if (click.keyboard && commit()) return;
       if (pick.kind === 'multi') {
-        // Enter commits what is chosen, as the Cast button does. A click or a tap chooses or unchooses.
-        if (click.keyboard) {
-          commit();
-          return;
-        }
+        if (click.keyboard) return;
+        // A click or a tap chooses or unchooses.
         if (creature !== null) setPicks(togglePick(pick, creature));
         return;
       }
@@ -286,15 +290,12 @@ export function useBoardInput({
         setStart(square);
         return;
       }
-      // A click only sets the aim. Enter, the Cast button, or a second tap on the same square sends it, once the area
-      // preview has answered for this aim.
+      // A click only sets the aim, and so does Enter until the area preview has answered for it. Then Enter, the Cast button,
+      // or a second tap on the same square sends it.
       const key = placeKey(place);
       const same = aim !== null && keyOfSquare(aim) === keyOfSquare(square);
       setAim(square);
-      if (click.keyboard) {
-        if (same) commit();
-        return;
-      }
+      if (click.keyboard) return;
       if (armed === key && same) {
         commit();
         return;
@@ -372,6 +373,12 @@ export function useBoardInput({
       return true;
     },
     [pick, turn, creatureAt, setPicks],
+  );
+
+  // The cursor can be gone while targets are chosen, such as after the pointer went past the field.
+  const onEnter = useCallback(
+    () => turn !== undefined && pick !== null && pick.kind !== 'target' && commit(),
+    [turn, pick, commit],
   );
 
   const onCursor = useCallback(
@@ -556,6 +563,7 @@ export function useBoardInput({
     onClick,
     onContext,
     onChoose,
+    onEnter,
     onCursor,
     cursorStart,
     onCancel,

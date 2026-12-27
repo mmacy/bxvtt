@@ -127,9 +127,15 @@ If your friends have to wait for you, the usual limit is 2 minutes without input
 - With **individual initiative**, the limit is **1 minute** without input on your turn. Time you spend waiting for your turn doesn't count. If you choose **Act last**, you get a full minute when your turn comes around again.
 - With **side initiative**, you have **2 minutes** without input. If the party acts in phases, the wait doesn't start while someone can still act in an earlier phase.
 
-If a friend is away during a battle on a grid, select **Give orders** on their character's turn. You give orders for all of that friend's characters. If you're the only one here who can stand in, you see the choices automatically.
+On a grid, select **Give orders** on an absent friend's turn. You give orders for all their characters. If you're the only player who can stand in, you get their orders automatically. If your friend is present but the round waits five minutes for one character, **Give orders** applies only to that character.
 
 The same time limits apply on your friend's turns. Your friends see your name and can select **Take over**. The wait for that character starts again when someone takes over. Otherwise, you give orders until your friend returns, you go away or leave the game, or the battle ends. Between rounds, anyone who can stand in can change what your friend's characters declare.
+
+When a friend takes over during a round, you see their name and your character's card. Only your friend sees the choices on the card.
+
+If a friend takes over while you're idle, press a key, click, tap, or move the pointer. You get your choices back without giving an order. Between rounds, your choices stay on screen and you return without declaring an action. In either case, you can use the choices one second after you return.
+
+If a friend takes over after you select **Step away** or the round waits five minutes for your character, select **Take over** on that character's turn. You get all your characters' orders back. The five-minute wait starts over for each character.
 
 An order that a friend gives in your place shows both names in the story, such as "Ana, for Garrick". When you come back, a notice names who gave orders for your characters and what your characters gave away.
 

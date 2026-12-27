@@ -327,6 +327,111 @@ describe('the orders of one member', () => {
     clock.run();
     expect(await orders()).toEqual({});
   });
+
+  it('go back to the player who takes them over after the long wait, which starts again', async () => {
+    await alice.client.openTacticalRound(id);
+    const waited = await toTurnOf([ODO, PIP]);
+    await pass(6 * MINUTE);
+    ask(open.alice, [waited]);
+    expect(await orders()).toEqual({ [alice.id]: [waited] });
+    // Bob moves the pointer, and that isn't enough.
+    await open.bob.touch();
+    expect(await orders()).toEqual({ [alice.id]: [waited] });
+    ask(open.bob, [waited], alice.id);
+    expect(await orders()).toEqual({});
+    expect(open.alice.presence?.long_waits).toEqual([]);
+    // Alice's browser renews them before it hears that they're gone.
+    ask(open.alice, [waited]);
+    expect(await orders()).toEqual({});
+    const end = { command_type: 'end_tactical_turn', character_id: waited } as const;
+    await expect(alice.client.sendCommand(id, end)).rejects.toThrow('Bob plays');
+    await pass(4 * MINUTE);
+    expect(open.alice.presence?.long_waits).toEqual([]);
+    await pass(2 * MINUTE);
+    expect(open.alice.presence?.long_waits).toEqual([waited]);
+  });
+});
+
+describe('a player whose friend has the orders', () => {
+  /** Alice has the orders of Bob's members, because Bob does nothing on their turn. */
+  const idleBob = async (): Promise<string> => {
+    await alice.client.openTacticalRound(id);
+    const waited = await toTurnOf([ODO, PIP]);
+    open.bob.busy = false;
+    await pass(MINUTE + 10_000);
+    expect(open.alice.presence?.away?.map((person) => person.user_id)).toEqual([bob.id]);
+    ask(open.alice, [waited]);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    return waited;
+  };
+
+  it('has them again with the next input in any of their tabs, and every tab hears it', async () => {
+    const phone = await Tab.open(server, bob, id, false);
+    await idleBob();
+    await phone.touch();
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({});
+    expect(open.bob.presence?.away).toEqual([]);
+  });
+
+  it('doesn’t have them because their connection dropped for a moment and came back', async () => {
+    await idleBob();
+    await open.bob.close(server, bob, id);
+    open.bob = await open.bob.reconnected(server, bob, id);
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    await open.bob.touch();
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({});
+  });
+
+  it('comes back with Take over after they stepped away', async () => {
+    await bob.client.setAway(id, true);
+    ask(open.alice, [ODO]);
+    await open.bob.touch();
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    // A request that names nobody is one that a browser renews, and it brings nobody back.
+    ask(open.bob, [ODO]);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    ask(open.bob, [ODO], alice.id);
+    expect(await orders()).toEqual({});
+    expect(open.alice.presence?.away).toEqual([]);
+  });
+
+  it('has them as soon as they are back, also when they step away again a moment later', async () => {
+    await idleBob();
+    await bob.client.setAway(id, false);
+    await bob.client.setAway(id, true);
+    expect(await orders()).toEqual({});
+  });
+
+  it('has them after the server restarts, and nobody else does', async () => {
+    const waited = await idleBob();
+    const made = madeFor(open.alice);
+    for (const tab of tabs) tab.drop();
+    const again = await startServer({ clock, dataDir: server.config.dataDir }, {});
+    try {
+      const alices = await Tab.open(again, alice, id);
+      const bobs = await Tab.open(again, bob, id, false);
+      // The page still shows the battle from before the restart.
+      ask(alices, [ODO, PIP], undefined, made);
+      expect(await orders()).toEqual({});
+      expect(bobs.presence?.away).toEqual([]);
+      await pass(MINUTE + 10_000);
+      ask(alices, [waited]);
+      expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+      await bobs.touch();
+      clock.move(1000);
+      clock.run();
+      expect(await orders()).toEqual({});
+    } finally {
+      for (const tab of tabs) tab.drop();
+      await again.close({ keepInBxapi: true });
+    }
+  }, 60_000);
 });
 
 it('keep the guard of a friend who is away when their slow weapon carries into the next round', async () => {

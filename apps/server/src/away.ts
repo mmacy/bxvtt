@@ -145,7 +145,7 @@ function openRound(ctx: Context, live: LiveGame): OpenRound | null {
  * order. A person who is alone in a game is never away.
  *
  * It also times how long a round has waited for a member whose player is here. After {@link LONG_WAIT_MS}, anyone here
- * may give that member's orders until the round ends.
+ * may give that member's orders until the round ends, or until the player takes them back from someone who has them.
  *
  * The server holds all of this in memory. After a restart it has heard from nobody, and the times count from its start.
  * A refereed table has no part in it.
@@ -279,6 +279,20 @@ export class AwayService {
   }
 
   /**
+   * Notes that a player took the orders of their own members back from a friend. They are here, also when they had stepped
+   * away, and the round's long wait for each of the members starts again.
+   *
+   * @param tableId - The game.
+   * @param userId - The player.
+   * @param memberIds - The player's members.
+   */
+  tookBack(tableId: string, userId: string, memberIds: readonly string[]): void {
+    const waits = this.games.get(tableId)?.waits;
+    for (const id of memberIds) waits?.delete(id);
+    this.step(tableId, userId, false);
+  }
+
+  /**
    * Whether a person is away. Call {@link update} first.
    *
    * @param tableId - The table.
@@ -365,15 +379,21 @@ export class AwayService {
   }
 
   /**
-   * Works out who is away now, and tells the members of the game when that changed.
+   * Works out who is away now, and tells the members of the game when that changed. Someone who is back has their orders
+   * back in the same moment.
    *
    * @param tableId - The table. Nothing happens at a refereed one.
    */
   update(tableId: string): void {
     if (this.ctx.tables.isRefereed(tableId)) return;
     const game = this.compute(tableId);
-    if (JSON.stringify(this.absences(tableId)) === game.sent) this.tell(tableId, game);
-    else this.announce(tableId);
+    if (JSON.stringify(this.absences(tableId)) === game.sent) {
+      this.tell(tableId, game);
+      return;
+    }
+    this.announce(tableId);
+    const live = this.ctx.game.held(tableId);
+    if (live !== null) this.ctx.activities.review(tableId, live);
   }
 
   /**

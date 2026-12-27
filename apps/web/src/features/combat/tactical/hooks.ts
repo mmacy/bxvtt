@@ -31,6 +31,7 @@ import {
   getApi,
   isDeserting,
   toParamMap,
+  useConnectionStatus,
   useControllableMembers,
   useFeed,
   useIsReferee,
@@ -53,7 +54,7 @@ import {
 } from '../people';
 import type { Square } from './board';
 import { movedThisRound } from './moved';
-import { useFriendOrders } from './friendOrders';
+import { useFriendOrders, useInputBringsBack } from './friendOrders';
 import { heldGame, useFrame, type GameMoment } from './frame';
 import { useTacticalUi } from './state';
 import { asPhase, nextMember, work, type Phase, type Work } from './tactics';
@@ -117,7 +118,11 @@ export interface TacticalSlice {
    * state that is older, and its controls wait. It's false while the state is `held`.
    */
   fresh: boolean;
-  /** Whether the state is the one held from before the turns that the board plays. */
+  /**
+   * Whether the screen shows the state and takes no order from it: it's the one from before the turns that the board plays,
+   * the person's input only brings them back ({@link useInputBringsBack}), or the connection is lost. The orders can have
+   * gone to someone else since then, so the screen waits for the snapshot. The page says that it's reconnecting.
+   */
   held: boolean;
 }
 
@@ -146,20 +151,22 @@ export function useTacticalSlice(): TacticalSlice {
       : { ...latest, turns: { ...latest.turns, ...Object.fromEntries(turns) } };
   }, [latest, party]);
   const revision = useTableStore((s) => s.game?.revision ?? null);
+  const connected = useConnectionStatus() === 'open';
+  const waits = useInputBringsBack() || held !== null || !connected;
   return useMemo(
     () => ({
       state: state?.active ? state : null,
-      fresh: held === null && state?.active === true && revision !== null && state.revision >= revision,
-      held: held !== null,
+      fresh: !waits && state?.active === true && revision !== null && state.revision >= revision,
+      held: waits,
     }),
-    [state, revision, held],
+    [state, revision, waits],
   );
 }
 
 /**
  * The party members in the battle that the person may command: the ones they give the orders of, and for a referee every
  * member. The companions whom the referee controls count while the lens is on. In a game with no referee, a member whom
- * nobody here plays counts for the one person who has their orders. Between rounds such a member counts for everyone who may
+ * nobody here plays counts for the one person who has their orders, and not for a player who is idle or stepped away. Between rounds such a member counts for everyone who may
  * stand in, whoever has the orders, so anyone can correct a declaration that won't work. The members on the field come first, in the combatants' order in
  * the view, then those waiting to enter and those who left.
  */
@@ -177,7 +184,8 @@ export function useMyCombatants(): readonly string[] {
     const lent = (game?.view.party ?? [])
       .map((member) => member.id)
       .filter((id) => orders.has(id) || free(id));
-    const own = controllable.filter((id) => !orders.mayTake(id));
+    const lost = (id: string) => view?.round_open === true && orders.isLent(id);
+    const own = controllable.filter((id) => !orders.mayTake(id) && !lost(id));
     const mine = new Set([...own, ...hidden, ...lent]);
     const onField = (view?.combatants ?? [])
       .filter((combatant) => combatant.side === 'party' && mine.has(combatant.id))
@@ -223,7 +231,8 @@ export function useIndividualInitiative(): boolean {
  * the person's next member with something to do, as {@link nextMember} says. Anyone in the party can be selected to read
  * their card, also someone who is dead or left the battle. Only a person selects someone like that: when the selected
  * member falls or leaves, the selection moves on. When someone else takes over the orders of the selected member, it goes
- * back to one of the person's own. While the board plays several turns that came in one game, it goes with them, and so it
+ * back to one of the person's own. When someone else has the orders of the person's own member who starts to act, that
+ * member is selected. While the board plays several turns that came in one game, it goes with them, and so it
  * ends on whoever acts now.
  */
 export function useTacticalSelection(): void {
@@ -242,6 +251,7 @@ export function useTacticalSelection(): void {
   const announce = useTacticalUi((s) => s.announce);
   const acted = useRef<readonly string[] | null>(null);
   const had = useRef<readonly string[]>([]);
+  const lentBefore = useRef<readonly string[]>([]);
   const fielded = useRef<ReadonlySet<string> | null>(null);
 
   useEffect(() => {
@@ -263,8 +273,18 @@ export function useTacticalSelection(): void {
     const mineActing = view.acting.filter((id) => mine.includes(id));
     const before = acted.current;
     const own = mine.find((id) => !orders.mayTake(id));
-    const lost = selected !== null && had.current.includes(selected) && !mine.includes(selected);
+    // While someone else has the orders of the user's own member, the member's card stays.
+    const lost =
+      selected !== null &&
+      had.current.includes(selected) &&
+      !mine.includes(selected) &&
+      !orders.isLent(selected);
     had.current = mine;
+    // The waiting line names the user's own member who acts on someone else's orders, and so does the card. After that the
+    // user can read another one.
+    const lentActing = view.acting.filter(orders.isLent);
+    const lentNext = lentActing.find((id) => !lentBefore.current.includes(id));
+    lentBefore.current = lentActing;
     // A member who starts acting, after someone else's command or in a new round, takes the selection from one who isn't.
     const started = mineActing.filter((id) => acted.current !== null && !acted.current.includes(id));
     acted.current = mineActing;
@@ -304,6 +324,15 @@ export function useTacticalSelection(): void {
       }
       return;
     }
+    if (
+      lentNext !== undefined &&
+      mineActing.length === 0 &&
+      selected !== null &&
+      !lentActing.includes(selected)
+    ) {
+      setSelected(lentNext);
+      return;
+    }
     if (selected !== null && onField.has(selected)) return;
     // The person selected someone who was off the field already, to read their card.
     const reading =
@@ -313,7 +342,13 @@ export function useTacticalSelection(): void {
       fighters.some(({ person }) => person.id === selected);
     if (reading) return;
     const first =
-      mineActing[0] ?? own ?? mine[0] ?? view.combatants.find((c) => c.side === 'party')?.id ?? null;
+      mineActing[0] ??
+      view.acting.find(orders.isLent) ??
+      own ??
+      mine[0] ??
+      [...onField].find(orders.isLent) ??
+      view.combatants.find((c) => c.side === 'party')?.id ??
+      null;
     if (first !== selected) setSelected(first);
   }, [
     view,

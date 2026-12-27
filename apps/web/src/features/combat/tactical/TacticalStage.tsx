@@ -21,7 +21,7 @@ import { TacticalBoard, type Board } from './board';
 import { useBoardRoom } from './boardRoom';
 import { centreOnParty, centreOnSelected, toggleFollow, useTurnCamera } from './camera';
 import { boardField } from './field';
-import { useKeepOrders } from './friendOrders';
+import { useKeepOrders, useOrdersReturn } from './friendOrders';
 import {
   useLatestTacticalView,
   useMyCombatants,
@@ -233,6 +233,7 @@ function BoardView({
             leavesEscape={input.leavesEscape}
             onContext={input.onContext}
             onChoose={input.onChoose}
+            onEnter={input.onEnter}
             onCursor={input.onCursor}
             cursorStart={input.cursorStart}
           />
@@ -333,6 +334,7 @@ export function TacticalStage() {
   useTacticalSelection();
   useCloseCard();
   useKeepOrders();
+  useOrdersReturn();
   useResetFrame();
   useTurnFocusOnBoard();
   useMonstersAccount(playback.playing, playback.opening);

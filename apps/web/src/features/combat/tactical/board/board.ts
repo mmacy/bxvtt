@@ -1150,8 +1150,8 @@ export class Board {
   }
 
   /** Put the cursor, while it shows, on a square that the pointer chose. */
-  #bringCursor(square: Square | null): void {
-    if (!this.cursorSquare && !this.cursorAway) return;
+  #bringCursor(square: Square | null, shows = this.cursorSquare !== null || this.cursorAway): void {
+    if (!shows) return;
     if (square && this.takesCursor(square)) {
       this.cursorAway = false;
       this.cursorSquare = square;
@@ -1483,9 +1483,14 @@ export class Board {
       { passive: false },
     );
     on('focus', () => {
-      // A keyboard user who tabs to the board gets the cursor at once.
-      if (!focusVisible(canvas)) return;
       const start = this.handlers.cursorStart?.();
+      if (!focusVisible(canvas)) {
+        // A click that brings the focus back to a choice of targets leaves the cursor where it would be if the focus had
+        // never gone, for Space and the arrow keys. The view stays, because the click is on what it shows.
+        if (start) this.#bringCursor(start, true);
+        return;
+      }
+      // A keyboard user who tabs to the board gets the cursor at once.
       // The nearest square that takes the cursor is another aim, so the cursor waits for an arrow key.
       if (start === null || (start && !this.takesCursor(start))) return;
       this.#showCursor(start);
@@ -1571,9 +1576,9 @@ export class Board {
       return true;
     }
     if (key === 'Enter') {
-      // With no cursor showing, Enter belongs to the screen, such as to confirm what a click picked.
       const square = this.cursorSquare;
-      if (!square) return false;
+      // With no cursor showing, Enter belongs to the screen, such as to confirm what a click picked.
+      if (!square) return !event.repeat && this.handlers.onEnter?.() === true;
       // The next character is selected after an act, so a held key would act for them on the same square.
       if (event.repeat) return true;
       const info = this.#cursorInfo(square);
