@@ -3,6 +3,7 @@
 // who fails deserts.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { enterAtSite } from './travel.mjs';
 
 const baseUrl = process.env.BXAPI_URL ?? 'http://127.0.0.1:8651';
 
@@ -68,7 +69,9 @@ async function play(file, seed, run) {
 /** Look for retainers, and have the party offer each of the adventure's candidates what they ask until one agrees. */
 async function hireCandidates({ document, send, referee }) {
   const { view } = await send({ command_type: 'seek_retainers' });
-  for (const { id, name } of document.payload.town.retainers.candidates) {
+  const { town, setting, placement } = document.payload;
+  const home = setting?.towns.find(({ id }) => id === placement.town)?.town ?? town;
+  for (const { id, name } of home.retainers.candidates) {
     const applicant = view.town_applicants.find((entry) => entry.name === name);
     expect(applicant, `${id} answers the first search`).toBeDefined();
     for (const member of view.party) {
@@ -99,7 +102,7 @@ describe('the people for hire in the samples', () => {
     await play('the-drowned-bell.json', 2, async (game) => {
       const { document, send, referee } = game;
       expect(await hireCandidates(game)).toEqual(['Nell Tarrow', 'Bram Stott']);
-      await send({ command_type: 'enter_dungeon', dungeon_id: 'priory' });
+      await enterAtSite(send, document.payload, 'priory');
       const vault = document.payload.dungeons[0].levels[1].areas.find((area) => area.id === 'relic_vault');
       const { view } = await send({
         command_type: 'place_party',

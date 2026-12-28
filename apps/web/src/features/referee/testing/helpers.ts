@@ -2,7 +2,7 @@
  * Test helpers for the referee tools: a fake API that serves The Drowned Bell's adventure document, the real
  * referee command schemas captured from bxapi, and empty catalogs, and a command result built from a snapshot.
  */
-import type { CommandResult, Rejection } from '@bxvtt/shared/protocol';
+import type { CommandResult, GameState, Rejection } from '@bxvtt/shared/protocol';
 import { vi } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
 import type { Snapshot } from '@/app/testing/fixtures';
@@ -53,6 +53,16 @@ export function commandResult(
     ended: false,
     revision: game.revision + 1,
     game: { ...game, revision: game.revision + 1 },
+  };
+}
+
+/** The game that a restored save puts in the place of `game`: the same state, with a new ID and number. */
+export function restored(game: GameState): GameState {
+  return {
+    ...game,
+    session_id: `${game.session_id}-restored`,
+    game_number: (game.game_number ?? 0) + 1,
+    revision: 0,
   };
 }
 

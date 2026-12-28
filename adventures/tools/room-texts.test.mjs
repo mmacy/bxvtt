@@ -3,6 +3,7 @@
 // bandits that the bunkroom's text shows asleep.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { enterAtSite } from './travel.mjs';
 
 const baseUrl = process.env.BXAPI_URL ?? 'http://127.0.0.1:8651';
 
@@ -52,7 +53,7 @@ async function play(file, dungeon_id, run, seed = 1) {
       location: { kind: 'dungeon', dungeon_id, level_number, position, facing },
     });
   try {
-    await send({ command_type: 'enter_dungeon', dungeon_id });
+    await enterAtSite(send, document.payload, dungeon_id);
     await run({
       send,
       place,
