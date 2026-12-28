@@ -60,12 +60,20 @@ const Loss = z.discriminatedUnion('code', [
   z.object({ code: z.literal('waiting'), characters: z.array(z.string()), town: z.string() }),
 ]);
 export type CampaignLoss = z.infer<typeof Loss>;
+export const CarryPreview = CarryPreviewRequest.omit({ game_number: true }).extend({
+  rejections: z.array(z.string()),
+  losses: z.array(Loss).optional(),
+  version: version.optional(),
+});
+export type CarryPreview = z.infer<typeof CarryPreview>;
 const facts = { losses: z.array(Loss), version };
 const addedBy = z.object({ name: z.string(), source: z.enum(['added', 'rolled']), at: z.string() });
 const Adventure = z.object({
   listing: ListedAdventure,
   status: z.enum(['new', 'unfinished', 'won']),
   current: z.boolean(),
+  /** The open question is about this listing, which the reader already has. */
+  proposed: z.literal(true).optional(),
   opened: z.boolean().optional(),
   published: z.boolean().optional(),
   placed: z.boolean().optional(),
@@ -84,6 +92,8 @@ const Question = z.strictObject({
   id: z.string(),
   kind: z.enum(['go_on', 'visit', 'carry_on', 'undo', 'return', 'new_game', 'restore', 'add']),
   asker: z.string(),
+  departure_only: z.literal(true).optional(),
+  resumes: z.boolean().optional(),
   ends_at: z.string(),
   waiting: z.array(z.string()),
   title: z.string(),
@@ -119,6 +129,7 @@ export const CampaignState = z.strictObject({
     .object({
       id: z.string(),
       kind: z.enum(['go_on', 'visit', 'carry_on', 'undo', 'return', 'new_game', 'restore', 'add']),
+      departure_only: z.literal(true).optional(),
       attempt: number,
       asker: z.string(),
       title: z.string(),
@@ -128,6 +139,7 @@ export const CampaignState = z.strictObject({
     })
     .nullable(),
   carry_on: CarryLookup.nullable(),
+  lost: z.boolean().optional(),
   unavailable: z.boolean().optional(),
   last: z.object({ adventure_name: z.string(), outcome: z.string().nullable() }).nullable().optional(),
   party: z

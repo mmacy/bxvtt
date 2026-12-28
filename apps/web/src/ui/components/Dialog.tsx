@@ -187,7 +187,9 @@ export interface ConfirmDialogProps {
   /** "danger" for actions that destroy or cannot be undone. */
   tone?: 'primary' | 'danger';
   /** Runs on confirm. If it returns a promise, the button shows a spinner until it settles. */
-  onConfirm: () => void | Promise<void>;
+  onConfirm: () => void | Promise<void | boolean>;
+  /** A refusal below the buttons. Return false from the promise to leave the choice open. */
+  refusal?: string;
   /**
    * Which element takes focus on close when the element that opened the dialog has left the page, such as a
    * button that the confirmed action removed.
@@ -209,6 +211,7 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   tone = 'primary',
   onConfirm,
+  refusal,
   children,
   returnFocus,
 }: ConfirmDialogProps) {
@@ -221,8 +224,7 @@ export function ConfirmDialog({
     if (result instanceof Promise) {
       setBusy(true);
       try {
-        await result;
-        setOpen(false);
+        if ((await result) !== false) setOpen(false);
       } finally {
         setBusy(false);
       }
@@ -268,6 +270,11 @@ export function ConfirmDialog({
               {confirmLabel}
             </Button>
           </footer>
+          {refusal && (
+            <div className={styles.body} role="alert">
+              {refusal}
+            </div>
+          )}
         </AlertDialog.Content>
       </AlertDialog.Portal>
     </AlertDialog.Root>

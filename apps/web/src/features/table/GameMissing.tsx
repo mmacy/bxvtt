@@ -7,12 +7,16 @@ import {
   useApiAction,
   useGiveOrder,
   useIdentity,
+  useIsReferee,
+  useTableUi,
   useTableStore,
   useTableStoreApi,
 } from '@/app';
 import { Button, ConfirmDialog, EmptyState, PageLayout, Spinner, toast, Wordmark } from '@/ui';
 import { ProfileMenu, RulesReference } from '@/features/home';
 import { leaveKind, useTableExitFor } from '@/features/lobby/TableExit';
+import { UndoVisit } from '@/features/campaign/UndoVisit';
+import { SavesDialog } from '@/features/referee/SavesDialog';
 import { RETURN_TO_LOBBY_CONFIRM } from './returnToLobby';
 import styles from './table.module.css';
 
@@ -172,6 +176,64 @@ export function GameMissing({ tableId }: { tableId: string }) {
           onConfirm={returnToLobby}
         />
       </div>
+    </CantLoadPage>
+  );
+}
+
+/** During a visit the table stays connected, so a restore or undo takes everyone along. */
+export function MissingVisit({ table }: { table: TableDetail }) {
+  const referee = useIsReferee();
+  const store = useTableStoreApi();
+  const [undo, setUndo] = useState(false);
+  const [hasSave, setHasSave] = useState(false);
+  const open = useTableUi((s) => s.savesOpen);
+  const setOpen = useTableUi((s) => s.setSavesOpen);
+  const state = table.campaign;
+  useEffect(() => {
+    if (!referee || open) return;
+    let active = true;
+    void getApi()
+      .listSaves(table.id)
+      .then(
+        (list) => {
+          if (active) setHasSave(list.items.some((save) => save.current));
+        },
+        () => {},
+      );
+    return () => {
+      active = false;
+    };
+  }, [table.id, open, referee]);
+  return (
+    <CantLoadPage>
+      <div className={styles.centered}>
+        <EmptyState
+          icon="warning"
+          titleAs="h1"
+          className={styles.missingState}
+          title={`The game at ${table.name} can't be loaded`}
+          description={
+            table.game?.unreadable
+              ? "The game service can't read this game. Ask the server host to recover it."
+              : 'The game service no longer has this game. Ask the server host to check the game service.'
+          }
+          action={
+            <div className={styles.missingActions}>
+              {referee && hasSave && (
+                <Button variant="primary" onClick={() => setOpen(true)}>
+                  Restore a save
+                </Button>
+              )}
+              {referee && state?.visit?.may_undo && <Button onClick={() => setUndo(true)}>Undo visit</Button>}
+              <Button icon="refresh" onClick={() => store.getState().reconnect()}>
+                Try again
+              </Button>
+            </div>
+          }
+        />
+      </div>
+      {undo && state && <UndoVisit state={state} close={() => setUndo(false)} />}
+      {referee && <SavesDialog open={open} onOpenChange={setOpen} />}
     </CantLoadPage>
   );
 }

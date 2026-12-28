@@ -12,7 +12,7 @@ import { refusal, verify } from './go-on';
 import { Offers } from './offers';
 import { addDestination, listEntries } from './reservations';
 import { call, changed, membership, requireIdle } from './record';
-import { exists, readParty, seats } from './party';
+import { cached, exists, readParty, seats } from './party';
 import type { TableQuestions } from './questions';
 
 function campaign(ctx: Context, table: string, number: number) {
@@ -35,18 +35,23 @@ export async function changeRules(ctx: Context, table: string, number: number, p
     deprivation_penalties,
     referee: current.ruleset.referee,
   };
+  let updated: CampaignInfo;
   try {
-    const updated = await ctx.bxapi.request<CampaignInfo>('PATCH', root, {
+    updated = await ctx.bxapi.request<CampaignInfo>('PATCH', root, {
       body: { ruleset, expected_revision: current.revision },
     });
-    return updated.ruleset;
   } catch (e) {
-    const updated = await verify(ctx.bxapi.get<CampaignInfo>(root));
-    if (updated.revision === current.revision + 1 && isDeepStrictEqual(updated.ruleset, ruleset))
-      return updated.ruleset;
-    if (updated.revision !== current.revision) throw changed();
-    throw refusal(e, '');
+    updated = await verify(ctx.bxapi.get<CampaignInfo>(root));
+    if (updated.revision === current.revision) throw refusal(e, '');
+    if (updated.revision !== current.revision + 1 || !isDeepStrictEqual(updated.ruleset, ruleset))
+      throw changed();
   }
+  ctx.db.run(
+    "UPDATE campaigns SET read_json=json_set(read_json,'$.info',json(?)) WHERE id=?",
+    JSON.stringify(updated),
+    id,
+  );
+  return updated.ruleset;
 }
 function normalized(p: Partial<AdventurePlacement>) {
   return {
@@ -145,6 +150,15 @@ export function registerPartyRoutes(app: FastifyInstance, ctx: Context, question
         id,
         memberId,
       );
+      const party = cached(ctx, id)?.view.party;
+      const character = party && [...party.members, ...party.away].find((m) => m.id === memberId);
+      if (character)
+        ctx.feed.system(table, user.id, 'seat_changed', {
+          visit: true,
+          name: character.name,
+          member_id: memberId,
+          user_id: body.user_id,
+        });
       ctx.tables.broadcastTable(table);
       return ctx.tables.detailFor(table, user.id);
     });

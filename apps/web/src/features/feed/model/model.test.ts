@@ -701,6 +701,17 @@ describe('notices in a game with no referee', () => {
     expect(commandLabel(change('member_added'), ctx, false)).toBeNull();
   });
 
+  it('credits a visit, an undo and a restore without changing the original start', () => {
+    expect(say('game_started', { visit: true })).toBe('Ruth begins the adventure.');
+    expect(say('game_started', { visit: true }, true)).toBe('');
+    expect(say('game_ended', { visit_undone: true, adventure_name: 'The Bell' })).toBe(
+      'The party undoes its visit to The Bell.',
+    );
+    expect(say('save_restored', { visit: true, label: 'The ferry' })).toBe(
+      'Play continues from “The ferry”.',
+    );
+  });
+
   it('names the friend who restored a save', () => {
     expect(say('save_restored', {})).toBe('Ruth restored a save.');
     expect(say('save_restored', { label: 'Autosave: Entered the priory' })).toBe(
@@ -761,6 +772,50 @@ describe('save notices', () => {
 });
 
 describe('adventure notices', () => {
+  it('credits the referee only for a confirmed start and records who plays a waiting character', () => {
+    const start = system('game_started', { visit: true });
+    expect(systemSentence(start, () => 'Ruth', ctx)).toBe('Ruth begins the adventure.');
+    expect(systemSentence({ ...start, user_id: null }, () => 'Ruth', ctx)).toBe(
+      'The party begins the adventure.',
+    );
+    const seat = system('seat_changed', { visit: true, name: 'Pim', user_id: SAM });
+    expect(systemSentence(seat, () => 'Sam', ctx)).toBe('Sam plays Pim.');
+  });
+  it('tells the change of party once and preserves the next event', () => {
+    const entry = game(RUTH, 'carry_on', [
+      {
+        event_type: 'member_removed',
+        visibility: 'player',
+        name: 'Brenna',
+        character_id: 'character-0001',
+        reason: 'left_behind',
+      },
+      {
+        event_type: 'member_added',
+        visibility: 'player',
+        name: 'Pim',
+        character_id: 'character-0002',
+        returned: true,
+      },
+      {
+        event_type: 'member_removed',
+        visibility: 'player',
+        name: 'Tom',
+        character_id: 'character-0003',
+        reason: 'quit',
+      },
+      { event_type: 'adventure_left', visibility: 'player' },
+    ]);
+    expect(narrateEntry(entry, ctx, { lens: false }).text.trim()).toMatch(
+      /^Brenna leaves the party for good\. Pim carries on\.\s+Tom quits and leaves the party\.\s+The party leaves the adventure\.$/,
+    );
+  });
+
+  it('starts another stretch of play when the party resumes a visit', () => {
+    const start = system('game_started');
+    const back = game(RUTH, 'resume_adventure', [{ event_type: 'adventure_resumed' }]);
+    expect(currentGameStart([start, back])).toBe(back.seq);
+  });
   it('says a referee rolls a rolled dungeon, and an upload or an older notice was uploaded', () => {
     const nameOf = () => 'Ruth';
     const added = (params: SystemEntry['params']) =>

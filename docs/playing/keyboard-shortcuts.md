@@ -51,7 +51,7 @@ In a battle on a grid, the map tools are hidden, and their keys do nothing. Thos
 | `Down` | While exploring: turn the party around. |
 | `S`, `L`, `T`, `Z` | While exploring: **Search**, **Listen**, **Light**, or open the rest card. |
 | `G`, `Shift+G`, `U`, `M` | While exploring: open **Go to**, move focus to the treasure in the room's list, use stairs/transitions, or open **More**. |
-| `Shift+R` | While exploring: **Return to town** from the dungeon entrance, or walk the party to the entrance from anywhere else on the level. In an adventure with a map, the entrance has **Leave dungeon** instead. |
+| `Shift+R` | While exploring: **Return to town** from the dungeon entrance, or walk to the entrance along a known route on this level. In an adventure with a map, the entrance has **Leave dungeon** instead. |
 | `Esc` | While the party walks: stop. |
 | `I` | While exploring: move focus to the room's name, at the top of the page column or in the scene panel on a phone. |
 

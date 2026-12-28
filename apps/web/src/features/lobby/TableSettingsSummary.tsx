@@ -30,7 +30,7 @@ function hitPointsText(ruleset: Ruleset): string {
 }
 
 /** A row of the summary: the label and its value. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
+export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className={styles.summaryRow}>
       <dt className={styles.summaryLabel}>{label}</dt>
@@ -61,9 +61,11 @@ function chosenOption(rule: SelectPlayRule, ruleset: Ruleset) {
  * own, so their group lists the ones with a value too.
  */
 function RulesOn({ ruleset, group, inGame }: { ruleset: Ruleset; group: PlayRuleGroup; inGame: boolean }) {
+  const between = useTableDetail()?.phase === 'between';
   const on = RULES_FOR_PLAY.filter(
     (rule) =>
       rule.group === group &&
+      !(between && rule.key === 'deprivation_penalties') &&
       (rule.kind === 'boolean' ? ruleset[rule.key] : group === 'retainers') &&
       !GRID_RULE_KEYS.includes(rule.key) &&
       (!inGame || GAME_PLAY_FIELDS.includes(rule.key)),
@@ -160,8 +162,14 @@ export function TableSettingsSummary() {
           )}
         </div>
         <dl className={styles.summaryList}>
+          {table.phase === 'between' && table.campaign?.map && (
+            <Row label="Map">{table.campaign.map.chart.name}</Row>
+          )}
           <Row label="Encumbrance">{option('encumbrance')}</Row>
           <Row label="Experience awards">{option('xp_award_timing')}</Row>
+          {table.phase === 'between' && (
+            <Row label="Hunger and thirst">{play.deprivation_penalties ? 'On' : 'Off'}</Row>
+          )}
           <Row label="Battles">{option('combat_mode')}</Row>
           <Row label="Turns on the grid">
             {option('tactical_side_turns')}

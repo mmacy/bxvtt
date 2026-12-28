@@ -172,8 +172,24 @@ describe('the bar over the map on a phone', () => {
     expect(screen.queryByRole('button', { name: 'Enter the Barrow' })).toBeNull();
     await user.click(bar);
     expect(bar).toHaveAttribute('aria-expanded', 'true');
+    expect(bar).toHaveAccessibleName('Hex 0202, 1 thing here');
+    expect(bar).not.toHaveTextContent('Hills');
     await user.click(screen.getByRole('button', { name: 'Enter the Barrow' }));
     await waitFor(() => expect(sent(api)).toHaveLength(1));
+  });
+
+  it('shows the terrain once and opens its rules from the expanded bar', async () => {
+    onPhone();
+    const { user } = await travel(TOWN);
+    const bar = screen.getByRole('button', { name: 'Millford, Settled land, hex 0404, 1 thing here' });
+    await user.click(bar);
+    expect(bar).toHaveAccessibleName('Millford, hex 0404, 1 thing here');
+    expect(bar).toHaveTextContent('Millford · Hex 0404');
+    await user.click(screen.getByRole('button', { name: 'Settled land, rules' }));
+    expect(useTableUi.getState()).toMatchObject({
+      compendiumOpen: true,
+      compendiumEntry: { kind: 'rules', id: 'settled' },
+    });
   });
 
   it('closes on Escape, and makes way for the card about resting', async () => {

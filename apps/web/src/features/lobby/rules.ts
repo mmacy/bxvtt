@@ -36,6 +36,10 @@ export const GAME_PLAY_FIELDS: ReadonlyArray<keyof Ruleset> = PLAY_RULE_FIELDS.f
   (field) => field !== 'companion_control',
 );
 
+export const CHANGEABLE_RULES = PLAY_RULE_FIELDS.filter(
+  (field) => field !== 'xp_award_timing' && field !== 'deprivation_penalties',
+);
+
 /** The name of each starting ruleset as a preset for creating characters. */
 export const CREATION_PRESET_NAMES: Record<StartingRulesetId, string> = {
   standard: 'Standard B/X',

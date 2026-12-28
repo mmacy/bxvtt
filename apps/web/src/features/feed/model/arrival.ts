@@ -75,24 +75,17 @@ export function startDescription(entry: SystemEntry): string | null {
   return typeof value === 'string' && hasText(value) ? value : null;
 }
 
-/**
- * The `seq` after which the loaded feed belongs to the current game: the newest `game_started`, `game_ended`, or
- * `save_restored` notice, or 0 when the loaded entries hold none, because the feed loads its newest entries without
- * gaps. A restore counts because the restored game's explored rooms may differ from those the earlier lines entered.
- *
- * @param feed - The loaded entries, oldest first.
- */
+function startsStretch(entry: FeedEntry) {
+  if (entry.kind === 'game') return entry.events.some((e) => e.event_type === 'adventure_resumed');
+  return (
+    entry.kind === 'system' &&
+    (entry.code === 'game_started' || entry.code === 'game_ended' || entry.code === 'save_restored')
+  );
+}
+
+/** The latest boundary in the story. A restore or a return can change which rooms the party knows. */
 export function currentGameStart(feed: readonly FeedEntry[]): number {
-  for (let index = feed.length - 1; index >= 0; index -= 1) {
-    const entry = feed[index];
-    if (
-      entry?.kind === 'system' &&
-      (entry.code === 'game_started' || entry.code === 'game_ended' || entry.code === 'save_restored')
-    ) {
-      return entry.seq;
-    }
-  }
-  return 0;
+  return feed.findLast(startsStretch)?.seq ?? 0;
 }
 
 /**
@@ -161,12 +154,9 @@ export function meetingLine(entry: GameEntry): string | null {
  */
 export function meetingsTold(feed: readonly FeedEntry[]): number[] {
   const told: number[] = [];
-  let lines = new Set<string>();
+  const lines = new Set<string>();
   for (const entry of feed) {
-    if (entry.kind === 'system') {
-      if (currentGameStart([entry]) > 0) lines = new Set();
-      continue;
-    }
+    if (startsStretch(entry)) lines.clear();
     const line = entry.kind === 'game' ? meetingLine(entry) : null;
     if (entry.kind !== 'game' || line === null || lines.has(line)) continue;
     lines.add(line);

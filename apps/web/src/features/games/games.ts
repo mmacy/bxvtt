@@ -26,6 +26,13 @@ function lastSeen(game: Game): string {
   return game.card.last_played_at ?? game.created_at;
 }
 
+export function isFinished(game: Game) {
+  return (
+    game.phase === 'finished' &&
+    (!game.lasting || (game.game?.result === 'lost' && game.carry_on !== 'ready'))
+  );
+}
+
 /** When a game finished. */
 function finishedAt(game: Game): string {
   return game.game?.finished_at ?? lastSeen(game);
@@ -42,8 +49,8 @@ export function sortTables(tables: readonly TableSummary[]): SortedTables {
   const games = tables.filter(isGame);
   const rest = tables.filter((table) => !isGame(table));
   return {
-    games: games.filter((game) => game.phase !== 'finished').sort(byTime(lastSeen)),
-    finished: games.filter((game) => game.phase === 'finished').sort(byTime(finishedAt)),
+    games: games.filter((game) => !isFinished(game)).sort(byTime(lastSeen)),
+    finished: games.filter((game) => isFinished(game)).sort(byTime(finishedAt)),
     playing: rest.filter((table) => table.role === 'player'),
     refereed: rest.filter((table) => table.role === 'referee'),
   };
@@ -67,7 +74,10 @@ const RESULTS: Record<GameResult, string> = { won: 'Won', lost: 'Lost', left: 'L
 export function gameBadge(game: Game): { label: string; tone: BadgeTone } {
   const { game: state, phase } = game;
   // The game service lost the game, or has it and can't read it.
-  if (state?.missing === true || state?.unreadable === true) return { label: "Can't load", tone: 'danger' };
+  if (game.unavailable || state?.missing === true || state?.unreadable === true)
+    return { label: "Can't load", tone: 'danger' };
+  if (phase === 'between') return { label: 'Between adventures', tone: 'neutral' };
+  if (game.carry_on === 'ready') return { label: 'Fallen', tone: 'neutral' };
   if (phase === 'finished') return { label: RESULTS[state?.result ?? 'lost'], tone: 'neutral' };
   return modeBadge(phase === 'lobby' || state === null ? null : state.mode);
 }

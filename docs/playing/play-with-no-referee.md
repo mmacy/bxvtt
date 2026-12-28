@@ -26,14 +26,14 @@ You need a current browser on a computer or a phone, and the address of a bxvtt 
 
 ![The party page with four characters in marching order, played by Ana, Ben, and Cy, the Begin the adventure button, and the Friends panel with the Copy link button](../images/party.webp)
 
-The party starts in town. Read [Prepare in town](table-and-town.md#prepare-in-town) to buy gear and set out, and [Explore the dungeon](dungeon-exploration.md) for what comes next.
+[Prepare in town](table-and-town.md#prepare-in-town) before you set out. In an adventure with a map, [march to the entrance](wilderness-travel.md). Otherwise, you start at the [dungeon](dungeon-exploration.md) when you leave town.
 
 ### Add an adventure of your own
 
 - **From a file:** Select **Add an adventure** and choose a `.json` adventure file of up to 8 MB. If the game can't use the file, the page says why.
 - **From the dice:** Select **Roll a dungeon**, name the town where the party starts, and select **Roll**. **Show more** has the size, the dungeon level, and the setting. The page doesn't say what the dice put in the dungeon.
 
-If a quest requires a return home to win, the adventure's page says so.
+For a file you add, the adventure page marks quests that require a return after completion. Read the objectives too. A quest can include the homecoming itself.
 
 You can keep 20 adventures of your own. To remove one, open its page and select **Remove adventure** in its menu. Games you started from it go on.
 
@@ -153,16 +153,12 @@ An order that a friend gives in your place shows both names in the story, such a
 
 ## Rest, and use what you find
 
-- **Rest:** **Rest** in the action bar opens a card that shows when the rest ends, who heals, and whether monsters can interrupt it, before the party rests. In town, press `Shift+R`, and in a dungeon, `Z`. See [Rest and prepare spells](table-and-town.md#rest-and-prepare-spells).
+- **Rest:** **Rest** in the action bar opens a card that shows when the rest ends, who heals, and whether monsters can interrupt it, before the party rests. In town, press `Shift+R`, and in a dungeon or outdoors, `Z`. See [Rest and prepare spells](table-and-town.md#rest-and-prepare-spells).
 - **Levers, shrines, and people:** The room and the town list what the party can do with each, with its price, such as "Buy Wat a drink, 5 sp". See [Use a lever, a shrine, or a ferryman](dungeon-exploration.md#use-a-lever-a-shrine-or-a-ferryman).
 
 ## Meet monsters and fight
 
-When the party meets monsters, anyone in the game can choose what the party does (see [Respond to an encounter](encounters-and-battle.md#respond-to-an-encounter)):
-
-- **Talk**, **Wait**, or **Fight**.
-- **Flee**, and then **Run**. One choice runs the whole chase (see [Run from a chase](encounters-and-battle.md#run-from-a-chase)).
-- **Part ways** with an indifferent or friendly group. If the group belongs in the room, it stays there, and the party can come back to it (see [Go back to a calm group](encounters-and-battle.md#go-back-to-a-calm-group)).
+[Whoever acts for the party](table-and-town.md#who-controls-what) chooses [how to respond to monsters](encounters-and-battle.md#respond-to-an-encounter). A dungeon chase plays out round by round. Outdoors, [a failed escape can cost a day](wilderness-travel.md#run-from-monsters).
 
 In battle, you give orders for your characters.
 

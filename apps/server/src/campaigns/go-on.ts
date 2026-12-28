@@ -526,6 +526,7 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
             kind: 'system',
             code: 'game_started',
             params: {
+              visit: true,
               session_id: info.id,
               adventure_name: info.adventure_name,
               adventure_description: view.adventure_description,

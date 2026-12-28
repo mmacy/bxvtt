@@ -184,7 +184,7 @@ export class SaveService {
         entry.lobby_return = row.lobby_return === 1;
         entry.last_for_visit =
           link === 'visit' &&
-          !t?.campaign_id &&
+          row.campaign_id !== t?.campaign_id &&
           !this.ctx.db.get(
             'SELECT 1 FROM saves WHERE campaign_id=? AND run=? AND id<>?',
             row.campaign_id ?? null,
@@ -570,7 +570,9 @@ export class SaveService {
     const ctx = this.ctx;
     ctx.tables.requireReferee(table, user);
     const live = await ctx.game.require(table);
-    const save = call('save', '/v1/sessions/' + live.sessionId + '/saves', {});
+    const save = call('save', '/v1/sessions/' + live.sessionId + '/saves', {
+      label: 'Before returning to the lobby',
+    });
     const act = Act.start(ctx, table, this.consent(table, user), 'return', {}, [save]);
     try {
       const info = await act.run<SaveInfo>(save);
@@ -596,7 +598,7 @@ export class SaveService {
           {
             userId: user.id,
             visibility: 'everyone',
-            body: { kind: 'system', code: 'game_ended', params: { session_id: live.sessionId } },
+            body: { kind: 'system', code: 'game_ended', params: { session_id: live.sessionId, visit: true } },
           },
           act.notices,
         );
@@ -722,7 +724,12 @@ export class SaveService {
             body: {
               kind: 'system',
               code: 'save_restored',
-              params: { save_id: saveId, label: strOrNull(save, 'label'), session_id: session.id },
+              params: {
+                save_id: saveId,
+                label: strOrNull(save, 'label'),
+                session_id: session.id,
+                ...(campaign ? { visit: true } : {}),
+              },
             },
           },
           act.notices,

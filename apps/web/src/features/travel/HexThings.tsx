@@ -15,7 +15,7 @@ import { useFocusFallsToMap } from '@/features/explore/mapFocus';
 import { useExploreSend } from '@/features/explore/useExploreSend';
 import { Button, SectionLabel } from '@/ui';
 import { useOrderRefusal } from './orders';
-import { hexEyebrow, hexPlace, type HexPlace } from './place';
+import { hexPlace, type HexPlace } from './place';
 import styles from './travel.module.css';
 import { useTravelKey, type TravelKey } from './useTravelKey';
 
@@ -43,9 +43,8 @@ export function TerrainButton({ terrain }: { terrain: NonNullable<HexPlace['terr
 
 /** The line over the heading: the hex's address, after the terrain's name where the heading isn't the terrain. */
 export function HexEyebrow({ place }: { place: HexPlace }) {
-  const eyebrow = hexEyebrow(place);
-  if (eyebrow === null) return null;
-  if (!place.named || place.terrain === null) return <p className={styles.eyebrow}>{eyebrow}</p>;
+  if (!place.named && place.terrain === null) return null;
+  if (!place.named || place.terrain === null) return <p className={styles.eyebrow}>Hex {place.at}</p>;
   return (
     <p className={styles.eyebrow}>
       <TerrainButton terrain={place.terrain} />

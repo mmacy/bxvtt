@@ -3,7 +3,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { tokenClass, useIdentity } from '@/app';
 import { Avatar, Badge, Button, Card, Cover, Icon, TokenPortrait, cx } from '@/ui';
 import { GameMenu } from './GameMenu';
-import { friendsIn, gameBadge, playedText, withPeople, type Game } from './games';
+import { friendsIn, gameBadge, isFinished, playedText, withPeople, type Game } from './games';
 import styles from './games.module.css';
 
 function GameBadge({ game }: { game: Game }) {
@@ -51,6 +51,7 @@ export function NewestGame({ game, onGone }: GameProps) {
     <Card padding="none" className={styles.newest} role="article" aria-labelledby={titleId}>
       <Cover name={game.name} nameId={titleId} headingLevel={2} />
       <div className={styles.newestBody}>
+        {game.adventure_name && game.adventure_name !== game.name && <strong>{game.adventure_name}</strong>}
         <div className={styles.facts}>
           <GameBadge game={game} />
           {card.place !== null && <strong className={styles.place}>{card.place}</strong>}
@@ -95,15 +96,18 @@ export function GameRow({ game, onGone }: GameProps) {
   const { card } = game;
   const people = withPeople(card.people, userId);
   const facts = [
-    game.phase === 'finished' ? null : card.place,
+    isFinished(game) ? null : card.place,
     people,
     card.last_played_at === null ? null : playedText(card.last_played_at),
   ].filter((fact) => fact !== null);
-  const finished = game.phase === 'finished';
+  const finished = isFinished(game);
   return (
     <Card padding="none" className={styles.row}>
       <span className={styles.rowText}>
         <span className={styles.rowName}>{game.name}</span>
+        {game.adventure_name && game.adventure_name !== game.name && (
+          <span className={styles.rowMeta}>{game.adventure_name}</span>
+        )}
         {facts.length > 0 && (
           <span className={styles.rowMeta}>
             {facts.map((fact, index) => (

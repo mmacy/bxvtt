@@ -123,6 +123,8 @@ export class TableQuestions {
     return {
       id: q.id,
       kind: q.kind,
+      ...(q.kind === 'go_on' && !q.body.adventure ? { departure_only: true as const } : {}),
+      ...(q.kind === 'visit' ? { resumes: !q.choice.starts_over && q.choice.status !== 'new' } : {}),
       ...(q.body.character_ids
         ? {
             character_ids: q.body.character_ids,
@@ -162,6 +164,7 @@ export class TableQuestions {
       ? {
           id: str(record, 'id'),
           kind: str(record, 'kind') as Action,
+          ...(record.kind === 'go_on' && !record.adventure_id ? { departure_only: true as const } : {}),
           attempt: num(record, 'attempt'),
           asker: personName(ctx, asker) ?? '',
           title:
@@ -169,18 +172,30 @@ export class TableQuestions {
             ctx.tables.game(table)?.record.adventure_name ??
             '',
           status: record.status === 'pending' ? 'pending' : 'failed',
-          cause: record.cause ? BUSY.campaign : null,
+          cause:
+            record.cause === 'no_reply'
+              ? 'No answer came back.'
+              : record.cause
+                ? 'The result is unknown.'
+                : null,
           may_retry: record.status === 'failed' && canRetry,
         }
       : null;
     const row = ctx.tables.row(table);
+    const offers = (this.offers.get(table) ?? new Offers(ctx, table, this.maps)).forUser(user, live);
+    const question = this.card(table, user);
+    // Only mark a listing the reader already has. Other voters never get a private file's ID.
+    if (question?.kind === 'go_on' || question?.kind === 'visit') {
+      const id = this.open.get(table)?.body.adventure;
+      offers.adventures = offers.adventures.map((a) => (a.listing.id === id ? { ...a, proposed: true } : a));
+    }
     return {
       ...(row?.campaign_id && !row.session_id ? between(ctx, str(row, 'campaign_id')) : {}),
       game_number: ctx.tables.gameNumber(table),
-      ...(this.offers.get(table) ?? new Offers(ctx, table, this.maps)).forUser(user, live),
+      ...offers,
       may_ask: may,
       asker: may || !eligible[0] ? null : personName(ctx, eligible[0]),
-      question: this.card(table, user),
+      question,
       act,
       carry_on: ctx.tables.game(table)?.record.carry_on?.answer ?? null,
     };
@@ -211,15 +226,25 @@ export class TableQuestions {
     if (reason !== 'lapsed') await this.rebuild(table, this.ctx.game.held(table));
     this.push(table, { ended: { id: q.id, reason, detail }, q });
   }
-  private pending(user: string, asker: string, restore = false) {
+  private pending(user: string, asker: string, q?: Open) {
     const who = user === asker ? 'You' : personName(this.ctx, asker);
-    const action = restore ? 'restore a save' : 'go on';
+    const action = !q
+      ? 'restore a save'
+      : q.kind === 'visit'
+        ? q.choice.starts_over || q.choice.status === 'new'
+          ? 'begin an adventure'
+          : 'resume an adventure'
+        : q.kind === 'undo'
+          ? 'undo this visit'
+          : q.kind === 'carry_on'
+            ? 'carry on'
+            : 'go on';
     return new ApiError('question_pending', who ? `${who} already asked to ${action}.` : BUSY.campaign);
   }
   requireFree(table: string, user: string) {
     requireIdle(this.ctx, table);
     const q = this.open.get(table);
-    if (q) throw this.pending(user, q.user);
+    if (q) throw this.pending(user, q.user, q);
   }
   partyLost(table: string) {
     const q = this.open.get(table);
@@ -383,12 +408,16 @@ export class TableQuestions {
     const { ctx } = this;
     const referee = ctx.tables.isRefereed(table);
     if (referee && ctx.tables.roleOf(table, user) !== 'referee') throw forbidden();
-    if (kind === 'go_on' && referee === !!body.adventure) throw forbidden();
+    if (
+      kind === 'go_on' &&
+      (referee ? !!body.adventure : !body.adventure && !ctx.tables.row(table)?.campaign_id)
+    )
+      throw forbidden();
     if (!referee && (body.name || (!ctx.config.allowGameSeeds && body.seed !== undefined))) throw forbidden();
     requireIdle(ctx, table);
     const prior = this.open.get(table);
     const restore = ctx.game.restores.question(table);
-    if (restore) throw this.pending(user, restore.user_id, true);
+    if (restore) throw this.pending(user, restore.user_id);
     if (
       prior &&
       (prior.user !== user ||
@@ -396,7 +425,7 @@ export class TableQuestions {
         prior.body.adventure !== body.adventure ||
         prior.kind !== kind)
     )
-      throw this.pending(user, prior.user);
+      throw this.pending(user, prior.user, prior);
     if (ctx.tables.gameNumber(table) !== body.game_number) throw changed();
     const live =
       kind === 'visit' || kind === 'undo'
@@ -472,7 +501,8 @@ export class TableQuestions {
     if (!q.confirmed) throw changed();
     if (user === q.user) throw forbidden();
     if (body.answer === 'refuse') {
-      await this.end(table, q, 'refused');
+      const name = personName(this.ctx, user);
+      await this.end(table, q, 'refused', name ? `${name} declines.` : undefined);
       return;
     }
     await this.review(table, q, { answer: { user, member } });

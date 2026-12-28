@@ -980,3 +980,27 @@
   display: grid;
   gap: var(--space-0-5);
 }
+
+.campaignColumns,
+.campaignStack {
+  display: grid;
+  min-width: 0;
+  align-items: start;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+.campaignStack .side {
+  grid-area: auto;
+}
+@container lobby (min-width: 1024px) {
+  .campaignColumns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.publish {
+  padding: 0 var(--space-4) var(--space-3) var(--space-10);
+}
+.adventureButton[aria-disabled='true'] {
+  cursor: default;
+  color: var(--color-text-muted);
+}

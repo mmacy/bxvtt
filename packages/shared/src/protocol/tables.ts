@@ -259,6 +259,7 @@ export type MovedPlace = z.infer<typeof MovedPlace>;
 
 /** A table in the list of the user's tables. */
 export const CampaignTableSummary = z.object({
+  unavailable: z.boolean().optional(),
   lasting: z.boolean().optional(),
   adventure_name: z.string().nullable().optional(),
   carry_on: z.enum(['ready', 'unknown', 'nobody']).optional(),

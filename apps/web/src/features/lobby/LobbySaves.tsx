@@ -9,7 +9,7 @@ import styles from './lobby.module.css';
  * The table's saves, loaded when the lobby opens and again after the saves dialog closes. The lobby renders the
  * dialog, which this panel and the table menu both open.
  */
-function useSaveList(): SaveEntry[] | null {
+export function useSaveList(): SaveEntry[] | null {
   const tableId = useTableId();
   const dialogOpen = useTableUi((s) => s.savesOpen);
   const [saves, setSaves] = useState<SaveEntry[] | null>(null);

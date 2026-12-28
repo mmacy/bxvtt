@@ -33,11 +33,11 @@ If the players can't use something, describe it as scenery. If you invite them t
 
 ## Give the party a route home
 
-When you [add a wilderness map](authoring-and-checking.md#put-an-adventure-on-a-wilderness-map), players see its name and the home town's description before play. Give them a landmark and a direction in that description or a hook. For example, “Follow Mill Road east from Oakhaven. The crypt steps lie beside the mill.”
+Give the players a landmark and a direction in the home town’s description or a hook. They can read both before they play. For example, “Follow Mill Road east from Oakhaven. The crypt steps lie beside the mill.”
 
-Chart the stretch of road the villagers know. You can leave the entrance off the starting chart even when the players know the road. Give each place a description players can recognise on the way back. Only a referee sees `referee_notes`.
+[Chart the stretch of road](authoring-and-checking.md#put-an-adventure-on-a-wilderness-map) the villagers know. You can leave the entrance off the starting chart even when the players know the road. Give each place a description players can recognise on the way back. Only a referee sees `referee_notes`.
 
-Walk the route in both directions with the party you recommend. Check that they can find the entrance, reach the supplies they need and recognise the turn for home. If water cuts off a dungeon, the [adventure review](authoring-and-checking.md#find-what-needs-a-referee) can report the obstacle without marking the quest unfinishable.
+Walk the route in both directions with the party you recommend. Check that they can find the entrance, reach the supplies they need and recognise the turn for home. [Check the route](authoring-and-checking.md#check-the-march-out-and-home) even if the adventure has no warning badge.
 
 ## Let the players choose the big moments
 

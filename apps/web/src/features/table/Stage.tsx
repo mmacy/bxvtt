@@ -10,6 +10,8 @@ import {
 import { sessionModeLabel } from '@bxvtt/shared/text';
 import {
   hasSteppedAway,
+  useCanSend,
+  useSendCommand,
   usePermissionContext,
   formatShortcut,
   isEndedMode,
@@ -41,6 +43,7 @@ import { AwayBar } from '@/features/friends';
 import { RestCard, useRestCardShown } from '@/features/rest';
 import { SetOutCard, TownStage, useFocusAcrossTown, useSquareOnArrival } from '@/features/town';
 import { DirectionKeys, HexKeys, HexPlaceBar, HexStagePart, WayAnnouncer } from '@/features/travel';
+import { useCampaign } from '@/features/campaign/useCampaign';
 import { ConnectionBanner } from './ConnectionBanner';
 import { EndScreen } from './EndScreen';
 import { LastStanding, useLastStanding } from './LastStanding';
@@ -52,6 +55,33 @@ import styles from './table.module.css';
 
 // Each map loads as a part of its own: the dungeon's when the party first enters one, and the country's for a game that
 // has one.
+function Resuming() {
+  const campaign = useCampaign();
+  const permission = useCanSend('resume_adventure');
+  const { send, pending } = useSendCommand();
+  const [reason, setReason] = useState<string | null>(null);
+  const resume = async () => {
+    const answer = await send({ command_type: 'resume_adventure' }, { display: 'inline' });
+    if (answer.status !== 'accepted') setReason(answer.message);
+  };
+  return (
+    <EmptyState
+      icon="footprints"
+      title={sessionModeLabel('returning')}
+      action={
+        campaign && permission.allowed ? (
+          <div>
+            <Button loading={pending} onClick={() => void resume()}>
+              Resume
+            </Button>
+            {reason && <p role="alert">{reason}</p>}
+          </div>
+        ) : undefined
+      }
+    />
+  );
+}
+
 const MapStage = MapStagePart;
 const HexStage = HexStagePart;
 
@@ -320,7 +350,7 @@ export function Stage() {
           <TacticalStage key={session} />
         ) : returning ? (
           <div className={styles.roadStage}>
-            <EmptyState icon="footprints" title={sessionModeLabel(mode)} />
+            <Resuming />
           </div>
         ) : outdoors ? (
           <Suspense fallback={<LoadingScreen compact />}>

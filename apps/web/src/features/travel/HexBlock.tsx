@@ -8,7 +8,7 @@ import explore from '@/features/explore/explore.module.css';
 import { useRestCardShown, useRestUi } from '@/features/rest';
 import { cx, fadesClass, Icon, PageFoldButton, Parchment, Prose, useMoreEdge, useScrolls } from '@/ui';
 import { HexEyebrow, HexHeading, HexThings, TerrainButton } from './HexThings';
-import { hexEyebrow, hexName, hexPlace } from './place';
+import { hexBar, hexPlace } from './place';
 import styles from './travel.module.css';
 
 /**
@@ -130,9 +130,9 @@ export function HexPlaceBar() {
   });
   if (place === null) return null;
   const count = place.count === 0 ? null : thingsHere(place.count);
-  const eyebrow = hexEyebrow(place);
+  const bar = hexBar(place, open);
   return (
-    <section className={styles.place} aria-label={place.heading} data-hex-place="">
+    <section className={styles.place} aria-label={bar.heading} data-hex-place="">
       <RoomShortcut
         label="Current hex"
         run={() => {
@@ -145,13 +145,13 @@ export function HexPlaceBar() {
           ref={title}
           type="button"
           className={styles.placeBar}
-          aria-label={[hexName(place), count].filter((part) => part !== null).join(', ')}
+          aria-label={[bar.name, count].filter((part) => part !== null).join(', ')}
           aria-expanded={open}
           aria-controls={open ? id : undefined}
           onClick={() => (open ? setOpened(null) : show())}
         >
-          <span className={styles.placeName}>{place.heading}</span>{' '}
-          <span className={styles.placeMeta}>{eyebrow !== null && `· ${eyebrow}`}</span>{' '}
+          <span className={styles.placeName}>{bar.heading}</span>{' '}
+          <span className={styles.placeMeta}>{bar.meta !== null && `· ${bar.meta}`}</span>{' '}
           {count !== null && <span className={styles.placeCount}>{count}</span>}
           <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} className={styles.chevron} />
         </button>

@@ -17,13 +17,11 @@ import {
   levelClassLine,
   personAt,
   reportError,
-  useApiAction,
   useCanSend,
   useCompany,
   useFeed,
   useGame,
   useGameMode,
-  useGiveOrder,
   useIsReferee,
   useNoReferee,
   useSendCommand,
@@ -32,11 +30,15 @@ import {
   useTableUi,
   useTableUser,
 } from '@/app';
-import { Badge, Banner, Button, ConfirmDialog, HpBar, SectionLabel, Skeleton } from '@/ui';
+import { Badge, Banner, Button, HpBar, SectionLabel, Skeleton } from '@/ui';
+import { CarryOn } from '@/features/campaign/CarryOn';
+import { GoingOnQuestion } from '@/features/campaign/Question';
+import { adventuresPath, useCampaign, useDeparture } from '@/features/campaign/useCampaign';
+import campaignStyles from '@/features/campaign/campaign.module.css';
 import { useHostKey } from '@/features/adventures/useHostKey';
 import { chooseJournalSection } from '@/features/journal';
 import { saveTitle, useRestore, whenText } from '@/features/saves';
-import { RETURN_TO_LOBBY_CONFIRM } from './returnToLobby';
+import { GoOn, ReturnToLobby } from '@/features/campaign/RefereeChoice';
 import styles from './table.module.css';
 
 /** How many recent saves the end screen lists. The saves dialog lists every one. */
@@ -179,9 +181,11 @@ function useNewestSaves(): { saves: SaveEntry[] | null; error: string | null } {
 function EndSaves({ title, children }: { title: string; children?: ReactNode }) {
   const noReferee = useNoReferee();
   const setSavesOpen = useTableUi((s) => s.setSavesOpen);
-  const { saves, error } = useNewestSaves();
+  const { saves: all, error } = useNewestSaves();
+  const lasting = useCampaign()?.lasting;
+  const saves = lasting ? (all?.filter((s) => s.current) ?? null) : all;
   const nameOf = noReferee ? saveTitle : writtenTitle;
-  const { restore, sending, dialog } = useRestore({ nameOf });
+  const { restore, blocked: pending, sending, dialog } = useRestore({ nameOf });
   return (
     <section className={styles.endChoices} aria-labelledby="end-choices">
       <SectionLabel level={2}>
@@ -215,6 +219,8 @@ function EndSaves({ title, children }: { title: string; children?: ReactNode }) 
                 size="sm"
                 variant="secondary"
                 icon="undo"
+                disabled={!!pending}
+                disabledReason={pending}
                 loading={sending === save.id}
                 onClick={() => restore(save)}
               >
@@ -225,9 +231,9 @@ function EndSaves({ title, children }: { title: string; children?: ReactNode }) 
         </ul>
       )}
       <div className={styles.endActions}>
-        {saves !== null && saves.length > RECENT_SAVES && (
+        {saves !== null && (saves.length > RECENT_SAVES || (lasting && saves.length !== all?.length)) && (
           <Button variant="ghost" icon="download" onClick={() => setSavesOpen(true)}>
-            All {saves.length} saves
+            {lasting ? 'All saves' : `All ${saves.length} saves`}
           </Button>
         )}
         {children}
@@ -242,12 +248,11 @@ function EndSaves({ title, children }: { title: string; children?: ReactNode }) 
  * return the table to its lobby.
  */
 function RefereeChoices() {
-  const tableId = useTableId();
+  const { state, offered, reason } = useDeparture();
+  const [going, setGoing] = useState(false);
   const fallen = useGameMode() === 'game_over';
   const place = useCanSend('place_party');
   const { send, pendingType } = useSendCommand();
-  const { run, pending } = useApiAction();
-  const order = useGiveOrder();
   const [ending, setEnding] = useState(false);
   return (
     <>
@@ -264,18 +269,23 @@ function RefereeChoices() {
             Place in town
           </Button>
         )}
-        <Button variant="ghost" icon="home" loading={pending && ending} onClick={() => setEnding(true)}>
+        {offered && (
+          <Button
+            variant="secondary"
+            aria-label="Go on with this party"
+            disabled={!!reason}
+            disabledReason={reason}
+            onClick={() => setGoing(true)}
+          >
+            Go on
+          </Button>
+        )}
+        <Button variant="ghost" icon="home" onClick={() => setEnding(true)}>
           Return to lobby
         </Button>
       </EndSaves>
-      <ConfirmDialog
-        open={ending}
-        onOpenChange={setEnding}
-        {...RETURN_TO_LOBBY_CONFIRM}
-        onConfirm={async () => {
-          await run(() => order((api) => api.endGame(tableId)), { errorTitle: "Couldn't end the game" });
-        }}
-      />
+      {ending && <ReturnToLobby close={() => setEnding(false)} />}
+      {going && state && <GoOn state={state} close={() => setGoing(false)} />}
     </>
   );
 }
@@ -283,12 +293,26 @@ function RefereeChoices() {
 /** What comes next after a victory with no referee: another adventure, or the journal of this one. */
 function VictoryChoices() {
   const tableId = useTableId();
+  const { state, offered: canGoOn, reason } = useDeparture();
+  const offered = canGoOn;
+  const navigate = useNavigate();
   const readJournal = useTableUi((s) => s.readJournal);
   return (
-    <div className={styles.endActions}>
+    <div className={offered ? [styles.endActions, campaignStyles.victory].join(' ') : styles.endActions}>
       <Button asChild variant="primary" size="lg">
-        <RouterLink to="/#adventures">Choose another adventure</RouterLink>
+        <RouterLink to="/#adventures">{offered ? 'New characters' : 'Choose another adventure'}</RouterLink>
       </Button>
+      {offered && state?.question?.kind !== 'go_on' && (
+        <Button
+          size="lg"
+          aria-label="Go on with this party"
+          disabled={!!reason}
+          disabledReason={reason}
+          onClick={() => navigate(adventuresPath(tableId))}
+        >
+          Go on
+        </Button>
+      )}
       <Button
         variant="secondary"
         size="lg"
@@ -313,8 +337,11 @@ function LossChoices() {
   const me = useTableUser()?.id ?? null;
   const navigate = useNavigate();
   const { withHostKey, hostKeyDialog } = useHostKey();
+  const lookup = useCampaign()?.carry_on;
+  const secondary = lookup?.status === 'ready' || lookup?.looking;
   const [starting, setStarting] = useState(false);
   if (table === null) return null;
+  const name = table.campaign?.lasting && table.game ? table.game.adventure_name : table.name;
   const next = table.next_game ?? null;
   const joinable = next !== null && next.user_id !== me;
 
@@ -334,24 +361,25 @@ function LossChoices() {
 
   return (
     <>
+      {lookup && <CarryOn />}
       {joinable && (
         <Banner
           tone="info"
           icon="users"
           announce="status"
           actions={
-            <Button asChild size="sm" variant="primary">
+            <Button asChild size="sm" variant={secondary ? 'secondary' : 'primary'}>
               <RouterLink to={`/tables/${next.table_id}`}>Join</RouterLink>
             </Button>
           }
         >
-          {`${personAt(table, next.user_id)} started ${table.name} again.`}
+          {`${personAt(table, next.user_id)} ${lookup ? 'starts' : 'started'} ${name} again.`}
         </Banner>
       )}
-      <div className={styles.endActions}>
+      <div className={secondary ? [styles.endActions, campaignStyles.victory].join(' ') : styles.endActions}>
         {!joinable && (
           <Button
-            variant="primary"
+            variant={secondary ? 'secondary' : 'primary'}
             size="lg"
             icon="refresh"
             loading={starting}
@@ -422,6 +450,7 @@ function EndParty() {
 export function EndScreen() {
   const game = useGame();
   const company = useCompany();
+  const table = useTableDetail();
   const referee = useIsReferee();
   const noReferee = useNoReferee();
   const tableId = useTableId();
@@ -440,6 +469,7 @@ export function EndScreen() {
   }, [shown]);
   if (game === null) return null;
   const victory = game.mode === 'victory';
+  const standing = noReferee && !game.view.party_fallen && (victory || game.mode === 'left');
   const dead = company.filter((person) => person.dead).map((person) => person.name);
   const stone = company
     .filter((person) => !person.dead && (person.member ?? person.companion).conditions.includes('petrified'))
@@ -449,13 +479,15 @@ export function EndScreen() {
       <div className={styles.endCard}>
         <p className={styles.endKicker}>{game.adventure_name}</p>
         <h2 ref={title} tabIndex={-1} data-end-title="" className={styles.endTitle}>
-          {victory
-            ? 'Victory'
-            : game.mode === 'left'
-              ? 'The party has left the adventure'
-              : fell || game.view.party_fallen
-                ? 'The party has fallen'
-                : 'Game over'}
+          {noReferee && table?.campaign && game.view.party_fallen
+            ? 'The party has fallen'
+            : victory
+              ? 'Victory'
+              : game.mode === 'left'
+                ? 'The party has left the adventure'
+                : fell || game.view.party_fallen
+                  ? 'The party has fallen'
+                  : 'Game over'}
         </h2>
         {victory && closing !== null && <p className={styles.endClosing}>{closing}</p>}
 
@@ -495,10 +527,12 @@ export function EndScreen() {
           )}
         </dl>
 
-        {noReferee && (victory ? <VictoryChoices /> : <LossChoices />)}
+        {noReferee && <GoingOnQuestion />}
+        {noReferee && ((table?.campaign ? standing : victory) ? <VictoryChoices /> : <LossChoices />)}
 
         {!noReferee && <EndParty />}
 
+        {!noReferee && game.view.party_fallen && <CarryOn />}
         {referee && <RefereeChoices />}
         {!referee && !noReferee && <Banner tone="neutral" title="The referee decides what happens next." />}
       </div>

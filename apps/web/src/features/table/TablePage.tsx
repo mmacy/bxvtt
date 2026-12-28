@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import type { TableDetail } from '@bxvtt/shared/protocol';
-import { Navigate, Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, Link as RouterLink, useMatch, useNavigate, useParams } from 'react-router-dom';
 import {
   SIGNED_OUT,
   TableProvider,
@@ -20,8 +20,10 @@ import {
 import { Button, EmptyState, PageLayout, Skeleton, Spinner } from '@/ui';
 import { useTownUi } from '@/features/town/townUi';
 import { MovedPlaceScreen, NotInGame, ProfileMenu, homeNoticeState, type HomeNotice } from '@/features/home';
+import { MissingPage } from '@/features/home/NotFoundPage';
+import { CampaignGame, useCampaignMessages } from '@/features/campaign/CampaignGame';
 import { ConnectionBanner } from './ConnectionBanner';
-import { GameMissing } from './GameMissing';
+import { GameMissing, MissingVisit } from './GameMissing';
 import { LoadingScreen } from './LoadingScreen';
 import { GameLostPart, LobbyPagePart, PartyPagePart, PlayShellPart, preloadTableScreens } from './parts';
 import { RejoinPrompt } from './RejoinPrompt';
@@ -150,7 +152,7 @@ function AuthFailed() {
   return <NotInGame />;
 }
 
-function TableScreen() {
+function TableScreen({ end }: { end: ReturnType<typeof useCampaignMessages> }) {
   const ready = useTableStore((s) => s.ready);
   const status = useTableStore((s) => s.status);
   const closeReason = useTableStore((s) => s.closeReason);
@@ -166,6 +168,7 @@ function TableScreen() {
   const tableId = useTableStore((s) => s.tableId);
   const store = useTableStoreApi();
   const navigate = useNavigate();
+  const list = useMatch('/tables/:tableId/adventures');
   const inGame = table?.kind === 'no_referee';
 
   // The user's own leave or delete navigates home when its request answers. The removal can arrive first.
@@ -244,7 +247,26 @@ function TableScreen() {
       </Centered>
     );
   }
-  // The people in a game with no referee stay connected when the game service loses it or can't read it.
+  if (list && (!inGame || !table?.campaign || !playing)) return <MissingPage />;
+  // A return sends the lobby before it clears the game. Keep the same play screen until the game leaves.
+  if (table?.campaign && (playing || hasGame)) {
+    const missing = inGame ? <GameLostPart table={table} /> : <MissingVisit table={table} />;
+    return (
+      <Suspense fallback={<LoadingScreen />}>
+        <CampaignGame end={end}>
+          {!inGame && table.phase === 'between' ? (
+            <LobbyPage banner={<ConnectionBanner />} />
+          ) : gameCantLoad(table) ? (
+            missing
+          ) : hasGame ? (
+            <PlayShell />
+          ) : (
+            <LoadingScreen />
+          )}
+        </CampaignGame>
+      </Suspense>
+    );
+  }
   if (inGame && gameCantLoad(table)) {
     return (
       <Suspense fallback={<LoadingScreen />}>
@@ -288,6 +310,7 @@ function TableScreen() {
 /** Opens a table's live session and shows its lobby or its play screen. */
 function TableSessionView({ tableId, token }: { tableId: string; token: string }) {
   const store = useTableSession(tableId, token);
+  const end = useCampaignMessages(store);
   useEffect(
     () => () => {
       useMapBus.getState().reset();
@@ -306,7 +329,7 @@ function TableSessionView({ tableId, token }: { tableId: string; token: string }
   }
   return (
     <TableProvider store={store}>
-      <TableScreen />
+      <TableScreen end={end} />
     </TableProvider>
   );
 }
