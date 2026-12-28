@@ -3,13 +3,13 @@ import { formatFeet } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import { getApi, useApiAction, useRulesEntry } from '@/app';
 import { marchTime } from '@/hexmap';
+import { columnAndRow } from '@/hexmap/geometry';
 import { Banner, Button, Checkbox, Dialog, Field, NumberInput, Select, Skeleton } from '@/ui';
 import { ResultHeader, useGenerator } from '../sections/Generators';
 import styles from '../sections/sections.module.css';
 import type { RefereeData } from '../useReferee';
 import { TerrainField } from './TerrainField';
 import { Wandering } from './Wandering';
-import { columnAndRow } from '@/hexmap/geometry';
 
 type Roll = operations['roll_wilderness']['responses'][200]['content']['application/json'];
 type Kind = Roll['kind'];
@@ -281,7 +281,7 @@ function Tools({
     (sign && region?.legend[sign]) ||
     Object.keys(rules.terrains).find((key) => rules.terrains[key as Terrain]?.column != null) ||
     '';
-  const zone = region?.zones.find((z) => at && z.hexes.includes(at))?.table;
+  const zone = region?.zones?.find((z) => at && z.hexes.includes(at))?.table;
   if (tool === 'March planner')
     return <Planner rules={rules} terrain={terrain} rate={rate} setRate={setRate} />;
   if (tool === 'Wilderness roll') return <Rolls rules={rules} terrain={terrain} />;

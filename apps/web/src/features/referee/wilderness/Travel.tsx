@@ -19,9 +19,9 @@ export function Travel({ journey }: { journey: Journey }) {
       {reckoned != null && <div>Believed · Hex {reckoned}</div>}
       {side && <div>Course roll · {side}</div>}
       {day && <div>Time marched · {marchTime(day.marched)}</div>}
-      <div>Marching days · {journey.days_marched}</div>
+      <div>Marching days · {journey.days_marched ?? 0}</div>
       {journey.overmarched && <div>Forced march · Since the last full day of rest</div>}
-      <div>Foraging rolls due · {journey.forages}</div>
+      <div>Foraging rolls due · {journey.forages ?? 0}</div>
       {check?.due != null && <div>Encounter check · {formatClockReading(check.due, { startHour })}</div>}
     </section>
   );

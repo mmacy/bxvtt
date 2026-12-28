@@ -387,7 +387,7 @@ export function RefereePanel() {
                 <AreaKey key={session} data={data} />
               </TabsContent>
               <TabsContent value="tables" className={styles.content} keepMounted>
-                <WildernessTools key={session} data={data} />
+                <WildernessTools key={'wilderness' + session} data={data} />
                 <Generators key={session} data={data} />
               </TabsContent>
               <TabsContent value="log" className={styles.content}>

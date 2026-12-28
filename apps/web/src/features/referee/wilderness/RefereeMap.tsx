@@ -76,10 +76,11 @@ function privateLayer(
   rules: WildernessRules | null,
 ): HexLayer {
   const { region } = setting;
+  const corrections = journey.notes ?? [];
   const believed = journey.reckoned !== journey.at ? journey.reckoned : null;
   const lines = (at: string) => {
-    const zone = region.zones.find((z) => z.hexes.includes(at));
-    const words = journey.notes.filter((n) => n.at === at).map((n) => 'Charted as hex ' + n.reckoned);
+    const zone = region.zones?.find((z) => z.hexes.includes(at));
+    const words = corrections.filter((n) => n.at === at).map((n) => 'Charted as hex ' + n.reckoned);
     if (at === believed) words.push("The party thinks it's here.");
     if (zone) {
       words.push(zone.table?.label ? 'Encounter table · ' + zone.table.label : 'Encounter zone');
@@ -90,12 +91,12 @@ function privateLayer(
     }
     return words;
   };
-  const notes = (at: string) => region.places.find((place) => place.at === at)?.referee_notes;
+  const notes = (at: string) => region.places?.find((place) => place.at === at)?.referee_notes;
   return {
     id: 'journey',
-    draw: (brush) => marks(brush, journey, zones ? region.zones : []),
+    draw: (brush) => marks(brush, journey, zones ? (region.zones ?? []) : []),
     labels: [
-      ...journey.notes.map((n) => ({ at: n.at, text: 'As ' + n.reckoned, rank: 4, tag: true, rubric: true })),
+      ...corrections.map((n) => ({ at: n.at, text: 'As ' + n.reckoned, rank: 4, tag: true, rubric: true })),
       ...(believed ? [{ at: believed, text: 'Believed', rank: 5, tag: true, rubric: true }] : []),
     ],
     sentence: (at) => [...lines(at), notes(at)].filter(Boolean).join(' ') || null,
@@ -156,7 +157,7 @@ export function CountryMap(props: HexMapProps & { stage?: boolean }) {
       movesFrom={map.at}
       layers={layers}
       mapItems={
-        country?.setting.region.zones.length
+        country?.setting.region.zones?.length
           ? [{ type: 'checkbox', label: 'Encounter zones', checked: zones, onCheckedChange: setZones }]
           : []
       }

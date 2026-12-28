@@ -442,7 +442,6 @@ function RoomGenerator({ data }: { data: RefereeData }) {
 export function PartyList({ party }: { party: NpcPartyResponse['party'] }) {
   return (
     <>
-      {' '}
       <table className={styles.table}>
         <thead>
           <tr>

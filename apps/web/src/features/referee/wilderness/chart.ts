@@ -11,10 +11,11 @@ export function refereeChart(
 ): HexChart {
   const { region, towns } = setting;
   const size = { width: region.rows[0]?.length ?? 0, height: region.rows.length };
+  const notes = journey.notes ?? [];
   const known = new Set(chart.hexes.map((hex) => hex.at));
-  for (const note of journey.notes) known.delete(note.reckoned);
-  for (const note of journey.notes) known.add(note.at);
-  const places = new Map(region.places.map((place) => [place.at, place]));
+  for (const note of notes) known.delete(note.reckoned);
+  for (const note of notes) known.add(note.at);
+  const places = new Map((region.places ?? []).map((place) => [place.at, place]));
   const settlements = new Map(towns.map((town) => [town.at, town]));
   const cells = new Map<string, ChartHex>();
   region.rows.forEach((row, y) => {
@@ -45,7 +46,7 @@ export function refereeChart(
         return neighbour !== null && cells.get(neighbour)?.terrain === 'water';
       });
   }
-  for (const { kind, name, path } of region.routes) {
+  for (const { kind, name, path } of region.routes ?? []) {
     path.forEach((at, i) => {
       const directions = HEX_DIRECTIONS.filter((direction) => {
         const next = hexAt(towardSide(at, direction, 2), size);
@@ -63,7 +64,7 @@ export function refereeChart(
             adventure: adventure.name,
             dungeon_id: id,
             name,
-            hollow: !chart.sites.some((knownSite) => knownSite.dungeon_id === id),
+            hollow: !chart.sites?.some((knownSite) => knownSite.dungeon_id === id),
           },
         ]
       : [];
@@ -74,6 +75,6 @@ export function refereeChart(
     name: setting.name,
     hexes: [...cells.values()],
     sites,
-    piles: chart.piles.map((at) => journey.notes.find((note) => note.pile && note.reckoned === at)?.at ?? at),
+    piles: (chart.piles ?? []).map((at) => notes.find((note) => note.pile && note.reckoned === at)?.at ?? at),
   };
 }

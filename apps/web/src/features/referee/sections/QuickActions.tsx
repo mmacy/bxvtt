@@ -532,9 +532,10 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
       return;
     }
     if (where === 'town') {
+      const townId = town || data.adventure?.placement?.town;
       const ok = await run({
         command_type: 'place_party',
-        location: { kind: 'town', ...(town ? { town_id: town } : {}) },
+        location: { kind: 'town', ...(townId ? { town_id: townId } : {}) },
         ...(canEnd && ends ? { ends_expedition: true } : {}),
       });
       if (ok) setEnds(false);

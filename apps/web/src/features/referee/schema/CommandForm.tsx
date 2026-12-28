@@ -77,7 +77,7 @@ function GrantCoinsWarning({ values }: { values: Record<string, unknown> }) {
 }
 
 /**
- * The one problem the schema can't state: `remove_coins` takes coins or a value, and a form that names neither has
+ * The schema can't state which fields a choice needs. For example, `remove_coins` takes coins or a value, and a form that names neither has
  * nothing to send. It is worked out from the values as they are, so a click right after typing sees it.
  */
 function eitherOrErrors(

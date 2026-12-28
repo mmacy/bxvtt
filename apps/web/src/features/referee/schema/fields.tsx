@@ -1051,7 +1051,7 @@ function TakeCoinsEditor(props: FieldEditorProps) {
   );
 }
 
-/** Town, or a dungeon cell picked on the map, with a facing. */
+/** A town, a wilderness hex or a dungeon cell with a facing. */
 function LocationEditor(props: FieldEditorProps) {
   const env = useEnv();
   const values = isRecord(props.value) ? props.value : { kind: 'town' };
