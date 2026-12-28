@@ -203,15 +203,21 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
 
   if (reader.command_type === 'carry_on') {
     const events = visibleEvents(reader, options.lens);
-    const leaving = events.flatMap((e) =>
-      e.event_type === 'member_removed' && e.reason === 'left_behind' ? [e.name] : [],
+    const departures = events.flatMap((e) =>
+      e.event_type === 'member_removed' && e.reason === 'left_behind' ? [e] : [],
     );
-    const returning = events.flatMap((e) => (e.event_type === 'member_added' && e.returned ? [e.name] : []));
-    if (leaving.length && returning.length) {
+    const arrivals = events.flatMap((e) => (e.event_type === 'member_added' && e.returned ? [e] : []));
+    if (departures.length && arrivals.length) {
+      const leaving = departures.map((e) => e.name);
+      const returning = arrivals.map((e) => e.name);
       const text = `${joinList(leaving)} ${leaving.length === 1 ? 'leaves' : 'leave'} the party for good. ${joinList(returning)} ${returning.length === 1 ? 'carries' : 'carry'} on.`;
+      const changes = [...departures, ...arrivals];
       let told = false;
       lines = lines.flatMap((line) => {
-        if (line.eventType !== 'member_removed' && line.eventType !== 'member_added') return [line];
+        const matches = changes.some(
+          (e) => e.event_type === line.eventType && e.character_id === line.actorIds[0],
+        );
+        if (!matches) return [line];
         if (told) return [];
         told = true;
         return [{ ...line, text }];
