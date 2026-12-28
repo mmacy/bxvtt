@@ -16,6 +16,7 @@ import {
   startServer,
   waitFor,
   viewHere,
+  commandFor,
 } from './helpers';
 import { markedAdventure, MARKER } from './no-referee-adventure';
 
@@ -107,7 +108,13 @@ const must = async (user: TestUser, id: string, command: Record<string, unknown>
 /** Does what only the engine's referee commands do, such as killing a character, which no person in the game can. */
 const force = async (id: string, command: Command): Promise<void> => {
   const user = await alice.client.me();
-  const result = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_force');
+  const result = await server.server.ctx.game.command(
+    id,
+    user,
+    'referee',
+    commandFor(server, id, command),
+    'req_force',
+  );
   expect(result.rejections).toEqual([]);
 };
 

@@ -209,7 +209,7 @@ export class TableConnection {
    * battle on a grid. Call it again every 5 seconds while that stays true, because the server drops a notice that nobody
    * renews.
    *
-   * @param activity - The place or the orders, or `null` when the person closed the place or their walk is over.
+   * @param activity - The place or the orders, or `null` when the person closed the place.
    * @param takeOverFrom - The person whom the orders come from, when someone else has them.
    */
   sendActivity(activity: ReportedActivity | null, takeOverFrom?: string): void {
@@ -221,12 +221,22 @@ export class TableConnection {
   }
 
   /**
+   * Says that the person's own walk is over before it arrived, so the others stop seeing it.
+   *
+   * @param walkId - The walk's ID, as its steps have it. A later walk goes on.
+   */
+  endWalk(walkId: string): void {
+    this.send({ type: 'activity', activity: null, walk_id: walkId });
+  }
+
+  /**
    * Stops the walk that someone else is taking the party on.
    *
    * @param userId - The walker, from the list of activities.
+   * @param walkId - The `walk_id` of their walk in that list. Nothing happens when that walk is over.
    */
-  stopWalk(userId: string): void {
-    this.send({ type: 'stop_walk', user_id: userId });
+  stopWalk(userId: string, walkId: string): void {
+    this.send({ type: 'stop_walk', user_id: userId, walk_id: walkId });
   }
 
   /**

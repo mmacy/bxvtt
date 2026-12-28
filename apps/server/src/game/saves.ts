@@ -458,10 +458,10 @@ export class SaveService {
    * @param tableId - The table ID.
    * @param user - The person who restores it. The answer is the game state for their role.
    * @param saveId - The save ID.
-   * @param madeFor - The number of the game, or of the lobby, that the person chose the save in, if the request said.
+   * @param madeFor - The number of the game, or of the lobby, that the person chose the save in.
    * @throws ApiError `revision_conflict` when the table has moved on since.
    */
-  async restore(tableId: string, user: User, saveId: string, madeFor?: number): Promise<GameState> {
+  async restore(tableId: string, user: User, saveId: string, madeFor: number): Promise<GameState> {
     return this.game.lockedOrder(tableId, user.id, madeFor, () => {
       this.game.checkNumber(tableId, madeFor);
       return this.restoreLocked(tableId, user, saveId);

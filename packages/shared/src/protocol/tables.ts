@@ -397,8 +397,13 @@ export type StartAgainRequest = z.infer<typeof StartAgainRequest>;
  * only the rules to change, which the server merges into the table's ruleset. Each key must be a `Ruleset` field
  * and each value one that bxapi's `Ruleset` schema allows, or the server answers 422 `validation_error`. A change
  * of rules applies to the next ability roll and the next game. An ability roll keeps the rules it was made under.
+ *
+ * Turning `auto_resolve` on can resolve the round of the battle that is on, so a request that does needs `game_number`, as
+ * an order does. No other change looks at it.
  */
 export const UpdateTableRequest = z.strictObject({
+  /** The game or the lobby that a change to `auto_resolve: true` is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
   name: displayString(LIMITS.tableName).optional(),
   settings: z
     .strictObject({

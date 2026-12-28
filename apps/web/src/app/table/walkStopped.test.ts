@@ -67,7 +67,7 @@ it('ends the walk that a friend stopped, and names the friend', () => {
   expect(table.getState().walk).toBeNull();
   expect(useActionLine.getState().notice).toBe(`${friend.name} stopped the walk.`);
   // The server ended it, so the browser has nothing to tell.
-  expect(socket.sent).not.toContainEqual({ type: 'activity', activity: null });
+  expect(socket.sent).not.toContainEqual(expect.objectContaining({ type: 'activity' }));
 });
 
 it('leaves the walk alone when the notice is about an earlier one, and tells the server when it ends here', () => {
@@ -82,5 +82,5 @@ it('leaves the walk alone when the notice is about an earlier one, and tells the
   expect(table.getState().walk?.id).toBe(walk.id);
   expect(useActionLine.getState().notice).toBeNull();
   table.getState().endWalk();
-  expect(socket.sent).toContainEqual({ type: 'activity', activity: null });
+  expect(socket.sent).toContainEqual({ type: 'activity', activity: null, walk_id: walk.id });
 });

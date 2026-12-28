@@ -369,8 +369,8 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
             return;
           }
           if (message.type === 'activity')
-            ctx.activities.report(current, message.activity, message.take_over_from);
-          else ctx.activities.stop(current.tableId, current.userId, message.user_id);
+            ctx.activities.report(current, message.activity, message.take_over_from, message.walk_id);
+          else ctx.activities.stop(current.tableId, current.userId, message.user_id, message.walk_id);
           return;
         }
       }

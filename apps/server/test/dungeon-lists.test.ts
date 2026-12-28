@@ -22,6 +22,7 @@ import {
   importSave,
   received,
   startServer,
+  hearing,
 } from './helpers';
 
 const ALL = ['The Long Hall', 'The Sunken Vault', 'The Crypt of Names'];
@@ -94,7 +95,8 @@ describe('a server that starts before bxapi is upgraded', () => {
   it('reads each list again once bxapi is new enough, and names no dungeon that the party has to find', async () => {
     const marsh = await marshText();
     const start = () => startServer({ dataDir, bxapiUrl: bxapi.url }, { 'marsh.json': marsh });
-    const clientOf = ({ url }: TestServer, { token }: TestUser) => new BxvttClient({ baseUrl: url, token });
+    const clientOf = (at: TestServer, { token }: TestUser) =>
+      hearing(at, new BxvttClient({ baseUrl: at.url, token }));
 
     const before = await start();
     const referee = await createUser(before, 'Rhea');

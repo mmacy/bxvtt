@@ -542,7 +542,7 @@ export class BattleService {
     memberId: string,
     declaration: DeclarationBody,
     round: number | undefined,
-    madeFor: number | undefined,
+    madeFor: number,
     requestId: string,
   ): Promise<DeclarationsState> {
     this.ctx.away.ordered(tableId, user.id);
@@ -572,7 +572,7 @@ export class BattleService {
     tableId: string,
     user: User,
     round: number | undefined,
-    madeFor: number | undefined,
+    madeFor: number,
     requestId: string,
   ): Promise<DeclarationsState> {
     if (this.ctx.tables.isRefereed(tableId)) notFound('game', tableId);
@@ -661,7 +661,7 @@ export class BattleService {
     user: User,
     role: Role,
     memberId: string,
-    madeFor: number | undefined,
+    madeFor: number,
   ): Promise<DeclarationsState> {
     this.ctx.away.ordered(tableId, user.id);
     return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
@@ -837,7 +837,7 @@ export class BattleService {
     user: User,
     role: Role,
     fillWithHold: boolean,
-    madeFor: number | undefined,
+    madeFor: number,
     requestId: string,
   ): Promise<ResolveRoundResult> {
     if (fillWithHold && role !== 'referee') {
@@ -859,17 +859,15 @@ export class BattleService {
 
   /**
    * Resolves the round automatically after `auto_resolve` was turned on, when every declarer has declared and
-   * the preview refuses nothing.
+   * the preview refuses nothing. The caller holds the table's lock, and has checked that the referee saw this game.
    *
    * @param tableId - The table ID.
    * @param user - The referee who changed the setting.
    */
-  async maybeAutoResolve(tableId: string, user: User): Promise<void> {
-    await this.game.locked(tableId, async () => {
-      const live = await this.game.current(tableId);
-      if (live === null) return;
-      if (await this.readyToResolve(live)) await this.autoResolveLocked(live, user.id, 'auto-resolve');
-    });
+  async resolveIfReadyLocked(tableId: string, user: User): Promise<void> {
+    const live = await this.game.current(tableId);
+    if (live === null) return;
+    if (await this.readyToResolve(live)) await this.autoResolveLocked(live, user.id, 'auto-resolve');
   }
 
   /**
