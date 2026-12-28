@@ -24,6 +24,11 @@ const CHARTS: Record<string, TravelView> = {
   large: largeMap(),
 };
 
+/** A map's name in the list, such as `Kingsway`. */
+function labelOf(key: string): string {
+  return key === 'large' ? 'Large map' : `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
+}
+
 export function Harness() {
   const query = new URLSearchParams(window.location.search);
   const [name, setName] = useState(query.get('chart') ?? 'barrow');
@@ -36,19 +41,19 @@ export function Harness() {
     <div style={{ display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)', height: '100vh' }}>
       <div style={{ display: 'flex', gap: 8, padding: 8 }}>
         <Select
-          aria-label="Chart"
+          aria-label="Map"
           value={name}
           onValueChange={(value) => {
             setName(value);
             setChosen(null);
           }}
-          options={Object.keys(CHARTS).map((key) => ({ value: key, label: key }))}
+          options={Object.keys(CHARTS).map((key) => ({ value: key, label: labelOf(key) }))}
         />
         <Button size="sm" onClick={() => setNight(!night)}>
           {night ? 'Night' : 'Day'}
         </Button>
         <Button size="sm" onClick={() => setCrossed(((crossed ?? travel.crossed_percent) + 25) % 125)}>
-          Cross
+          Change progress
         </Button>
       </div>
       <HexMap

@@ -255,6 +255,43 @@ describe('the lists of keys and acts', () => {
     expect(await screen.findByRole('dialog', { name: 'Hex 0202 · Hills' })).toBeInTheDocument();
   });
 
+  it('says in the command palette that a blank hex has nothing to inspect', async () => {
+    const { user } = await travel(TRAVEL.barrow);
+    const option = async () => {
+      await user.keyboard('{Control>}k{/Control}');
+      return within(await screen.findByRole('dialog')).getByRole('option', { name: /^Inspect a hex/ });
+    };
+    expect(await option()).not.toHaveAttribute('aria-disabled', 'true');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    act(() => screen.getByRole('application').focus());
+    await user.keyboard('{ArrowDown>3/}');
+    const blank = await option();
+    expect(blank).toHaveAttribute('aria-disabled', 'true');
+    expect(blank).toHaveAccessibleDescription('Unknown hex');
+  });
+
+  it.each([true, false])(
+    "leaves its tools alone behind a hex's details, with a referee: %s",
+    async (referee) => {
+      const { user, store } = await travel(TRAVEL.barrow);
+      if (!referee)
+        act(() => {
+          const { table } = store.getState();
+          if (table !== null) store.setState({ table: { ...table, kind: 'no_referee' } });
+        });
+      act(() => screen.getByRole('application').focus());
+      await user.keyboard('{Enter}');
+      await screen.findByRole('dialog', { name: 'Hex 0202 · Hills' });
+      await user.keyboard('h');
+      expect(useMapBus.getState().tool).toBe('select');
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await user.keyboard('h');
+      expect(useMapBus.getState().tool).toBe('pan');
+    },
+  );
+
   it.each([true, false])('takes H and V for its tools, with a referee: %s', async (referee) => {
     const { user, store } = await travel(TRAVEL.barrow);
     if (!referee)

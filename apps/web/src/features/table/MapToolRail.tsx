@@ -105,6 +105,7 @@ function ToolShortcut({
     keys,
     label,
     group: 'Map',
+    onPage: true,
     run: () => {
       showMap();
       setTool(toggle && useMapBus.getState().tool === id ? 'select' : id);

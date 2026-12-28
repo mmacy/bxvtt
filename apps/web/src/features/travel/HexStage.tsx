@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  somethingInFront,
   useAction,
   useFeed,
   useMapBus,
@@ -13,7 +14,6 @@ import {
 import { HexMap, hexDirectionLabel, type CursorAct, type HexMapControls } from '@/hexmap';
 import { crossedCountry, eventsAt } from './arrival';
 import { useDirection } from './direction';
-import { somethingInFront } from './front';
 
 /** What Enter does on the cursor's hex, for the list of keys. */
 function actLabel(act: CursorAct): string | null {
@@ -60,6 +60,7 @@ function ToolKeys() {
     keys: 'v',
     label: 'Select',
     group: 'Map',
+    onPage: true,
     run: () => setTool('select'),
   });
   useShortcut({
@@ -67,6 +68,7 @@ function ToolKeys() {
     keys: 'h',
     label: 'Pan the map',
     group: 'Map',
+    onPage: true,
     run: () => setTool('pan'),
   });
   // The next map can have no button or key that puts the tool away.
@@ -89,12 +91,15 @@ export function HexStage() {
   const setTool = useMapBus((s) => s.setTool);
   const map = useRef<HexMapControls>(null);
   const { moves, chosen, choose } = useDirection();
-  const [act, setAct] = useState<CursorAct | null>(null);
+  const [cursor, setCursor] = useState<{ act: CursorAct | null; readable: boolean }>({
+    act: null,
+    readable: true,
+  });
   const travel = view?.travel ?? null;
   if (travel === null) return null;
   const traveling = mode === 'traveling';
   // The entry stands for the pan tool's too, which has the same label.
-  const enter = act === null ? null : actLabel(act);
+  const enter = cursor.act === null ? null : actLabel(cursor.act);
   return (
     <>
       <HexMap
@@ -109,7 +114,7 @@ export function HexStage() {
         daytime={view?.daytime !== false}
         panning={tool === 'pan'}
         glides={crossedCountry(eventsAt(feed, session, revision))}
-        onCursorAct={setAct}
+        onCursorAct={(act, readable) => setCursor({ act, readable })}
         controls={map}
       />
       <MapKey id="cursor" label="Move the cursor" display={[['Arrow keys']]} />
@@ -128,6 +133,8 @@ export function HexStage() {
         id="inspect"
         label="Inspect a hex"
         icon="info"
+        disabled={!cursor.readable}
+        disabledReason="Unknown hex"
         run={() => onceClear(() => map.current?.inspect())}
       />
       <MapAct
