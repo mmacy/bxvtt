@@ -1,7 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { EncounterView, MemberView } from '@bxvtt/shared/bxapi';
-import type { DeclarationBody, FeedEntry, GameEntry, GameState } from '@bxvtt/shared/protocol';
+import type {
+  DeclarationBody,
+  FeedEntry,
+  GameEntry,
+  GameState,
+  StartGameRequest,
+} from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, extendContextWithEntryNames } from '@bxvtt/shared/text';
 import {
   buildBeats,
@@ -212,6 +218,12 @@ describe('the battle board plays a round back to the view after it (mmacy/bxvtt#
     await server.close();
   });
 
+  /** Starts a game, and has Alice read it, because only that tells her client that the last one is over. */
+  const start = async (table: string, request: StartGameRequest): Promise<void> => {
+    await referee.client.startGame(table, request);
+    await alice.client.getGame(table);
+  };
+
   /** The feed entry of the newest command. */
   const latest = async (): Promise<GameEntry> => {
     const page = await alice.client.getFeed(tableId);
@@ -226,7 +238,7 @@ describe('the battle board plays a round back to the view after it (mmacy/bxvtt#
     let rankChanges = 0;
     const mismatches: string[] = [];
     for (const seed of SWEEP_SEEDS) {
-      await referee.client.startGame(tableId, {
+      await start(tableId, {
         adventure_id: `sample:${seed % 2 ? 'hall' : 'corridor'}`,
         seed,
       });
@@ -345,7 +357,7 @@ describe('the battle board plays a round back to the view after it (mmacy/bxvtt#
     let spawns = 0;
     let roundsAfter = 0;
     for (const seed of [1, 2, 3]) {
-      await referee.client.startGame(tableId, {
+      await start(tableId, {
         adventure_id: `sample:${seed % 2 ? 'hall' : 'corridor'}`,
         seed,
       });
@@ -431,7 +443,7 @@ describe('the battle board plays a round back to the view after it (mmacy/bxvtt#
     let rounds = 0;
     for (const seed of seeds) {
       if (splits >= enough) break;
-      await referee.client.startGame(table, { adventure_id: `sample:${adventure}`, seed });
+      await start(table, { adventure_id: `sample:${adventure}`, seed });
       await alice.client.sendCommand(table, { command_type: 'enter_dungeon', dungeon_id: 'crypt' });
       await referee.client.sendCommand(table, {
         command_type: 'spawn_monsters',
@@ -493,7 +505,7 @@ describe('the battle board plays a round back to the view after it (mmacy/bxvtt#
     // osrlib 2.18.0 follows a command between rounds that changes the ranks with `party_ranks_changed`, so the board
     // applies the command's events as it applies a round's.
     const mismatches: string[] = [];
-    await referee.client.startGame(tableId, { adventure_id: 'sample:hall', seed: 4 });
+    await start(tableId, { adventure_id: 'sample:hall', seed: 4 });
     await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'crypt' });
     await referee.client.sendCommand(tableId, {
       command_type: 'spawn_monsters',
