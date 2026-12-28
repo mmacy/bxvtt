@@ -50,8 +50,9 @@ export type RefereeTextCounts = z.infer<typeof RefereeTextCounts>;
  * dungeon is unread. A player's copy never has either field.
  *
  * A referee's copy of a `builtin`, `sample`, or `uploaded` adventure also has `referee_text`, the counts of the text
- * its author wrote for the referee. It's missing when the server couldn't read the document, and on a `rolled`
- * adventure, which has only the stocking. A player's copy never has it.
+ * its author wrote for the referee. It's missing while the counts are unknown, because the server hasn't read the
+ * document or couldn't, and that isn't the same as counts of 0. A `rolled` adventure, which has only the stocking, and a
+ * player's copy never have it.
  */
 export const AdventureListing = z.object({
   id: z.string(),

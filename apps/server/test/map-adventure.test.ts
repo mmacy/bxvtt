@@ -169,7 +169,7 @@ describe("a list of adventures while bxapi can't give one built-in's document", 
       table: (await referee.client.listAdventures(tableId)).items,
       own: (await referee.client.listPlayableAdventures()).items,
     });
-    return { server, lists, reads: () => reads };
+    return { server, referee, tableId, lists, reads: () => reads };
   };
   const names = (items: ReadonlyArray<{ id: string; map_name: string | null }>) =>
     Object.fromEntries(items.map((item) => [item.id, item.map_name]));
@@ -191,18 +191,31 @@ describe("a list of adventures while bxapi can't give one built-in's document", 
     }
   });
 
-  it('has every adventure when the document is slow, and reads it once for the map and the counts', async () => {
+  it('has every adventure when the document is slow, with the counts of the others, and reads it once', async () => {
     let release = () => {};
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const { server, lists, reads } = await start((read) => released.then(read));
+    const { server, referee, tableId, lists, reads } = await start((read) => released.then(read));
     try {
+      // An upload whose document the server has to read again, as after a restart.
+      const { id } = await referee.client.uploadAdventure(
+        tableId,
+        JSON.parse(await marshText()) as AdventureDocument,
+      );
+      const { adventures } = server.server.ctx;
+      adventures['facts'].delete(id);
+      adventures['documents'].delete(id);
+      const all = { ...ALL, [id]: 'The Grey Marsh' };
       const started = Date.now();
       const { table } = await lists();
       // Each list waits for the document for two seconds.
       expect(Date.now() - started).toBeLessThan(6_000);
-      expect(names(table)).toEqual(ALL);
+      expect(names(table)).toEqual(all);
+      const counted = (key: string) => table.find((item) => item.id === key)?.referee_text;
+      expect(counted(id)).toBeDefined();
+      expect(counted('sample:marsh')).toBeDefined();
+      expect(counted(BARROW)).toBeUndefined();
       release();
       await expect
         .poll(async () => (await lists()).table.find(({ id }) => id === BARROW))
