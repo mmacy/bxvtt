@@ -77,6 +77,27 @@ export function infoOf<T extends AdventureInfo & { review?: unknown; length?: un
   return info;
 }
 
+/**
+ * The version of the rules by which bxapi made a stored copy of an adventure's info. Since bxapi 0.27.0, the info of an
+ * adventure with a map leaves out each dungeon that the players' chart doesn't show. Raise it when a newer bxapi leaves
+ * more out, and {@link PersonalAdventures.refreshInfo} reads each older copy again.
+ */
+export const INFO_VERSION = 1;
+
+/** The JSON of an adventure's info as a row stores it, with the version of the rules it follows. */
+export function infoToStore(info: AdventureInfo): string {
+  return JSON.stringify({ ...info, info_version: INFO_VERSION });
+}
+
+/**
+ * An adventure's info from its row. A copy from an older bxapi can name a dungeon that the players have to find, so it
+ * has no dungeons until the server has read it again.
+ */
+export function storedInfo(row: Row): AdventureInfo {
+  const { info_version, ...info } = json<AdventureInfo & { info_version?: number }>(row, 'info_json');
+  return info_version === INFO_VERSION ? info : { ...info, dungeons: [] };
+}
+
 /** The path parameters of an adventure route. */
 const AdventureParams = z.object({ tableId: z.string(), adventureId: z.string() });
 /** The path parameters of a table route. */
@@ -533,6 +554,7 @@ export class AdventureCatalog {
    * @param tableId - The table ID.
    */
   async listForReferee(tableId: string): Promise<AdventureListing[]> {
+    await this.ctx.personalAdventures.refreshInfo();
     const samples = await this.samples();
     const listings = await this.list(tableId, samples);
     return Promise.all(listings.map((listing) => this.withCounts(tableId, listing, samples)));
@@ -703,7 +725,7 @@ export class AdventureCatalog {
   private listing(row: Row): AdventureListing {
     const base = {
       id: str(row, 'id'),
-      info: json<AdventureInfo>(row, 'info_json'),
+      info: storedInfo(row),
       uploaded_by: str(row, 'uploaded_by'),
       uploaded_at: str(row, 'uploaded_at'),
     };
@@ -738,6 +760,7 @@ export class AdventureCatalog {
   async listForPlayer(tableId: string): Promise<AdventureListing[]> {
     const game = this.ctx.tables.game(tableId);
     if (game === null) return [];
+    await this.ctx.personalAdventures.refreshInfo();
     const { adventure_id: playedId, adventure_name: playedName } = game.record;
     const personal = this.ctx.personalAdventures.ofGame(tableId);
     const listings: Pick<AdventureListing, 'id' | 'source' | 'info'>[] =
@@ -786,6 +809,7 @@ export class AdventureCatalog {
    * @throws ApiError `not_found` when the table can't play that adventure.
    */
   async resolve(tableId: string, adventureId: string, forceUpload = false): Promise<ResolvedAdventure> {
+    await this.ctx.personalAdventures.refreshInfo();
     if (adventureId.startsWith(SAMPLE_PREFIX)) {
       const name = `${adventureId.slice(SAMPLE_PREFIX.length)}.json`;
       const sample = (await this.samples()).find((candidate) => candidate.fileName === name);
@@ -809,7 +833,7 @@ export class AdventureCatalog {
         sample.fileName,
         sample.hash,
         info.id ?? '',
-        JSON.stringify(info),
+        infoToStore(info),
         now(),
       );
       this.ctx.log.info(
@@ -828,7 +852,7 @@ export class AdventureCatalog {
       tableId,
     );
     if (row === undefined) notFound('adventure', adventureId);
-    return { bxapiId: adventureId, info: json<AdventureInfo>(row, 'info_json') };
+    return { bxapiId: adventureId, info: storedInfo(row) };
   }
 
   /**
@@ -926,7 +950,7 @@ export class AdventureCatalog {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       info.id ?? '',
       tableId,
-      JSON.stringify(infoOf(info)),
+      infoToStore(infoOf(info)),
       user.id,
       now(),
       rolled === null ? 'uploaded' : 'rolled',
@@ -1082,7 +1106,7 @@ export class AdventureCatalog {
         adventureId,
         tableId,
       ) > 0;
-    return { rolled, changed, name: json<AdventureInfo>(row, 'info_json').name };
+    return { rolled, changed, name: storedInfo(row).name };
   }
 
   /**
@@ -1253,7 +1277,7 @@ export class AdventureCatalog {
           fileName: basename(name),
           hash,
           text,
-          info: json<AdventureInfo>(stored, 'info_json'),
+          info: storedInfo(stored),
         });
         continue;
       }

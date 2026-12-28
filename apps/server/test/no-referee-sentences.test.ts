@@ -553,12 +553,18 @@ describe('a refusal that names what it is about', () => {
       ],
     ] as const) {
       const { id } = await gather(adventure_id);
-      const refusal = { code: 'content_invalid', detail: 'The kiln has no floor.', status: 422 };
+      const refusal = {
+        code: 'content_invalid',
+        detail: 'The kiln has no floor.',
+        status: 422,
+        rejections: [{ code: 'session.start.placement_invalid', params: {} }],
+      };
       vi.spyOn(bxapi, 'post').mockRejectedValue(new BxapiProblem(422, refusal, null));
       const problem = await problemOf(alice.client.startGame(id, { adventure_id, seed: SEED }));
       vi.restoreAllMocks();
       expect(problem).toMatchObject({ code: 'content_invalid', reason, detail });
       expect(problem).not.toHaveProperty('engine_detail');
+      expect(problem).not.toHaveProperty('rejections');
     }
   }, 60_000);
 

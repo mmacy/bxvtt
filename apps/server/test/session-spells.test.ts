@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { request } from 'node:http';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { GameState, SpellTemplate, StoredCharacter } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
-import { BXAPI_URL, createTable, createUser, startServer } from './helpers';
+import { BXAPI_URL, createTable, createUser, importSave, startServer } from './helpers';
 
 const FIXTURES = new URL('./fixtures/', import.meta.url);
 
@@ -135,21 +135,7 @@ describe('the spells of a session', () => {
     expect(strip(bodies[0] ?? {})).toEqual(strip(bodies[1] ?? {}));
   });
 
-  it('asks bxapi for a spell that the party brought from another adventure, whose ID has a slash', async () => {
-    const id = `@mines/${'g'.repeat(200)}`;
-    const raw = vi.spyOn(server.server.ctx.bxapi, 'raw');
-    try {
-      const response = await getSpell(server, alice, tableId, id);
-      expect(await response.json()).toMatchObject({ code: 'not_found', resource: 'spell', id });
-      expect(raw.mock.calls.map(([, path]) => path)).toContainEqual(
-        expect.stringMatching(new RegExp(`/rules/spells/${encodeURIComponent(id)}$`)),
-      );
-    } finally {
-      raw.mockRestore();
-    }
-  });
-
-  it('refuses a spell ID of the wrong shape at the boundary', async () => {
+  it('answers for an ID that no spell has, whatever its characters', async () => {
     const response = await getSpell(server, alice, tableId, 'ember dart!');
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({ code: 'not_found', resource: 'spell' });
@@ -217,5 +203,34 @@ describe('the spells of a session', () => {
     ];
     expect(spellBody.code).toBe(eventsBody.code);
     expect(spellBody).not.toMatchObject({ resource: 'spell' });
+  });
+});
+
+describe('the spells that a party brought from another adventure', () => {
+  let server: TestServer;
+
+  beforeAll(async () => {
+    server = await startServer();
+  });
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('serves each one that the player view names, whatever characters its author put in the ID', async () => {
+    const referee = await createUser(server, 'Rhea');
+    const alice = await createUser(server, 'Alice');
+    const tableId = (await createTable(referee, [alice])).id;
+    const document = await readFile(new URL('brought-spells.save.json', FIXTURES), 'utf8');
+    const save = await importSave(server, referee, tableId, document);
+    const { view } = await referee.client.restoreSave(tableId, save);
+    const brought = Object.entries(view.spell_names).filter(([id]) => id.startsWith('@mines/'));
+    expect(brought.map(([id]) => id)).toEqual(['@mines/@glow', '@mines/glow:blue', '@mines/old lantern/ß']);
+    for (const [id, name] of brought) {
+      const response = await getSpell(server, alice, tableId, id);
+      expect(response.status, id).toBe(200);
+      expect(await response.json()).toMatchObject({ id, name });
+    }
+    await fetch(`${BXAPI_URL}/v1/saves/${encodeURIComponent(save)}`, { method: 'DELETE' });
   });
 });

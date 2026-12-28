@@ -1919,6 +1919,31 @@ describe('expeditions and return visits', () => {
     expect(describeEvent(group, ctx).text).toContain('240 feet from where the party formed up.');
   });
 
+  it("tells an older ending with no cause in the game's words, and says the party fell only when it did", () => {
+    const ending = (cause: string | null, message?: string) =>
+      describeEvents(
+        [{ event_type: 'game_over', code: 'session.game_over', visibility: 'player', cause } as never],
+        refCtx,
+        message === undefined ? {} : { messages: [message] },
+      )[0]?.text;
+    expect(ending(null, 'The tide takes the island.')).toBe('The tide takes the island.');
+    expect(ending(null)).toBe('The game is over.');
+    expect(ending('party_fallen', 'The party has fallen.')).toBe('The party has fallen.');
+  });
+
+  it("shows a flight's roll, and leaves the direction to the event that states it", () => {
+    const rolled = {
+      event_type: 'flight_rolled',
+      code: 'encounter.flight.rolled',
+      visibility: 'referee',
+      heading: 4,
+      catch_up: null,
+    };
+    expect(describeEvent(rolled as never, refCtx).text).toBe(
+      'The party rolls 4 on d6 for the direction of its flight.',
+    );
+  });
+
   it('reports an automatic escape without claiming anyone rolled', () => {
     const escape = {
       event_type: 'evasion_rolled',

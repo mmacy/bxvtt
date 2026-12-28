@@ -11,6 +11,7 @@ import { json, num, str, strOrNull } from '../db';
 import { ApiError, notFound, parseBody } from '../errors';
 import type { GameRecord } from '../tables';
 import { personName } from './authority';
+import { dungeonNames } from './labels';
 import { copySeats, rosterFollowsSeats, snapshotSeats } from './seats';
 import type { GameService, LiveGame, SessionParts } from './service';
 
@@ -332,7 +333,7 @@ export class SaveService {
   ): Promise<void> {
     if (!this.ctx.tables.settings(live.tableId).autosave) return;
     const game = this.ctx.tables.game(live.tableId);
-    const label = autosaveLabel(before, live.view, game?.record.dungeon_names ?? {}, events);
+    const label = autosaveLabel(before, live.view, knownDungeons(live.view, game?.record), events);
     if (label === null) return;
     try {
       if (!openedBattle(before, live.view, events)) {
@@ -613,6 +614,11 @@ function placeLabel(view: PlayerView, dungeonNames: Record<string, string>): str
   return `In ${nameInSentence(dungeon)}, level ${location.level_number ?? '?'}`.slice(0, LIMITS.saveLabel);
 }
 
+/** The names of the dungeons that the game started with, and of the ones the party has found since. */
+function knownDungeons(view: PlayerView, record: GameRecord | undefined): Record<string, string> {
+  return { ...record?.dungeon_names, ...dungeonNames(view) };
+}
+
 /**
  * Registers the save routes under `/api/tables/{table_id}/saves`.
  *
@@ -638,7 +644,7 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
       return saves.createLocked(
         live,
         user.id,
-        body.label ?? placeLabel(live.view, ctx.tables.game(tableId)?.record.dungeon_names ?? {}),
+        body.label ?? placeLabel(live.view, knownDungeons(live.view, ctx.tables.game(tableId)?.record)),
         false,
       );
     });

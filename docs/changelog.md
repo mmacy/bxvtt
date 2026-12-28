@@ -22,13 +22,14 @@ bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxap
 - **Return to town (`@bxvtt/server`, `@bxvtt/web`).** When the referee places the party in town, the trip ends and the party earns its experience points. If a trip is still open when the party leaves town, bxvtt ends it first.
 - **Left behind in town (`@bxvtt/shared`, `@bxvtt/web`).** A character whom the party leaves behind waits in town. No screen brings them back.
 - **Purchases (`@bxvtt/shared`).** `item_acquired` lists one ID for each unit bought. `describeEvent` reads `item_quantities` for the totals.
-- **Refused parties (`@bxvtt/server`, `@bxvtt/web`).** When the rules refuse to start a game with a party, you see each reason.
+- **Refused parties (`@bxvtt/server`, `@bxvtt/web`).** When the rules refuse to start a game with a party, you see each reason. A referee also sees each reason when the game service refuses an adventure or a save.
+- **Dungeons on a map (`@bxvtt/server`).** An adventure with a map names only the dungeons on the players' chart. The server reads the dungeon list of each stored adventure again after the upgrade, and lists no dungeons until it has.
 
 ### Added
 
-- **Adventures with a map (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** The server and the story understand travel in the wilderness. bxvtt has no screens for it. While the party travels, the stage says that it's on the road.
+- **Adventures with a map (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** The server and the story understand travel in the wilderness. bxvtt has no screens for it. While the party travels, the stage reads **Wilderness**.
 - **Leaving an adventure (`@bxvtt/shared`).** `GameSummary.result` can be `left`, for a party that left the adventure without winning or losing.
-- **Spells from another adventure (`@bxvtt/server`).** `GET /api/tables/{t}/game/rules/spells/{spell_id}` accepts an ID with an adventure's key in front, such as `@mines/glow`. Encode the slash as `%2F`.
+- **Spells from another adventure (`@bxvtt/server`).** `GET /api/tables/{t}/game/rules/spells/{spell_id}` accepts an ID with an adventure's key in front, such as `@mines/glow`, and any characters an author chose. Encode the whole ID, so the slash is `%2F`.
 - **Winning on return (`adventures/tools`).** The checker plays a quest whose `wins_on` is `"return"` back to town. It fails an adventure that has a map of the wilderness.
 
 ### Fixed

@@ -833,7 +833,12 @@ export function describeEvent(
       visibility,
     };
   }
-  const parts = describeKnown(event as GameEvent, withEventGroup(event, ctx), options.entry ?? [event]);
+  const known = describeKnown(event as GameEvent, withEventGroup(event, ctx), options.entry ?? [event]);
+  // Only the game's own message says how a game ended whose ending states no cause.
+  const parts =
+    event.event_type === 'game_over' && event.cause == null && options.message
+      ? { ...known, text: humanizeMessage(options.message, ctx) }
+      : known;
   const line: EventLine = {
     text: removeDashes(capitalizeFirst(parts.text)),
     category: parts.category,
@@ -3100,10 +3105,10 @@ function describeKnown(
       };
     case 'game_over':
       return {
-        text: 'The party has fallen.',
+        text: event.cause === 'party_fallen' ? 'The party has fallen.' : 'The game is over.',
         category: 'system',
         tone: 'danger',
-        icon: 'skull',
+        icon: event.cause === 'party_fallen' ? 'skull' : 'info',
       };
     case 'dice_rolled':
       return {
@@ -3667,11 +3672,9 @@ function describeKnown(
       };
     case 'flight_rolled':
       return {
-        text: `The roll for flight points ${HEX_DIRECTIONS[event.heading - 1] ?? event.heading}.`,
-        detail:
-          event.catch_up == null
-            ? `Rolled ${event.heading} on d6.`
-            : `Rolled ${event.heading} for direction and ${event.catch_up} for pursuit.`,
+        // The party can turn aside from what the die says, so only the `flight` event names a direction.
+        text: `The party rolls ${event.heading} on d6 for the direction of its flight.`,
+        detail: event.catch_up == null ? undefined : `Rolled ${event.catch_up} on d2 for pursuit.`,
         category: 'referee',
         tone: 'info',
         icon: 'dice',
@@ -3682,9 +3685,6 @@ function describeKnown(
     }
   }
 }
-
-/** The six ways from a hex, in clockwise order from north, as a referee's roll for a flight counts them. */
-const HEX_DIRECTIONS = ['north', 'northeast', 'southeast', 'south', 'southwest', 'northwest'] as const;
 
 /** How the party found its bearings, by the reason the game gives. */
 const BEARINGS: Record<string, string> = {
