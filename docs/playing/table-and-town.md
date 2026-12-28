@@ -7,7 +7,9 @@ sidebar_position: 3
 
 # The table screen and town
 
-When a game begins or a save is restored, the play screen opens for everyone in it. A game with no referee has the same screen without the referee's parts, and [Play alone or with friends](play-with-no-referee.md#the-play-screen) says what differs.
+When a game begins or someone restores a save, the play screen opens for everyone in the game. A game with no referee has the same screen without the referee's parts, and [Play alone or with friends](play-with-no-referee.md#the-play-screen) says what differs.
+
+When someone restores a save, the browser closes questions, menus and forms about the old game. It cancels any press you're holding and drops orders it hasn't sent. You keep your message drafts, unsaved private notes and any character you're creating. Choose again whether to bring that character into the game.
 
 ## Tour the play screen
 
@@ -100,15 +102,15 @@ If the game refuses a character, a banner in the dialog says why, and the dialog
 
 To take a character out of the party, open its sheet and select **Retire** for a living character or **Remove from party** for a dead one. You can retire a character only in town, and you can remove a dead one in town or while exploring. In the dialog, choose who takes the character's belongings. With **No one**, everything the character carries leaves the party with them. A character's retainers leave with them, and the dialog names each one. To keep a retainer after your character dies, select **Play as** followed by their name before you remove the character. When the temple could raise a dead character, the dialog says so. If the game refuses, for example because the character carries an item the adventure needs, a banner says why and you can choose someone to take the belongings and try again. You can retire or remove only the characters in your seats, and you can also remove a dead retainer or companion who followed your orders.
 
-A character who leaves the party stays on the table's roster under **Left the party**, which shows to everyone. In town, its owner can select **Add back** to return it to the party, or **Withdraw** to take it off the roster. A character who rejoins returns as you first created it. A retainer who became a player character isn't on the roster, so they can't rejoin.
+A stored character you retire or remove stays on the table's roster under **Left the party**, which shows to everyone. In town, its owner can select **Add back** to return it to the party, or **Withdraw** to take it off the roster. **Add back** returns the character as you first created them. A retainer who became a player character isn't on the roster, so they can't rejoin.
 
-The referee can also leave a member in town. The **Party** tab then lists the member under **Waiting in town**, and only the referee can bring them back.
+To sit out a trip without losing your character's progress, ask the referee to select **Leave in town** on your sheet. Your character appears under **Waiting in town** in the **Party** tab. Only the referee can select **Bring back**. If the party has fallen, anyone it leaves in town is gone for good.
 
 #### When the party is full
 
 The game limits how many members a party can have, and retainers and companions count. While the party is full, **Add a character**, **Add back**, and **Make an offer** are unavailable, and each gives "The party is full." as the reason. A dead member counts until someone removes them. **Offer a character** still works, because the character waits for the referee.
 
-A referee sees each waiting character with **Add to party** and **Decline**. **Add to party** puts the character at the back of the marching order, in its owner's seat. It is unavailable during an encounter, during a battle, and after the game ends. If the game refuses the character, a banner above the list says why and the character stays in the list so you can try again. A declined or withdrawn character goes back to its owner's list of characters.
+A referee sees each character under **Waiting to join** with **Add to party** and **Decline**. **Add to party** puts the character at the back of the marching order, in its owner's seat. It is unavailable during an encounter, during a battle, and after the game ends. If the game refuses the character, a banner above the list says why and the character stays in the list so you can try again. A declined or withdrawn character goes back to its owner's list of characters.
 
 ## Prepare in town
 
@@ -116,7 +118,13 @@ Between trips into the dungeon, each player buys and equips gear for their chara
 
 ### Come home
 
-When the party returns from the dungeon, everyone arrives on the town square, whatever page they left from. The card at the top of the square, such as **Back in Hollin Ferry**, has up to two parts:
+When you return from the dungeon, the expedition usually ends and the town square opens. Some adventures end in [victory](encounters-and-battle.md#end-of-the-game) when you get home.
+
+If you see **Expedition open**, the referee or whoever acts for the party must select **End the expedition** before the party can set out again. If you earn experience on return, bring back anyone who should share in it before you end the expedition. Spending coin while the expedition is open can reduce the award.
+
+If you see **Fallen**, the party can still try a rescue. See [A fallen party in town](../refereeing/running-the-game.md#a-fallen-party-in-town) or [End an expedition](play-with-no-referee.md#end-an-expedition) for a game with no referee.
+
+The card at the top of the square, such as **Back in Hollin Ferry**, has up to two parts:
 
 - **Experience:** How much came from treasure and from monsters, and what each member gained. A member who gained a level has a badge, such as **Level 2**. Select it to read what the level brought.
 - **Dead on arrival:** Who was dead when the party reached town.
@@ -157,7 +165,7 @@ The town square's picture follows the time of day. By day the sky is blue with a
 
 ![The page of Ostler's store with a Town square button at the top, the characters to shop for with 4 items in Tinks's cart, and the list of items with an Add button each, with Rest and Set out in the bar below](../images/town.webp)
 
-The **Ready for the dungeon?** card starts with who is hurt or has a condition, and **Go to** followed by the temple's name opens its page when the town has a temple. It then checks whether the party has prepared spells (**Spells to prepare**), a light source, a tinder box, rations, and rope. **Go to** followed by the store's name, beside a line, opens the store with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
+The **Ready for the dungeon?** card lists who is hurt or has a condition. It skips anyone you can already see under **Dead on arrival**. If the **Fallen** notice offers the temple, use that button to open it. Otherwise, look for **Go to** followed by the temple's name on the card. The card also checks whether the party has prepared spells (**Spells to prepare**), a light source, a tinder box, rations, and rope. **Go to** followed by the store's name, beside a line, opens the store with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
 
 ### Heal and recover at the temple
 
@@ -228,7 +236,7 @@ The **Employers** card lists each player character with the retainers who work f
 
 ### Settle up with retainers
 
-A retainer earns their share of the treasure when the party returns to town, and the party can't leave again until it settles up. Until then, the town square shows **Settle up before you leave town** with who is owed what, and **Set out** is unavailable. You settle up even when the party owes nothing, because each retainer decides then whether to stay, unless the table turns that rule off.
+A retainer earns their share of the treasure when the expedition ends, and the party can't leave again until it settles up. Until then, the town square shows **Settle up before you leave town** with who is owed what, and **Set out** is unavailable. You settle up even when the party owes nothing, because each retainer decides then whether to stay, unless the table turns that rule off.
 
 1. Select **Settle up** in the banner. The **Settle up** card lists each retainer with what they are owed and what it is for, such as **share of treasure** or **back pay**.
 2. If the party has gems or jewellery to sell, select **Sell treasure first** to open the treasure buyer's page. **Retainers** at the top of that page brings you back, with any bonuses you ticked still there.
