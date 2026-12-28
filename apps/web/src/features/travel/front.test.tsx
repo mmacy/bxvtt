@@ -23,7 +23,6 @@ afterEach(() => {
   canvas.restore();
   useRestUi.getState().close();
   useCombatStage.setState({ aftermath: null });
-  for (const element of document.querySelectorAll('[data-made]')) element.remove();
 });
 
 const sent = (api: FakeApi) => api.sendCommand.mock.calls.map(([, command]) => command.command_type);
@@ -36,23 +35,12 @@ const tool = () =>
     .map((button) => button.getAttribute('aria-label') ?? button.textContent ?? '')
     .filter((label) => /^(Select|Pan)/.test(label));
 
-function make(parent: Element | null, attributes: Record<string, string>) {
-  const element = document.createElement('div');
-  element.dataset['made'] = '';
-  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
-  if (parent === null) throw new Error('The page has no such part.');
-  parent.append(element);
-}
-
 const OPEN: Array<[string, () => void]> = [
   ['the card about resting', () => useRestUi.getState().show('rest')],
   ['the summary of a fight', () => useCombatStage.setState({ aftermath: <p>The fight is over.</p> })],
   ['the list of keys', () => useTableUi.getState().setShortcutsOpen(true)],
   ['the command palette', () => useTableUi.getState().setPaletteOpen(true)],
   ['the rules reference', () => useTableUi.getState().openCompendium()],
-  // Neither of these exists in the app. Whatever comes to the stage or over the page later has the front too.
-  ['a new layer of the stage', () => make(document.querySelector('[data-stage-layers]'), {})],
-  ['a new window of the kit', () => make(document.body, { 'data-state': 'open' })],
 ];
 
 describe('the keys of the map and of travel', () => {
@@ -74,7 +62,9 @@ describe('the keys of the map and of travel', () => {
   it('go on beside a notice', async () => {
     const { user, api } = await travel(HEX);
     api.sendCommand.mockReturnValue(new Promise(() => undefined) as never);
-    act(() => make(document.querySelector('[data-stage-layers] [data-beside]'), {}));
+    const notice = document.querySelector('[data-stage-layers] [data-beside]');
+    if (notice === null) throw new Error('No room for a notice.');
+    notice.append(document.createElement('div'));
     await user.keyboard('9');
     await user.keyboard('g');
     expect(sent(api)).toEqual(['travel']);

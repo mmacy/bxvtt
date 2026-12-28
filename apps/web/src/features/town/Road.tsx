@@ -142,17 +142,13 @@ export function LeaveDialog() {
       button?.focus({ preventScroll: true });
   }, [loading]);
 
-  /**
-   * Why the party can't set out any more once its spells are prepared. The night can bring another caller, and the person
-   * another part at the table, so it reads the table as it is then and not as it was when the button was pressed.
-   */
+  /** Why the party can't set out any more once its spells are prepared, read from the game as it is then. */
   const lateRefusal = (): string | null => {
-    const { game, role, away, longWaits, table: open } = table.getState();
+    const { game } = table.getState();
     const rejections = game?.view.travel?.set_out_rejections ?? [];
     if (rejections.length > 0)
       return describeRejectionsText(rejections.slice(0, 1), ctx, { command: 'set_out' });
-    const now = { ...permissions, game, role, away, longWaits, settings: open?.settings ?? null };
-    return canSendCommand({ ...now, members: open?.members }, onMap ? 'set_out' : 'enter_dungeon').reason;
+    return canSendCommand({ ...permissions, game }, 'set_out').reason;
   };
 
   const go = async () => {
@@ -167,7 +163,7 @@ export function LeaveDialog() {
         tellReason('The party leaves town.');
         return;
       }
-      const late = prepared.ok ? lateRefusal() : null;
+      const late = prepared.ok && onMap ? lateRefusal() : null;
       if (!prepared.ok || late !== null) {
         setError(prepared.ok ? late : prepared.message);
         return;

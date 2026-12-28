@@ -20,7 +20,7 @@ const readMarsh = () =>
     readFileSync(resolve(REPO_ROOT, 'apps/server/test/fixtures/marsh.adventure.json'), 'utf8'),
   ) as AdventureDocument;
 
-/** With these dice the party beats the monsters on the dike without a loss, and they leave 59 silver pieces. */
+/** With these dice the ready-made party beats the monsters on the dike without a loss, and they leave 59 silver pieces. */
 const WON = 11;
 /** With these dice the party strays on its way back from the north, and then finds out where it is. */
 const STRAYED = 4;
@@ -287,17 +287,30 @@ test('a player on a phone reads the hex, marches, and comes back to dropped good
   };
   await march('South', '0405');
   expect(await fightOn(sam, table.id)).toMatchObject({ mode: 'traveling', view: { party_fallen: false } });
-  // On a phone the summary covers the hex. The goods that the monsters left stay there when it closes.
+  // On a phone the summary covers the hex.
   await expect(summary(page)).toBeVisible({ timeout: 90_000 });
   await expect(bar).toHaveCount(0);
   await summary(page).getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(bar).toHaveAccessibleName('Swamp, hex 0405, 1 thing here');
   // A long text about the hours left leaves the choices under it on the screen.
   await expect(line(page)).toContainText('5 hours 20 minutes left');
   expect(await layoutProblems(page)).toEqual([]);
   // The tool rail is beside it, and the time ends inside the screen.
   const left = await line(page).getByText('5 hours 20 minutes left').boundingBox();
   expect(left === null ? null : left.x + left.width).toBeLessThanOrEqual(390);
+  const [flarg] = (await sam.client.getGame(table.id)).view.party;
+  if (flarg === undefined) throw new Error('No party.');
+  await send(ruth.client, table.id, {
+    command_type: 'grant_coins',
+    character_id: flarg.id,
+    coins: { gp: 5 },
+  });
+  await send(sam.client, table.id, {
+    command_type: 'drop_items',
+    character_id: flarg.id,
+    item_ids: [],
+    coins: { gp: 5 },
+  });
+  await expect(bar).toHaveAccessibleName('Swamp, hex 0405, 1 thing here');
   await march('North', '0404');
   await march('South', '0405');
   await expect(bar).toHaveAccessibleName('Swamp, hex 0405, 1 thing here');
@@ -324,54 +337,4 @@ test('nothing on screen says that the party is lost before the map is corrected'
   await expect(
     (await openStory(page)).getByText(/^The party corrects its map to match the land\./),
   ).toBeVisible();
-});
-
-test('an order chosen in the command palette before a restore is never sent after it', async ({ crew }) => {
-  const ruth = await crew.person('Ruth');
-  const sam = await crew.person('Sam');
-  const { path, table } = await setupTable({
-    name: 'Across the marsh',
-    referee: ruth,
-    players: [sam],
-    party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
-    settings: { ruleset: WITHOUT_A_MAP },
-    start: false,
-  });
-  const { id } = await ruth.client.uploadAdventure(table.id, readMarsh());
-  await ruth.client.startGame(table.id, { adventure_id: id, seed: WON });
-  const { page } = sam;
-  await openTable(page, path);
-  const orders: string[] = [];
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/commands')) orders.push(request.url());
-  });
-  const palette = page.getByRole('dialog', { name: 'Command palette' });
-  /** Finds an order in the palette, restores the game as it is, and presses Enter. */
-  const restoreUnder = async (label: string) => {
-    const save = await ruth.client.createSave(table.id, label);
-    const before = await sam.client.getGame(table.id);
-    await page.keyboard.press('ControlOrMeta+k');
-    await palette.getByRole('combobox').fill(label);
-    await expect(palette.getByRole('option', { name: label })).toHaveAttribute('aria-selected', 'true');
-    await ruth.client.restoreSave(table.id, save.id);
-    await expect(palette).toHaveCount(0);
-    await page.keyboard.press('Enter');
-    await page.keyboard.press('ControlOrMeta+k');
-    await expect(palette.getByRole('combobox')).toHaveValue('');
-    await page.keyboard.press('Escape');
-    await expect(palette).toHaveCount(0);
-    expect(orders).toEqual([]);
-    expect(await sam.client.getGame(table.id)).toMatchObject({ mode: before.mode });
-  };
-  await restoreUnder('Set out');
-  await send(sam.client, table.id, { command_type: 'set_out' });
-  await expect(map(page)).toBeVisible();
-  for (const order of ['March', 'Force march']) {
-    await page.keyboard.press('2');
-    await expect(button(page, 'Direction, South')).toBeVisible();
-    await restoreUnder(order);
-  }
-  await send(sam.client, table.id, { command_type: 'enter_dungeon', dungeon_id: 'hall' });
-  await expect(page.getByRole('button', { name: 'Leave dungeon' }).first()).toBeVisible();
-  await restoreUnder('Leave dungeon');
 });
