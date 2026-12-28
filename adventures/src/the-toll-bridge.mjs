@@ -1,12 +1,12 @@
-// The Toll at Crookback Bridge: a short adventure for one session. `node adventures/tools/build.mjs`
-// writes it to adventures/the-toll-bridge.json.
+// The Toll at Crookback Bridge: a short adventure of two to four days, played on the map of the Kingsway.
+// `node adventures/tools/build.mjs` writes it to adventures/the-toll-bridge.json. The map, the towns, and the wandering
+// monsters of the road are in kingsway.mjs.
 import {
   LevelBuilder,
   character,
   coins,
   envelope,
   faction,
-  feature,
   featureUse,
   flagEquals,
   keyedGroup,
@@ -14,13 +14,13 @@ import {
   narrative,
   npc,
   prose,
-  retainers,
   save,
   section,
   trap,
   valuable,
   wanderingTable,
 } from '../tools/lib.mjs';
+import { CROOKBACK, KINGSWAY, WETHERCOTE } from './kingsway.mjs';
 import { named } from './named-monsters.mjs';
 
 const DUNGEON = 'bridge';
@@ -259,7 +259,7 @@ level
     id: 'far_road',
     name: 'The far road',
     description:
-      'Beyond the east gate, the Kingsway runs on into the hills toward the lowland towns. A cart with a broken axle stands at the roadside, long since emptied.',
+      'Beyond the east gate, the Kingsway runs on toward Staddon and the lowlands. A cart with a broken axle stands at the roadside, long since emptied. The party can leave the bridge only by its west end, even on the way to Staddon.',
   })
   .area('L', {
     id: 'ledge',
@@ -473,12 +473,13 @@ const areaEntered = (area_id) => ({
 const payload = {
   name: 'The Toll at Crookback Bridge',
   author: 'Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2 and Claude Opus 5.6.',
-  document_version: '1.0',
+  document_version: '1.1',
   description:
     'Bandits have taken the toll tower on Crookback Bridge, and they charge whatever they like to cross the gorge.',
   hooks: [
-    'Reeve Odo Pell of Wethercote wants the bandits off the bridge and the east portcullis raised, so the carts can run again.',
+    'Reeve Odo Pell of Wethercote wants the bandits off the bridge and the east portcullis raised, so the carts can run again. He pays whoever brings him word that it is done.',
     'Miller Aske refused to pay the toll. The bandits took his strongbox and threw his cart into the river, and he wants the box back.',
+    'Armed men lie in the heather below the Gibbet, and wolves follow them for what they leave. Shepherds go round by the open fell to the north.',
   ],
   party: { min_level: 1, max_level: 2, min_size: 4, max_size: 6 },
   referee_sections: [
@@ -491,14 +492,25 @@ const payload = {
       'running',
       'Running the bridge',
       prose(
-        "The adventure fits in an hour if the party goes straight at the bridge. Let the players learn about the captain's loft from the ledgers in the counting room or from a captured bandit, so that they can plan the hardest fight.",
-        "The reeve's quest ends the adventure the moment Mag Corrie is beaten and the east portcullis is up, whichever comes second. A party that wants the miller's reward has to take the strongbox from Mag's chest before then.",
+        "Let the players learn about the captain's loft from the ledgers in the counting room or from a captured bandit, so that they can plan the hardest fight.",
+        "The adventure ends when the party returns to Wethercote with Mag Corrie beaten and the east portcullis up. If the party returns sooner, the quest stays open and the party can set out again. For the miller's reward, the party must take the strongbox from Mag's chest before that last trip home.",
+        "A visit to Staddon ends the expedition and earns the party its experience, but not the reeve's reward. He pays in Wethercote.",
+      ),
+    ),
+    section(
+      'approach',
+      'The Kingsway',
+      prose(
+        'The bridge is four hexes east of Wethercote by road. Staddon lies one hex farther on. A party in leather or no armour can reach the bridge in a day. Allow a night in camp if anyone wears chainmail or plate. A forced march can get the party to the bridge in a day but costs a day of rest afterwards. Each member needs food for each day out. The party needs a waterskin. Both towns sell food and waterskins.',
+        "Three of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. The detour over the fell in 0402 takes longer, and the party may lose its way.",
+        'The bandits stop carts at the bridge. Travellers on foot can wade the Crook upstream. The party can walk on to Staddon and back without setting foot on the bridge.',
+        'Use two tables for wandering monsters. Check once a day on the toll road (the Gibbet and bridge hexes). The chance of an encounter is 4-in-6. Elsewhere it depends on the terrain. Once Mag is beaten, her bandits leave the road. Wolves and pedlars still use it.',
       ),
     ),
     section(
       'aftermath',
       '',
-      "With the bridge open, carts roll again by evening, and prices in Wethercote fall within the week. If Mag Corrie escapes, she turns up with a new band at another crossing by the spring. The clerk, if the party spares him, offers to keep the reeve's tolls honestly, and does, for a while.",
+      "With the bridge open, the carts at Staddon cross within two days, and prices in Wethercote fall within the week. If Mag Corrie escapes, she turns up with a new band at another crossing by the spring. If the party spares the clerk, he offers to keep the reeve's tolls honestly. He does, for a while.",
     ),
   ],
   roster: [
@@ -551,97 +563,20 @@ const payload = {
       "Caravan guards out of work and drovers' sons who followed Mag to the bridge for an easy living. They are lazy and greedy rather than cruel, and they have no stomach for a fight they might lose.",
     ),
   ],
-  // A short winter day in a deep gorge: play starts before dawn, and the gorge is dark again at four.
+  // Play starts before dawn on a short winter day.
   start_hour: 6,
-  dawn_hour: 7,
-  dusk_hour: 16,
-  town: {
-    name: 'Wethercote',
-    description:
-      'A market village of stone barns and sheep pens at the foot of the Kingsway. Since the bandits took the bridge, no carts have come up from the lowlands, and prices in the market have doubled.',
-    // Each place has a card of its own, so there is no line for it.
-    services: [],
-    offered_services: [
-      {
-        kind: 'outfitter',
-        name: "Hob Tanner's smithy",
-        description:
-          'A forge beside the market, hung with blades and mail. Hob keeps rope, packs, and lamp oil in the lean-to.',
-      },
-      {
-        kind: 'temple',
-        name: 'The wayside shrine of the Shepherd',
-        description:
-          'A stone hut beside the Kingsway, with a crook carved over its door. The shrine heals at a high price.',
-      },
-      {
-        kind: 'treasure_buyer',
-        name: 'Old Nan Colley, gem buyer',
-        description: 'A kitchen table, a lens on a string, and a crock of coin on the shelf above.',
-      },
-      {
-        kind: 'money_changer',
-        name: 'The wool hall',
-        description:
-          "Fleeces wait in the loft for carts that don't come. Below, the tally clerk changes coin at the wool scales.",
-      },
-      {
-        kind: 'hiring_hall',
-        name: "The Drover's Rest",
-        description:
-          'Beds, supper, and a board by the door for work wanted. The landlord charges to chalk a notice on it.',
-      },
-    ],
-    features: [
-      feature({
-        id: 'miller_aske',
-        kind: 'custom',
-        description:
-          "Miller Aske has a seat by the door of the Drover's Rest, and a story for anyone who will listen.",
-        use: featureUse({
-          id: 'hear_story',
-          label: 'Hear the miller out',
-          narrative: {
-            success:
-              '"One gold a head, to cross a bridge I have crossed all my life. I said no," says the miller. "They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade."',
-          },
-        }),
-      }),
-    ],
-    referee_notes: prose(
-      "Reeve Odo Pell runs Wethercote. Miller Aske, whose strongbox the bandits took, drinks every evening at the Drover's Rest and tells anyone who will listen.",
-      'Two people here will go to the bridge for pay: Wilf Garth and Hester Lorne. Both answer the first time the party looks for retainers.',
-      [
-        'What the village knows:',
-        'The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.',
-        'Their captain is a woman called Mag Corrie, who used to guard wool caravans.',
-        'The toll is a gold piece a head, and anyone who argues goes in the river.',
-        'A goat path climbs down from the road to a beach under the west end of the bridge.',
-      ],
-    ),
-    travel_turns: { [DUNGEON]: 1 },
-    healing_prices: { cure_light_wounds: 30, cure_serious_wounds: 120, raise_dead: 2000 },
-    // The fee is for notices at the Drover's Rest.
-    retainers: retainers({
-      applicants_dice: '1d4-1',
-      search_fee_gp: 2,
-      candidates: [
-        {
-          id: 'wilf-garth',
-          name: 'Wilf Garth',
-          class_id: 'normal_human',
-          item_ids: ['club', 'lantern', 'oil_flask', 'oil_flask', 'tinder_box', 'rope'],
-          wage_cp_per_day: 100,
-          treasure_share_pct: 0,
-        },
-        {
-          id: 'hester-lorne',
-          name: 'Hester Lorne',
-          class_id: 'cleric',
-          item_ids: ['chainmail', 'shield', 'mace', 'holy_symbol', 'backpack', 'rations_standard'],
-        },
-      ],
-    }),
+  // On the map the setting's hours apply. These are the same, so the two never disagree.
+  dawn_hour: KINGSWAY.dawn_hour,
+  dusk_hour: KINGSWAY.dusk_hour,
+  // bxapi requires a town here. A placement ignores `travel_turns`, and so does the party once it has a map.
+  town: { ...WETHERCOTE, travel_turns: { [DUNGEON]: 1 } },
+  setting: KINGSWAY,
+  placement: {
+    town: 'wethercote',
+    // The road on the starting map leads there, and the party sees the bridge when it arrives.
+    dungeons: { [DUNGEON]: { at: CROOKBACK.at, charted: false } },
+    // The towns and the wandering tables of the map read these.
+    flags: { 'bridge.captain': 'bridge.captain', 'bridge.portcullis': 'bridge.portcullis' },
   },
   characters: [
     // The toll clerk, if the party buys him. No trigger adds him, because only the referee knows when the deal is made.
@@ -658,9 +593,8 @@ const payload = {
   dungeons: [
     {
       id: DUNGEON,
-      name: 'Crookback Bridge',
-      description:
-        'Crookback Bridge crosses the gorge on three humped arches of black stone, high over a white and roaring river. A squat toll tower stands in the middle of the span, and a gatehouse closes each end.',
+      name: CROOKBACK.name,
+      description: `${CROOKBACK.description} A squat toll tower stands in the middle of the span, and a gatehouse closes each end.`,
       referee_notes: prose(
         'The bridge has two levels. The Deck is open to the sky: the roadway over the bridge, its towers, the road at each end, the ledge under the arch, the river, and the shingle beach. The Pier is the dark inside of the central pier. The iron ladder from the roadway joins them, and so does the passage from the ledge under the arch.',
         "Mag Corrie's band holds five posts: the toll gate at the west end, the bunkroom beside it, the counting room in the toll tower, the captain's loft above it, and the east gatehouse. The wolf in the kennel is theirs too.",
@@ -676,7 +610,7 @@ const payload = {
           referee_notes: prose(
             [
               'What every place on this level shares:',
-              'Light: the sky lights the gorge from dawn at seven to dusk at four. Play starts before dawn, and the party needs its own light at any other hour.',
+              'Light: daylight reaches the gorge from dawn at seven to dusk at four. The party can arrive at any hour and needs its own light from dusk to dawn.',
               'The roadway: cobbled, wide enough for one cart, and walled by a waist-high parapet.',
               'Doors: heavy oak. The east portcullis is down and locked.',
               'The river: fast and deep. If the party goes into it from the ledge, the whole party is swept downstream to the shingle beach.',
@@ -685,7 +619,7 @@ const payload = {
           ),
           wandering: { chance_in_six: 1, interval_turns: 2, table: deckTable },
           guidance:
-            'Play the bandits as lazy and greedy rather than cruel. The players should learn that the clerk is a hedge-wizard only when he casts. Mag is clever and proud. She will bargain for her life, and she will lie. Keep things moving, because the whole adventure should fit in an hour.',
+            'Play the bandits as lazy and greedy rather than cruel. Reveal that the clerk is a hedge-wizard only when he casts a spell. Mag is clever and proud. She lies when she bargains for her life.',
         }),
         pier.build({
           light: 'dark',
@@ -745,6 +679,37 @@ const payload = {
   ],
   spells: [],
   triggers: [
+    // The first group starts far enough away for a fight by range, and the second far enough behind it to come onto the
+    // field later. Nobody is left to lie in wait once Mag Corrie is beaten.
+    {
+      id: 'gibbet_watch',
+      when: { pattern_type: 'hex_entered', at: '0403' },
+      conditions: [flagEquals('bridge.captain', 'beaten', { negate: true })],
+      repeatable: false,
+      consequences: [
+        {
+          command_type: 'spawn_monsters',
+          source: null,
+          template_id: 'bandit',
+          count_fixed: 3,
+          distance_feet: 300,
+          stance: 'attacks',
+        },
+        {
+          command_type: 'spawn_monsters',
+          source: null,
+          template_id: 'normal_wolf',
+          count_fixed: 2,
+          distance_feet: 520,
+          stance: 'attacks',
+        },
+      ],
+      narrative: narrative({
+        fired: 'Three bandits attack from the heather at the Gibbet, with two wolves behind them.',
+        journal:
+          'The heather below the Gibbet shakes. Three men run out, weapons in hand. Far behind them, two wolves rise and follow.',
+      }),
+    },
     {
       id: 'pay_the_toll',
       when: areaEntered('toll_gate'),
@@ -879,7 +844,10 @@ const payload = {
           when: clause({ pattern_type: 'monster_defeated', template_id: 'mag_corrie' }),
           hidden: false,
           reveal_when: null,
-          narrative: narrative({ progress: 'The captain of the bridge has lost her bridge.' }),
+          narrative: narrative({
+            progress:
+              'Mag Corrie has lost the tower. Reeve Pell wants word in Wethercote once the east gate is open.',
+          }),
         },
         {
           id: 'raise_portcullis',
@@ -887,7 +855,24 @@ const payload = {
           when: clause({ pattern_type: 'flag_set', key: 'bridge.portcullis', value: 'raised' }),
           hidden: false,
           reveal_when: null,
-          narrative: narrative({ progress: 'The east portcullis stands open, and the road runs through.' }),
+          narrative: narrative({
+            progress:
+              'The east portcullis stands open. Reeve Pell wants word in Wethercote once Mag Corrie is beaten.',
+          }),
+        },
+        {
+          id: 'bring_word_home',
+          name: 'Bring word to Wethercote',
+          // With no `town_id`, the pattern matches the home town alone.
+          when: clause({ pattern_type: 'town_entered' }, [
+            flagEquals('bridge.captain', 'beaten'),
+            flagEquals('bridge.portcullis', 'raised'),
+          ]),
+          hidden: false,
+          reveal_when: null,
+          narrative: narrative({
+            progress: 'The news goes round the market before the party gets its packs off.',
+          }),
         },
       ],
       rewards: [
@@ -896,13 +881,13 @@ const payload = {
       ],
       completion: 'all',
       concludes_adventure: true,
-      // The open portcullis is the ending, wherever the party stands.
+      // The last objective completes in Wethercote, so the party wins there.
       wins_on: 'completion',
       narrative: narrative({
         offer:
-          'Reeve Odo Pell wants Crookback Bridge back. Drive off the bandits, beat their captain, and raise the east portcullis so the carts can cross.',
+          'Crookback Bridge lies on the Kingsway in the hex beyond the Gibbet. Reeve Odo Pell wants the bandit captain Mag Corrie beaten and the east portcullis raised so the carts can cross. He wants word brought home to Wethercote. The trip there and back takes more than a day. The party needs food and a waterskin.',
         completion:
-          'By evening the first carts are rolling over Crookback Bridge, and the drovers cheer you all the way down to Wethercote. The reeve pays out of his own purse.',
+          "Reeve Pell pays the party out of his own purse. The Drover's Rest stays open all night. Two days later the first carts from Staddon come down the Kingsway with their bells ringing.",
       }),
     },
     {
@@ -927,7 +912,7 @@ const payload = {
       concludes_adventure: false,
       narrative: narrative({
         offer:
-          'Miller Aske promises 50 gp to whoever brings back the strongbox the bandits took as his toll.',
+          'Miller Aske offers 50 gp to whoever finds his stolen strongbox. He says the money is under the strap.',
         completion:
           "Tucked into the strap of the strongbox is a note in the miller's hand: FOR THE FINDER. It is wrapped around fifty gold pieces.",
       }),

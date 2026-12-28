@@ -1,9 +1,8 @@
 /**
  * Walks the party to a place it knows. A walk is a run of ordinary steps through the app's
- * send lane, so bxapi judges each one and counts its time. The walk ends at its place, and sooner when bxapi refuses a
- * step, when a step does more than move the party, when the party enters a room for the first time, when the text of a
- * room or of a thing in it changes, in front of a shut door that the party hasn't been through, and as soon as anyone
- * does anything else. The party stays where the last step left it.
+ * send lane, so bxapi judges each one and counts its time. The party stops at its destination, at an unfamiliar
+ * closed door, in a new or changed room, or when someone else acts. It also stops when bxapi refuses a step or
+ * reports an event that interrupts the walk.
  */
 import type { PlayerView, WalkStep } from '@bxvtt/shared/protocol';
 import { useCallback } from 'react';
@@ -135,13 +134,20 @@ async function run(store: TableStore, walk: OwnWalk, send: Send, mayOpen: () => 
       return;
     }
     const route = findRoute(game.view, walk.goals, routeOptions(store));
-    const next = route?.[0];
+    if (route === null) {
+      useMapFeedback.getState().say('The party knows no way there.');
+      return;
+    }
+    const next = route[0];
     // Each step has to bring the party nearer, so a walk can't go on forever.
-    if (route === null || next === undefined || route.length > most) return;
+    if (next === undefined || route.length > most) return;
     const { direction } = next;
     const opens = next.door !== null;
     if (next.door !== null) {
-      if (!next.door.beenThrough || !mayOpen()) return;
+      if (!next.door.beenThrough || !mayOpen()) {
+        useMapFeedback.getState().say('A closed door bars the way.');
+        return;
+      }
       if (next.door.edge.trap_state === 'sprung') {
         useMapFeedback.getState().say(trappedDoorText(direction));
         return;
@@ -163,7 +169,9 @@ async function run(store: TableStore, walk: OwnWalk, send: Send, mayOpen: () => 
     const { view } = result.result.game;
     revision = result.result.game.revision;
     const known = new Set(here.level.areas.map((area) => area.id));
-    if (!isPlainStep(result.result.events, (id) => known.has(id))) return;
+    // The party can gain fatigue on the way. The story and the party panel still show it.
+    const events = result.result.events.filter((event) => event.code !== 'exploration.fatigue.gained');
+    if (!isPlainStep(events, (id) => known.has(id))) return;
     const now = partyLevel(view);
     const stands = opens ? here.at : next.to;
     if (now === null || now.at[0] !== stands[0] || now.at[1] !== stands[1]) return;

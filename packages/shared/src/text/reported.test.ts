@@ -960,7 +960,7 @@ describe('flags in words (referee confirmations)', () => {
     );
     const toll = extendContextWithReferee(emptyContext(), { adventure: bridge.payload } as never);
     expect(describeEvent(flagSet('bridge.captain', 'beaten'), toll).detail).toMatch(
-      /Checked by the trigger Gate surrenders\./,
+      /Checked by the trigger Gibbet watch, the trigger Gate surrenders, and the quest Open the Kingsway\./,
     );
   });
 });

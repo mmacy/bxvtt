@@ -106,7 +106,7 @@ describe('an open expedition', () => {
       });
     const ready = open(snapshot);
     const checklist = () =>
-      screen.getByRole('heading', { name: 'Ready for the dungeon?' }).closest('section') as HTMLElement;
+      screen.getByRole('heading', { name: 'Health and supplies' }).closest('section') as HTMLElement;
     expect(within(checklist()).getByText('Ready')).toBeInTheDocument();
     ready.unmount();
     game.view.expedition_open = true;

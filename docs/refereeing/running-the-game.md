@@ -37,20 +37,48 @@ To play an adventure alone, start it from the home page with no referee (see [Pl
 
 ## Tour the referee panel
 
-With the **Referee lens** on, select **Referee** (`Alt+4`) in the dock. A persistent status strip at the top shows the party's current location (a keyed room's name with its level under it, or the level's name where the party isn't in a keyed area), mode, game clock, active encounter summary, a button that opens the adventure module (see [Read the adventure module](#read-the-adventure-module)), a button to center the map on the party, and a **Show IDs** toggle that reveals internal entity IDs and `(x, y)` cell coordinates across every tab.
+Turn on the **Referee lens** and select **Referee** (`Alt+4`). The strip at the top shows the party's location, the time and any encounter. From here you can [open the adventure module](#read-the-adventure-module) or turn on **Show IDs** for names the game uses internally and coordinates on the dungeon map.
 
 ![The referee panel open to Quick actions beside the full referee dungeon map](../images/referee.webp)
 
 | Tab | Section title | What you can do |
 | --- | --- | --- |
 | **Now** | **Current location** | Answer what is here right now and act on it: read the current room's text for the players and its **Referee notes**, read what the players are reading on a first arrival (see [Follow the party to a new place](#follow-the-party-to-a-new-place)), inspect its doors, traps, and triggers, read the level's notes and its wandering monster check and table (see [Read a level's notes](#read-a-levels-notes) and [Read a wandering monster table](#read-a-wandering-monster-table)), or manage active encounter monster HP and end the encounter with **End encounter**. In town it shows the town's text, its notes, the adventure's hooks, the people for hire, the companions, and the services (see [Run the town](#run-the-town)). In a rolled dungeon it adds the room's stocking badges. See [Read a rolled dungeon's stocking](#read-a-rolled-dungeons-stocking). |
-| **Act** | **Quick actions** | Open streamlined forms grouped under **Monsters** (moved first during encounters), **Retainers and companions** (see [Run retainers and companions](#run-retainers-and-companions)), **Party**, **Places and time**, and **Dice and records**. The distance you give when you spawn monsters or an NPC party is the farthest they can appear. In a keyed room the game places them no farther away than the room reaches, and elsewhere no farther than the party's longest straight line of sight. The encounter panel shows the distance they appear at. |
+| **Act** | **Quick actions** | Open streamlined forms grouped under **Monsters** (moved first during encounters), **Retainers and companions** (see [Run retainers and companions](#run-retainers-and-companions)), **Party**, **Places and time**, and **Dice and records**. In a dungeon, the distance you give when you spawn monsters or an NPC party is the farthest they can appear. In a keyed room the game places them no farther away than the room reaches, and elsewhere no farther than the party's longest straight line of sight. The encounter panel shows the distance they appear at. |
 | **Quests** | **Quests, flags, gates, and triggers** | Search the adventure's story, activate or complete quests, **Reveal** hidden objectives, **Mark complete** objectives, distribute quest rewards with **Give**, set flags to the values the adventure uses, read and test gates, and **Fire trigger** or **Mark fired** any trigger. See [Run the story](#run-the-story). |
 | **Key** | **Adventure key** | Read every room under its key number, such as "4 Chapel of Saint Corvane", use the find field to list the rooms whose name, text, notes, monsters, or badges match, open each level's block of notes and wandering monsters, see **Party**, **Monsters**/**Cleared**, **Treasure**, **Trap**, and **Unvisited** badges (and, in a rolled dungeon, **Special**, **Lair**, and **Hidden**), center the map on any room, **Place party here**, **Clear room**, **Reveal** a hidden treasure or way, and end a hold or wizard lock on a door. See [Clear a room, reveal a hidden thing, and free a door](#clear-a-room-reveal-a-hidden-thing-and-free-a-door). |
-| **Roll** | **Generators** | Roll stateless **Treasure** (types A-V), **Monsters** (hit points), **Room** stocking, and **NPCs** parties. Rolls stay out of the game until you click **Give coins**, **Give**, **Spawn these**, **Spawn these monsters**, or **Spawn a party like this**, and **Same roll** repeats any result from its seed. |
+| **Roll** | **Generators** | Roll treasure, monster hit points, room contents or an NPC party. You can also [plan a march and roll encounters](#plan-a-march-and-roll-encounters). A roll alone changes nothing in the game. |
 | **Log** | **Referee log** | Inspect the referee events in the game's event log, filtered to **Referee only** or **All events**, by event category (**All categories** by default), or by search text. Each line that has a detail shows it under the line, such as the dice of a roll or the time a journal entry was written. A flag line reads `The flag priory.sluice is now "open".` and doesn't say whether the referee or a trigger set it. Under the line, it lists what can set and what checks the flag, naming at most three parts and counting the rest. |
 | **Notes** | **Private notes** | Write up to 50,000 characters of referee-only notes that save automatically 1.2 seconds after you stop typing (or immediately on `Ctrl+Enter` / `Cmd+Enter`) and persist with the table across games. |
 | **All** | **All commands** | Search and submit schema-driven forms for every `bxapi` referee command, sorted with currently legal commands first. |
+
+## Run a journey
+
+Use the [same travel controls as the players](../playing/wilderness-travel.md#march) to march. Turn on the **Referee lens** to see the whole country. Faint hexes lie off the party's chart. A hollow arch marks an entrance the party hasn't charted. If the map has encounter zones, open **Map** and turn on **Encounter zones**. Inspect a hex in a zone for the encounter chance, table name and any referee notes.
+
+When the party loses its way, open **Now** and look under **Travel** for **Lost**. The solid marker shows the party's true position. If the party thinks it's elsewhere, a hollow marker shows where. Choose a direction from that marker. A tag such as **As 0703** shows the number the party wrote on its chart. Turn the lens off to see the players' chart.
+
+**Travel** also shows the time the party has marched, any turn off course, the foraging rolls due and the time of the next encounter check when the game sets one.
+
+To correct the chart without moving the party, [place the party](#teleport-the-party) on its true hex.
+
+### Run a fight on a hex
+
+Choose **Act** and **Add monsters**. Choose a monster, enter a count or dice and set the distance in feet. Select **Add monsters**.
+
+If your table fights **On a grid**, you can [set the battlefield](#set-the-battlefield) while the groups are still at long range. See [Fight on a hex](../playing/encounters-and-battle.md#fight-on-a-hex) for what the players see.
+
+### Plan a march and roll encounters
+
+Open **Roll** before the party sets out or during the journey.
+
+- **March planner** shows how long the party needs to leave a hex. Choose the terrain and enter the slowest member's rate in feet. Set **Marching for** to see how far the party gets in that many hours.
+- **Wilderness roll** covers losing direction, foraging, the hour and result of an encounter check, encounter distance, evasion, catching up and the direction roll for flight. For evasion, enter the numbers and rates of both sides and mark who is surprised.
+- **Wandering monsters** lets you roll by terrain, dungeon level or the table for the party's hex. Choose **Show table** to read the entries. After a roll, **Add monsters** fills in the monster and its number appearing. For a leader with followers, **Roll the party** lists the members and their treasure.
+
+![The march planner shows that a party with a rate of 60 feet takes 6 hours to cross a forest hex and covers 67% in 4 hours](../images/march-planner.webp)
+
+![The wandering monster table for this hex's zone gives 1d3 brigands, with Add monsters below the result](../images/wandering.webp)
 
 ## Read the adventure module
 
@@ -328,13 +356,20 @@ When the companion is confused and doesn't make the round's saving throw, the ga
 
 ### Set the battlefield
 
-The game builds the battlefield from the dungeon map. To fight on a different one, such as a cave or a room that the map doesn't draw, use the **Set the battlefield** command. There is no battlefield editor. Open **All** (**All commands**) in the **Referee** tab, find **Set the battlefield**, fill in the form, and submit it:
+In a dungeon the game draws the field from the dungeon map. On a hex the party fights on open ground. With **Battles** set to **On a grid**, you can supply a different field.
+
+- Outdoors, open **Act** and select **Set** beside **Battlefield** during an encounter or a fight by range.
+- In a dungeon, open **All** and choose **Set the battlefield** during the encounter.
+
+Fill in the form and select **Set battlefield**.
 
 - **Battlefield:** The map to fight on. Give its **Width** and **Height** in squares, the **Northwest corner**, the **Solid squares** that nobody can enter or see through, such as pillars, the **Walls** (the edges between squares that block movement and sight), and the **Exits** (the edges a combatant crosses to leave the battle).
 - **Party's square:** The square the party forms up around, facing the monsters.
 - **Monsters' square:** The square the monsters gather around.
 
-Send it during the encounter or before the first round. Once the first round is declared, the game refuses it with "A round on the grid has begun." A square outside the battlefield or on solid rock is refused too. A battlefield you supply has no doors.
+![The referee sets a field 20 squares wide and 12 high and chooses starting squares for the party and the monsters](../images/set-battlefield.webp)
+
+You can replace the field until the first round on the grid begins, including a surprise round. The game places the combatants again. Groups still approaching stay at their current distance. A field you supply has no doors. Only the exits you list lead out. A day of flight clears the field.
 
 ## Handle common table situations
 
@@ -390,7 +425,11 @@ You can act for anyone in the party. [Run retainers and companions](#run-retaine
 
 ### Teleport the party
 
-**Place the party** (in **Act**, or **Place party here** in **Key** or in the referee map's menu) moves the party without a walk, and no game time passes. You can place the party in town and while it explores, but not during an encounter or a battle.
+Open **Act** and select **Place the party**. No game time passes. You can place the party in town, in a dungeon or on the road while no encounter or battle is in progress.
+
+- For a hex, choose **Hex**. Enter its four digits or select **Pick on map** and choose dry land. Select **Place party**. On the wilderness map you can also right-click a hex or press `Shift+F10` and choose **Place party here**.
+- For a town, choose **Town**. If the map has several towns, choose one by name.
+- For a dungeon room, you can also use **Place party here** in **Key** or on the referee map.
 
 What happens on arrival depends on where the party was:
 
@@ -430,7 +469,7 @@ As a referee, you can restore saves from three places:
 2. On the end screen, select **Restore** beside one of the three most recent saves. Select **All** followed by the number of saves, such as **All 12 saves**, to browse older ones.
 3. In the lobby, select **Continue from a save** under **Start game**.
 
-The restored game opens for everyone, even if another referee still sees the error from a game that won't load. **Set out** lists the dungeons in the saved adventure. The browser closes [choices about the previous game](../playing/table-and-town.md).
+The restored game opens for everyone, even if another referee still sees the error from a game that won't load. **Set out** uses the saved adventure. It opens the road on a wilderness map or offers the saved adventure’s dungeons when there’s no map. The browser closes [choices about the previous game](../playing/table-and-town.md).
 
 If a restore fails, read the reason under **Couldn't restore the save** above the list. If the game service gives more detail, select **Full message** to read it.
 

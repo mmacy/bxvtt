@@ -341,6 +341,7 @@ function LossChoices() {
   const secondary = lookup?.status === 'ready' || lookup?.looking;
   const [starting, setStarting] = useState(false);
   if (table === null) return null;
+  const name = table.campaign?.lasting && table.game ? table.game.adventure_name : table.name;
   const next = table.next_game ?? null;
   const joinable = next !== null && next.user_id !== me;
 
@@ -372,7 +373,7 @@ function LossChoices() {
             </Button>
           }
         >
-          {`${personAt(table, next.user_id)} ${lookup ? 'starts' : 'started'} ${table.name} again.`}
+          {`${personAt(table, next.user_id)} ${lookup ? 'starts' : 'started'} ${name} again.`}
         </Banner>
       )}
       <div className={secondary ? [styles.endActions, campaignStyles.victory].join(' ') : styles.endActions}>

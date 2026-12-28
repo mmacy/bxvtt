@@ -7,8 +7,9 @@ import type { BxvttClient } from '@bxvtt/shared/client';
 import type { Page } from '@playwright/test';
 import { SCREENS_DIR } from './support/env';
 import { expect, test, type Crew } from './support/fixtures';
+import { tollWithoutMap } from './support/game';
 import { battleBoard, declarationRow, declareSuggested, declaring } from './support/combat';
-import { ADVENTURES, enterDungeon, openTable, send, setupTable, openStory } from './support/table';
+import { enterDungeon, openTable, send, setupTable, openStory } from './support/table';
 import { restCard } from './support/map';
 
 /** Ruth referees, and Sam plays Flarg (a fighter) and Mazpar (a magic-user who knows Sleep). */
@@ -19,7 +20,7 @@ async function setup(crew: Crew) {
     name: 'First spell',
     referee: ruth,
     players: [sam],
-    adventure: ADVENTURES.toll,
+    adventure: tollWithoutMap(),
     party: [
       { owner: sam, name: 'Flarg', classId: 'fighter' },
       { owner: sam, name: 'Mazpar', classId: 'magic_user' },

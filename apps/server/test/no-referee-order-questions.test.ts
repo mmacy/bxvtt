@@ -71,7 +71,7 @@ interface Game {
 }
 
 beforeAll(async () => {
-  const toll = await readFile(new URL('../../../adventures/the-toll-bridge.json', import.meta.url), 'utf8');
+  const toll = await readFile(new URL('./fixtures/toll-without-map.adventure.json', import.meta.url), 'utf8');
   server = await startServer({ clock, quotas: { tablesPerUser: 10_000 } }, { 'toll.json': toll });
   alice = await createUser(server, 'Alice');
   bob = await createUser(server, 'Bob');

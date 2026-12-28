@@ -7,8 +7,9 @@
 import type { Page } from '@playwright/test';
 import type { Actor, Crew } from './support/fixtures';
 import { expect, test } from './support/fixtures';
+import { tollWithoutMap } from './support/game';
 import { choose, openRefereeSection } from './support/referee';
-import { ADVENTURES, enterDungeon, openTable, send, setupTable, waitForGame } from './support/table';
+import { enterDungeon, openTable, send, setupTable, waitForGame } from './support/table';
 
 /** What only a referee may receive about a retainer or a companion. */
 const SECRETS = [
@@ -39,7 +40,7 @@ async function wethercote(crew: Crew, playersControl = false) {
       { owner: sam, name: 'Brenna', classId: 'fighter' },
       { owner: sam, name: 'Wren', classId: 'thief' },
     ],
-    adventure: ADVENTURES.toll,
+    adventure: tollWithoutMap(),
     seed: 3,
     ...(playersControl ? { settings: { ruleset: { companion_control: 'player' as const } } } : {}),
   });

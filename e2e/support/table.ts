@@ -3,7 +3,13 @@
  * test through the interface. Every character uses a fixed seed.
  */
 import type { BxvttClient } from '@bxvtt/shared/client';
-import type { Command, GameState, StoredCharacter, UpdateTableRequest } from '@bxvtt/shared/protocol';
+import type {
+  AdventureDocument,
+  Command,
+  GameState,
+  StoredCharacter,
+  UpdateTableRequest,
+} from '@bxvtt/shared/protocol';
 import { RefereeTableDetail } from '@bxvtt/shared/protocol';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { Actor } from './fixtures';
@@ -104,7 +110,8 @@ export interface TableSetup {
   players?: Actor[];
   /** The party in marching order. */
   party?: MemberSpec[];
-  adventure?: string;
+  /** An ID from {@link ADVENTURES}, or a document for the referee to upload. Defaults to The Drowned Bell. */
+  adventure?: string | AdventureDocument;
   /** Start the game. Defaults to `true` when the party isn't empty. */
   start?: boolean;
   /** The session seed. Defaults to 1981, so every game's dice repeat. */
@@ -146,9 +153,14 @@ export async function setupTable(setup: TableSetup): Promise<SetupResult> {
     await member.owner.client.addToRoster(created.id, character.id);
   }
   const start = setup.start ?? party.length > 0;
+  const adventure = setup.adventure ?? ADVENTURES.bell;
+  const adventure_id =
+    typeof adventure === 'string'
+      ? adventure
+      : (await referee.client.uploadAdventure(created.id, adventure)).id;
   const game = start
     ? await referee.client.startGame(created.id, {
-        adventure_id: setup.adventure ?? ADVENTURES.bell,
+        adventure_id,
         seed: setup.seed ?? 1981,
       })
     : null;

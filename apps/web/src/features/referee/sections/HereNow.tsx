@@ -4,6 +4,7 @@
  * table. On a first arrival the texts the players are reading come first, and the dungeon's notes sit above the
  * level block. In town it is the town's text, its notes, the hooks, the people, and the places.
  */
+import { Travel } from '../wilderness/Travel';
 import { levelLabel } from '@bxvtt/shared/text';
 import { arrivalPlaces, useArrival } from '@/app';
 import { ArrivalSheet, Badge, Banner, EmptyState, Icon, SectionLabel, Skeleton } from '@/ui';
@@ -191,12 +192,14 @@ export function HereNow({ data }: { data: RefereeData }) {
   if (!adventure) return <Skeleton lines={6} />;
 
   const encounter = state.encounter;
+  const travel = state.journey && <Travel journey={state.journey} />;
 
   if (place.kind === 'town') {
-    const town = adventure.town;
+    const town = adventure.setting?.towns.find((t) => t.id === state.journey?.town)?.town ?? adventure.town;
     // The status strip names the town and says the party is in it, so Now starts with the town's text.
     return (
       <div className={styles.section}>
+        {travel}
         {encounter && <EncounterNow encounter={encounter} state={state} adventure={adventure} ctx={ctx} />}
         <TownSlip text={town.description} />
         {/* A save made before towns had notes can lack them. */}
@@ -213,6 +216,7 @@ export function HereNow({ data }: { data: RefereeData }) {
   if (place.kind === 'wilderness') {
     return (
       <div className={styles.section}>
+        {travel}
         {encounter && <EncounterNow encounter={encounter} state={state} adventure={adventure} ctx={ctx} />}
         <Companions data={data} />
       </div>
@@ -236,6 +240,7 @@ export function HereNow({ data }: { data: RefereeData }) {
         </section>
       )}
 
+      {travel}
       {!area && <p className={styles.secondaryLine}>The party isn&apos;t in a keyed area.</p>}
 
       <ArrivalNow closeBelow={(area?.description ?? '').trim() !== ''} />

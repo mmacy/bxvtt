@@ -96,9 +96,7 @@ export const BELL_MARKERS = [
  * Text from The Toll at Crookback Bridge's referee sections. Every other piece of the Toll's text for the referee is a
  * `referee_notes` string in `SAMPLE_REFEREE_NOTES`.
  */
-export const TOLL_MARKERS = [
-  "A party that wants the miller's reward has to take the strongbox from Mag's chest",
-];
+export const TOLL_MARKERS = ["For the miller's reward, the party must take the strongbox from Mag's chest"];
 
 /** The sample adventure documents the server offers every table. */
 const SAMPLE_ADVENTURES = ['the-drowned-bell.json', 'the-toll-bridge.json'];
