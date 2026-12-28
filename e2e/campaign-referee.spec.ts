@@ -381,7 +381,8 @@ test('the party keeps its place in the Vale, except in a separate game from an o
     await menu(page, 'Leave adventure');
     await expect(page.getByRole('alertdialog')).not.toContainText(/chart|place on the map/);
     await confirm(page, 'Go on');
-    await expect(page.getByText('The Vale', { exact: true })).toBeVisible();
+    const rules = page.getByRole('region', { name: 'Rules of play' });
+    await expect(rules.getByText('The Vale', { exact: true })).toBeVisible();
     await expect(page.getByText(road ? /Wilderness, hex 0404/ : /Alder/).first()).toBeVisible();
     if (road) continue;
     await begin(page, 'Across the Marsh', true);
