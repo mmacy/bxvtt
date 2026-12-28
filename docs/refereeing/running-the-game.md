@@ -29,7 +29,7 @@ Your top bar includes a **Referee lens** switch (`Shift+L`).
 
 A game that starts on a dungeon added unread starts your lens off once. See [Add a dungeon unread](lobby-and-setup.md#add-a-dungeon-unread).
 
-Turning the lens off changes only what your browser renders; the server still treats your account as a referee, and your seat and round-resolution permissions remain active.
+With the lens off, you still have your seats and can resolve rounds. Turn the lens on to give referee commands, including **Leave in town**, **Bring back** and **Place in town**.
 
 ### Play solo
 
@@ -73,7 +73,7 @@ The module's pages follow the adventure's order:
 
 A page with no text is left out of the module, but each dungeon keeps its page so that its levels have a place in the contents. The contents list every page, with the levels under their dungeon and each level's number of rooms after its name, and the names under **NPCs and factions** and **Companions** while that page is open. The contents sit beside the page when the module is at least 656 pixels wide, and on a narrower module they open from the **Contents** button. Each page ends with links to the previous and next page.
 
-**Back** (`Alt+Left`) and **Forward** (`Alt+Right`) move through the pages you opened since you opened the module. During play the module remembers the page you were reading and how far down it, for each table in this browser, so it opens there again, even after a reload. A game of another adventure opens at the overview.
+**Back** (`Alt+Left`) and **Forward** (`Alt+Right`) move through pages you've opened since you opened the module. Your browser saves your last page and how far you scrolled at this table. If you restore a save with the module open, it returns to that place if it belongs to the restored adventure. Otherwise it opens at the overview.
 
 ### Find in the adventure module
 
@@ -194,7 +194,7 @@ In a dungeon rolled with **Roll a dungeon**, the game states what the dice put i
 - **Lair:** The level's lair.
 - **Hidden:** A room whose only way in is a secret door.
 
-**Key** shows the badges in each room's row and the dungeon's setting above the levels, such as "Setting: Temple". The find field in **Key** matches the words **Special**, **Lair**, and **Hidden**, as it matches every badge in a row, and a trap room's example trap. A trap room's example trap also shows with its trap control, as [Change a trap's state](#change-a-traps-state) describes. **Now** shows the same badges for the room the party is in. The badges work the same for a dungeon you added unread, because the server stores the stocking for referees. Players never receive it. A game restored from a save shows the stocking of the adventure it started on, and a save made before this release restores with no stocking badges. See [Roll a dungeon](lobby-and-setup.md#roll-a-dungeon) for how to roll and read one.
+**Key** shows the badges in each room's row and the dungeon's setting above the levels, such as "Setting: Temple". The find field in **Key** matches the words **Special**, **Lair**, and **Hidden**, as it matches every badge in a row, and a trap room's example trap. A trap room's example trap also shows with its trap control, as [Change a trap's state](#change-a-traps-state) describes. **Now** shows the same badges for the room the party is in. The badges work the same for a dungeon you added unread, because the server stores the stocking for referees. Players never receive it. When you restore a save, you see the stocking for the saved adventure. An older save that doesn't identify the adventure shows no stocking badges. See [Roll a dungeon](lobby-and-setup.md#roll-a-dungeon) for how to roll and read one.
 
 ## Change a trap's state
 
@@ -353,11 +353,11 @@ The encounter closes for everyone. Unless the party fought a battle in the encou
 
 ### Award quest rewards, treasure, or experience
 
-Completing a quest in `bxapi` never transfers items, coins, or XP automatically. When the party fulfills a quest:
+When the game completes a quest, it gives the rewards automatically. To complete a quest yourself, open **Quests** and expand the quest. Check whether the party wins on completion or needs to get back to town.
 
-1. Open **Quests** (**Quests, flags, gates, and triggers**) and expand the quest.
-2. Mark objectives or select **Complete quest** if an automatic trigger has not already done so.
-3. Choose the recipient beside each listed reward and select **Give**.
+1. Under **Rewards**, check who receives each reward. Where the row offers a choice, select the recipient.
+2. Select **Give** for each reward.
+3. Select **Complete quest**. This marks the quest complete without giving any rewards.
 
 When the party can no longer do what a quest asks, expand the quest and select **Fail quest**. The dialog asks first, because nothing brings a failed quest back. The players read the adventure's text about the failure, and the quest moves to **Failed** in their Journal. A quest can also fail by the adventure's own rule, which **Fails when** states under the objectives. Placing the party in an area counts as entering it, so a quest with that rule fails at once.
 
@@ -373,11 +373,11 @@ To bring in one of your own characters, select **Add a character** under the mar
 
 To take a member out of the party, open the member's sheet and select **Retire** for a living member or **Remove from party** for a dead one. Choose who takes the member's belongings, or **No one**. The member's retainers leave with them, and the dialog names each one. You can do this for any member, in town and while exploring. A player can retire their own living characters in town, and remove their own dead characters in town or while exploring. The game never removes the last member who is still standing, so add a replacement first.
 
-A character who left the party stays on the roster under **Left the party**, with **Add back** and **Remove**. **Add back** puts the character at the back of the marching order again, in its owner's seat. In town, the owner can add it back too.
+A stored character you retire or remove stays on the roster under **Left the party**, with **Add back** and **Remove**. **Add back** puts the character at the back of the marching order again, in its owner's seat. In town, the owner can add it back too.
 
-To leave a member in town and bring them back later as they are, turn on the referee lens, open the member's sheet in town, and select **Leave in town**. The member waits with their belongings, except items the adventure still needs, and everyone sees them in the **Party** tab under **Waiting in town**. In town, select **Bring back** followed by their name to add them again, with the same player. A member who waits when the expedition ends gets no experience from it. A member whom a fallen party leaves in town is gone for good.
+To let a member sit out a trip, turn on the referee lens, open their sheet in town and select **Leave in town**. They wait with their belongings except for items the adventure still needs. In the **Party** tab, find their name under **Waiting in town** and select **Bring back** while the party is in town. They return with the same player. If you award experience on return, anyone still waiting when the expedition ends gets no share. Anyone a fallen party leaves in town is gone for good.
 
-While the party has as many members as the game allows, every button that adds one is unavailable and says "The party is full." That includes **Add companion** and a quest reward that brings a companion. A dead member counts until someone removes them.
+A dead member counts toward the party limit until someone removes them. A companion due to join after an encounter already takes a place. When the party is full, **Add companion** and rewards that would add another member say "The party is full."
 
 ### Control retainers and companions
 
@@ -395,7 +395,7 @@ You can act for anyone in the party. [Run retainers and companions](#run-retaine
 What happens on arrival depends on where the party was:
 
 - **Outside the area, such as in another room, on another level, or in town:** Triggers for entering the area fire, and so do triggers for entering the level or the dungeon when the party crosses into it. Quests start or fail, and their objectives are revealed or completed. The room's monsters, its trap, and treasure that the game rolls for the room wait until the party moves inside the room. To bring the monsters in sooner, select **Spawn** followed by their name in the panel in **Act** or **Key**. The room keeps its own monsters until you clear it, so select **Clear room** after the fight, or the party meets them again.
-- **From an expedition to town:** The expedition stays open unless you select **End the expedition** in the form. While it's open, the survivors have no experience from it and the party can't set out. You, or whoever acts for the party, can end it later with **End the expedition** on the town page.
+- **From an expedition to town:** Select **End the expedition** to settle the trip on arrival. Otherwise the expedition stays open and the party can't set out again. You or whoever acts for the party can select **End the expedition** later in town. If you award experience on return, spending coin before the expedition ends can reduce the award.
 - **In the same area:** Nothing happens on arrival, and the panel in **Act** and **Key** offers the monsters, each trigger, and each quest step for you to run.
 
 ### Cover for an absent player
@@ -426,17 +426,21 @@ Any table member can create a manual save (`Ctrl+S` / `Cmd+S`, or **Saves** in t
 
 As a referee, you can restore saves from three places:
 
-1. **Mid-game (**Table menu** > **Saves**):** Select **Restore** on any save. Leave **Save current game first** checked so bxvtt creates a backup save of the current moment before switching sessions.
-2. **End screen (`Victory` or `The party has fallen`):** Select **Restore** beside one of the 3 most recent saves (or select **All** followed by the number of saves, such as **All 12 saves**, to browse older ones).
-3. **Lobby (`Continue from a save`):** Select **Continue from a save** under **Start game** when resuming between sessions.
+1. During play, open **Saves** in the **Table menu**. Select **Restore** beside a save. Leave **Save current game first** checked to save this moment before you restore.
+2. On the end screen, select **Restore** beside one of the three most recent saves. Select **All** followed by the number of saves, such as **All 12 saves**, to browse older ones.
+3. In the lobby, select **Continue from a save** under **Start game**.
 
-When the game service refuses a save, a banner titled **Couldn't restore the save** appears above the list of saves. It tells you to restore another save or ask the server host to check that the game service is up to date, and **Full message** shows the game service's own message.
+The restored game opens for everyone, even if another referee still sees the error from a game that won't load. **Set out** lists the dungeons in the saved adventure. The browser closes [choices about the previous game](../playing/table-and-town.md).
+
+If a restore fails, read the reason under **Couldn't restore the save** above the list. If the game service gives more detail, select **Full message** to read it.
 
 Open the **More actions for** menu on any save row to **Rename**, **Export save** (downloads a `.bxsave.json` document, referee only), or **Delete**.
 
 ### A fallen party in town
 
-If you place a fallen party in town, the game goes on. The town page says **Fallen**, and the party can't win until one of the dead stands again. Raise a member with the temple or a command of yours, restore a save from **View saves**, or select **End the game** to end it for everyone. On the screen that ends a lost game, **Place in town** puts the party in town in the same way.
+After a loss, turn on the referee lens and select **Place in town** on the end screen to try a rescue. While the town page says **Fallen**, adding a character won't let the party set out. Until one of the fallen stands again, the party can't bring back a waiting member, end the expedition or win.
+
+The notice offers the temple when the party can pay to raise someone. You can also use a referee command to help a fallen member or select **View saves** to restore an earlier game. With the lens on, **End the game** gives up the rescue for everyone and costs the party any experience still due for the expedition.
 
 ### Returning to the lobby resets roster characters
 

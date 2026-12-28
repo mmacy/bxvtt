@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { classLabel } from '@bxvtt/shared/text';
 import type { Ruleset } from '@bxvtt/shared/bxapi';
@@ -1073,10 +1073,6 @@ export class TableStore {
   }
 }
 
-/** Whether a change of a table turns `auto_resolve` on, which can resolve the round that is on. */
-const turnsAutoResolveOn = ({ body }: FastifyRequest): boolean =>
-  (body as { settings?: { auto_resolve?: unknown } | null } | null)?.settings?.auto_resolve === true;
-
 /**
  * Registers the table routes: tables, invites, membership, and the lobby roster.
  *
@@ -1212,7 +1208,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     return tables.detailFor(tableId, user.id);
   });
 
-  app.patch('/api/tables/:tableId', { config: { order: turnsAutoResolveOn } }, async (request) => {
+  app.patch('/api/tables/:tableId', async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     checkMayManage(ctx, tableId, user, 'change_rules');

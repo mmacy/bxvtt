@@ -168,7 +168,7 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | **Battles in dungeons** | House | **On a grid** | On a grid, you move each character along a path of squares. Without a map, the party fights in ranks and distances are in feet. |
 | **Turns on the grid** | House | **In phases** | How the party's members share the party's turn under side initiative. **In phases**: the party moves, then shoots, then casts spells, then fights in melee, and within each phase members act in any order. **One member at a time**: each member takes a whole turn before the next one starts, in the order the players choose. |
 | **Back-stab in melee** | House | On | A thief can back-stab a monster that someone else is fighting in melee, from behind it. |
-| **Experience awards** | House | **On return to town** | **On return to town**: characters receive experience when the party returns to town alive, as B/X states. **Right away**: characters receive experience as soon as they earn it, which suits an adventure with no trip back to town. |
+| **Experience awards** | House | **On return to town** | With **On return to town**, survivors earn experience when the expedition ends. If you [place the party in town](running-the-game.md#teleport-the-party) and leave the expedition open, the award waits. With **Right away**, characters receive experience as they earn it. |
 | **Hunger and thirst** | House | Off | A character without food or water takes penalties to attacks, movement, and rest, and eventually loses hit points. |
 | **Friendly fire** | House | On | An area spell cast at monsters in melee also hits the party members fighting them. On a grid, an area catches party members only while this is on. |
 | **Passage width** | House | On | The width of a passage limits how many combatants can fight side by side. |
@@ -226,7 +226,7 @@ When you start a game, bxvtt assigns each character's seat to the member who cre
 ## Start a new game or continue from a save
 
 1. Arrange the **Party** list into your group's starting marching order by dragging rows or clicking the forward and back buttons.
-2. Read the notes under **Start game** in the side column. Blocking notes (such as no characters in the party or no adventure chosen) keep the button unavailable, and warnings (such as an online player without a character) let you start anyway. 
-3. Choose how to enter play:
-   - **Start a brand-new run (`Start game`):** Begins the selected adventure with every roster character in their initial level-1 state as created.
-   - **Resume an ongoing campaign (`Continue from a save`):** Shown whenever the table has saves from earlier sessions. Restores a saved session with all earned XP, treasure, spells, deaths, and dungeon progress intact (choose this rather than **Start game** when continuing a multi-session campaign).
+2. Read the notes under **Start game** in the side column. Blocking notes (such as no characters in the party or no adventure chosen) keep the button unavailable, and warnings (such as an online player without a character) let you start anyway.
+3. Choose how to enter play.
+   - **Start game** begins the selected adventure with each roster character as you created them.
+   - **Continue from a save** opens a saved game with its adventure, dungeons, seats and progress, even if you played a different adventure here since then.

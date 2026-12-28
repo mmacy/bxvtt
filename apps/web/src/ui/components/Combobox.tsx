@@ -3,6 +3,7 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
 import { useFieldContext } from './Field';
+import { useCloseWithScope } from './choiceScope';
 import type { InputSize } from './TextInput';
 import inputStyles from './Input.module.css';
 import styles from './Combobox.module.css';
@@ -99,6 +100,7 @@ export function Combobox({
     setOpen(false);
     setQuery(null);
   };
+  useCloseWithScope(open, close);
 
   const move = (delta: number) => {
     if (!open) {

@@ -1,8 +1,22 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { Button, ChoiceScope, ConfirmDialog, Dialog, Drawer, DropdownMenu, Popover } from '..';
+import {
+  ActionBar,
+  ActionBarMenu,
+  Button,
+  ChoiceScope,
+  Combobox,
+  CommandPalette,
+  ConfirmDialog,
+  ContextMenu,
+  Dialog,
+  Drawer,
+  DropdownMenu,
+  Popover,
+  Select,
+} from '..';
 
 const trigger = <button type="button">Open</button>;
 
@@ -32,6 +46,111 @@ describe('a window about a game', () => {
     change('game 2');
     expect(screen.queryByRole(role)).toBeNull();
   });
+
+  it.each([
+    [
+      'menu of the action bar',
+      'menu',
+      <ActionBar key="a" aria-label="Party actions">
+        <ActionBarMenu label="Open" icon="torch" items={[{ label: 'Light a torch' }]} />
+      </ActionBar>,
+    ],
+    [
+      'select',
+      'listbox',
+      <Select key="s" aria-label="Open" value="" options={[{ value: '2', label: '2 abreast' }]} />,
+    ],
+    [
+      'combobox',
+      'listbox',
+      <Combobox
+        key="b"
+        aria-label="Open"
+        value={null}
+        onChange={() => {}}
+        options={[{ value: 'goblin', label: 'Goblin' }]}
+      />,
+    ],
+    [
+      'context menu',
+      'menu',
+      <ContextMenu key="x" items={[{ label: 'Attack' }]}>
+        {trigger}
+      </ContextMenu>,
+    ],
+  ])('closes when the game changes: a %s', async (kind, role, ui) => {
+    const { change } = open(ui);
+    const inputs = kind === 'select' || kind === 'combobox';
+    const control = screen.getByRole(inputs ? 'combobox' : 'button', { name: 'Open' });
+    if (kind === 'context menu') fireEvent.contextMenu(control);
+    else if (kind === 'combobox') await userEvent.click(control);
+    else {
+      act(() => control.focus());
+      await userEvent.keyboard('{Enter}');
+    }
+    expect(await screen.findByRole(role)).toBeInTheDocument();
+    change('game 1');
+    expect(screen.getByRole(role)).toBeInTheDocument();
+    change('game 2');
+    expect(screen.queryByRole(role)).toBeNull();
+  });
+
+  /** The command palette, which opens with a key while another control has the focus. */
+  function Palette({ onRun }: { onRun: () => void }) {
+    const [shown, setShown] = useState(false);
+    return (
+      <>
+        <button type="button" onKeyDown={(event) => event.key === 'k' && setShown(true)} onClick={onRun}>
+          Leave dungeon
+        </button>
+        <CommandPalette
+          open={shown}
+          onOpenChange={setShown}
+          actions={[
+            { id: 'rest', label: 'Rest', onRun },
+            { id: 'town', label: 'Return to town', onRun },
+          ]}
+        />
+      </>
+    );
+  }
+
+  it.each([
+    ['below the scope', true],
+    ['beside it, as the app has it', false],
+  ])(
+    'closes the command palette %s, drops the search, and leaves Enter nothing to press',
+    async (_, below) => {
+      const onRun = vi.fn();
+      const palette = <Palette onRun={onRun} />;
+      const about = (game: string | null) => (
+        <>
+          <ChoiceScope value={game}>{below && palette}</ChoiceScope>
+          {!below && palette}
+        </>
+      );
+      const { rerender } = render(about(null));
+      const openIt = () => {
+        const button = screen.getByRole('button', { name: 'Leave dungeon' });
+        act(() => button.focus());
+        fireEvent.keyDown(button, { key: 'k' });
+      };
+      openIt();
+      await userEvent.type(screen.getByRole('combobox'), 'town');
+      // The first game, and news of the same one, change nothing.
+      rerender(about('game 1'));
+      rerender(about('game 1'));
+      expect(screen.getByRole('combobox')).toHaveValue('town');
+      rerender(about('game 2'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await userEvent.keyboard('{Enter}');
+      expect(onRun).not.toHaveBeenCalled();
+      openIt();
+      expect(screen.getByRole('combobox')).toHaveValue('');
+      await userEvent.keyboard('{Enter}');
+      expect(onRun).toHaveBeenCalledOnce();
+    },
+  );
 
   it('tells its owner, and confirms nothing', () => {
     const onOpenChange = vi.fn();

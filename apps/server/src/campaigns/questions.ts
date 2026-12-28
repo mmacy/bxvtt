@@ -22,7 +22,6 @@ import { CampaignCleanup } from './cleanup';
 import { AdventureMaps } from './maps';
 import { Offers, mayAsk, type FileChoice } from './offers';
 import { changed, membership, requireIdle, unresolved } from './record';
-import { ORDER } from '../protocol-version';
 import { goOn } from './go-on';
 
 interface Open {
@@ -471,19 +470,19 @@ export function registerCampaignRoutes(app: FastifyInstance, ctx: Context, quest
       await work();
       return ctx.tables.detailFor(table, user.id);
     });
-  app.post(base + '/campaign/go-on', ORDER, async (request) => {
+  app.post(base + '/campaign/go-on', async (request) => {
     const { tableId } = request.params as { tableId: string };
     const user = ctx.auth.user(request);
     return locked(tableId, user, () => questions.ask(tableId, user.id, parseBody(GoOnRequest, request)));
   });
-  app.post(base + '/questions/:questionId/answers', ORDER, async (request) => {
+  app.post(base + '/questions/:questionId/answers', async (request) => {
     const { tableId, questionId } = request.params as { tableId: string; questionId: string };
     const user = ctx.auth.user(request);
     return locked(tableId, user, () =>
       questions.answer(tableId, user.id, questionId, parseBody(QuestionAnswer, request)),
     );
   });
-  app.post(base + '/acts/:actId/retry', ORDER, async (request) => {
+  app.post(base + '/acts/:actId/retry', async (request) => {
     const { tableId, actId } = request.params as { tableId: string; actId: string };
     const user = ctx.auth.user(request);
     return locked(tableId, user, async () => {
