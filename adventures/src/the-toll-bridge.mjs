@@ -494,7 +494,7 @@ const payload = {
       'running',
       'Running the bridge',
       prose(
-        "The adventure fits in an evening. Let the players learn about the captain's loft from the ledgers in the counting room or from a captured bandit, so that they can plan the hardest fight.",
+        "Let the players learn about the captain's loft from the ledgers in the counting room or from a captured bandit, so that they can plan the hardest fight.",
         "The adventure ends when the party comes home to Wethercote with Mag Corrie beaten and the east portcullis up. A party that wants the miller's reward has to take the strongbox from Mag's chest before it goes home. If the party comes home early, the quest stays open, and the party can set out again.",
         "A visit to Staddon ends the expedition and earns the party its experience, but not the reeve's reward. He pays in Wethercote.",
       ),
