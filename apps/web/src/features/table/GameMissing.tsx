@@ -99,7 +99,9 @@ export function GameMissing({ tableId }: { tableId: string }) {
 
   // The lobby's snapshot needs no game, so the connection opens once the game has ended.
   const returnToLobby = async () => {
-    const result = await run(() => order((api) => api.endGame(tableId)), {
+    // The page never had the game, so the table says which one it is.
+    const end = () => order((api) => api.orderIn(table?.game_number, () => api.endGame(tableId)));
+    const result = await run(end, {
       errorTitle: "Couldn't end the game",
     });
     if (result.ok) store.getState().reconnect();

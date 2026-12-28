@@ -303,6 +303,8 @@ export const StartGameRequest = z.strictObject({
   adventure_id: z.string().min(1).max(200),
   name: displayString(200).optional(),
   seed: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  /** `TableDetail.game_number` of the lobby that the person started from. */
+  game_number: GameNumber.optional(),
 });
 /** Body of `POST /api/tables/{table_id}/game`. */
 export type StartGameRequest = z.infer<typeof StartGameRequest>;

@@ -416,7 +416,8 @@ ALTER TABLE retired_tokens ADD COLUMN ended_by TEXT NOT NULL DEFAULT 'rejoin';
 /**
  * What layout version 24 added:
  *
- * - `tables.game_number` goes up by one with each restore of a save. An order names the game it was made for with it.
+ * - `tables.game_number` goes up by one each time a game starts, ends, or gives way to a restored save. An order names the
+ *   game it was made for with it.
  * - `table_sessions.unreadable` is 1 for a session that bxapi has but can't read. The server never deletes such a session
  *   while its table exists, because the host may still recover it.
  * - `saves.door_marks_json` has the marks on the doors that wouldn't open when the save was made, for a restore. It is

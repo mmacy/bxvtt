@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { ChoiceScope, ConfirmDialog, Dialog, Drawer, DropdownMenu, Popover } from '..';
+import { Button, ChoiceScope, ConfirmDialog, Dialog, Drawer, DropdownMenu, Popover } from '..';
 
 const trigger = <button type="button">Open</button>;
 
@@ -57,5 +57,72 @@ describe('a window about a game', () => {
     const early = open(<Dialog open onOpenChange={onOpenChange} title="Give" />, null);
     early.change('game 1');
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('a press that is held while the game changes', () => {
+  /** A button that stays on the page as the game changes. */
+  function held() {
+    const onClick = vi.fn();
+    const onPointerCancel = vi.fn();
+    const { change } = open(
+      <Button onClick={onClick} onPointerCancel={onPointerCancel}>
+        Leave dungeon
+      </Button>,
+    );
+    const button = screen.getByRole('button', { name: 'Leave dungeon' });
+    const lift = () => {
+      fireEvent.pointerUp(button, { pointerId: 1 });
+      fireEvent.click(button, { detail: 1 });
+    };
+    return { button, change, lift, onClick, onPointerCancel };
+  }
+
+  it('ends without a click, and the next press works', () => {
+    const { button, change, lift, onClick, onPointerCancel } = held();
+    fireEvent.pointerDown(button, { pointerId: 1 });
+    change('game 2');
+    expect(onPointerCancel).toHaveBeenCalledOnce();
+    lift();
+    expect(onClick).not.toHaveBeenCalled();
+    fireEvent.pointerDown(button, { pointerId: 1 });
+    lift();
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('ends between the lift of a finger and its click', () => {
+    const { button, change, onClick, onPointerCancel } = held();
+    fireEvent.pointerDown(button, { pointerId: 7, pointerType: 'touch' });
+    fireEvent.pointerUp(button, { pointerId: 7, pointerType: 'touch' });
+    change('game 2');
+    fireEvent.click(button, { detail: 1 });
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onPointerCancel).not.toHaveBeenCalled();
+    fireEvent.pointerDown(button, { pointerId: 8, pointerType: 'touch' });
+    fireEvent.pointerUp(button, { pointerId: 8, pointerType: 'touch' });
+    fireEvent.click(button, { detail: 1 });
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('goes on while the game is the same', () => {
+    const { button, change, lift, onClick } = held();
+    fireEvent.pointerDown(button, { pointerId: 1 });
+    change('game 1');
+    lift();
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('clicks nothing with a held key, and takes a click with no press behind it', () => {
+    const { button, change, onClick } = held();
+    fireEvent.keyDown(button, { key: ' ' });
+    fireEvent.keyDown(button, { key: 'Enter' });
+    change('game 2');
+    // The browser makes the click of a key unless its event is stopped.
+    expect(fireEvent.keyUp(button, { key: ' ' })).toBe(false);
+    expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
+    fireEvent.keyUp(button, { key: 'Enter' });
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+    fireEvent.click(button, { detail: 0 });
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });

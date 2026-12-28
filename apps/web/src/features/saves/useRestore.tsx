@@ -7,6 +7,7 @@ import {
   personAt,
   useApiAction,
   useAway,
+  useForgetWithGame,
   useGame,
   useGiveOrder,
   useMembers,
@@ -58,6 +59,11 @@ export function useRestore({ nameOf = saveTitle, onDone, onProblem }: RestoreOpt
   const [chosen, setChosen] = useState<SaveEntry | null>(null);
   const [saveFirst, setSaveFirst] = useState(true);
   const [sending, setSending] = useState<string | null>(null);
+  // Which save to restore, and whether to save this game before it, are choices about this game alone.
+  useForgetWithGame(() => {
+    setChosen(null);
+    setSaveFirst(true);
+  });
 
   const finished = table?.phase === 'finished';
   const friendsHere = members.some((member) => member.user_id !== me && !away.has(member.user_id));

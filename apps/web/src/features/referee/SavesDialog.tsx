@@ -7,6 +7,7 @@ import {
   useAlone,
   useApiAction,
   useFeed,
+  useForgetWithGame,
   useGame,
   useIsReferee,
   useMembers,
@@ -308,6 +309,11 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
   const { run, pending } = useApiAction();
   const [label, setLabel] = useState('');
   const [labelError, setLabelError] = useState<string | null>(null);
+  // The name is for this game's moment, so it goes when a restored save takes the game's place.
+  useForgetWithGame(() => {
+    setLabel('');
+    setLabelError(null);
+  });
   const [deleting, setDeleting] = useState<SaveEntry | null>(null);
   const [filter, setFilter] = useState<'all' | 'named'>('all');
   // Why the last restore failed, shown above the list until the next attempt or until the dialog closes.

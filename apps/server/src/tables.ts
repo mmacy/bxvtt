@@ -635,7 +635,8 @@ export class TableStore {
   }
 
   /**
-   * The number of the game that a table plays, as `GameState.game_number` has it.
+   * The number of the game that a table plays, as `GameState.game_number` has it, or of its lobby. It goes up each time a
+   * game starts, ends, or gives way to a restored save, and never comes back, so it names one game or one stay in the lobby.
    *
    * @param tableId - The table ID.
    */
@@ -644,12 +645,17 @@ export class TableStore {
   }
 
   /**
-   * Moves a table to a session, or back to its lobby.
+   * Moves a table to a session, or back to its lobby, and gives it the next number when that is another one than before.
    *
    * @param tableId - The table ID.
    * @param game - The session ID and record, or `null` for the lobby.
    */
   setGame(tableId: string, game: { sessionId: string; record: GameRecord } | null): void {
+    this.db.run(
+      'UPDATE tables SET game_number = game_number + 1 WHERE id = ? AND session_id IS NOT ?',
+      tableId,
+      game?.sessionId ?? null,
+    );
     if (game === null) {
       // The record stays, so a restore from the lobby knows the adventure's dungeon names.
       this.db.run('UPDATE tables SET session_id = NULL WHERE id = ?', tableId);
@@ -661,15 +667,6 @@ export class TableStore {
       JSON.stringify(game.record),
       tableId,
     );
-  }
-
-  /**
-   * Gives a table's game a new number, because a restore replaced it.
-   *
-   * @param tableId - The table ID.
-   */
-  renumberGame(tableId: string): void {
-    this.db.run('UPDATE tables SET game_number = game_number + 1 WHERE id = ?', tableId);
   }
 
   /**
@@ -690,6 +687,7 @@ export class TableStore {
       ready_made_party: row.ready_made_size === null ? null : { size: num(row, 'ready_made_size') },
       ...(role === 'referee' ? { invite_code: str(row, 'invite_code') } : {}),
       phase: phaseOf(row),
+      game_number: num(row, 'game_number'),
       settings: this.settings(tableId),
       members: this.members(tableId),
       roster: this.roster(tableId),

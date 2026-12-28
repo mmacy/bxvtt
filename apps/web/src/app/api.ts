@@ -43,7 +43,8 @@ type OrderMethod =
   | 'resolveRound'
   | 'restoreSave'
   | 'sendCommand'
-  | 'setSeat';
+  | 'setSeat'
+  | 'startGame';
 
 /** The client's order methods. */
 export type OrderApi = Pick<BxvttClient, OrderMethod>;

@@ -1,6 +1,15 @@
 import { classLabel } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { isEndedMode, partyFullReason, useGame, useIsReferee, useMyCharacters, useTableDetail } from '@/app';
+import {
+  isEndedMode,
+  partyFullReason,
+  useForgetWithGame,
+  useGame,
+  useIsReferee,
+  useMyCharacters,
+  useTableDetail,
+  useTableStoreApi,
+} from '@/app';
 import { Banner, Button, Dialog, EmptyState, RadioGroup, Skeleton, toast } from '@/ui';
 import { CharacterWizard } from '@/features/wizard';
 import { addUnavailableReason, addsAtOnce, useJoinGame, type AddTarget } from './joinGame';
@@ -37,6 +46,9 @@ interface AddCharacterProps {
  * The button under the marching order that brings one of the viewer's own characters into the game. A referee
  * adds it at once in town and while exploring, and a player adds it in town. In any other mode a player offers it,
  * and it waits for the referee under **Waiting to join**. Focus moves to the new member's name after an add.
+ *
+ * A character that the viewer creates from the dialog joins without another question, unless a restored save took the
+ * game's place meanwhile. The wizard keeps what they made, and the dialog then asks which character to bring.
  *
  * @param mode - The mode the panel shows.
  */
@@ -104,6 +116,10 @@ export function AddCharacter({ mode }: AddCharacterProps) {
             if (!ok && adds) setOpen(true);
           });
         }}
+        onCreatedForAnother={() => {
+          setRefusal(null);
+          setOpen(true);
+        }}
       />
     </>
   );
@@ -119,6 +135,8 @@ interface ChoiceDialogProps {
   onChoose: (target: AddTarget) => Promise<boolean>;
   /** Adds or offers a character that the viewer created from the dialog. */
   onCreated: (target: AddTarget) => void;
+  /** Asks for a choice, because the game that the viewer created a character for has given way to another. */
+  onCreatedForAnother: () => void;
 }
 
 /** The viewer's stored characters that aren't on the roster, to add or offer one. */
@@ -130,12 +148,17 @@ function ChoiceDialog({
   onClose,
   onChoose,
   onCreated,
+  onCreatedForAnother,
 }: ChoiceDialogProps) {
+  const store = useTableStoreApi();
+  const session = useGame()?.session_id ?? null;
   const table = useTableDetail();
   const { items, error, refresh } = useMyCharacters();
   const [chosen, setChosen] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [creating, setCreating] = useState(false);
+  // The game that the viewer opened the wizard in, or `null` while it's closed.
+  const [creatingFor, setCreatingFor] = useState<string | null>(null);
+  useForgetWithGame(() => setChosen(null));
   const onRoster = new Set((table?.roster ?? []).map((entry) => entry.character_id));
   const available = (items ?? []).filter((character) => !onRoster.has(character.id));
   const choice = available.find((character) => character.id === chosen) ?? null;
@@ -147,7 +170,7 @@ function ChoiceDialog({
       icon="plus"
       onClick={() => {
         onClose();
-        setCreating(true);
+        setCreatingFor(session);
       }}
     >
       Create a character
@@ -240,11 +263,14 @@ function ChoiceDialog({
         )}
       </Dialog>
       <CharacterWizard
-        open={creating}
-        onClose={() => setCreating(false)}
+        open={creatingFor !== null}
+        onClose={() => setCreatingFor(null)}
         onCreated={(character) => {
           void refresh();
-          onCreated({ character_id: character.id, name: character.name });
+          // The restore can come while the server stores the character, after this handler was made.
+          if (creatingFor === (store.getState().game?.session_id ?? null))
+            onCreated({ character_id: character.id, name: character.name });
+          else onCreatedForAnother();
         }}
       />
     </>

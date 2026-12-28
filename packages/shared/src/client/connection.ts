@@ -12,6 +12,9 @@ export type CloseReason = 'closed_by_client' | 'auth_failed' | 'removed' | 'game
 /** The constructor of a WebSocket, so a caller can pass an implementation other than the global one. */
 export type WebSocketConstructor = new (url: string) => WebSocket;
 
+/** What a connection tells of the games that arrive on it. */
+type NotedBy = Pick<BxvttClient, 'noteGame'> & Partial<Pick<BxvttClient, 'noteTable'>>;
+
 /** Options for {@link TableConnection}. */
 export interface TableConnectionOptions {
   /**
@@ -27,7 +30,7 @@ export interface TableConnectionOptions {
    * The client that sends the user's orders. The connection tells it which game each state is of, so an order made before
    * a restore of a save never runs in the restored game.
    */
-  client?: Pick<BxvttClient, 'noteGame'>;
+  client?: NotedBy;
   /** A WebSocket implementation. Defaults to the global `WebSocket`. */
   WebSocket?: WebSocketConstructor;
   /** How often to send a heartbeat, in milliseconds. Default 20,000. */
@@ -56,7 +59,7 @@ type StatusHandler = (status: ConnectionStatus, reason?: CloseReason) => void;
 export class TableConnection {
   private readonly options: Required<Omit<TableConnectionOptions, 'url' | 'WebSocket' | 'client'>> & {
     url: string;
-    client: Pick<BxvttClient, 'noteGame'> | null;
+    client: NotedBy | null;
     WebSocket: WebSocketConstructor;
   };
   private socket: WebSocket | null = null;
@@ -310,6 +313,8 @@ export class TableConnection {
   }
 
   private handleMessage(message: ServerMessage): void {
+    if (message.type === 'snapshot' || message.type === 'table')
+      this.options.client?.noteTable?.(message.table);
     if ((message.type === 'snapshot' || message.type === 'game') && message.game !== null)
       this.options.client?.noteGame(message.game);
     if (message.type === 'snapshot') this.userId = message.user.id;

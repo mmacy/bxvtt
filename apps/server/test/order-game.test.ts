@@ -73,7 +73,7 @@ describe.each([
         ...(body === undefined ? { query: named } : { body: { ...body, ...named } }),
       });
     };
-    return { id, started, restore, send };
+    return { id, started, save, restore, send };
   };
 
   it('is refused on every route when a restore replaced its game before it arrived', async () => {
@@ -106,6 +106,21 @@ describe.each([
     await Promise.all([held, restoring]);
     expect(await order).toBe('revision_conflict');
     expect((await alice.client.getGame(id)).mode).toBe('town');
+  });
+
+  it('restores nothing when another restore came first', async () => {
+    const { id, started, save, restore } = await begin();
+    const later = await alice.client.createSave(id, 'Later');
+    const restored = await restore();
+    // The person chose the save in the first game, and the request arrives now.
+    const late = (saveId: string): Promise<unknown> =>
+      alice.client.orderIn(started.game_number, () =>
+        refereed ? alice.client.restoreSave(id, saveId) : alice.client.askToRestore(id, saveId),
+      );
+    expect(await outcome(late(later.id))).toBe('revision_conflict');
+    expect(await outcome(late(save.id))).toBe('revision_conflict');
+    expect(await alice.client.getGame(id)).toEqual(restored);
+    expect(await outcome(restore())).toBe('ok');
   });
 
   it('runs without a number, as it did before games had numbers', async () => {
@@ -146,6 +161,97 @@ describe.each([
     again.close();
     expect(sent).toMatchObject([{ game_number }, { game_number: next }]);
     expect(next).toBeGreaterThan(game_number ?? Infinity);
+  });
+});
+
+describe('the number of a game', () => {
+  /** A table with a referee, in its lobby, and its number there. */
+  const lobby = async () => {
+    const { id } = await createTable(alice, []);
+    const wren = await createCharacter(alice, 'Wren', 'fighter', 21, id);
+    await alice.client.addToRoster(id, wren.id);
+    const number = async (): Promise<number> => (await alice.client.getTable(id)).game_number ?? -1;
+    const start = () => alice.client.startGame(id, { adventure_id: BARROW, seed: 1 });
+    return { id, number, start };
+  };
+
+  it('never comes back, in a game or in the lobby', async () => {
+    const { id, number, start } = await lobby();
+    const seen = [await number()];
+    for (let round = 0; round < 2; round += 1) {
+      const { game_number } = await start();
+      expect(await number()).toBe(game_number);
+      seen.push(await number());
+      const save = await alice.client.createSave(id, 'In town');
+      for (const restoreIn of ['the game', 'the lobby']) {
+        if (restoreIn === 'the lobby') {
+          await alice.client.endGame(id);
+          seen.push(await number());
+        }
+        const restored = await alice.client.restoreSave(id, save.id);
+        expect(await number()).toBe(restored.game_number);
+        seen.push(await number());
+      }
+      await alice.client.endGame(id);
+      seen.push(await number());
+    }
+    expect(seen).toEqual([...new Set(seen)].sort((a, b) => a - b));
+  });
+
+  it('refuses to end the game that a restore put in its place', async () => {
+    const { id, start } = await lobby();
+    const { game_number } = await start();
+    const save = await alice.client.createSave(id, 'In town');
+    const { game } = server.server.ctx;
+    let release = (): void => undefined;
+    const held = game.locked(id, () => new Promise<void>((resolve) => (release = resolve)));
+    const restoring = alice.client.restoreSave(id, save.id);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const end = () => alice.client.orderIn(game_number, () => alice.client.endGame(id));
+    const waiting = outcome(end());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release();
+    const [, restored] = await Promise.all([held, restoring]);
+    expect(await waiting).toBe('revision_conflict');
+    // And when the restore is long over as the request arrives.
+    expect(await outcome(end())).toBe('revision_conflict');
+    expect(await alice.client.getGame(id)).toEqual(restored);
+  });
+
+  it('keeps an award for one game out of the next at the same table', async () => {
+    const { id, start } = await lobby();
+    const first = await start();
+    await alice.client.endGame(id);
+    const next = await start();
+    expect(next.revision).toBe(first.revision);
+    const award = { command_type: 'award_xp', character_id: WREN, amount: 100 };
+    const late = alice.client.orderIn(first.game_number, () =>
+      alice.client.sendCommand(id, award, first.revision),
+    );
+    expect(await outcome(late)).toBe('revision_conflict');
+    expect((await alice.client.getGame(id)).view.party[0]?.xp).toBe(0);
+  });
+
+  it('refuses a restore and a start that someone chose before the table moved on', async () => {
+    const { id, number, start } = await lobby();
+    const firstLobby = await number();
+    const { game_number } = await start();
+    const save = await alice.client.createSave(id, 'In town');
+    await alice.client.endGame(id);
+    const secondLobby = await number();
+    const restoreIn = (chosen: number | undefined) =>
+      outcome(alice.client.orderIn(chosen, () => alice.client.restoreSave(id, save.id)));
+    // Chosen in the game, or in the lobby before it, and the table is in its next lobby.
+    expect(await restoreIn(game_number)).toBe('revision_conflict');
+    expect(await restoreIn(firstLobby)).toBe('revision_conflict');
+    expect(await outcome(alice.client.orderIn(firstLobby, start))).toBe('revision_conflict');
+    expect((await alice.client.getTable(id)).phase).toBe('lobby');
+    // Chosen in the lobby, and someone started a game first.
+    const playing = await alice.client.orderIn(secondLobby, start);
+    expect(await restoreIn(secondLobby)).toBe('revision_conflict');
+    expect(await alice.client.getGame(id)).toEqual(playing);
+    await alice.client.endGame(id);
+    expect(await restoreIn(await number())).toBe('ok');
   });
 });
 

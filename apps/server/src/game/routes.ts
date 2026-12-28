@@ -6,6 +6,7 @@ import {
   AddMemberRequest,
   CommandRequest,
   EventsQuery,
+  OrderQuery,
   RemoveMemberRequest,
   SessionSpellParams,
   StartGameRequest,
@@ -65,7 +66,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     tables.requireReferee(tableId, user);
-    await game.end(tableId, user);
+    await game.end(tableId, user, parseQuery(OrderQuery, request).game_number);
     return reply.status(204).send();
   });
 
