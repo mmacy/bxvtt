@@ -248,7 +248,8 @@ function TableScreen({ end }: { end: ReturnType<typeof useCampaignMessages> }) {
     );
   }
   if (list && (!inGame || !table?.campaign || !playing)) return <MissingPage />;
-  if (table?.campaign && playing) {
+  // A return sends the lobby before it clears the game. Keep the same play screen until the game leaves.
+  if (table?.campaign && (playing || hasGame)) {
     const missing = inGame ? <GameLostPart table={table} /> : <MissingVisit table={table} />;
     return (
       <Suspense fallback={<LoadingScreen />}>
