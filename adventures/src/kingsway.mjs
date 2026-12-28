@@ -19,6 +19,9 @@ const bridgeOpen = {
   conditions: [captain, portcullis].map((condition) => ({ ...condition, negate: true })),
 };
 
+const ASKES_STORY =
+  '"One gold a head, to cross a bridge I have crossed all my life. I said no," says the miller. "They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade.';
+
 // The Toll writes this town a second time, in `payload.town`, because bxapi requires one there. On a map the party
 // reads the setting's.
 export const WETHERCOTE = {
@@ -62,8 +65,7 @@ export const WETHERCOTE = {
     {
       kind: 'money_changer',
       name: 'The wool hall',
-      description:
-        "Fleeces wait in the loft for carts that don't come. Below, the tally clerk changes coin at the wool scales.",
+      description: 'The tally clerk changes coin at the wool scales below the loft.',
     },
     {
       kind: 'hiring_hall',
@@ -78,14 +80,23 @@ export const WETHERCOTE = {
       kind: 'custom',
       description:
         "Miller Aske has a seat by the door of the Drover's Rest, and a story for anyone who will listen.",
-      use: featureUse({
-        id: 'hear_story',
-        label: 'Hear the miller out',
-        narrative: {
-          success:
-            '"One gold a head, to cross a bridge I have crossed all my life. I said no," says the miller. "They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade."',
-        },
-      }),
+      // He warns of the Gibbet until Mag Corrie is beaten, and the button is the same.
+      uses: [
+        featureUse({
+          id: 'hear_story',
+          label: 'Hear the miller out',
+          shown_when: [{ ...captain, negate: true }],
+          narrative: {
+            success: `${ASKES_STORY} The shepherds leave the road before the Gibbet and go north over the fell. They've seen armed men in the heather, with wolves at their heels."`,
+          },
+        }),
+        featureUse({
+          id: 'hear_story_after_mag',
+          label: 'Hear the miller out',
+          shown_when: [captain],
+          narrative: { success: `${ASKES_STORY}"` },
+        }),
+      ],
     }),
   ],
   referee_notes: prose(
@@ -96,7 +107,7 @@ export const WETHERCOTE = {
       'The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.',
       'Their captain is a woman called Mag Corrie, who used to guard wool caravans.',
       'The toll is a gold piece a head, and anyone who argues goes in the river.',
-      'Armed men lie in wait below the Gibbet. The shepherds leave the road before it and cross the fell to the north.',
+      'Armed men lie in wait below the Gibbet, with wolves at their heels. The shepherds leave the road before it and cross the fell to the north.',
       'A goat path climbs down from the road to a beach under the west end of the bridge.',
     ],
   ),

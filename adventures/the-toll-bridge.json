@@ -32,7 +32,7 @@
       {
         "kind": "approach",
         "title": "The Kingsway",
-        "text": "The bridge is four hexes east of Wethercote by road, and Staddon is one hex beyond it. A party in metal armour needs a night's camp on the way, and an unarmoured party can reach the bridge in a day. Every member needs food for each day out, and the party needs a waterskin. Both towns sell them.\n\nThree of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. A party can go round by the fell in 0402, which takes longer and risks losing the way.\n\nNothing stops a party on the road at the bridge. The bandits stop carts, and people on foot can wade the Crook upstream. The party can walk on to Staddon and come back.\n\nTwo wandering monster tables cover the map. On the toll road, the hexes of the Gibbet and the bridge, check once a day: 4-in-6. Everywhere else the chance depends on the terrain. Once Mag is beaten, no more of her bandits wander the road."
+        "text": "The bridge is four hexes east of Wethercote by road, and Staddon is one hex beyond it. Allow a night in camp for a party in metal armour, chainmail or plate. A forced march can get it there in a day, and it then owes a day of rest. A party in leather or in no armour can reach the bridge in a day. Every member needs food for each day out, and the party needs a waterskin. Both towns sell them.\n\nThree of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. A party can go round by the fell in 0402, which takes longer and risks losing the way.\n\nNothing stops a party on the road at the bridge. The bandits stop carts, and people on foot can wade the Crook upstream. The party can walk on to Staddon and come back.\n\nTwo wandering monster tables cover the map. On the toll road, the hexes of the Gibbet and the bridge, check once a day: 4-in-6. Everywhere else the chance depends on the terrain. Once Mag is beaten, no more of her bandits wander the road, but wolves and pedlars still do."
       },
       {
         "kind": "aftermath",
@@ -155,7 +155,7 @@
         {
           "kind": "money_changer",
           "name": "The wool hall",
-          "description": "Fleeces wait in the loft for carts that don't come. Below, the tally clerk changes coin at the wool scales."
+          "description": "The tally clerk changes coin at the wool scales below the loft."
         },
         {
           "kind": "hiring_hall",
@@ -181,26 +181,60 @@
           },
           "valuables": [],
           "trap": null,
-          "use": {
-            "id": "hear_story",
-            "label": "Hear the miller out",
-            "turns": 0,
-            "narrative": {
-              "refusal": "",
-              "success": "\"One gold a head, to cross a bridge I have crossed all my life. I said no,\" says the miller. \"They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade.\"",
-              "fired": "",
-              "offer": "",
-              "progress": "",
-              "completion": "",
-              "failure": "",
-              "journal": "",
-              "guidance": "",
-              "speaker": ""
+          "uses": [
+            {
+              "id": "hear_story",
+              "label": "Hear the miller out",
+              "turns": 0,
+              "shown_when": [
+                {
+                  "condition_type": "flag_equals",
+                  "key": "bridge.captain",
+                  "value": "beaten",
+                  "negate": true
+                }
+              ],
+              "narrative": {
+                "refusal": "",
+                "success": "\"One gold a head, to cross a bridge I have crossed all my life. I said no,\" says the miller. \"They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade. The shepherds leave the road before the Gibbet and go north over the fell. They've seen armed men in the heather, with wolves at their heels.\"",
+                "fired": "",
+                "offer": "",
+                "progress": "",
+                "completion": "",
+                "failure": "",
+                "journal": "",
+                "guidance": "",
+                "speaker": ""
+              }
+            },
+            {
+              "id": "hear_story_after_mag",
+              "label": "Hear the miller out",
+              "turns": 0,
+              "shown_when": [
+                {
+                  "condition_type": "flag_equals",
+                  "key": "bridge.captain",
+                  "value": "beaten"
+                }
+              ],
+              "narrative": {
+                "refusal": "",
+                "success": "\"One gold a head, to cross a bridge I have crossed all my life. I said no,\" says the miller. \"They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade.\"",
+                "fired": "",
+                "offer": "",
+                "progress": "",
+                "completion": "",
+                "failure": "",
+                "journal": "",
+                "guidance": "",
+                "speaker": ""
+              }
             }
-          }
+          ]
         }
       ],
-      "referee_notes": "Reeve Odo Pell runs Wethercote. Miller Aske, whose strongbox the bandits took, drinks every evening at the Drover's Rest and tells anyone who will listen.\n\nTwo people here will go to the bridge for pay: Wilf Garth and Hester Lorne. Both answer the first time the party looks for retainers.\n\nWhat the village knows:\n- The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.\n- Their captain is a woman called Mag Corrie, who used to guard wool caravans.\n- The toll is a gold piece a head, and anyone who argues goes in the river.\n- Armed men lie in wait below the Gibbet. The shepherds leave the road before it and cross the fell to the north.\n- A goat path climbs down from the road to a beach under the west end of the bridge.",
+      "referee_notes": "Reeve Odo Pell runs Wethercote. Miller Aske, whose strongbox the bandits took, drinks every evening at the Drover's Rest and tells anyone who will listen.\n\nTwo people here will go to the bridge for pay: Wilf Garth and Hester Lorne. Both answer the first time the party looks for retainers.\n\nWhat the village knows:\n- The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.\n- Their captain is a woman called Mag Corrie, who used to guard wool caravans.\n- The toll is a gold piece a head, and anyone who argues goes in the river.\n- Armed men lie in wait below the Gibbet, with wolves at their heels. The shepherds leave the road before it and cross the fell to the north.\n- A goat path climbs down from the road to a beach under the west end of the bridge.",
       "healing_prices": {
         "cure_light_wounds": 30,
         "cure_serious_wounds": 120,
@@ -565,7 +599,7 @@
               {
                 "kind": "money_changer",
                 "name": "The wool hall",
-                "description": "Fleeces wait in the loft for carts that don't come. Below, the tally clerk changes coin at the wool scales."
+                "description": "The tally clerk changes coin at the wool scales below the loft."
               },
               {
                 "kind": "hiring_hall",
@@ -591,26 +625,60 @@
                 },
                 "valuables": [],
                 "trap": null,
-                "use": {
-                  "id": "hear_story",
-                  "label": "Hear the miller out",
-                  "turns": 0,
-                  "narrative": {
-                    "refusal": "",
-                    "success": "\"One gold a head, to cross a bridge I have crossed all my life. I said no,\" says the miller. \"They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade.\"",
-                    "fired": "",
-                    "offer": "",
-                    "progress": "",
-                    "completion": "",
-                    "failure": "",
-                    "journal": "",
-                    "guidance": "",
-                    "speaker": ""
+                "uses": [
+                  {
+                    "id": "hear_story",
+                    "label": "Hear the miller out",
+                    "turns": 0,
+                    "shown_when": [
+                      {
+                        "condition_type": "flag_equals",
+                        "key": "bridge.captain",
+                        "value": "beaten",
+                        "negate": true
+                      }
+                    ],
+                    "narrative": {
+                      "refusal": "",
+                      "success": "\"One gold a head, to cross a bridge I have crossed all my life. I said no,\" says the miller. \"They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade. The shepherds leave the road before the Gibbet and go north over the fell. They've seen armed men in the heather, with wolves at their heels.\"",
+                      "fired": "",
+                      "offer": "",
+                      "progress": "",
+                      "completion": "",
+                      "failure": "",
+                      "journal": "",
+                      "guidance": "",
+                      "speaker": ""
+                    }
+                  },
+                  {
+                    "id": "hear_story_after_mag",
+                    "label": "Hear the miller out",
+                    "turns": 0,
+                    "shown_when": [
+                      {
+                        "condition_type": "flag_equals",
+                        "key": "bridge.captain",
+                        "value": "beaten"
+                      }
+                    ],
+                    "narrative": {
+                      "refusal": "",
+                      "success": "\"One gold a head, to cross a bridge I have crossed all my life. I said no,\" says the miller. \"They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade.\"",
+                      "fired": "",
+                      "offer": "",
+                      "progress": "",
+                      "completion": "",
+                      "failure": "",
+                      "journal": "",
+                      "guidance": "",
+                      "speaker": ""
+                    }
                   }
-                }
+                ]
               }
             ],
-            "referee_notes": "Reeve Odo Pell runs Wethercote. Miller Aske, whose strongbox the bandits took, drinks every evening at the Drover's Rest and tells anyone who will listen.\n\nTwo people here will go to the bridge for pay: Wilf Garth and Hester Lorne. Both answer the first time the party looks for retainers.\n\nWhat the village knows:\n- The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.\n- Their captain is a woman called Mag Corrie, who used to guard wool caravans.\n- The toll is a gold piece a head, and anyone who argues goes in the river.\n- Armed men lie in wait below the Gibbet. The shepherds leave the road before it and cross the fell to the north.\n- A goat path climbs down from the road to a beach under the west end of the bridge.",
+            "referee_notes": "Reeve Odo Pell runs Wethercote. Miller Aske, whose strongbox the bandits took, drinks every evening at the Drover's Rest and tells anyone who will listen.\n\nTwo people here will go to the bridge for pay: Wilf Garth and Hester Lorne. Both answer the first time the party looks for retainers.\n\nWhat the village knows:\n- The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.\n- Their captain is a woman called Mag Corrie, who used to guard wool caravans.\n- The toll is a gold piece a head, and anyone who argues goes in the river.\n- Armed men lie in wait below the Gibbet, with wolves at their heels. The shepherds leave the road before it and cross the fell to the north.\n- A goat path climbs down from the road to a beach under the west end of the bridge.",
             "healing_prices": {
               "cure_light_wounds": 30,
               "cure_serious_wounds": 120,
@@ -4356,7 +4424,7 @@
               "success": "",
               "fired": "",
               "offer": "",
-              "progress": "The captain of the bridge has lost her bridge. Reeve Pell is waiting in Wethercote for word of it.",
+              "progress": "Mag Corrie has lost the tower. Reeve Pell wants word in Wethercote once the east gate is open.",
               "completion": "",
               "failure": "",
               "journal": "",
@@ -4382,7 +4450,7 @@
               "success": "",
               "fired": "",
               "offer": "",
-              "progress": "The east portcullis stands open, and the road runs through. Wethercote is waiting to hear of it.",
+              "progress": "The east portcullis stands open. Take word to Reeve Pell in Wethercote once Mag Corrie is beaten.",
               "completion": "",
               "failure": "",
               "journal": "",
@@ -4519,7 +4587,7 @@
           "refusal": "",
           "success": "",
           "fired": "",
-          "offer": "Miller Aske promises 50 gp to whoever brings back the strongbox the bandits took as his toll.",
+          "offer": "Miller Aske says there's 50 gp under the strap of his stolen strongbox for whoever finds it.",
           "progress": "",
           "completion": "Tucked into the strap of the strongbox is a note in the miller's hand: FOR THE FINDER. It is wrapped around fifty gold pieces.",
           "failure": "",

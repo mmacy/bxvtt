@@ -501,10 +501,10 @@ const payload = {
       'approach',
       'The Kingsway',
       prose(
-        "The bridge is four hexes east of Wethercote by road, and Staddon is one hex beyond it. A party in metal armour needs a night's camp on the way, and an unarmoured party can reach the bridge in a day. Every member needs food for each day out, and the party needs a waterskin. Both towns sell them.",
+        'The bridge is four hexes east of Wethercote by road, and Staddon is one hex beyond it. Allow a night in camp for a party in metal armour, chainmail or plate. A forced march can get it there in a day, and it then owes a day of rest. A party in leather or in no armour can reach the bridge in a day. Every member needs food for each day out, and the party needs a waterskin. Both towns sell them.',
         "Three of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. A party can go round by the fell in 0402, which takes longer and risks losing the way.",
         'Nothing stops a party on the road at the bridge. The bandits stop carts, and people on foot can wade the Crook upstream. The party can walk on to Staddon and come back.',
-        'Two wandering monster tables cover the map. On the toll road, the hexes of the Gibbet and the bridge, check once a day: 4-in-6. Everywhere else the chance depends on the terrain. Once Mag is beaten, no more of her bandits wander the road.',
+        'Two wandering monster tables cover the map. On the toll road, the hexes of the Gibbet and the bridge, check once a day: 4-in-6. Everywhere else the chance depends on the terrain. Once Mag is beaten, no more of her bandits wander the road, but wolves and pedlars still do.',
       ),
     ),
     section(
@@ -847,7 +847,7 @@ const payload = {
           reveal_when: null,
           narrative: narrative({
             progress:
-              'The captain of the bridge has lost her bridge. Reeve Pell is waiting in Wethercote for word of it.',
+              'Mag Corrie has lost the tower. Reeve Pell wants word in Wethercote once the east gate is open.',
           }),
         },
         {
@@ -858,7 +858,7 @@ const payload = {
           reveal_when: null,
           narrative: narrative({
             progress:
-              'The east portcullis stands open, and the road runs through. Wethercote is waiting to hear of it.',
+              'The east portcullis stands open. Take word to Reeve Pell in Wethercote once Mag Corrie is beaten.',
           }),
         },
         {
@@ -912,8 +912,7 @@ const payload = {
       completion: 'any',
       concludes_adventure: false,
       narrative: narrative({
-        offer:
-          'Miller Aske promises 50 gp to whoever brings back the strongbox the bandits took as his toll.',
+        offer: "Miller Aske says there's 50 gp under the strap of his stolen strongbox for whoever finds it.",
         completion:
           "Tucked into the strap of the strongbox is a note in the miller's hand: FOR THE FINDER. It is wrapped around fifty gold pieces.",
       }),

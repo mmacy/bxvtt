@@ -111,6 +111,15 @@ class Game {
     expect(['battle', 'game_over']).not.toContain(this.mode);
   }
 
+  /** Let a round of a battle on a grid go by, with everyone in the party standing still. */
+  async standStill() {
+    const field = () => this.view.encounter?.tactical;
+    if (!field().round_open) await this.send({ command_type: 'declare_tactical_round', declarations: [] });
+    while (field()?.round_open)
+      await this.send({ command_type: 'end_tactical_turn', character_id: field().acting[0] });
+    expect(this.mode).toBe('tactical');
+  }
+
   /** March these ways, and camp when the day's march is spent. Leave a calm group alone, and fight the rest. */
   async march(directions) {
     if (this.mode === 'town') await this.send({ command_type: 'set_out' });
@@ -247,6 +256,23 @@ describe('the towns of the Kingsway', () => {
     expect(mapped).toEqual(plain);
   });
 
+  it('warns of the Gibbet in Wethercote, as often as the party asks, until Mag Corrie is beaten', async () => {
+    await play(async (game) => {
+      const ask = async () => {
+        const [miller] = game.view.town_features;
+        expect(miller.uses.map(({ label }) => label)).toEqual(['Hear the miller out']);
+        game.since();
+        await game.send({ command_type: 'use_feature', feature_id: miller.id, use_id: miller.uses[0].id });
+        return game.since().find(({ event_type }) => event_type === 'feature_used').narrative;
+      };
+      const warning = /before the Gibbet and go north over the fell\. .* wolves at their heels\."$/;
+      expect(await ask()).toMatch(warning);
+      expect(await ask()).toMatch(warning);
+      await game.send({ command_type: 'set_flag', key: 'bridge.captain', value: 'beaten' });
+      expect(await ask()).toMatch(/as if it were honest trade\."$/);
+    });
+  });
+
   it('gives Staddon a town of its own, where the bridge is spoken of', async () => {
     await play(async (game) => {
       const home = game.view;
@@ -349,7 +375,17 @@ describe('the road over the Kingsway', () => {
         await game.send({ command_type: 'resolve_battle_round', declarations });
       }
       expect(game.mode).toBe('tactical');
+      const [, wolves] = game.view.encounter.groups;
       expect(game.view.encounter.groups.map(({ approaching }) => approaching)).toEqual([false, true]);
+      const onTheField = () =>
+        game.view.encounter.tactical.combatants.filter(({ group_id }) => group_id === wolves.id);
+      expect(onTheField()).toEqual([]);
+      for (let round = 0; onTheField().length < 2 && round < 10; round += 1) await game.standStill();
+      expect(onTheField().map(({ square }) => square)).toEqual([
+        [expect.any(Number), expect.any(Number)],
+        [expect.any(Number), expect.any(Number)],
+      ]);
+      expect(game.view.encounter.groups[1]).toMatchObject({ count: 2, approaching: false });
     };
     await play(run, { seed: 5, ruleset: { combat_mode: 'tactical' } });
   });
@@ -360,24 +396,30 @@ describe('the road over the Kingsway', () => {
       await game.send({ command_type: 'enter_dungeon', dungeon_id: 'bridge' });
       await game.beatMag();
       await game.leaveBridge();
-      await game.march(ROAD_HOME.slice(1));
+      await game.march([ROAD_HOME[1]]);
+      expect(game.view.travel.at).toBe('0403');
+      await game.march(ROAD_HOME.slice(2));
+      expect(game.view.travel.at).toBe('0103');
       expect(fired(game.events, 'gibbet_watch')).toHaveLength(0);
     });
   });
 });
 
 describe('the wandering monsters of the Kingsway', () => {
-  /** March onto the fell and camp there until something comes in the night. */
+  /** Start across the fell and camp when the march ends, until something comes in the night. */
   async function camp(game) {
     await game.send({ command_type: 'set_out' });
     for (const direction of FELL_OUT.slice(0, 2)) await game.send({ command_type: 'travel', direction });
     await game.send({ command_type: 'travel', direction: FELL_OUT[2] });
-    for (let night = 0; night < 4 && game.mode === 'traveling'; night += 1) {
-      game.since();
-      await game.send({ command_type: 'rest', kind: 'night' });
-    }
+    // The day ends between two hexes, short of High Fold.
+    expect(game.mode).toBe('traveling');
+    expect(game.view.travel.at).toBe('0303');
+    let night;
+    for (let count = 0; count < 4 && game.mode === 'traveling'; count += 1)
+      night = await game.send({ command_type: 'rest', kind: 'night' });
+    expect(codes(night.events)).toContain('exploration.rest.interrupted');
     expect(game.mode).toBe('encounter');
-    expect(codes(game.since())).not.toContain('exploration.rest.rested');
+    game.since();
   }
   const evade = (game) => game.send({ command_type: 'evade', drop: 'none' });
 
@@ -404,18 +446,42 @@ describe('the wandering monsters of the Kingsway', () => {
     };
     await play(run, { seed: 2 });
   });
+
+  it('have no bandits on the toll road once Mag Corrie is beaten', async () => {
+    await play(async (game) => {
+      await game.march(FELL_OUT);
+      await game.send({ command_type: 'enter_dungeon', dungeon_id: 'bridge' });
+      await game.beatMag();
+      await game.leaveBridge();
+      expect(game.view.travel.at).toBe('0503');
+      let check;
+      for (let night = 0; night < 12 && !check?.absent_row; night += 1) {
+        const { events } = await game.send({ command_type: 'rest', kind: 'night' });
+        check = events.find(({ event_type }) => event_type === 'encounter_check');
+        if (!check?.absent_row) await game.fight();
+      }
+      // The dice gave the bandits' row, and nobody came.
+      expect(check).toMatchObject({
+        zone: 'toll-road',
+        absent_row: "Mag Corrie's bandits",
+        encounter: false,
+        visibility: 'referee',
+      });
+      expect(game.mode).toBe('traveling');
+    });
+  });
 });
 
 describe('the map of the Kingsway', () => {
   it('has nothing of The Toll in the wood on 0404', () => {
-    const { placement, setting, triggers } = TOLL.payload;
-    expect(JSON.stringify([placement, triggers])).not.toContain('0404');
+    const { placement, setting, triggers, quests } = TOLL.payload;
+    expect(JSON.stringify([placement, triggers, quests])).not.toContain('0404');
     // A place is only a name and a description, so nothing on this hex opens or gives anything.
     const place = setting.region.places.find(({ at }) => at === '0404');
     expect(place).toEqual({ at: '0404', name: "Aske's Wood", description: expect.any(String) });
   });
 
-  it('is the same in a second adventure, and both play in one campaign', async () => {
+  it('is the same in a second adventure, and both are played in one campaign', async () => {
     const second = inAskesWood();
     expect(TOLL.payload.setting).toEqual(second.payload.setting);
     expect(TOLL.payload.town).toEqual({ ...WETHERCOTE, travel_turns: { bridge: 1 } });
@@ -428,17 +494,37 @@ describe('the map of the Kingsway', () => {
       }
       const [toll, other] = made.map((path) => path.split('/').at(-1));
       const campaign = await call('POST', '/v1/campaigns', {
-        ...{ name: 'The Kingsway', map_adventure_id: toll, party_document: await partyDocument() },
+        name: 'The Kingsway',
+        map_adventure_id: toll,
+        party_document: await partyDocument(600),
+        ruleset: RULESET,
       });
-      made.unshift(`/v1/campaigns/${campaign.id}`);
-      for (const [key, adventure_id] of [
-        ['toll', toll],
-        ['wood', other],
-      ]) {
-        await call('POST', `/v1/campaigns/${campaign.id}/adventures`, { key, adventure_id });
-      }
-      const { items } = await call('GET', `/v1/campaigns/${campaign.id}/adventures`);
-      expect(items.map(({ key }) => key)).toEqual(['toll', 'wood']);
+      const path = `/v1/campaigns/${campaign.id}`;
+      made.unshift(path);
+      await call('POST', `${path}/adventures`, { key: 'toll', adventure_id: toll });
+      await call('POST', `${path}/adventures`, { key: 'wood', adventure_id: other });
+
+      const visit = async (key, run) => {
+        const opened = await call('POST', `${path}/runs`, { key, seed: 1 });
+        made.unshift(`/v1/sessions/${opened.session.id}`);
+        const game = await new Game(opened.session.id).refresh();
+        await run(game);
+        await game.send({ command_type: 'leave_adventure' });
+        await call('POST', `${path}/runs/${opened.run}/close`, { session_id: opened.session.id });
+      };
+      await visit('toll', async (game) => {
+        await game.march([ROAD_OUT[0]]);
+        expect(game.view.travel.at).toBe('0203');
+      });
+      // The second visit begins where the first one stopped.
+      await visit('wood', async (game) => {
+        expect(game.view.travel.at).toBe('0203');
+        await game.march([...ROAD_OUT.slice(1, 3), 'south']);
+        expect(game.view.travel.at).toBe('0404');
+        await game.send({ command_type: 'enter_dungeon', dungeon_id: 'bridge' });
+        expect(game.mode).toBe('exploring');
+        await game.send({ command_type: 'leave_dungeon' });
+      });
     } finally {
       for (const path of made) await call('DELETE', path);
     }

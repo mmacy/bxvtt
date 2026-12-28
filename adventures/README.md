@@ -22,13 +22,15 @@ Each sample fills in the text fields for the referee and the players: referee no
 
 The build reads the `osrlib` version from `GET /v1/meta` on a running `bxapi` (`BXAPI_URL` or `--url`, default port 8651) and writes it into each document's `engine_version`. Pass `--engine-version 2.36.0` to stamp a version and ask no server.
 
-The build also writes `apps/server/test/fixtures/toll-without-map.adventure.json`, a copy of the Toll with no map that bxvtt's tests play. `the-toll-without-map.mjs` makes it from the Toll. No table is offered it.
+The tests use a copy without a map in `apps/server/test/fixtures/toll-without-map.adventure.json`. Players can't select it. The build makes it from the Toll with `the-toll-without-map.mjs`.
 
 ## Put a second adventure on the Kingsway
 
-`kingsway.mjs` has the map that The Toll at Crookback Bridge is played on: the terrain, the road, the two towns, the named places, and the wandering monster tables. bxapi puts two adventures in one campaign only when their maps are equal, so import `KINGSWAY` into `payload.setting` and don't change it in your adventure. Put anything that only your adventure needs in your own file.
+`kingsway.mjs` has the map that The Toll at Crookback Bridge is played on: the terrain, the road, the two towns, the named places, and the wandering monster tables. Import `KINGSWAY` from it and use it unchanged as `payload.setting`. To share a campaign, both adventures need identical maps. Put anything that only your adventure needs in your own file.
 
-Hex 0404, Aske's Wood, is free for a second adventure's dungeon. Give its address in `payload.placement.dungeons`. The map's texts and its bandits read two flags, `bridge.captain` and `bridge.portcullis`. The Toll sets them through `payload.placement.flags`. In an adventure that doesn't set them, the bandits are still on the bridge.
+Put the second dungeon on 0404, Aske's Wood, in `payload.placement.dungeons`.
+
+The Toll updates the shared flags `bridge.captain` and `bridge.portcullis` through `payload.placement.flags`. Until then, the towns describe the blockade and bandits can patrol the road. Only `bridge.captain` stops the patrols.
 
 ## Validate and play-test against `bxapi`
 

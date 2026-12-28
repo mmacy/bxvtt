@@ -13,9 +13,9 @@ For advice on rooms, people, and choices that work without a referee, see [Desig
 
 ## Build adventures from scripts
 
-The bundled modules in `adventures/` are generated from ES modules in `adventures/src/*.mjs` (`the-drowned-bell.mjs` and `the-toll-bridge.mjs`) using helpers in `adventures/tools/lib.mjs`. `adventures/tools/build.mjs` scans `adventures/src/*.mjs` automatically and writes `adventures/<file>` for every module exporting `file` and `document` (modules without a `document` export, such as `named-monsters.mjs` and `kingsway.mjs`, act as shared helpers).
+Edit the samples in `adventures/src/the-drowned-bell.mjs` and `adventures/src/the-toll-bridge.mjs`, never the JSON files in `adventures/`. Run `node adventures/tools/build.mjs` from the repository root. The script writes a file for each module in `adventures/src/` that exports `file` and `document`, and skips shared modules such as `kingsway.mjs` and `named-monsters.mjs`. The helpers for writing a module are in `adventures/tools/lib.mjs`.
 
-Edit source scripts rather than editing `adventures/*.json` by hand, then regenerate the JSON files from the repository root. The build reads the `osrlib` version from `GET /v1/meta` on a running `bxapi` and writes it into each document's `engine_version`, so start `bxapi` first (`npm run dev:bxapi`, port 8651) or point the build at another one:
+The build reads the `osrlib` version from `GET /v1/meta` on a running `bxapi` and writes it into each document's `engine_version`, so start `bxapi` first (`npm run dev:bxapi`, port 8651) or point the build at another one:
 
 ```sh
 node adventures/tools/build.mjs                                  # writes adventures/*.json
