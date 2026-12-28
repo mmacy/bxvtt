@@ -2,7 +2,7 @@ import type { TravelView } from '@bxvtt/shared/bxapi';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useTableUi } from '@/app';
-import type { FakeApi } from '@/app/testing/fakeApi';
+import type { FakeApi } from '@/app/testing/renderWithTable';
 import { installCanvas, TRAVEL } from '@/hexmap/testSupport';
 import { useDirectionChoice } from './direction';
 import { answer, travel } from './testSupport';

@@ -11,6 +11,7 @@ import { useDirection } from './direction';
 
 const party = (command_type: string): LegalCommand => ({
   command_type,
+  kind: 'play',
   class: 'party',
   member_field: null,
 });

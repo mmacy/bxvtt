@@ -387,11 +387,13 @@ describe('spells before setting out', () => {
 
   describe('in a game with a map', () => {
     /** The town on its hex of the map. */
-    function onMap(rejections: Array<{ code: string; params: Record<string, unknown> }> = []): Snapshot {
+    function onMap(
+      rejections: Array<{ code: string; params: Record<string, string | number> }> = [],
+    ): Snapshot {
       const snapshot = home();
       const game = gameOf(snapshot);
       game.view.travel = travelView('0404', { town_id: 'alder', set_out_rejections: rejections });
-      game.commands.push({ command_type: 'set_out', class: 'party', member_field: null });
+      game.commands.push({ command_type: 'set_out', kind: 'play', class: 'party', member_field: null });
       return snapshot;
     }
     async function openOnMap(snapshot: Snapshot) {

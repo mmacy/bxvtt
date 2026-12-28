@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';
-import { layoutProblems, seriousViolations } from './support/a11y';
+import { describeViolations, layoutProblems, seriousViolations } from './support/a11y';
 import { REPO_ROOT } from './support/env';
 import { expect, test, type Actor } from './support/fixtures';
 import { openGame, startGameWithNoReferee } from './support/game';
@@ -48,7 +48,7 @@ async function alone(wren: Actor) {
 
 test('a person alone marches along the road, goes into a dungeon, camps, and comes to another town', async ({
   crew,
-}) => {
+}, testInfo) => {
   const wren = await crew.person('Wren');
   const { page } = wren;
   const { tableId } = await alone(wren);
@@ -67,7 +67,7 @@ test('a person alone marches along the road, goes into a dungeon, camps, and com
     await expect(map(page)).toBeVisible();
     await expect(place(page).getByRole('heading', { name: 'Alder' })).toBeVisible();
     await expect(place(page).getByRole('button', { name: 'Enter town' })).toBeVisible();
-    expect(await seriousViolations(page)).toEqual([]);
+    expect(describeViolations(await seriousViolations(page, testInfo, 'travel-home-hex'))).toEqual([]);
   });
 
   await test.step('the menu, a key, and the line agree with the game', async () => {
@@ -160,7 +160,9 @@ test('a person alone marches along the road, goes into a dungeon, camps, and com
   });
 });
 
-test('a player on a phone reads the hex, marches, and comes back to dropped goods', async ({ crew }) => {
+test('a player on a phone reads the hex, marches, and comes back to dropped goods', async ({
+  crew,
+}, testInfo) => {
   const ruth = await crew.person('Ruth');
   const sam = await crew.person('Sam', { viewport: { width: 390, height: 844 }, hasTouch: true });
   const { path, table } = await setupTable({
@@ -187,7 +189,7 @@ test('a player on a phone reads the hex, marches, and comes back to dropped good
   await expect(page.getByRole('button', { name: 'Enter town' })).toBeVisible();
   // Nothing on the phone runs off the screen, and the page passes the accessibility rules with the block open.
   expect(await layoutProblems(page)).toEqual([]);
-  expect(await seriousViolations(page)).toEqual([]);
+  expect(describeViolations(await seriousViolations(page, testInfo, 'travel-phone'))).toEqual([]);
   await bar.click();
   await expect(page.getByRole('button', { name: 'Enter town' })).toHaveCount(0);
 
