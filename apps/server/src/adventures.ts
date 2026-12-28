@@ -572,11 +572,18 @@ export class AdventureCatalog {
    * @param tableId - The table ID.
    * @param samples - The sample files, when the caller has read them.
    */
-  async list(tableId: string, samples?: Sample[], until?: number): Promise<StoredListing[]> {
+  async list(tableId: string, samples?: Sample[]): Promise<StoredListing[]> {
+    const until = Date.now() + DOCUMENT_WAIT_MS;
+    const listings = await this.listings(tableId, samples);
+    return Promise.all(listings.map((listing) => this.withMapName(listing, until)));
+  }
+
+  /** The listings of {@link AdventureCatalog.list}, before the server reads the names of the built-ins' maps. */
+  private async listings(tableId: string, samples?: Sample[]): Promise<StoredListing[]> {
     const uploaded = this.ctx.db
       .all(`${LISTING_SELECT} WHERE table_id = ? ORDER BY uploaded_at DESC, rowid DESC`, tableId)
       .map((row) => this.listing(row));
-    return [...(await this.serverListings(samples, until)), ...uploaded].map((listing) => ({
+    return [...(await this.unnamedServerListings(samples)), ...uploaded].map((listing) => ({
       ...listing,
       info: { ...listing.info, license_notice: '' },
     }));
@@ -599,19 +606,23 @@ export class AdventureCatalog {
    * Lists the adventures that come with the server, which every table can play: the built-ins and the samples.
    *
    * @param samples - The sample files, when the caller has read them.
-   * @param until - When to stop waiting for the names of the built-ins' maps, in milliseconds since the epoch.
    */
-  async serverListings(samples?: Sample[], until = Date.now() + DOCUMENT_WAIT_MS): Promise<StoredListing[]> {
-    const builtins = await Promise.all(
-      (await this.builtinInfo()).map(async (info) => ({
-        id: info.id ?? '',
-        source: 'builtin' as const,
-        info,
-        map_name: await this.builtinMapName(info.id ?? '', until),
-        uploaded_by: null,
-        uploaded_at: null,
-      })),
-    );
+  async serverListings(samples?: Sample[]): Promise<StoredListing[]> {
+    const until = Date.now() + DOCUMENT_WAIT_MS;
+    const listings = await this.unnamedServerListings(samples);
+    return Promise.all(listings.map((listing) => this.withMapName(listing, until)));
+  }
+
+  /** The listings of {@link AdventureCatalog.serverListings}, before the server reads the names of the built-ins' maps. */
+  private async unnamedServerListings(samples?: Sample[]): Promise<StoredListing[]> {
+    const builtins = (await this.builtinInfo()).map((info) => ({
+      id: info.id ?? '',
+      source: 'builtin' as const,
+      info,
+      map_name: null,
+      uploaded_by: null,
+      uploaded_at: null,
+    }));
     const sampleListings = (samples ?? (await this.samples())).map((sample) => ({
       id: sampleId(sample),
       source: 'sample' as const,
@@ -621,6 +632,12 @@ export class AdventureCatalog {
       uploaded_at: null,
     }));
     return [...builtins, ...sampleListings];
+  }
+
+  /** Adds the name of a built-in's map to its listing. The server stores the name for every other adventure. */
+  private async withMapName(listing: StoredListing, until: number): Promise<StoredListing> {
+    if (listing.source !== 'builtin') return listing;
+    return { ...listing, map_name: await this.builtinMapName(listing.id, until) };
   }
 
   /** The name of a built-in's map, or `null` when it has none or the server can't read its document in time. */
@@ -662,11 +679,17 @@ export class AdventureCatalog {
   async listForReferee(tableId: string): Promise<AdventureListing[]> {
     await this.ctx.personalAdventures.refreshInfo();
     const samples = await this.samples();
-    // One wait covers the names of the maps and the counts, which come from the same documents.
+    const listings = await this.listings(tableId, samples);
+    // The server reads every document in one wait, so a slow one costs no other adventure its counts.
     const until = Date.now() + DOCUMENT_WAIT_MS;
-    const listings = await this.list(tableId, samples, until);
     const counted = await Promise.all(
-      listings.map((listing) => this.withCounts(tableId, listing, samples, until)),
+      listings.map(async (listing) => {
+        const [{ map_name }, withCounts] = await Promise.all([
+          this.withMapName(listing, until),
+          this.withCounts(tableId, listing, samples, until),
+        ]);
+        return { ...withCounts, map_name };
+      }),
     );
     return this.withPlayed(tableId, counted);
   }
