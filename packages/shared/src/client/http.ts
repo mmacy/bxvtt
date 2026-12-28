@@ -180,6 +180,8 @@ export class BxvttClient {
   private token: string | null;
   /** The number of the game that this client last heard of, by table ID. */
   private readonly gameNumbers = new Map<string, number>();
+  /** The number that {@link BxvttClient.orderIn} gives the order it sends now. */
+  private chosenGame: number | undefined;
 
   /**
    * @param options - The server address, the user token, and an optional `fetch` implementation.
@@ -217,9 +219,27 @@ export class BxvttClient {
     if (game.game_number !== undefined) this.gameNumbers.set(game.table_id, game.game_number);
   }
 
+  /**
+   * Sends an order for the game that its person chose it in. Without it, an order names the newest game that the client has
+   * heard of, which can be one that a restored save has just put in the place of the game on the screen.
+   *
+   * @param gameNumber - The `game_number` of the game on the screen, or `undefined` for the newest.
+   * @param send - Calls the order's method before it returns. A method called later names the newest game.
+   * @returns What `send` returns.
+   */
+  orderIn<T>(gameNumber: number | undefined, send: () => T): T {
+    const before = this.chosenGame;
+    this.chosenGame = gameNumber;
+    try {
+      return send();
+    } finally {
+      this.chosenGame = before;
+    }
+  }
+
   /** The part of an order that names the game it's for, or nothing before the client has heard of the game. */
   private orderFor(tableId: string): { game_number?: number } {
-    const number = this.gameNumbers.get(tableId);
+    const number = this.chosenGame ?? this.gameNumbers.get(tableId);
     return number === undefined ? {} : { game_number: number };
   }
 

@@ -5,7 +5,7 @@
 import type { GameEvent } from '@bxvtt/shared/protocol';
 import { commandInfo, describeEvents, type EventLine } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSendRefereeCommand, useTableStoreApi, useTextContext, type GameCommand } from '@/app';
+import { useSendRefereeCommand, useTextContext, type GameCommand } from '@/app';
 import { Banner, Icon, IconButton } from '@/ui';
 import { useEndedGuard } from './endedGuard';
 import { useRevealGuard } from './revealGuard';
@@ -65,7 +65,6 @@ export function useRefereeCommand(): {
   clear: () => void;
 } {
   const { send } = useSendRefereeCommand();
-  const store = useTableStoreApi();
   const guard = useEndedGuard();
   const guardClass = useRevealGuard();
   const ctx = useTextContext();
@@ -149,8 +148,6 @@ export function useRefereeCommand(): {
       { revealed = false, pastRefusals = false }: RunOptions = {},
     ): Promise<boolean> => {
       if (commands.length === 0) return false;
-      const playing = () => store.getState().game?.session_id;
-      const session = playing();
       if (!(await guard(commands))) return false;
       if (!revealed && !(await guardClass(commands))) return false;
       setBusy(true);
@@ -160,8 +157,6 @@ export function useRefereeCommand(): {
         const refused: CommandOutcomeState[] = [];
         const refusals = new Set<string>();
         for (const command of commands) {
-          // The rest of a batch isn't for the game that a restored save puts in this one's place.
-          if (playing() !== session) return false;
           let attempt = await sendOne(command);
           // Commands in a batch can arrive faster than the table's pacing allows. Wait a moment and retry once.
           if (attempt.failure?.status === 'skipped') {
@@ -198,7 +193,7 @@ export function useRefereeCommand(): {
         setBusy(false);
       }
     },
-    [sendOne, guard, guardClass, store],
+    [sendOne, guard, guardClass],
   );
 
   const run = useCallback(

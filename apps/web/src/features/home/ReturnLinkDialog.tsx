@@ -146,6 +146,7 @@ export function ReturnLinkDialog({ open, onOpenChange }: ProfileDialogProps) {
   return (
     <>
       <Dialog
+        stays
         open={open}
         onOpenChange={onOpenChange}
         title="Return link"

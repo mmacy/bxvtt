@@ -4,10 +4,10 @@ import { useState } from 'react';
 import {
   QUESTION_KEY,
   formatShortcut,
-  getApi,
   personAt,
   reportError,
   useFocusAfterAnswer,
+  useGiveOrder,
   useSendCommand,
   useTableDetail,
   useTableId,
@@ -34,6 +34,7 @@ export function OrderCard({ question }: { question: OrderQuestion }) {
   const table = useTableDetail();
   const ctx = useTextContext();
   const { send } = useSendCommand();
+  const order = useGiveOrder();
   const { send: explore } = useExploreSend();
   const [sending, setSending] = useState<0 | 1 | null>(null);
   const noteAnswer = useFocusAfterAnswer();
@@ -56,7 +57,7 @@ export function OrderCard({ question }: { question: OrderQuestion }) {
     noteAnswer();
     setSending(1);
     try {
-      await getApi().answerOrder(tableId, id, 'refuse');
+      await order((api) => api.answerOrder(tableId, id, 'refuse'));
     } catch (error) {
       reportError(error);
     } finally {

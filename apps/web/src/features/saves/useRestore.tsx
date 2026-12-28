@@ -8,6 +8,7 @@ import {
   useApiAction,
   useAway,
   useGame,
+  useGiveOrder,
   useMembers,
   useNoReferee,
   useRestoreQuestion,
@@ -53,6 +54,7 @@ export function useRestore({ nameOf = saveTitle, onDone, onProblem }: RestoreOpt
   const me = useTableUser()?.id ?? null;
   const question = useRestoreQuestion();
   const { run } = useApiAction();
+  const order = useGiveOrder();
   const [chosen, setChosen] = useState<SaveEntry | null>(null);
   const [saveFirst, setSaveFirst] = useState(true);
   const [sending, setSending] = useState<string | null>(null);
@@ -71,7 +73,10 @@ export function useRestore({ nameOf = saveTitle, onDone, onProblem }: RestoreOpt
     }
     setSending(save.id);
     const result = await run<unknown>(
-      () => (noReferee ? getApi().askToRestore(tableId, save.id) : getApi().restoreSave(tableId, save.id)),
+      () =>
+        order<unknown>((api) =>
+          noReferee ? api.askToRestore(tableId, save.id) : api.restoreSave(tableId, save.id),
+        ),
       { display: 'inline' },
     );
     setSending(null);

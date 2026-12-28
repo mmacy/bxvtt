@@ -1,7 +1,15 @@
 import type { TableDetail } from '@bxvtt/shared/protocol';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
-import { getApi, SiteInfo, useApiAction, useIdentity, useTableStore, useTableStoreApi } from '@/app';
+import {
+  getApi,
+  SiteInfo,
+  useApiAction,
+  useGiveOrder,
+  useIdentity,
+  useTableStore,
+  useTableStoreApi,
+} from '@/app';
 import { Button, ConfirmDialog, EmptyState, PageLayout, Spinner, toast, Wordmark } from '@/ui';
 import { ProfileMenu, RulesReference } from '@/features/home';
 import { leaveKind, useTableExitFor } from '@/features/lobby/TableExit';
@@ -53,6 +61,7 @@ export function GameMissing({ tableId }: { tableId: string }) {
   const wasRetrying = useRef(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const { run } = useApiAction();
+  const order = useGiveOrder();
 
   useEffect(() => {
     let cancelled = false;
@@ -90,7 +99,7 @@ export function GameMissing({ tableId }: { tableId: string }) {
 
   // The lobby's snapshot needs no game, so the connection opens once the game has ended.
   const returnToLobby = async () => {
-    const result = await run(() => getApi().endGame(tableId), {
+    const result = await run(() => order((api) => api.endGame(tableId)), {
       errorTitle: "Couldn't end the game",
     });
     if (result.ok) store.getState().reconnect();

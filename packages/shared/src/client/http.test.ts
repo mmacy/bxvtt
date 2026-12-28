@@ -128,4 +128,15 @@ describe('the game that an order names', () => {
     ]);
     expect(sent[4]?.url).toMatch(/character-0001\?game_number=4$/);
   });
+
+  it('is the one that the person chose in, when the caller says so, for that order alone', async () => {
+    const { client, sent } = recording(null, null);
+    client.noteGame(state(4));
+    await client.orderIn(3, () => client.sendCommand('tbl_1', rest));
+    await client.sendCommand('tbl_1', rest);
+    expect(sent.map(({ body }) => body)).toEqual([
+      { command: rest, game_number: 3 },
+      { command: rest, game_number: 4 },
+    ]);
+  });
 });

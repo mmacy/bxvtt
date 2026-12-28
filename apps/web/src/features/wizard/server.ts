@@ -68,7 +68,7 @@ export async function checkProblem(
  * @param rollId - The roll's ID.
  * @throws `not_found` for a roll the user doesn't have.
  */
-export function fetchRoll(api: BxvttClient, rollId: string): Promise<AbilityRoll> {
+export function fetchRoll(api: Pick<BxvttClient, 'getAbilityRoll'>, rollId: string): Promise<AbilityRoll> {
   return api.getAbilityRoll(rollId);
 }
 

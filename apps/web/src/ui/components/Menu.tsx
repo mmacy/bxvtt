@@ -10,7 +10,9 @@ import {
 } from 'react';
 import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
+import { useControllableState } from '../lib/hooks';
 import { useMenuPress, type PointerPress } from '../lib/menuPress';
+import { useCloseWithScope } from './choiceScope';
 import { Kbd, ariaKeyShortcuts } from './Kbd';
 import { Tooltip } from './Popover';
 import styles from './Menu.module.css';
@@ -686,8 +688,10 @@ export function DropdownMenu({
   openedBy,
 }: DropdownMenuProps) {
   const press = useMenuPress(openedBy);
+  const [isOpen, setOpen] = useControllableState(open, false, onOpenChange);
+  useCloseWithScope(isOpen, () => setOpen(false));
   return (
-    <DropdownPrimitive.Root open={open} onOpenChange={onOpenChange}>
+    <DropdownPrimitive.Root open={isOpen} onOpenChange={setOpen}>
       <DropdownPrimitive.Trigger asChild disabled={triggerDisabled(trigger)}>
         {trigger}
       </DropdownPrimitive.Trigger>

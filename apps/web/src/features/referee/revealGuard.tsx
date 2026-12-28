@@ -139,10 +139,6 @@ export function RevealGuardProvider({ children }: { children: ReactNode }) {
     if (moot) settle(false);
   }, [moot, settle]);
 
-  // Nor is a question about one game answered in another, such as after a restored save.
-  const session = useGame()?.session_id;
-  useEffect(() => () => settle(false), [session, settle]);
-
   const dialog = {
     open: true,
     onOpenChange: (open: boolean) => {

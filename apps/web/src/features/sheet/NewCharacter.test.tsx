@@ -5,7 +5,7 @@ import type { AdjustmentLimits, CommandResult, FeedEntry, GameState } from '@bxv
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useCompany, useTableUi } from '@/app';
-import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { fixtureSnapshot, restored } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import limits from '../wizard/__fixtures__/adjustment-limits.json';
 import { gameEntry, offerExpeditionCommands } from '../town/testKit';
@@ -458,6 +458,43 @@ describe('Leave in town', () => {
     at('player');
     expect(screen.queryByRole('button', { name: 'Leave in town' })).toBeNull();
   });
+
+  it.each(['player', 'referee'] as const)(
+    'closes the question of a %s when a save is restored, so its answer never reaches the other game',
+    async (role) => {
+      const player = town();
+      const snapshot = role === 'player' ? player.snapshot : fixtureSnapshot('town', 'referee');
+      const game = role === 'player' ? player.game : offerExpeditionCommands(snapshot);
+      const person = game.view.party.find(
+        (each) => role === 'referee' || each.id === mine(snapshot).member_id,
+      );
+      if (person === undefined) throw new Error('The fixture has no party.');
+      game.view = { ...game.view, town_leave_behind_rejections: { [person.id]: [] } };
+      const { api, user, store } = renderWithTable(<Actions id={person.id} />, { snapshot });
+      const ask = async () => {
+        if (role === 'player')
+          await user.click(screen.getByRole('button', { name: `More actions for ${person.name}` }));
+        await user.click(
+          await screen.findByRole(role === 'player' ? 'menuitem' : 'button', { name: 'Leave in town' }),
+        );
+        return within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave in town' });
+      };
+      const old = await ask();
+      const next = restored({ ...game, view: { ...game.view, party_fallen: true } });
+      act(() => store.setState({ game: next }));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      act(() => old.click());
+      expect(api.sendCommand).not.toHaveBeenCalled();
+      // The person asks again, and reads what the restored game takes.
+      api.sendCommand.mockResolvedValueOnce(accepted(next));
+      const again = await ask();
+      expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+        `${person.name} leaves the party for good.`,
+      );
+      await user.click(again);
+      expect(api.sendCommand).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('is off with the reason of the game', async () => {
     const { snapshot, game } = town();

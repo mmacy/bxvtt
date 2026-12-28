@@ -1,12 +1,12 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { GameCommand } from '@/app';
-import type { Snapshot } from '@/app/testing/fixtures';
+import { restored, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { CommandOutcome, useRefereeCommand, type RunOptions } from './RefereeCommand';
 import { EndedGuardProvider } from './endedGuard';
 import { RevealGuardProvider } from './revealGuard';
-import { commandResult, restored, withCommands } from './testing/helpers';
+import { commandResult, withCommands } from './testing/helpers';
 import { BRENNA, HILD, MIREL, peopleApi, peopleSnapshot, WREN } from './testing/people';
 
 /** A form that sends its commands, as the All tab's forms and every other form of the panel do. */
@@ -33,6 +33,7 @@ function setup(
     'complete_quest',
     'hold_until_encounter_ends',
     'mark_trigger_fired',
+    'award_xp',
   );
   // The client keeps one adventure document per game, and this one has its own.
   if (snapshot.game) snapshot.game.session_id = `reveal-guard-${(games += 1)}`;
@@ -148,6 +149,25 @@ describe('A run that a restored save interrupts', () => {
     restore(store);
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(sent()).toEqual([]);
+  });
+
+  it('sends nothing more of a batch, not even an award that waits for its turn', async () => {
+    const award = (n: number) => ({
+      command_type: 'award_xp',
+      character_id: `character-000${n}`,
+      amount: 100,
+    });
+    const awards = [1, 2, 3, 4, 5, 6].map(award);
+    const { user, sent, store } = setup(awards);
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    // Four commands go in a second, and then the client waits.
+    await waitFor(() => expect(store.getState().queuedCommands).toEqual(['award_xp']));
+    expect(sent()).toEqual(awards.slice(0, 4));
+    restore(store);
+    await waitFor(() => expect(screen.getByText(/because the situation changed/)).toBeVisible(), {
+      timeout: 3000,
+    });
+    expect(sent()).toEqual(awards.slice(0, 4));
   });
 
   it('sends nothing more of a batch', async () => {

@@ -2,8 +2,9 @@ import { AlertDialog, Dialog as DialogPrimitive } from 'radix-ui';
 import { useState, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { Icon } from '../icons/Icon';
 import { cx } from '../lib/cx';
-import { useReturnFocus } from '../lib/hooks';
+import { useControllableState, useReturnFocus } from '../lib/hooks';
 import { Button } from './Button';
+import { useCloseWithScope } from './choiceScope';
 import { useCountAsOpenDialog, useCountAsOpenDrawer } from './dialogPresence';
 import { Tooltip } from './Popover';
 import styles from './Dialog.module.css';
@@ -85,6 +86,12 @@ export interface DialogProps {
    * the character wizard, so a stray click doesn't end it. Escape and the close button still close the dialog.
    */
   dismissOnOutsideClick?: boolean;
+  /**
+   * Whether the dialog stays open when the table's game changes, such as after a restored save. By default it closes, so a
+   * choice about one game never acts on another. Pass true for one that holds no such choice, such as a reference or a
+   * message.
+   */
+  stays?: boolean;
   className?: string;
 }
 
@@ -106,12 +113,15 @@ export function Dialog({
   initialFocus,
   returnFocus,
   dismissOnOutsideClick = true,
+  stays = false,
   className,
 }: DialogProps) {
+  const [isOpen, setOpen] = useControllableState(open, defaultOpen ?? false, onOpenChange);
+  useCloseWithScope(isOpen, () => setOpen(false), stays);
   const focus = useOpenFocus(!trigger, initialFocus, returnFocus);
   const keepOpen = dismissOnOutsideClick ? undefined : (event: Event) => event.preventDefault();
   return (
-    <DialogPrimitive.Root open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
+    <DialogPrimitive.Root open={isOpen} onOpenChange={setOpen}>
       {trigger && <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger>}
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className={styles.overlay} />
@@ -185,7 +195,10 @@ export interface ConfirmDialogProps {
   returnFocus?: RefObject<HTMLElement | null>;
 }
 
-/** Asks the user to confirm an action before it happens. Focus starts on the cancel button. */
+/**
+ * Asks the user to confirm an action before it happens. Focus starts on the cancel button. The question closes when the
+ * table's game changes.
+ */
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -199,14 +212,10 @@ export function ConfirmDialog({
   children,
   returnFocus,
 }: ConfirmDialogProps) {
-  const [internalOpen, setInternalOpen] = useState(false);
+  const [isOpen, setOpen] = useControllableState(open, false, onOpenChange);
   const [busy, setBusy] = useState(false);
   const focus = useReturnFocus(!trigger, returnFocus);
-  const isOpen = open ?? internalOpen;
-  const setOpen = (next: boolean) => {
-    if (open === undefined) setInternalOpen(next);
-    onOpenChange?.(next);
-  };
+  useCloseWithScope(isOpen, () => setOpen(false));
   const confirm = async () => {
     const result = onConfirm();
     if (result instanceof Promise) {
@@ -303,6 +312,12 @@ export interface DrawerProps {
    * when the action that closed the drawer moves focus somewhere else itself.
    */
   onCloseAutoFocus?: (event: Event) => void;
+  /**
+   * Whether the drawer stays open when the table's game changes, such as after a restored save. By default it closes, so a
+   * choice about one game never acts on another. Pass true for one that holds no such choice, such as a reference or a
+   * message.
+   */
+  stays?: boolean;
   className?: string;
 }
 
@@ -325,11 +340,14 @@ export function Drawer({
   returnFocus,
   closeLabel = 'Close',
   onCloseAutoFocus,
+  stays = false,
   className,
 }: DrawerProps) {
+  const [isOpen, setOpen] = useControllableState(open, defaultOpen ?? false, onOpenChange);
+  useCloseWithScope(isOpen, () => setOpen(false), stays);
   const focus = useOpenFocus(!trigger, initialFocus, returnFocus);
   return (
-    <DialogPrimitive.Root open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
+    <DialogPrimitive.Root open={isOpen} onOpenChange={setOpen}>
       {trigger && <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger>}
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className={cx(styles.overlay, !dimmed && styles.overlayClear)} />
