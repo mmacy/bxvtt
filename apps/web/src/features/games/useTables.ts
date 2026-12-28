@@ -36,7 +36,25 @@ export function useTables(): TablesState {
     getApi()
       .listTables()
       .then(
-        (list) => !cancelled && setAnswer({ token, list, error: null }),
+        async (list) => {
+          if (cancelled) return;
+          setAnswer({ token, list, error: null });
+          // A friend can finish a game before the server has checked who can carry on.
+          const pending = list.items.filter(
+            (game) =>
+              game.kind === 'no_referee' &&
+              game.lasting !== undefined &&
+              game.game?.result === 'lost' &&
+              (!game.carry_on || game.carry_on === 'unknown'),
+          );
+          if (!pending.length) return;
+          await Promise.allSettled(pending.map((game) => getApi().getTable(game.id)));
+          if (cancelled) return;
+          const updated = await getApi()
+            .listTables()
+            .catch(() => null);
+          if (!cancelled && updated) setAnswer({ token, list: updated, error: null });
+        },
         (problem: unknown) => {
           if (cancelled || useIdentity.getState().noteSignedOut(problem, token)) return;
           const error = underTitle(describeProblem(problem));

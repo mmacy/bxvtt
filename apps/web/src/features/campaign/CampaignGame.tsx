@@ -1,7 +1,7 @@
 import type { CampaignServerMessage, CampaignMessage, CampaignQuestion } from '@bxvtt/shared/protocol';
 import { joinList } from '@bxvtt/shared/text';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useMatch, useNavigate } from 'react-router-dom';
 import { getApi, useTableStoreApi, useTableId, useGame, useTableDetail, type TableStore } from '@/app';
 import { Spinner, toast } from '@/ui';
 import { FailedAct } from './FailedAct';
@@ -54,9 +54,8 @@ export function CampaignGame({ end, children }: { end: End | undefined; children
   const game = useGame();
 
   const navigate = useNavigate();
-  const location = useLocation();
   const between = useTableDetail()?.phase === 'between';
-  const list = location.search === '?adventures';
+  const list = !!useMatch('/tables/:tableId/adventures');
   const [problem, setProblem] = useState<Refusal | null>(null);
   const [agreed, setAgreed] = useState<string>();
   const session = useRef(game?.session_id);

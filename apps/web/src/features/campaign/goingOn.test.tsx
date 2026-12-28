@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { saveGroups } from '@/features/saves/visitSaves';
+import { GameLost } from '@/features/table/GameLost';
 import { CampaignGame } from './CampaignGame';
 import { GoingOnQuestion } from './Question';
 import { adventuresPath } from './useCampaign';
@@ -285,4 +286,39 @@ it('keeps saves from a restored visit together and separates earlier visits to t
     { title: 'The Bell, earlier', items: [older] },
   ]);
   expect(saveGroups(saves, false)).toEqual([{ title: '', items: saves }]);
+});
+
+it('shows an undo of the missing game with the original party and only the losses at stake', async () => {
+  const snapshot = fixtureSnapshot('exploring', 'player');
+  snapshot.table.kind = 'no_referee';
+  snapshot.table.campaign = {
+    ...state,
+    lasting: true,
+    going_on: null,
+    visit: {
+      adventure: { ...well, current: true },
+      entry: { party: ['Pim'], clock_rounds: 0, start_hour: 8 },
+      version: 'entry',
+      may_undo: true,
+      stuck: false,
+      losses: [{ code: 'autosaves' }],
+    },
+  };
+  const api = createFakeApi();
+  const post = vi.spyOn(api, 'request');
+  const { user } = renderWithTable(<GameLost table={snapshot.table} />, { snapshot, api });
+  await user.click(screen.getByRole('button', { name: 'Undo visit' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Undo this visit to The Old Well?' }));
+  expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+  expect(dialog.getByText(/goes back to day 1 with Pim/)).toBeVisible();
+  expect(dialog.getByText("The party loses this visit's autosaves.")).toBeVisible();
+  expect(dialog.queryByText(/separate games/)).toBeNull();
+  post.mockResolvedValueOnce({
+    ...snapshot.table,
+    campaign: { ...state, question: { ...question, kind: 'undo' } },
+  });
+  await user.click(dialog.getByRole('button', { name: 'Undo visit' }));
+  expect(post).toHaveBeenCalledWith('POST', expect.stringContaining('/campaign/undo'), {
+    body: { game_number: 7, version: 'entry' },
+  });
 });

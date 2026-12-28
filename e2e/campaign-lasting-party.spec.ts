@@ -91,6 +91,7 @@ test('two friends leave the barrow, return to the Bell and carry on with a survi
   const survivor = game.view.party[1];
   if (!survivor) throw Error('The party needs two characters.');
   await client.setSeat(tableId, survivor.id, cy.id);
+  await client.setSeat(tableId, game.view.party[0]?.id ?? '', ben.id);
   for (const actor of [cy, ben]) await openGame(actor.page, tableId);
   const menu = async (label: string) => {
     await page.getByRole('button', { name: 'Game menu' }).click();
@@ -133,6 +134,7 @@ test('two friends leave the barrow, return to the Bell and carry on with a survi
   await expect(page.getByRole('heading', { name: new RegExp(barrow) })).toBeVisible();
   await menu('Adventures');
   await expect(page.getByRole('button', { name: 'Resume The Drowned Bell' })).toBeVisible();
+  await expect(page).toHaveURL(origin + '/tables/' + tableId + '/adventures');
   await captureChoice('next');
   await page.getByRole('button', { name: 'Leave adventure' }).click();
   await expect(dialog).toContainText('The party leaves ' + barrow);
@@ -175,6 +177,7 @@ test('two friends leave the barrow, return to the Bell and carry on with a survi
   await expect(ben.page.getByRole('group', { name: /Asked by Cy/ })).toContainText(survivor.name);
   await vote('Carry on');
   await between();
+  await expect(page.getByText('The party fell in The Drowned Bell.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Party in marching order' })).toContainText(survivor.name);
   await page.getByRole('button', { name: 'Resume ' + barrow }).click();
   await vote('Resume');
@@ -196,4 +199,10 @@ test('two friends leave the barrow, return to the Bell and carry on with a survi
   const restored = await client.getGame(tableId);
   expect(restored.session_id).not.toEqual(saved.session_id);
   expect(restored.view.party).toEqual(saved.view.party);
+
+  await menu('Saves');
+  await dialog.getByRole('button', { name: 'New game from “At the ferry”' }).click();
+  await expect(page).not.toHaveURL(origin + '/tables/' + tableId);
+  await expect(partyActions(page).getByRole('button', { name: 'Set out' })).toBeVisible();
+  expect((await client.getGame(tableId)).session_id).toBe(restored.session_id);
 });

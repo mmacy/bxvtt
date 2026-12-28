@@ -63,5 +63,5 @@ export function useCampaignOrder(state: CampaignState) {
 }
 
 export function adventuresPath(id: string) {
-  return `/tables/${id}?adventures`;
+  return `/tables/${id}/adventures`;
 }

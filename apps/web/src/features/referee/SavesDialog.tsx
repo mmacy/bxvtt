@@ -473,7 +473,7 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
                         <SaveRow
                           key={save.id}
                           save={save}
-                          // In a game with no referee, every save is of the one game, which a restore moves to a new session.
+                          // A visit's group already says which saves belong to it.
                           current={noReferee || game === null || save.session_id === game.session_id}
                           canManage={mayChange(save)}
                           referee={referee}
