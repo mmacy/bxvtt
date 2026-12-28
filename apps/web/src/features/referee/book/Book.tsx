@@ -226,6 +226,9 @@ export function BookView({
     }
   }, [results, historyIndex, place.page, place.entry, focusToken, startScroll]);
 
+  // The checks for lost focus end with the module.
+  useEffect(() => () => reclaim.current?.(), []);
+
   // Read the matches the page draws, to count them and to name the current one. The page draws the current match
   // itself, from the match the module provides.
   useLayoutEffect(() => {
