@@ -102,7 +102,8 @@ export function useRestore({ nameOf = saveTitle, onDone, onProblem }: RestoreOpt
         ? "The game can't save this moment first."
         : 'The game saves this moment first.';
   } else if (game === null && chosen !== null) {
-    sentence = 'Play continues with the saved party rather than the lobby roster.';
+    if (table?.phase === 'lobby' && table.campaign) sentence = 'You play the party in the save.';
+    else if (!table?.campaign) sentence = 'Play continues with the saved party rather than the lobby roster.';
   }
 
   const blocked =

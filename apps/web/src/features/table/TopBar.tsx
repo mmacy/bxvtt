@@ -7,7 +7,6 @@ import {
   useApiAction,
   battleRound,
   useCombatStage,
-  useGiveOrder,
   useIsReferee,
   useLensSwitch,
   useShownMode,
@@ -20,7 +19,6 @@ import {
 } from '@/app';
 import {
   AvatarStack,
-  ConfirmDialog,
   DropdownMenu,
   GameClock,
   IconButton,
@@ -31,7 +29,7 @@ import {
 } from '@/ui';
 import { FriendsControl, InviteDialog } from '@/features/friends';
 import { useTableMenu } from '@/features/lobby';
-import { RETURN_TO_LOBBY_CONFIRM } from './returnToLobby';
+import { GoOn, ReturnToLobby } from '@/features/campaign/RefereeChoice';
 import { useShownClock } from './clock';
 import { RestOwed, TopBarSupplies } from './Supplies';
 import styles from './table.module.css';
@@ -71,7 +69,7 @@ export function ShellTopBar() {
   const lens = useLensSwitch();
   const setPreference = usePreferences((s) => s.set);
   const { run } = useApiAction();
-  const order = useGiveOrder();
+  const [going, setGoing] = useState(false);
   const [undo, setUndo] = useState(false);
   const [confirm, setConfirm] = useState<'end' | null>(null);
   const tableId = table?.id ?? null;
@@ -89,29 +87,24 @@ export function ShellTopBar() {
 
   const adventure = state?.visit?.adventure.listing.name;
   const items = [...menu.items];
-  if (offered && table.phase === 'playing') {
+  const leave = offered && table.phase === 'playing' && !table.game?.ended;
+  if (leave) {
     items.splice(2, 0, {
-      label: state?.lasting ? 'Adventures' : 'Leave adventure',
+      label: noReferee && state?.lasting ? 'Adventures' : 'Leave adventure',
       icon: 'adventure',
       disabled: !!reason,
       disabledReason: reason,
-      onSelect: () => navigate(adventuresPath(table.id)),
+      onSelect: () => (referee ? setGoing(true) : navigate(adventuresPath(table.id))),
     });
   }
-  if (state?.visit?.stuck && state.visit.may_undo)
-    items.splice(offered && table.phase === 'playing' ? 3 : 2, 0, {
+  if (state?.visit?.may_undo && (referee || (noReferee && state.visit.stuck)))
+    items.splice(leave ? 3 : 2, 0, {
       label: 'Undo visit',
       icon: 'undo',
       disabled: !!undoReason,
       disabledReason: undoReason,
       onSelect: () => setUndo(true),
     });
-  const end = async () => {
-    await run(() => order((api) => api.endGame(table.id)), {
-      errorTitle: "Couldn't end the game",
-    });
-  };
-
   // While combat plays back, the round and the clock follow the playback, so they never run ahead of the board.
   // Otherwise the round is the one the party is declaring for, as the battle board shows it.
   const round = playing && moment !== null ? moment.round : battleRound(shown?.encounter);
@@ -177,13 +170,8 @@ export function ShellTopBar() {
       {undo && state && <UndoVisit state={state} close={() => setUndo(false)} />}
       {menu.dialogs}
       <InviteDialog />
-      <ConfirmDialog
-        open={confirm === 'end'}
-        onOpenChange={(open) => !open && setConfirm(null)}
-        {...RETURN_TO_LOBBY_CONFIRM}
-        tone="danger"
-        onConfirm={end}
-      />
+      {confirm && <ReturnToLobby danger close={() => setConfirm(null)} />}
+      {going && state && <GoOn state={state} close={() => setGoing(false)} />}
     </>
   );
 }

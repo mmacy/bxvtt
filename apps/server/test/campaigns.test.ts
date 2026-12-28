@@ -2402,6 +2402,33 @@ it('Stage 2.14. return saves once and the roster can restore the visit', async (
   await ben.client.restoreSave(id, save.id);
   expect((await campaign()).lasting).toBe(true);
 });
+it("warns when deleting the other party's last save during a visit", async () => {
+  await refereeGame();
+  await stop();
+  await visitFile();
+  const first = campaignPath();
+  await ben.client.getGame(id);
+  await ben.client.endGame(id);
+
+  await ben.client.getTable(id);
+  await ben.client.startGame(id, { adventure_id: start, seed: 5 });
+  await stop();
+  await visitFile(barrow);
+  const second = campaignPath();
+  const playing = await ben.client.getGame(id);
+  await ben.client.createSave(id, 'In the barrow');
+  const saves = (await ben.client.listSaves(id)).items;
+  const other = saves.find((save) => save.lobby_return);
+  if (!other) throw Error('Missing save from the return to the lobby');
+  expect(other).toMatchObject({ current: false, last_for_visit: true });
+  expect(saves.find((save) => save.current)?.last_for_visit).toBe(false);
+
+  await ben.client.deleteSave(id, other.id);
+  await sweep();
+  expect((await bx().raw('GET', first)).status).toBe(404);
+  expect((await bx().get<CampaignInfo>(second)).open_run).not.toBeNull();
+  expect((await ben.client.getGame(id)).session_id).toBe(playing.session_id);
+});
 it('Stage 2.16. an independent restored game survives removal of its source', async () => {
   await play();
   const save = await ben.client.createSave(id, 'Old');

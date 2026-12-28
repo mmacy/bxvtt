@@ -23,6 +23,7 @@ import {
   toast,
 } from '@/ui';
 import {
+  CHANGEABLE_RULES,
   CREATION_PRESET_NAMES,
   GAME_PLAY_FIELDS,
   PLAY_RULE_FIELDS,
@@ -40,6 +41,7 @@ import {
   type PlayRule,
   type PlayRuleGroup,
 } from './rules';
+import { Row } from './TableSettingsSummary';
 import { HintedSwitch } from './HintedSwitch';
 import { useStartingRulesets, type StartingRulesetsState } from './startingRulesets';
 import styles from './lobby.module.css';
@@ -393,6 +395,19 @@ function PlayRuleRow({
   const id = useId();
   if (table === null) return null;
   const ruleset = table.settings.ruleset;
+  if (table.phase === 'between' && (rule.key === 'xp_award_timing' || rule.key === 'deprivation_penalties')) {
+    return (
+      <dl className={styles.summaryList}>
+        <Row label={rule.label}>
+          {rule.kind === 'select'
+            ? rule.options.find((o) => o.value === ruleset[rule.key])?.label
+            : ruleset.deprivation_penalties
+              ? 'On'
+              : 'Off'}
+        </Row>
+      </dl>
+    );
+  }
   // A rule that doesn't apply stays on screen with its stored value, and says why.
   const hint = playRuleHint(rule.key, ruleset);
   if (rule.kind === 'number') {
@@ -492,28 +507,35 @@ export function RulesOfPlayForm() {
   if (table === null) return null;
   const standard = presetOf(starting, 'standard');
   const fields = table.kind === 'no_referee' ? GAME_PLAY_FIELDS : PLAY_RULE_FIELDS;
+  const between = table.phase === 'between';
+  const reset = between ? 'Use defaults' : 'Use default rules';
+  const compared = between ? CHANGEABLE_RULES : fields;
   const isStandard =
-    starting.items === null ? null : hasStandardPlayRules(table.settings.ruleset, starting.items, fields);
+    standard && starting.items
+      ? hasStandardPlayRules(table.settings.ruleset, starting.items, compared)
+      : null;
 
   return (
     <div ref={rules} className={styles.rules}>
-      <div className={styles.presetRow}>
-        <span className={styles.ruleLabel}>Preset</span>
-        {starting.failed ? (
-          <p className={styles.ruleHint}>{PRESETS_FAILED}</p>
-        ) : isStandard === null ? (
-          <Skeleton width="var(--space-24)" />
-        ) : (
-          <>
-            <Badge tone="neutral">{isStandard ? 'Default rules' : 'Custom'}</Badge>
-            {!isStandard && (
-              <Button size="sm" variant="secondary" onClick={() => setConfirm(true)}>
-                Use default rules
-              </Button>
-            )}
-          </>
-        )}
-      </div>
+      {(!between || standard) && (
+        <div className={styles.presetRow}>
+          <span className={styles.ruleLabel}>{between ? 'Other rules' : 'Preset'}</span>
+          {starting.failed ? (
+            <p className={styles.ruleHint}>{PRESETS_FAILED}</p>
+          ) : isStandard === null ? (
+            <Skeleton width="var(--space-24)" />
+          ) : (
+            <>
+              <Badge tone="neutral">{isStandard ? (between ? 'Default' : 'Default rules') : 'Custom'}</Badge>
+              {!isStandard && (
+                <Button size="sm" variant="secondary" onClick={() => setConfirm(true)}>
+                  {reset}
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       <PlayRuleSection
         fields={fields}
@@ -545,14 +567,18 @@ export function RulesOfPlayForm() {
           onOpenChange={(open) => {
             if (!open) setConfirm(false);
           }}
-          title="Use default rules?"
-          description="This discards your changes to the rules of play."
-          confirmLabel="Use default rules"
+          title={between ? 'Use defaults for the other rules?' : 'Use default rules?'}
+          description={
+            between
+              ? 'You lose your changes to those rules.'
+              : 'This discards your changes to the rules of play.'
+          }
+          confirmLabel={reset}
           tone="danger"
           returnFocus={firstRule}
           onConfirm={async () => {
             firstRule.current = rules.current?.querySelector<HTMLElement>('[role="combobox"]') ?? null;
-            await save({ ruleset: playRulesOf(standard, fields) });
+            await save({ ruleset: playRulesOf(standard, compared) });
           }}
         />
       )}

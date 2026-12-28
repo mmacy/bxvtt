@@ -88,6 +88,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
   const starting = useStartingRulesets();
   const hintId = useId();
   if (table === null) return null;
+  const between = table.phase === 'between';
   const inGame = table.kind === 'no_referee';
   const words = inGame ? GAME_WORDS : TABLE_WORDS;
   const isDefault = isDefaultSettings(defaults, table.settings, inGame);
@@ -111,6 +112,11 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
       return;
     }
     onProblem(null);
+    if (between && read.patch.ruleset) {
+      delete read.patch.ruleset.xp_award_timing;
+      delete read.patch.ruleset.deprivation_penalties;
+    }
+    if (table.campaign?.lasting && table.phase === 'playing') delete read.patch.ruleset;
     setPendingLoad({
       fileName,
       patch: inGame ? gameRulesPatch(read.patch) : read.patch,
@@ -214,8 +220,10 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
           onOpenChange={(open) => {
             if (!open) setPendingLoad(null);
           }}
-          title={words.loadTitle}
-          description={words.loadBody(pendingLoad.fileName)}
+          title={between ? `Load settings from ${pendingLoad.fileName}?` : words.loadTitle}
+          description={
+            between ? 'The file replaces your current settings.' : words.loadBody(pendingLoad.fileName)
+          }
           confirmLabel={words.loadLabel}
           tone="danger"
           onConfirm={async () => {
@@ -223,21 +231,46 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
             setPendingLoad(null);
           }}
         >
-          {table.phase === 'playing' || skipped.length > 0 ? (
+          {between || table.phase === 'playing' || skipped.length > 0 ? (
             <div className={styles.loadNotes}>
+              {between && (
+                <>
+                  <strong>What stays the same</strong>
+                  <ul>
+                    <li>Table name</li>
+                    <li>Caller</li>
+                    <li>Experience awards</li>
+                    <li>Hunger and thirst</li>
+                  </ul>
+                </>
+              )}
               {table.phase === 'playing' && (
                 <p className={styles.bannerLine}>This game keeps its rules of play.</p>
               )}
               {pendingLoad.unknown.length > 0 && (
                 <>
-                  <p className={styles.bannerLine}>{words.unknownKeys(pendingLoad.unknown.length)}</p>
-                  <FullMessage title={words.unusedKeys} message={entriesMessage(pendingLoad.unknown)} />
+                  <p className={styles.bannerLine}>
+                    {between
+                      ? `The file has ${pendingLoad.unknown.length} unknown ${pendingLoad.unknown.length === 1 ? 'setting' : 'settings'}.`
+                      : words.unknownKeys(pendingLoad.unknown.length)}
+                  </p>
+                  <FullMessage
+                    title={between ? 'Unknown settings' : words.unusedKeys}
+                    message={entriesMessage(pendingLoad.unknown)}
+                  />
                 </>
               )}
               {pendingLoad.invalid.length > 0 && (
                 <>
-                  <p className={styles.bannerLine}>{words.invalidValues(pendingLoad.invalid.length)}</p>
-                  <FullMessage title={words.unusedValues} message={entriesMessage(pendingLoad.invalid)} />
+                  <p className={styles.bannerLine}>
+                    {between
+                      ? `The table ignores ${pendingLoad.invalid.length} invalid ${pendingLoad.invalid.length === 1 ? 'value' : 'values'} and keeps its own.`
+                      : words.invalidValues(pendingLoad.invalid.length)}
+                  </p>
+                  <FullMessage
+                    title={between ? 'Invalid values' : words.unusedValues}
+                    message={entriesMessage(pendingLoad.invalid)}
+                  />
                 </>
               )}
             </div>
@@ -300,7 +333,8 @@ export function TableSettingsDialog() {
   const setTab = useTableUi((s) => s.setSettingsTab);
   const referee = useIsReferee();
   const inGame = useTableDetail()?.kind === 'no_referee';
-  const begun = useTableDetail()?.phase !== 'lobby';
+  const table = useTableDetail();
+  const begun = table?.phase !== 'lobby';
   const words = inGame ? GAME_WORDS : TABLE_WORDS;
   const [problem, setProblem] = useState<LoadProblem | null>(null);
   // Anyone in a game with no referee changes its rules until it begins, and nobody changes them after.
@@ -365,13 +399,17 @@ export function TableSettingsDialog() {
               <CreatingCharactersForm />
             </TabsContent>
             <TabsContent value="play" className={styles.settingsTab}>
-              {!inGame && (
+              {!inGame && !table?.campaign?.lasting && (
                 <p className={styles.note}>
                   Changes apply to the next new game. A game in progress and a restored save keep the rules
                   they started with.
                 </p>
               )}
-              <RulesOfPlayForm />
+              {table?.campaign?.lasting && table.phase === 'playing' ? (
+                <TableSettingsSummary />
+              ) : (
+                <RulesOfPlayForm />
+              )}
             </TabsContent>
           </Tabs>
         </div>

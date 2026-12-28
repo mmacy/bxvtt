@@ -1,4 +1,5 @@
 import {
+  CampaignState,
   osrlibDefaultRuleset,
   rulesetValues,
   settingsFileOf,
@@ -237,6 +238,31 @@ describe('moveItem', () => {
 });
 
 describe('startChecks', () => {
+  it('counts the party and includes waiting characters when checking who has a seat', () => {
+    const { table, game } = fixtureSnapshot('exploring', 'referee');
+    if (!game) throw new Error('Missing fixture game');
+    table.phase = 'between';
+    table.roster = [];
+    const player = table.members.find((m) => m.role === 'player');
+    if (!player) throw new Error('Missing fixture player');
+    table.campaign = CampaignState.parse({
+      game_number: 2,
+      lasting: true,
+      visit: null,
+      going_on: null,
+      may_ask: false,
+      asker: null,
+      act: null,
+      carry_on: null,
+      question: null,
+      adventures: [],
+      party: { members: game.view.party.slice(0, 1).map((m) => ({ ...m, user_id: null })) },
+      waiting: [{ user_id: player.user_id }],
+    });
+    expect(startChecks(table, bell)).toEqual({ blockers: [], warnings: ['Written for 3 to 6 characters.'] });
+    expect(startChecks(table, null).blockers).toEqual(['Choose an adventure.']);
+  });
+
   it('keeps the start off without a party or an adventure', () => {
     const table: TableDetail = { ...fixtureSnapshot('lobby', 'referee').table, roster: [] };
     expect(startChecks(table, null).blockers).toEqual([

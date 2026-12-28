@@ -17,13 +17,11 @@ import {
   levelClassLine,
   personAt,
   reportError,
-  useApiAction,
   useCanSend,
   useCompany,
   useFeed,
   useGame,
   useGameMode,
-  useGiveOrder,
   useIsReferee,
   useNoReferee,
   useSendCommand,
@@ -32,7 +30,7 @@ import {
   useTableUi,
   useTableUser,
 } from '@/app';
-import { Badge, Banner, Button, ConfirmDialog, HpBar, SectionLabel, Skeleton } from '@/ui';
+import { Badge, Banner, Button, HpBar, SectionLabel, Skeleton } from '@/ui';
 import { CarryOn } from '@/features/campaign/CarryOn';
 import { GoingOnQuestion } from '@/features/campaign/Question';
 import { adventuresPath, useCampaign, useDeparture } from '@/features/campaign/useCampaign';
@@ -40,7 +38,7 @@ import campaignStyles from '@/features/campaign/campaign.module.css';
 import { useHostKey } from '@/features/adventures/useHostKey';
 import { chooseJournalSection } from '@/features/journal';
 import { saveTitle, useRestore, whenText } from '@/features/saves';
-import { RETURN_TO_LOBBY_CONFIRM } from './returnToLobby';
+import { GoOn, ReturnToLobby } from '@/features/campaign/RefereeChoice';
 import styles from './table.module.css';
 
 /** How many recent saves the end screen lists. The saves dialog lists every one. */
@@ -250,12 +248,11 @@ function EndSaves({ title, children }: { title: string; children?: ReactNode }) 
  * return the table to its lobby.
  */
 function RefereeChoices() {
-  const tableId = useTableId();
+  const { state, offered, reason } = useDeparture();
+  const [going, setGoing] = useState(false);
   const fallen = useGameMode() === 'game_over';
   const place = useCanSend('place_party');
   const { send, pendingType } = useSendCommand();
-  const { run, pending } = useApiAction();
-  const order = useGiveOrder();
   const [ending, setEnding] = useState(false);
   return (
     <>
@@ -272,18 +269,23 @@ function RefereeChoices() {
             Place in town
           </Button>
         )}
-        <Button variant="ghost" icon="home" loading={pending && ending} onClick={() => setEnding(true)}>
+        {offered && (
+          <Button
+            variant="secondary"
+            aria-label="Go on with this party"
+            disabled={!!reason}
+            disabledReason={reason}
+            onClick={() => setGoing(true)}
+          >
+            Go on
+          </Button>
+        )}
+        <Button variant="ghost" icon="home" onClick={() => setEnding(true)}>
           Return to lobby
         </Button>
       </EndSaves>
-      <ConfirmDialog
-        open={ending}
-        onOpenChange={setEnding}
-        {...RETURN_TO_LOBBY_CONFIRM}
-        onConfirm={async () => {
-          await run(() => order((api) => api.endGame(tableId)), { errorTitle: "Couldn't end the game" });
-        }}
-      />
+      {ending && <ReturnToLobby close={() => setEnding(false)} />}
+      {going && state && <GoOn state={state} close={() => setGoing(false)} />}
     </>
   );
 }
@@ -530,6 +532,7 @@ export function EndScreen() {
 
         {!noReferee && <EndParty />}
 
+        {!noReferee && game.view.party_fallen && <CarryOn />}
         {referee && <RefereeChoices />}
         {!referee && !noReferee && <Banner tone="neutral" title="The referee decides what happens next." />}
       </div>

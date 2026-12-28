@@ -115,7 +115,7 @@ export function useUpdateTable(): (
   const order = useGiveOrder();
   return useCallback(
     (tableId, body) =>
-      body.settings?.auto_resolve === true
+      body.settings?.auto_resolve === true || body.settings?.ruleset !== undefined
         ? order((api) => api.updateTable(tableId, body))
         : getOrderApi().updateTable(tableId, body),
     [order],

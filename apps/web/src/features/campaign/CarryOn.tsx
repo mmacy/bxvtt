@@ -7,6 +7,8 @@ import {
   underTitle,
   useGame,
   useMembers,
+  useNoReferee,
+  useIsReferee,
   useTableId,
   useTableStoreApi,
   useTableUser,
@@ -161,6 +163,8 @@ export function CarryOn() {
   const [checking, setChecking] = useState(false);
   const store = useTableStoreApi();
   const lookup = state?.carry_on;
+  const canChoose = useIsReferee();
+  const noReferee = useNoReferee();
   if (!state || !game || !lookup || lookup.status === 'nobody') return null;
   const retry = async () => {
     setChecking(true);
@@ -201,7 +205,7 @@ export function CarryOn() {
             })}
         </div>
       ))}
-      {state.question?.kind !== 'carry_on' && (
+      {(noReferee || canChoose) && state.question?.kind !== 'carry_on' && (
         <div className={styles.carry}>
           <Button
             variant="primary"

@@ -54,7 +54,8 @@ export function CampaignGame({ end, children }: { end: End | undefined; children
   const game = useGame();
 
   const navigate = useNavigate();
-  const between = useTableDetail()?.phase === 'between';
+  const table = useTableDetail();
+  const between = table?.phase === 'between';
   const list = !!useMatch('/tables/:tableId/adventures');
   const [problem, setProblem] = useState<Refusal | null>(null);
   const [agreed, setAgreed] = useState<string>();
@@ -124,11 +125,14 @@ export function CampaignGame({ end, children }: { end: End | undefined; children
   useEffect(() => {
     if (notice) toast.info(notice.text, { id: 'campaign-question' });
   }, [notice]);
-  const canRead = campaign && (campaign.going_on?.can || campaign.lasting || campaign.question || problem);
+  const canRead =
+    table?.kind === 'no_referee' &&
+    campaign &&
+    (campaign.going_on?.can || campaign.lasting || campaign.question || problem);
   return (
     <Changed.Provider value={!!agreed && !campaign?.question?.agreed}>
       {campaign?.act?.status === 'failed' && <FailedAct state={campaign} act={campaign.act} />}
-      {pending ? (
+      {pending && table?.kind === 'no_referee' ? (
         <div className={styles.loading} role="status">
           <Spinner label="" />
           Loading

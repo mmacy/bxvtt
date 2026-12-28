@@ -185,7 +185,14 @@ async function closeVisit(act: Visit, closing: Call, retry: boolean) {
         {
           userId: act.user,
           visibility: 'everyone',
-          body: { kind: 'system', code: 'game_ended', params: { visit_undone: true } },
+          body: {
+            kind: 'system',
+            code: 'game_ended',
+            params: {
+              visit_undone: true,
+              adventure_name: ctx.tables.game(table)?.record.adventure_name ?? null,
+            },
+          },
         },
         act.notices,
       );
@@ -468,6 +475,7 @@ async function begin(act: Visit, open: Call) {
             kind: 'system',
             code: 'game_started',
             params: {
+              visit: true,
               session_id: session.id,
               adventure_name: info.adventure_name,
               adventure_description: parts?.view.adventure_description ?? '',

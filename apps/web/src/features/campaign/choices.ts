@@ -52,7 +52,7 @@ export function pendingReason(question: CampaignQuestion | null | undefined) {
   }
 }
 
-const mapReasons = {
+export const mapReasons = {
   no_map: 'This party has no map.',
   other_map: 'This adventure is on another map.',
   unplaced: "This adventure has no place on the party's map.",

@@ -1,11 +1,11 @@
-import type { TableDetail } from '@bxvtt/shared/protocol';
+import type { CampaignAdventure, SaveEntry, TableDetail } from '@bxvtt/shared/protocol';
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useIdentity } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { GameMissing } from './GameMissing';
+import { GameMissing, MissingVisit } from './GameMissing';
 
 /** A table as the server describes it once the game service has lost its game. */
 function missing(table: TableDetail): TableDetail {
@@ -30,6 +30,45 @@ async function renderFor(role: 'referee' | 'player', change: (table: TableDetail
 }
 
 describe('the screen for a game that cannot be loaded', () => {
+  it('offers the referee only the current visit and a retry when the game is unreadable', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'referee');
+    const table = missing(snapshot.table);
+    if (!table.game) throw new Error('Missing fixture game');
+    table.game = { ...table.game, unreadable: true, missing: false };
+    table.campaign = {
+      game_number: 1,
+      lasting: true,
+      going_on: null,
+      may_ask: true,
+      asker: null,
+      act: null,
+      carry_on: null,
+      question: null,
+      adventures: [],
+      visit: {
+        adventure: { listing: { name: 'The Bell' } } as CampaignAdventure,
+        may_undo: true,
+        stuck: false,
+        version: 'current',
+        losses: [],
+        entry: { party: ['Pim'], clock_rounds: 0 },
+      },
+    };
+    const api = createFakeApi();
+    api.listSaves.mockResolvedValue({
+      items: [{ current: true } as SaveEntry],
+    });
+    const { user } = renderWithTable(<MissingVisit table={table} />, {
+      snapshot: { ...snapshot, table, game: null },
+      api,
+    });
+    expect(await screen.findByRole('button', { name: 'Restore a save' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Return to lobby' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Undo visit' }));
+    expect(screen.getByRole('dialog', { name: 'Undo this visit to The Bell?' })).toBeVisible();
+  });
+
   it('offers a referee Return to lobby and Try again, and ends the game only after the referee confirms', async () => {
     const { api, user, store, table } = await renderFor('referee');
     expect(

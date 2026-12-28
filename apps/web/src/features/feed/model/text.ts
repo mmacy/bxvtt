@@ -55,7 +55,6 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alon
     case 'member_removed':
       return `${actor} removed ${inside} from the game.`;
     case 'game_started':
-      // Alone, the divider above has everything there is to say.
       return alone ? '' : `${actor} began the adventure.`;
     case 'save_restored':
       return restoredSentence(entry, alone ? 'Play continues from' : `${actor} restored`);
@@ -86,6 +85,26 @@ function gameSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alon
  * @returns The sentence, or an empty string for a notice that has nothing to add in that game.
  */
 export function systemSentence(entry: SystemEntry, nameOf: NameOf, ctx: TextContext, alone = false): string {
+  if (entry.code === 'game_ended' && entry.params.visit_undone) {
+    const title = param(entry, 'adventure_name');
+    return title ? `The party undoes its visit to ${title}.` : '';
+  }
+  if (entry.params.visit) {
+    if (entry.code === 'game_started') {
+      if (alone) return '';
+      return entry.user_id
+        ? `${nameOf(entry.user_id)} begins the adventure.`
+        : 'The party begins the adventure.';
+    }
+    if (entry.code === 'save_restored') return restoredSentence(entry, 'Play continues from');
+    if (entry.code === 'game_ended')
+      return `${nameOf(entry.user_id)} ends the game and returns to the lobby.`;
+    if (entry.code === 'seat_changed') {
+      const name = param(entry, 'name') ?? memberName(param(entry, 'member_id'), ctx);
+      const player = param(entry, 'user_id');
+      return player ? `${nameOf(player)} plays ${name}.` : `The referee gives ${name}'s orders.`;
+    }
+  }
   if (ctx.noReferee === true) {
     const sentence = gameSentence(entry, nameOf, ctx, alone);
     if (sentence !== null) return sentence;
