@@ -75,6 +75,9 @@ export function recover(ctx: Context) {
     )) {
       finish(ctx, str(row, 'id'), 'cancelled', 'restart');
     }
+    ctx.db.run(
+      'DELETE FROM tables WHERE session_id IS NULL AND game_number=0 AND id IN (SELECT destination FROM games_from_saves)',
+    );
     ctx.db.run("UPDATE acts SET status='failed',attempt=attempt+1 WHERE status='pending' AND recovered=1");
   });
 }

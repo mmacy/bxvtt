@@ -1296,19 +1296,19 @@ export class GameService {
     await this.lockedOrder(tableId, user.id, madeFor, async () => {
       const game = this.ctx.tables.game(tableId);
       if (game === null) throw new ApiError('no_game', 'No game is in progress at this table.');
-      if (this.ctx.campaigns && this.ctx.tables.row(tableId)?.campaign_id)
-        await this.saves.returnToLobby(tableId, user);
+      const lasting = !!(this.ctx.campaigns && this.ctx.tables.row(tableId)?.campaign_id);
+      if (lasting) await this.saves.returnToLobby(tableId, user);
       else {
         this.ctx.tables.setGame(tableId, null);
         if (this.ctx.campaigns) this.ctx.db.run('UPDATE tables SET apart_from=NULL WHERE id=?', tableId);
+        this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
+        this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
+        clearLeftGame(this.ctx.db, tableId);
       }
       this.live.delete(tableId);
-      this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
-      this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
-      clearLeftGame(this.ctx.db, tableId);
       // Nothing plays the ended session any more. Its saves stay, so a referee can still restore them.
       await this.ctx.janitor.retireSessionsLocked(tableId);
-      this.ctx.feed.system(tableId, user.id, 'game_ended', { session_id: game.sessionId });
+      if (!lasting) this.ctx.feed.system(tableId, user.id, 'game_ended', { session_id: game.sessionId });
       this.ctx.hub.broadcast(tableId, {
         type: 'notice',
         code: 'game_ended',

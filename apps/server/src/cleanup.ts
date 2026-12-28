@@ -163,6 +163,15 @@ export class BxapiJanitor {
    */
   async sweep(): Promise<number> {
     await this.ctx.campaigns?.cleanup.sweep();
+    if (this.ctx.campaigns)
+      for (const row of this.ctx.db.all(
+        "SELECT id FROM tables WHERE game_json->>'$.carry_on.answer.status'='unknown'",
+      )) {
+        const table = str(row, 'id');
+        await this.ctx.game.locked(table, async () => {
+          if (this.ctx.tables.row(table)) await this.ctx.campaigns?.load(table);
+        });
+      }
     await this.ctx.tables.removeUnused();
     let deleted = await this.ctx.personalAdventures.purge();
     await this.ctx.personalAdventures.refreshInfo({ again: true });

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { conversionGame, conversionRequest } from './conversion';
 import type { AdventureMaps } from './maps';
-import type { CommandPreview } from '@bxvtt/shared/bxapi';
+import type { CampaignView, CommandPreview } from '@bxvtt/shared/bxapi';
 import {
   orderedBy,
   type ListedAdventure,
@@ -346,7 +346,11 @@ export class Offers {
     }
     if (campaign) {
       const reading = cached(ctx, campaign);
-      const view = reading?.view;
+      const view =
+        reading?.view ??
+        (row.session_id
+          ? await ctx.bxapi.get<CampaignView>('/v1/campaigns/' + campaign + '/view').catch(() => undefined)
+          : undefined);
       for (const r of ctx.db.all('SELECT * FROM campaign_adventures WHERE campaign_id=?', campaign)) {
         if (r.state === 'reserved' && !r.starts_over) continue;
         const key = r.state === 'reserved' ? null : strOrNull(r, 'key');
@@ -458,7 +462,7 @@ export class Offers {
   forUser(
     id: string,
     live: LiveGame | null,
-  ): Pick<CampaignState, 'going_on' | 'adventures' | 'lasting' | 'visit'> {
+  ): Pick<CampaignState, 'going_on' | 'adventures' | 'lasting' | 'visit' | 'unavailable'> {
     const checks = this.ctx.adventureChecks;
     const mode = checks.query(id).combat_mode;
     const referee = this.ctx.tables.roleOf(this.table, id) === 'referee';
@@ -513,6 +517,7 @@ export class Offers {
     const undoLosses = current?.losses.filter((l) => l.code === 'saves' || l.code === 'autosaves') ?? [];
     return {
       adventures,
+      ...(this.campaign && !game && !cached(this.ctx, this.campaign) ? { unavailable: true } : {}),
       lasting: !!this.ctx.tables.row(this.table)?.campaign_id,
       visit:
         current && entry

@@ -104,6 +104,7 @@ export interface GameRecord {
 
 /** What {@link TableStore.create} stores of a game with no referee besides what every table has. */
 interface NewGame {
+  fromSave?: { source: string; request: string };
   /** The adventure, as an ID from the adventure list. */
   adventureId: string;
   /** How many characters a ready-made party of the game has by default. */
@@ -971,6 +972,14 @@ export class TableStore {
         game?.adventureId ?? null,
         game?.readyMadeSize ?? null,
       );
+      if (game?.fromSave)
+        this.db.run(
+          'INSERT INTO games_from_saves(source,user_id,request_id,destination) VALUES(?,?,?,?)',
+          game.fromSave.source,
+          user.id,
+          game.fromSave.request,
+          id,
+        );
       for (const userId of [user.id, ...(game?.others ?? [])]) {
         this.db.run(
           'INSERT INTO members (table_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)',
@@ -1214,6 +1223,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
         const id = tables.create(str(save, 'adventure_name'), user, tables.settings(tableId), {
           adventureId,
           readyMadeSize: Number(tables.row(tableId)?.ready_made_size),
+          fromSave: { source: tableId, request: body.request_id },
           others,
         });
         try {
@@ -1222,13 +1232,6 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
           if (!tables.game(id)) ctx.db.run('DELETE FROM tables WHERE id=?', id);
           throw e;
         }
-        ctx.db.run(
-          'INSERT INTO games_from_saves(source,user_id,request_id,destination) VALUES(?,?,?,?)',
-          tableId,
-          user.id,
-          body.request_id,
-          id,
-        );
         return reply.status(201).send(tables.detailFor(id, user.id));
       });
     });

@@ -19,7 +19,7 @@ import { ApiError, notFound, parseBody, parseQuery } from '../errors';
 import type { GameRecord } from '../tables';
 import { personName } from './authority';
 import { dungeonNames } from './labels';
-import { copySeats, rosterFollowsSeats, snapshotSeats } from './seats';
+import { clearLeftGame, copySeats, rosterFollowsSeats, snapshotSeats } from './seats';
 import type { GameService, LiveGame, SessionParts } from './service';
 import { ORDER } from '../protocol-version';
 
@@ -581,6 +581,18 @@ export class SaveService {
         ctx.db.run('UPDATE saves SET lobby_return=1 WHERE id=?', info.id);
         ctx.db.run('UPDATE tables SET campaign_id=NULL,run=NULL WHERE id=?', table);
         ctx.tables.setGame(table, null);
+        ctx.db.run('DELETE FROM declarations WHERE table_id=?', table);
+        ctx.db.run('DELETE FROM tactical_declarations WHERE table_id=?', table);
+        clearLeftGame(ctx.db, table);
+        ctx.feed.append(
+          table,
+          {
+            userId: user.id,
+            visibility: 'everyone',
+            body: { kind: 'system', code: 'game_ended', params: { session_id: live.sessionId } },
+          },
+          act.notices,
+        );
         ctx.db.run("UPDATE acts SET made_json='{}' WHERE id=?", act.id);
         act.end();
       });

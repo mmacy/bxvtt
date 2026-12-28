@@ -37,8 +37,7 @@ export async function changeRules(ctx: Context, table: string, number: number, p
   };
   try {
     const updated = await ctx.bxapi.request<CampaignInfo>('PATCH', root, {
-      query: { expected_revision: current.revision },
-      body: { ruleset },
+      body: { ruleset, expected_revision: current.revision },
     });
     return updated.ruleset;
   } catch (e) {
@@ -70,8 +69,7 @@ async function patchFile(
   const before = await verify(ctx.bxapi.get<CampaignInfo>(root));
   try {
     await ctx.bxapi.request('PATCH', root + '/adventures/' + encodeURIComponent(key), {
-      query: { expected_revision: before.revision },
-      body: update,
+      body: { ...update, expected_revision: before.revision },
     });
   } catch (e) {
     const after = await verify(ctx.bxapi.get<CampaignInfo>(root));
@@ -79,7 +77,7 @@ async function patchFile(
     if (after.revision !== before.revision + 1) throw changed();
     const entry = (await verify(listEntries(ctx, id))).find((item) => item.key === key);
     if (!entry || (update.published !== undefined && entry.published !== update.published)) throw changed();
-    if (update.placement !== undefined) {
+    if (update.placement != null) {
       const doc = await verify(
         ctx.bxapi.get<{ payload: { adventures: Record<string, { placement?: AdventurePlacement | null }> } }>(
           root + '/document',

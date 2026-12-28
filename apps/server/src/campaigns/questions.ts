@@ -156,7 +156,8 @@ export class TableQuestions {
     const asker = record ? str(record, 'asked_by') : '';
     const mine = record && membership(ctx, table, user) === record.asked_as;
     const canRetry = may || (!ctx.tables.isRefereed(table) && !!mine && ctx.away.here(table).includes(user));
-    const visible = record && (mine || ctx.away.here(table).includes(user));
+    const visible =
+      record && (ctx.tables.isRefereed(table) ? may : mine || ctx.away.here(table).includes(user));
     const act: CampaignState['act'] = visible
       ? {
           id: str(record, 'id'),
@@ -337,7 +338,7 @@ export class TableQuestions {
       const destination = choice && offers.file(choice.listing.id);
       if (!choice || !destination) return null;
       if (kind === 'visit') {
-        if (!state.lasting || this.ctx.tables.phase(table) !== 'between') return null;
+        if (!state.lasting || state.unavailable || this.ctx.tables.phase(table) !== 'between') return null;
         return { choice, source: destination, destination, leave: [] };
       }
       if (!live || !origin || !state.going_on) return null;
@@ -445,7 +446,13 @@ export class TableQuestions {
   async answer(table: string, user: string, id: string, body: QuestionAnswer) {
     const q = this.open.get(table);
     requireIdle(this.ctx, table);
-    if (!q || q.id !== id || q.choice.version !== body.version) throw changed();
+    if (
+      this.ctx.tables.gameNumber(table) !== body.game_number ||
+      !q ||
+      q.id !== id ||
+      q.choice.version !== body.version
+    )
+      throw changed();
     if (this.time() >= q.expires) {
       await this.end(table, q, 'lapsed');
       throw changed();

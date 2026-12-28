@@ -9,7 +9,11 @@ export const GoOnRequest = z.strictObject({
   adventure: z.string().min(1).max(512).optional(),
   version,
 });
-export const QuestionAnswer = z.strictObject({ version, answer: z.enum(['agree', 'refuse', 'withdraw']) });
+export const QuestionAnswer = z.strictObject({
+  game_number: number,
+  version,
+  answer: z.enum(['agree', 'refuse', 'withdraw']),
+});
 export const RetryActRequest = z.strictObject({ game_number: number, attempt: number });
 export type GoOnRequest = z.infer<typeof GoOnRequest>;
 export type QuestionAnswer = z.infer<typeof QuestionAnswer>;

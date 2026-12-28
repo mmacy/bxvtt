@@ -752,7 +752,7 @@ it('Stage 2.30. a stale campaign request has the game’s refusal and no private
       ['campaign/undo', { game_number: 100, version: 'old' }],
       ['saves/absent/new-game', { game_number: 100, request_id: 'test' }],
       ['campaign/go-on', { game_number: 100, adventure: 'absent', version: 'old' }],
-      ['questions/absent/answers', { version: 'old', answer: 'agree' }],
+      ['questions/absent/answers', { game_number: 0, version: 'old', answer: 'agree' }],
     ] as const) {
       const response = await enabled.server.app.inject({
         method: 'POST',
