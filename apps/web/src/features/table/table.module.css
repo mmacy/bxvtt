@@ -475,6 +475,8 @@
  */
 .actions {
   display: grid;
+  /* The lines and the bar never widen the row past the screen. */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .actionRow {
