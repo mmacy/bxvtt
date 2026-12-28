@@ -100,7 +100,7 @@ test.describe('alone', () => {
     const { tableId } = await meetGoblins({ starter: wren, seed: 20 });
     await page.keyboard.press('Shift+F');
     const menu = page.getByRole('dialog', { name: 'Flee' });
-    await expect(menu.getByRole('option')).toHaveText(['Run', 'Scatter every coin', 'Drop food']);
+    await expect(menu.getByRole('option')).toHaveText(['Run', 'Scatter coins', 'Drop food']);
     await page.keyboard.press('Enter');
     await expect(encounterPanel(page)).toHaveCount(0);
     expect(await modeOf(wren, tableId)).toBe('exploring');
@@ -132,7 +132,7 @@ test.describe('alone', () => {
     const { page } = wren;
     const { tableId } = await meetGoblins({ starter: wren, seed: 22 });
     await encounterChoices(page).getByRole('button', { name: 'Flee' }).click();
-    await page.getByRole('option', { name: 'Scatter every coin' }).click();
+    await page.getByRole('option', { name: 'Scatter coins' }).click();
     await expect(encounterPanel(page)).toHaveCount(0);
     expect(await modeOf(wren, tableId)).toBe('exploring');
   });

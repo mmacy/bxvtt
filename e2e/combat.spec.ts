@@ -132,7 +132,7 @@ test.describe('encounters', () => {
     const food = menu.getByRole('option', { name: /^Drop food\b/ });
     await expect(food).toHaveAttribute('aria-disabled', 'true');
     await expect(food).toContainText('No rations to drop.');
-    await expect(menu.getByRole('option', { name: 'Scatter every coin' })).not.toHaveAttribute(
+    await expect(menu.getByRole('option', { name: 'Scatter coins' })).not.toHaveAttribute(
       'aria-disabled',
       'true',
     );

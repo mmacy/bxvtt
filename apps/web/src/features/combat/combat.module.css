@@ -1412,6 +1412,25 @@
   color: var(--color-text-strong);
 }
 
+/* What the map adds to the cards: the party's surprise above them, and the day of the flight below. */
+.partySurprise,
+.flightDay {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.partySurprise {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  color: var(--color-text-strong);
+  font-weight: var(--weight-semibold);
+}
+
+.flightDay {
+  color: var(--color-text-muted);
+}
+
 .groupCount {
   font-family: var(--font-numeric);
   font-size: var(--text-md);

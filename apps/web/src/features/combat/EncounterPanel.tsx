@@ -22,6 +22,7 @@ import {
   useEncounterHeld,
   useGame,
   useParty,
+  usePartyLocation,
   usePermissionContext,
   usePlayerView,
   usePreferences,
@@ -39,6 +40,7 @@ import {
   breakpoints,
   Banner,
   Button,
+  ConfirmDialog,
   ConditionChip,
   cx,
   fadesClass,
@@ -56,6 +58,7 @@ import {
   type IconName,
 } from '@/ui';
 import { ThingsMenu } from '@/features/explore';
+import { flightLoss } from './flight';
 import { closeEncounter, gameGaveWay, lineTellsEnd, openEncounter, usePanelFocus } from './encounterEnd';
 import { playbackStart, rememberPlayedTo, snapshotBefore, useCombatMemory } from './memory';
 import { turningRejections } from './model';
@@ -107,6 +110,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   const lens = useRefereeLens();
   const store = useTableStoreApi();
   const opening = useEncounterOpening();
+  const onMap = useOnMap();
   const commands = useEncounterCommands();
   // Entries since the encounter began on this client are news, so a result that arrives while the panel's code
   // loads still plays (#29). `usePlayback` reads `afterSeq` once, when the panel mounts.
@@ -218,6 +222,10 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   if (shown === null) return null;
   const gap = now === null ? (last?.gap ?? null) : nowGap;
   const chase = gap !== null;
+  // On the map, the view says who is still surprised, and a badge beside each says so. Nothing plays there round by round.
+  const surprised = onMap
+    ? { party: shown.party_surprised, monsters: shown.monsters_surprised }
+    : { party: false, monsters: false };
   const stance = shown.stance;
   // A view recorded before osrlib 2.38 has no line.
   const description: string | undefined = shown.description;
@@ -283,20 +291,26 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
         {chase && (
           <Banner tone="warning" title={`The pursuers are ${formatFeet(gap)} behind`} icon="footprints" />
         )}
-        {!chase && opening.monstersSurprised && opening.partySurprised && (
+        {!onMap && !chase && opening.monstersSurprised && opening.partySurprised && (
           <Banner tone="info" title="Both sides are surprised" />
         )}
-        {!chase && opening.monstersSurprised && !opening.partySurprised && (
+        {!onMap && !chase && opening.monstersSurprised && !opening.partySurprised && (
           <Banner
             tone="success"
             title={capitalizeFirst(audienceClause(ctx, 'are surprised', 'is surprised'))}
           />
         )}
-        {!chase && opening.partySurprised && !opening.monstersSurprised && (
+        {!onMap && !chase && opening.partySurprised && !opening.monstersSurprised && (
           <Banner
             tone="warning"
             title={capitalizeFirst(audienceClause(ctx, 'surprise the party', 'surprises the party'))}
           />
+        )}
+
+        {surprised.party && (
+          <p className={styles.partySurprise}>
+            The party <Badge tone="warning">Surprised</Badge>
+          </p>
         )}
 
         <ul className={styles.groupCards} aria-label="Groups the party meets">
@@ -305,11 +319,16 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
               key={group.id}
               group={group}
               behind={chase && leftBehind(group)}
+              follows={onMap && pursues(group)}
+              surprised={surprised.monsters && !group.fled && group.count > 0}
               // The banner states the distance of the nearest pursuer.
               told={chase && pursues(group) && (beatGap !== null || held || group.distance_feet === gap)}
             />
           ))}
         </ul>
+        {onMap && shown.flight_days != null && (
+          <p className={styles.flightDay}>Day {shown.flight_days} of the flight</p>
+        )}
 
         {lens && (
           <details
@@ -454,9 +473,22 @@ export function chaseTitle(groups: readonly EncounterGroupView[]): string {
 
 /**
  * A monster group's card. A group that stopped chasing the party shows **Left behind**, and stays undimmed. With `told`,
- * the panel states the group's distance above the cards.
+ * the panel states the group's distance above the cards. On the map, a group that follows the party shows **Pursuing**, and
+ * one that hasn't seen it yet shows **Surprised**.
  */
-function GroupCard({ group, behind, told }: { group: EncounterGroupView; behind: boolean; told: boolean }) {
+function GroupCard({
+  group,
+  behind,
+  follows,
+  surprised,
+  told,
+}: {
+  group: EncounterGroupView;
+  behind: boolean;
+  follows: boolean;
+  surprised: boolean;
+  told: boolean;
+}) {
   const conditions = Object.entries(group.condition_counts);
   const intro = group.intro.trim();
   const facts = [
@@ -490,6 +522,8 @@ function GroupCard({ group, behind, told }: { group: EncounterGroupView; behind:
             <span className={styles.groupCount}>{countBadge(viewLabels(group))}</span>
           )}
           {behind && <Badge tone="neutral">Left behind</Badge>}
+          {surprised && <Badge tone="success">Surprised</Badge>}
+          {follows && <Badge tone="warning">Pursuing</Badge>}
         </span>
         {facts.length > 0 && <span className={styles.groupMeta}>{facts.join(' · ')}</span>}
         {intro !== '' && <span className={cx(styles.groupMeta, styles.groupIntro)}>{intro}</span>}
@@ -538,8 +572,15 @@ function Option({
   popover,
   openRequests,
   large,
-}: OptionProps & { large: boolean }) {
-  const [open, setOpen] = useState(false);
+  epoch,
+}: OptionProps & {
+  large: boolean;
+  /** The state of the game that the popover's choices are about. Another one closes it. */
+  epoch: number | null;
+}) {
+  const [openedAt, setOpenedAt] = useState<{ epoch: number | null } | null>(null);
+  const open = openedAt !== null && openedAt.epoch === epoch;
+  const setOpen = (next: boolean) => setOpenedAt(next ? { epoch } : null);
   // Another request to open adjusts the state while rendering, which React allows for state that follows a prop.
   const [handled, setHandled] = useState(openRequests);
   if (openRequests !== handled) {
@@ -686,12 +727,15 @@ function FleeList({
   fleeing,
   commands,
   close,
+  onLose,
 }: {
   encounter: EncounterView;
   party: readonly MemberView[];
   fleeing: Record<FleeDrop, string | null>;
   commands: EncounterCommands;
   close: () => void;
+  /** On the map, asks before the party loses its coins or its food. `null` in a dungeon. */
+  onLose: ((drop: 'treasure' | 'food') => void) | null;
 }) {
   const view = usePlayerView();
   // A view recorded before osrlib 2.21 has no list of doors.
@@ -706,7 +750,8 @@ function FleeList({
     close();
     const [kind, direction, casterId, spellId] = value.split(':');
     if (direction === undefined) {
-      commands.flee({ drop: value as FleeDrop });
+      if (onLose !== null && (value === 'treasure' || value === 'food')) onLose(value);
+      else commands.flee({ drop: value as FleeDrop });
       return;
     }
     const door = { drop: 'none', through: direction } as const;
@@ -715,12 +760,12 @@ function FleeList({
       commands.flee({ ...door, door_spell: spellId, caster_id: casterId });
     else commands.flee(door);
   };
-  return (
+  const rows = (
     <List aria-label="How to flee" onValueChange={choose}>
       {(
         [
           ['none', 'Run'],
-          ['treasure', 'Scatter every coin'],
+          ['treasure', 'Scatter coins'],
           ['food', 'Drop food'],
         ] as const
       ).map(([drop, label]) => {
@@ -732,6 +777,7 @@ function FleeList({
             title={label}
             disabled={reason !== null}
             disabledReason={reason}
+            className={onLose !== null && drop === 'treasure' ? fleeStyles.losses : undefined}
           />
         );
       })}
@@ -761,6 +807,45 @@ function FleeList({
       })}
     </List>
   );
+  if (onLose === null) return rows;
+  return (
+    <>
+      {rows}
+      <p className={fleeStyles.hint}>A failed attempt to escape can cost the party a day.</p>
+    </>
+  );
+}
+
+/** Asks before the party runs with a loss: its coins, or its food. */
+function LossDialog({
+  drop,
+  open,
+  onClose,
+  onRun,
+}: {
+  drop: 'treasure' | 'food';
+  open: boolean;
+  onClose: () => void;
+  onRun: () => void;
+}) {
+  const loss = flightLoss(drop, usePlayerView()?.companions ?? []);
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      title={loss.title}
+      description={loss.sentence}
+      confirmLabel={loss.act}
+      onConfirm={onRun}
+    />
+  );
+}
+
+/** Whether the party is on the map of the country, where running takes days and no chase plays round by round. */
+function useOnMap(): boolean {
+  return usePartyLocation()?.kind === 'wilderness';
 }
 
 function reasonFor(commands: EncounterCommands, type: string, memberId?: string): string | null {
@@ -841,6 +926,15 @@ function PartyOptions({
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const view = usePlayerView();
   const openDoor = (view?.door_targets ?? []).some((door) => door.door_open);
+  // On the map, a day can pass in a friend's one order, so another state of the game closes every open choice.
+  const onMap = useOnMap();
+  const revision = useTableStore((s) => s.game?.revision ?? null);
+  const epoch = onMap ? revision : null;
+  const [asked, setAsked] = useState<{
+    drop: 'treasure' | 'food';
+    epoch: number | null;
+    open: boolean;
+  } | null>(null);
   // bxapi's map says who can turn undead and why not (spec 217, C-22). A member whose class never turns is left out.
   // A cleric who can't act this round (asleep, held, or paralysed) is still a turner, with bxapi's reason.
   const living = party.filter((m) => !m.conditions.includes('dead'));
@@ -907,7 +1001,14 @@ function PartyOptions({
         className: fleeStyles.popover,
         width: phone && openDoor ? 'calc(100vw - var(--space-4))' : '300px',
         content: (close) => (
-          <FleeList encounter={encounter} party={party} fleeing={fleeing} commands={commands} close={close} />
+          <FleeList
+            encounter={encounter}
+            party={party}
+            fleeing={fleeing}
+            commands={commands}
+            close={close}
+            onLose={onMap ? (drop) => setAsked({ drop, epoch, open: true }) : null}
+          />
         ),
       },
     });
@@ -984,11 +1085,22 @@ function PartyOptions({
   return (
     <div className={styles.optionsBlock}>
       {partyReason && <p className={styles.partyReason}>{partyReason}</p>}
+      {onMap && encounter.groups.some(pursues) && (
+        <p className={styles.partyReason}>If another order takes a round, the party stops running.</p>
+      )}
       <ul className={styles.options} aria-label="Encounter actions">
         {options.map((option) => (
-          <Option key={option.label} {...option} large={large} />
+          <Option key={option.label} {...option} large={large} epoch={epoch} />
         ))}
       </ul>
+      {asked !== null && (
+        <LossDialog
+          drop={asked.drop}
+          open={asked.open && asked.epoch === epoch}
+          onClose={() => setAsked({ ...asked, open: false })}
+          onRun={() => commands.flee({ drop: asked.drop })}
+        />
+      )}
     </div>
   );
 }

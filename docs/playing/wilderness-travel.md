@@ -1,6 +1,6 @@
 ---
 title: Travel in the wilderness
-description: Read the map of the country, march from hex to hex, camp, and enter towns and dungeons in an adventure with a map.
+description: Read the map of the country, march from hex to hex, camp, run from monsters, and enter towns and dungeons in an adventure with a map.
 sidebar_position: 4.5
 ---
 
@@ -38,7 +38,7 @@ On a phone, a bar over the map shows the name of the hex and how many things are
 2. Read the line above the action bar. It says how long the march takes, and what it follows or leads toward, such as "2 hours 40 minutes along the Mill Road".
 3. Select **March** or press `G`. With no direction chosen, `G` opens the **Direction** menu.
 
-A march can stop before the party reaches the next hex, for example when the day's march is over or when the party meets monsters. The party stays on its hex, and the ring on its marker shows how much of the hex is behind it.
+A march can stop before the party reaches the next hex, for example when the day's march is over or when the party [meets monsters](#meet-monsters). The party stays on its hex, and the ring on its marker shows how much of the hex is behind it.
 
 ### The day's march
 
@@ -57,6 +57,27 @@ Select **Rest** in the action bar, and choose **Turn**, **Night**, or **Full day
 The rest card also shows how many days the party has marched since it last rested for a full day. The rest of the card is the same as [in town](table-and-town.md#rest-and-prepare-spells).
 
 To light a torch or a lantern at night, open **More** and select **Light**, or press `T`.
+
+## Meet monsters
+
+Monsters can stop a march or a rest. The encounter opens at the foot of the page column, and on a phone it's a panel over the map. The map stays in view, but the party can't march until the encounter ends. You choose how to respond the same way as [in a dungeon](encounters-and-battle.md#respond-to-an-encounter). A **Surprised** badge marks the party, or each group of monsters, while it's surprised.
+
+### Run from monsters
+
+1. Select **Flee** or press `Shift+F`.
+2. Choose how to run:
+   - **Run**: The party drops nothing.
+   - **Scatter coins**: Each living member loses all their coins. Companions whom the referee controls keep theirs.
+   - **Drop food**: Each living member with rations loses one. Companions whom the referee controls keep theirs.
+3. If you chose to scatter coins or drop food, confirm it.
+
+If the party gets away, it's still on its hex, and you can march on. If the monsters give chase, the party can run for a whole day. It eats a day's meals, uses up the day's march, and can end on another hex. Then one of these things happens:
+
+- **The monsters still follow.** The panel shows the day of the flight, and each group that follows has a **Pursuing** badge. You can flee again. Any order that takes a round, such as **Wait**, stops the party, and the monsters can attack.
+- **The monsters catch the party.** **Flee** is unavailable. You can still select **Fight**.
+- **The party reaches a town.** The encounter ends on the town's hex. Select **Enter town** to go in.
+
+A member who carries too much to run keeps the whole party from running, and **Flee** or **Run** names that member. Open their sheet, select the **Inventory** tab, and drop or give away part of the load. In an encounter, that takes a round.
 
 ## Enter and leave a dungeon or town
 
