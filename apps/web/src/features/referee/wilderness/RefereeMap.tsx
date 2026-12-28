@@ -4,6 +4,7 @@ import {
   useAdventureDocument,
   useIsReferee,
   useMapBus,
+  useRefereeLens,
   useRulesEntry,
   useSendRefereeCommand,
   useShownGame,
@@ -123,6 +124,7 @@ export function CountryMap(props: HexMapProps & { stage?: boolean }) {
   const { stage, ...map } = props;
   const country = useCountry();
   const referee = useIsReferee();
+  const lens = useRefereeLens();
   const { send } = useSendRefereeCommand();
   const [zones, setZones] = useState(false);
   const { data: rules } = useRulesEntry<WildernessRules>(country ? 'wilderness' : null);
@@ -143,8 +145,11 @@ export function CountryMap(props: HexMapProps & { stage?: boolean }) {
     return [layer];
   }, [country, zones, rules, stage, picking, send]);
   useEffect(() => {
-    if (!country && picking) useMapBus.getState().cancelPick();
-  }, [country, picking]);
+    if (!picking) return;
+    if (!lens) useMapBus.getState().cancelPick();
+    else if (country && !stage)
+      document.querySelector<HTMLElement>('[role="dialog"] [data-hex-map]')?.focus({ preventScroll: true });
+  }, [lens, country, stage, picking]);
   const badge = referee && <LayerBadge layer={country ? 'referee' : 'player'} />;
   return (
     <HexMap
