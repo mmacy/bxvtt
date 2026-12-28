@@ -10,6 +10,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { isPageCovered, toast } from '@/ui';
 import { useActionLine } from '../actionLine';
 import { getApi } from '../api';
+import { scopedStorage } from '../storage';
 import { orderEndNotice } from '../orderEnd';
 import { restoreEndNotice } from './restoring';
 import { walkStoppedText } from '../walk';
@@ -121,6 +122,28 @@ export function announceNotice(
 /** The events that show that a person is using the page. */
 const INPUT_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
 
+/** Where a page leaves the time of its last input for the page that replaces it in the tab. */
+const inputStore = scopedStorage('input', 'session');
+const storedInput = inputStore.read('at');
+/** When the person last did something in this tab, on any screen, or `null` when they haven't. */
+let lastInputAt = typeof storedInput === 'number' ? storedInput : null;
+
+// A game with no referee tells who is away by how long ago each person did something.
+if (typeof window !== 'undefined') {
+  const noteInput = () => {
+    lastInputAt = Date.now();
+    for (const { session } of sessions.values()) session.connection.noteInput();
+  };
+  for (const event of INPUT_EVENTS)
+    window.addEventListener(event, noteInput, { passive: true, capture: true });
+  // A hidden page may not run its timers, and a page that unloads has no next heartbeat.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') return;
+    for (const { session } of sessions.values()) session.connection.report();
+  });
+  window.addEventListener('pagehide', () => inputStore.write('at', lastInputAt));
+}
+
 function openSession(tableId: string, token: string): Entry {
   const connection = new TableConnection({ token, tableId, client: getApi() });
   let lastResync = 0;
@@ -192,11 +215,7 @@ function openSession(tableId: string, token: string): Entry {
       }
     }
   });
-  // A game with no referee tells who is away by how long ago each person did something.
-  const noteInput = () => connection.noteInput();
-  connection.trackInput();
-  for (const event of INPUT_EVENTS)
-    window.addEventListener(event, noteInput, { passive: true, capture: true });
+  connection.trackInput(lastInputAt);
   connection.connect();
 
   const session: TableSession = { tableId, store, connection };
@@ -207,7 +226,6 @@ function openSession(tableId: string, token: string): Entry {
     dispose: () => {
       offStatus();
       offAny();
-      for (const event of INPUT_EVENTS) window.removeEventListener(event, noteInput, { capture: true });
       for (const timer of pingTimers) clearTimeout(timer);
       connection.close();
     },

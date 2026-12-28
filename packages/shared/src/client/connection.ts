@@ -241,9 +241,13 @@ export class TableConnection {
    * Makes each heartbeat say how long ago the person last did something. Call it when the page opens, before
    * {@link connect}, and then {@link noteInput} for each input. To open, load, or focus a page isn't an input, because a
    * browser does each of them by itself too.
+   *
+   * @param lastInputAt - When the person last did something in the tab before this page connected, in milliseconds since
+   *   1970, such as on the page that this one replaced in a reload. The old page may not have told the server.
    */
-  trackInput(): void {
-    this.lastInputAt ??= Date.now();
+  trackInput(lastInputAt: number | null = null): void {
+    this.lastInputAt = lastInputAt ?? Date.now();
+    if (lastInputAt !== null) this.input.count += 1;
   }
 
   /**
@@ -256,6 +260,11 @@ export class TableConnection {
     if (!this.awayUntilInput) return;
     this.awayUntilInput = false;
     this.sendHeartbeat();
+  }
+
+  /** Tells the server now what the next heartbeat would, such as before the browser hides or unloads the page. */
+  report(): void {
+    if (this.lastInputAt !== null) this.sendHeartbeat();
   }
 
   /** Asks the server for a new snapshot. */
@@ -350,7 +359,7 @@ export class TableConnection {
       this.lastFeedSeqValue = message.entry.seq;
     }
     // The server learns where the page's count stands before any input that comes after.
-    if (opens && this.lastInputAt !== null) this.sendHeartbeat();
+    if (opens) this.report();
     for (const handler of this.handlers.get(message.type) ?? []) handler(message);
     for (const handler of this.anyHandlers) handler(message);
   }

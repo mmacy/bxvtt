@@ -326,6 +326,50 @@ describe('a person is away', () => {
     expect((await lines(id)).map((line) => line.code)).toEqual(['member_away', 'member_back']);
   });
 
+  describe('but not when they did something just before their page went', () => {
+    /** Bob does nothing on his turn for 50 seconds, and then something that no heartbeat has told. */
+    const lastSecond = async () => {
+      const game = await fight('tactical', true);
+      await alice.client.openTacticalRound(game.id);
+      const acting = async () => (await alice.client.getGame(game.id)).view.encounter?.tactical?.acting ?? [];
+      if ((await acting()).includes(WREN))
+        await must(alice, game.id, { command_type: 'end_tactical_turn', character_id: WREN });
+      expect(await acting()).toEqual([ODO]);
+      game.tabs.bob.busy = false;
+      // The server's next look at the game starts the wait for Bob.
+      clock.move(SECOND);
+      clock.run();
+      await pass(50 * SECOND);
+      game.tabs.bob.noteInput();
+      return game;
+    };
+
+    it('and loaded it again', async () => {
+      const { id, tabs: open } = await lastSecond();
+      const inputAt = clock.now();
+      await open.bob.close(server, bob, id);
+      clock.move(2 * SECOND);
+      // The new page has the time of the last input from the old one.
+      await Tab.open(server, bob, id, false, { input: { page: 'reloaded', count: 1 }, inputAt });
+      await pass(50 * SECOND);
+      expect(awayIds(open.alice)).toEqual([]);
+      await pass(20 * SECOND);
+      expect(awayIds(open.alice)).toEqual([bob.id]);
+    });
+
+    it('and connected again 15 seconds later', async () => {
+      const { id, tabs: open } = await lastSecond();
+      await open.bob.close(server, bob, id);
+      clock.move(15 * SECOND);
+      clock.run();
+      await open.bob.reconnected(server, bob, id);
+      await pass(30 * SECOND);
+      expect(awayIds(open.alice)).toEqual([]);
+      // Nobody read that Bob was away, not even for a moment.
+      expect(await lines(id)).toEqual([]);
+    });
+  });
+
   it('also after their connection was gone for a while and came back by itself', async () => {
     const { id, tabs: open } = await fight();
     open.bob.busy = false;

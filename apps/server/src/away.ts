@@ -46,8 +46,8 @@ interface Person {
   heardAt: number;
   /** When the person last did something, as far as their browsers reported. */
   inputAt: number;
-  /** When each open tab last reported the person's input. */
-  tabs: Map<WebSocket, number>;
+  /** When each open tab last reported the person's input, or when it connected, while it hasn't `said` anything. */
+  tabs: Map<WebSocket, { at: number; said: boolean }>;
   /** How many inputs each page had at its last report, by the page's ID. A page keeps its ID when it reconnects. */
   pages: Map<string, number>;
   /** When the person chose to step away, or `null`. */
@@ -185,7 +185,7 @@ export class AwayService {
     const now = this.now();
     if (this.gone(person) && person.idleAt === null) person.inputAt = now;
     person.heardAt = now;
-    person.tabs.set(socket, now);
+    person.tabs.set(socket, { at: now, said: false });
   }
 
   /**
@@ -222,20 +222,21 @@ export class AwayService {
    * @param socket - The tab's connection.
    * @param idleMs - The time since the last input in the tab. A browser that doesn't say counts as one in use.
    * @param input - Which input that was. Only a count above the one that the page last reported ends an absence. A page's
-   * first report never does, because it can be of a page that opened in the background or that arrives late.
+   * first report never does, because it can be of a page that opened in the background or that arrives late. Neither does
+   * an input from before the absence began.
    */
   reported(tableId: string, userId: string, socket: WebSocket, idleMs = 0, input?: PageInput): void {
     const person = this.person(tableId, userId);
     if (person === null) return;
     const now = this.now();
     person.heardAt = now;
-    person.tabs.set(socket, now);
-    // An input that a page reports late can be older than one that another page has reported since.
-    if (
-      this.isNewInput(person, input) &&
-      now - idleMs > person.inputAt + (input === undefined ? SAME_INPUT_MS : 0)
-    ) {
-      person.inputAt = now - idleMs;
+    person.tabs.set(socket, { at: now, said: true });
+    // A page can report an input late, after another page reported a later one or after the absence began.
+    const inputAt = now - idleMs;
+    const isLater = inputAt > person.inputAt + (input === undefined ? SAME_INPUT_MS : 0);
+    const isSinceAbsence = person.idleAt === null || inputAt >= person.idleAt;
+    if (isLater && isSinceAbsence && this.isNewInput(person, input)) {
+      person.inputAt = inputAt;
       person.idleAt = null;
     }
     if (input !== undefined) this.remember(person, input);
@@ -518,7 +519,8 @@ export class AwayService {
     if (input === undefined) return true;
     const known = person.pages.get(input.page);
     if (known !== undefined) return input.count > known;
-    // Someone who is here may have used a new page before it connected, which starts their idle time again.
+    // Someone who is here may have done something before a new page connected, such as on the page that it replaced in a
+    // reload. That starts their idle time again.
     return input.count > 0 && person.idleAt === null;
   }
 
@@ -548,7 +550,9 @@ export class AwayService {
     const now = this.now();
     const from = Math.max(person.inputAt, since);
     if (person.tabs.size === 0 || now - from < limit) return false;
-    return [...person.tabs.values()].every((at) => at - from >= limit || now - at >= limit);
+    return [...person.tabs.values()].every(
+      ({ at, said }) => (said && at - from >= limit) || now - at >= limit,
+    );
   }
 
   /** Works out who is away and how long the round has waited, and tells nobody. */

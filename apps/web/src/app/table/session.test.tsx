@@ -3,6 +3,7 @@ import { act } from 'react';
 import { expect, it, vi } from 'vitest';
 import { Drawer, KitProvider } from '@/ui';
 import { useActionLine } from '../actionLine';
+import { fixtureSnapshot } from '../testing/fixtures';
 import { announceNotice, dropHeldNotice } from './session';
 
 it('names who restored a save in one line, and says only that it was restored to someone alone', async () => {
@@ -55,5 +56,52 @@ it('says that an act came too late also right after an act that went through', (
     useActionLine.getState().setOnScreen(false);
   } finally {
     vi.useRealTimers();
+  }
+});
+
+it('tells the server of the last input before a reload, from the page that comes after it', async () => {
+  const sent: { type: string; idle_ms?: number; input?: { count: number } }[] = [];
+  class FakeSocket extends EventTarget {
+    static last: FakeSocket;
+    constructor() {
+      super();
+      FakeSocket.last = this;
+    }
+    send(text: string): void {
+      sent.push(JSON.parse(text) as (typeof sent)[number]);
+    }
+    close(): void {
+      this.dispatchEvent(new CloseEvent('close'));
+    }
+  }
+  vi.stubGlobal('WebSocket', FakeSocket);
+  /** Loads the app's module afresh, as a page does, and connects it. */
+  const loadPage = async () => {
+    vi.resetModules();
+    const { acquireTableSession } = await import('./session');
+    const { connection } = acquireTableSession('tbl_reload', 'token');
+    FakeSocket.last.dispatchEvent(new Event('open'));
+    FakeSocket.last.dispatchEvent(
+      new MessageEvent('message', { data: JSON.stringify(fixtureSnapshot('town', 'player')) }),
+    );
+    return connection;
+  };
+  const heartbeats = () => sent.filter((message) => message.type === 'heartbeat');
+  const now = vi.spyOn(Date, 'now');
+  try {
+    now.mockReturnValue(1_000_000);
+    const first = await loadPage();
+    expect(heartbeats()).toMatchObject([{ idle_ms: 0, input: { count: 0 } }]);
+    window.dispatchEvent(new Event('pointermove'));
+    window.dispatchEvent(new Event('pagehide'));
+    first.close();
+    now.mockReturnValue(1_002_000);
+    const second = await loadPage();
+    expect(heartbeats().at(-1)).toMatchObject({ idle_ms: 2000, input: { count: 1 } });
+    second.close();
+  } finally {
+    now.mockRestore();
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
   }
 });

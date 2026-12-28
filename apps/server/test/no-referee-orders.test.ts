@@ -397,6 +397,22 @@ describe('a player whose friend has the orders', () => {
     expect(await orders()).toEqual({});
   });
 
+  it('doesn’t have them because a key pressed before the absence is heard of after it', async () => {
+    const other = await Tab.open(server, bob, id, false);
+    // Bob presses a key in one tab and then in the other, and the browser holds back the timers of the first.
+    tabs.delete(other);
+    other.noteInput();
+    clock.move(1100);
+    await open.bob.touch();
+    await idleBob();
+    await other.beat(3500);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    await other.touch();
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({});
+  });
+
   it('comes back with Take over after they stepped away', async () => {
     await bob.client.setAway(id, true);
     ask(open.alice, [ODO]);

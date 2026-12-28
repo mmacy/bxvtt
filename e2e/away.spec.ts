@@ -309,8 +309,13 @@ test("an idle player's second tab in the background and a reload leave the order
   await stillAnas();
   await expect(end(second, bens)).toHaveCount(0);
 
+  // The page that loads again shows what it showed before.
+  const shown = () =>
+    Promise.all([bar(ben.page), ben.page.getByRole('banner')].map((part) => part.ariaSnapshot()));
+  const beforeReload = await shown();
   await ben.page.reload();
   await expect(bar(ben.page).getByText(`Waiting for Ana (${bens.name}).`)).toBeVisible();
+  await expect.poll(shown).toEqual(beforeReload);
   await stillAnas();
 
   await ben.page.mouse.move(420, 8);
@@ -318,6 +323,30 @@ test("an idle player's second tab in the background and a reload leave the order
   await expect(end(ana.page, bens)).toHaveCount(0);
   expect(await revision()).toBe(before);
 });
+
+for (const width of [1440, 390])
+  test(`at ${width} px a player who does something and then loads the page again keeps their turn`, async ({
+    crew,
+  }) => {
+    test.slow();
+    const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
+    const { ana, ben, cy, people, bens, revision } = await gridBattleOnBensTurn(
+      crew,
+      width === 390 ? phone : {},
+    );
+    const before = await revision();
+    await server.pass(50 * SECOND, people, [ana, cy]);
+    if (width === 390) await ben.page.touchscreen.tap(200, 5);
+    else await ben.page.mouse.move(420, 8);
+    await ben.page.reload();
+    await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+    // It is well past the minute since the turn began, and less than a minute since the input.
+    await server.pass(45 * SECOND, people, [ana, cy]);
+    await expect(button(ana.page, 'Give orders')).toHaveCount(0);
+    await expect(story(ana).getByText(/^Ben is (away|back)/)).toHaveCount(0);
+    await expect(end(ben.page, bens)).toBeEnabled();
+    expect(await revision()).toBe(before);
+  });
 
 test('a slow player whose orders a friend took has Take over', async ({ crew }) => {
   test.slow();

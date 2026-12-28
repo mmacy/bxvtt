@@ -112,6 +112,12 @@ describe('the heartbeat of TableConnection', () => {
     expect(FakeSocket.last.heartbeats).toMatchObject([{ input: { count: 0 } }, { input: { count: 1 } }]);
   });
 
+  it('starts with the input that the page before a reload had', () => {
+    connection.trackInput(Date.now() - 7000);
+    connection.report();
+    expect(FakeSocket.last.heartbeats).toMatchObject([{ idle_ms: 7000, input: { count: 1 } }]);
+  });
+
   it('names the same input again after the page reconnects', () => {
     connection.noteInput();
     vi.advanceTimersByTime(20_000);

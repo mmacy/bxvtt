@@ -121,7 +121,8 @@ export class Tab {
     return Tab.open(server, user, tableId, this.busy, { input: this.input, inputAt: this.inputAt });
   }
 
-  private noteInput(): void {
+  /** The person does something, which the tab tells the server with its next heartbeat. */
+  noteInput(): void {
     this.inputAt = clock.now();
     this.input = { ...this.input, count: this.input.count + 1 };
   }
