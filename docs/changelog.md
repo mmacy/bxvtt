@@ -29,6 +29,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **The referee's wilderness map (`@bxvtt/web`).** You can see the whole country, compare a lost party's true hex with the players' chart and place the party on a hex or in a town.
+- **Wilderness tools (`@bxvtt/web`).** Plan a march, roll wilderness checks, read the wandering monster tables and add a group to the game. You can set a battlefield during an encounter or a fight by range.
 - **Campaigns (`@bxvtt/server`).** Database layout 27 adds the records for campaigns. The campaign routes stay off.
 - **The name of a map (`@bxvtt/server`, `@bxvtt/shared`).** `AdventureListing.map_name` and `PlayableAdventure.map_name` name an adventure's map. They're `null` for an adventure with no map.
 - **Rules of the wilderness (`@bxvtt/server`, `@bxvtt/shared`).** `GET /api/rules/wilderness` returns the rules of each terrain. `GET /api/rules/wilderness/march` returns the time to leave a hex, and `GET /api/rules/wilderness/evasion` returns the chance to escape outdoors. A referee can run the generators `wilderness-roll`, `wandering-encounter`, and `high-level-party`.
