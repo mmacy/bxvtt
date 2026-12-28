@@ -698,6 +698,12 @@ export class TableStore {
   detail(tableId: string, role: Role): TableDetail {
     const row = this.row(tableId);
     if (row === undefined) notFound('table', tableId);
+    const settings = this.settings(tableId);
+    // The referee can change the roster's rules while this party is in a save.
+    if (this.ctx.campaigns && row.campaign_id && !row.session_id && kindOf(row) === 'refereed') {
+      const party = cached(this.ctx, str(row, 'campaign_id'));
+      if (party) settings.ruleset = completeRuleset(party.info.ruleset);
+    }
     return {
       id: str(row, 'id'),
       name: str(row, 'name'),
@@ -707,7 +713,7 @@ export class TableStore {
       ...(role === 'referee' ? { invite_code: str(row, 'invite_code') } : {}),
       phase: phaseOf(row),
       game_number: num(row, 'game_number'),
-      settings: this.settings(tableId),
+      settings,
       members: this.members(tableId),
       roster: this.roster(tableId),
       game: this.gameSummary(row),

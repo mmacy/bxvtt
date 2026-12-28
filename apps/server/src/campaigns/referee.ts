@@ -35,18 +35,23 @@ export async function changeRules(ctx: Context, table: string, number: number, p
     deprivation_penalties,
     referee: current.ruleset.referee,
   };
+  let updated: CampaignInfo;
   try {
-    const updated = await ctx.bxapi.request<CampaignInfo>('PATCH', root, {
+    updated = await ctx.bxapi.request<CampaignInfo>('PATCH', root, {
       body: { ruleset, expected_revision: current.revision },
     });
-    return updated.ruleset;
   } catch (e) {
-    const updated = await verify(ctx.bxapi.get<CampaignInfo>(root));
-    if (updated.revision === current.revision + 1 && isDeepStrictEqual(updated.ruleset, ruleset))
-      return updated.ruleset;
-    if (updated.revision !== current.revision) throw changed();
-    throw refusal(e, '');
+    updated = await verify(ctx.bxapi.get<CampaignInfo>(root));
+    if (updated.revision === current.revision) throw refusal(e, '');
+    if (updated.revision !== current.revision + 1 || !isDeepStrictEqual(updated.ruleset, ruleset))
+      throw changed();
   }
+  ctx.db.run(
+    "UPDATE campaigns SET read_json=json_set(read_json,'$.info',json(?)) WHERE id=?",
+    JSON.stringify(updated),
+    id,
+  );
+  return updated.ruleset;
 }
 function normalized(p: Partial<AdventurePlacement>) {
   return {
