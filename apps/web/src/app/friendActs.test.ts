@@ -35,7 +35,7 @@ it('says what a friend did on the map of the country', () => {
   expect(said('set_out')).toBe('Dee led the party out of town.');
   expect(said('leave_dungeon')).toBe('Dee led the party out of the dungeon.');
   expect(said('travel', { event_type: 'march_ended', direction: 'southeast' })).toBe(
-    'Dee marched the party southeast.',
+    'Dee ordered a march southeast.',
   );
   expect(said('enter_dungeon', arrival)).toBe('Dee led the party into the Barrow.');
   expect(said('enter_town', { ...arrival, location_kind: 'town', display_name: 'Rushford' })).toBe(

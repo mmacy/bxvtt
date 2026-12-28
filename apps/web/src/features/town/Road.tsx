@@ -283,7 +283,8 @@ export function LeaveDialog() {
           />
         )}
         {!access.allowed && <Banner tone="info">{access.explanation}</Banner>}
-        {error !== null && (
+        {/* The button gives its own reason. */}
+        {error !== null && error !== setOut.reason && (
           <Banner tone="warning" title={onMap ? undefined : "Can't set out"}>
             {error}
           </Banner>

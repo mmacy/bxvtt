@@ -366,7 +366,7 @@ test.describe('roll a dungeon', () => {
       .getByRole('listitem')
       .filter({ hasText: 'Your referee lens is off, so the map shows only what the party finds' });
     await expect(toast).toBeVisible();
-    const panels = ruth.page.getByRole('tablist', { name: 'Table panels' });
+    const panels = ruth.page.getByRole('tablist', { name: 'Panels' });
     await expect(panels.getByRole('tab', { name: 'Referee' })).toHaveCount(0);
     await ruth.page.getByRole('button', { name: 'Switch it on' }).click();
     await expect(panels.getByRole('tab', { name: 'Referee' })).toBeVisible();
@@ -380,7 +380,7 @@ test.describe('roll a dungeon', () => {
     // A reload keeps the lens as Ruth set it.
     await ruth.page.reload();
     await expect(
-      ruth.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Referee' }),
+      ruth.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Referee' }),
     ).toBeVisible({
       timeout: 20_000,
     });
@@ -464,7 +464,7 @@ test.describe('roll a dungeon', () => {
     await screenshot(ruth.page, 'referee-example-trap');
 
     // Sam's page and frames have no trace of it.
-    await expect(sam.page.getByRole('tablist', { name: 'Table panels' })).toBeVisible();
+    await expect(sam.page.getByRole('tablist', { name: 'Panels' })).toBeVisible();
     await expect(sam.page.getByText(/Example trap/)).toHaveCount(0);
     const frames = sam.received.join('\n');
     expect(frames.length).toBeGreaterThan(0);

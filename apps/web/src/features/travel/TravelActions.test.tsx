@@ -33,13 +33,18 @@ describe('the march', () => {
     expect(button('March')).toHaveAttribute('aria-disabled', 'true');
     expect(within(line()).getAllByText('No direction chosen.')).toHaveLength(1);
     await user.keyboard('9');
-    expect(line()).toHaveTextContent('6 hours toward Crow Tor');
+    expect(line()).toHaveTextContent('6 hours · toward Crow Tor');
     expect(button('Direction, Northeast')).toBeInTheDocument();
     expect(
       within(line()).getByRole('img', {
         name: "Day's march. 4 hours marched, 4 hours left. 4 hours more by forced march. 6 hours at this pace.",
       }),
     ).toBeInTheDocument();
+    // A screen reader hears what each order comes to. The line over the actions has it for the eye.
+    expect(button('March')).toHaveAccessibleDescription(
+      /^6 hours at this pace\. The crossing won't fit in today/,
+    );
+    expect(button('Force march')).toHaveAccessibleDescription(/fits in a forced march\.$/);
     await user.keyboard('g');
     expect(sent(api)).toEqual([{ command_type: 'travel', direction: 'northeast', forced: false }]);
   });
@@ -64,6 +69,7 @@ describe('the march', () => {
     const ids = march.getAttribute('aria-describedby')?.split(' ') ?? [];
     const reason = ids.map((id) => document.getElementById(id)).find((part) => line().contains(part)) ?? null;
     expect(reason?.textContent).toBeTruthy();
+    expect(march).not.toHaveAccessibleDescription(/at this pace/);
     expect(button('Force march')).not.toHaveAttribute('aria-disabled', 'true');
     await user.keyboard('g');
     expect(sent(api)).toEqual([]);
@@ -114,6 +120,23 @@ describe('the march', () => {
     expect(button('Direction, South')).toBeInTheDocument();
   });
 
+  it('lists G by what it does next', async () => {
+    const { user } = await travel(TRAVEL.barrow);
+    const labelled = async (label: string) => {
+      await user.keyboard('?');
+      const list = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      const keys = within(list)
+        .getAllByText(label)
+        .map((term) => term.closest('div')?.querySelector('dd')?.textContent);
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      return keys;
+    };
+    expect(await labelled('Direction')).toEqual(['G']);
+    await user.keyboard('9');
+    expect(await labelled('March')).toEqual(['G']);
+  });
+
   it("starts the menu on the last march's direction", async () => {
     const table = await travel(TRAVEL.barrow);
     answer(table, { ...TRAVEL.barrow, crossed_percent: 33 }, [
@@ -138,10 +161,42 @@ describe('the march', () => {
     });
     hold(api);
     await user.keyboard('9');
-    expect(line()).toHaveTextContent('6 hours toward Crow Tor');
+    expect(line()).toHaveTextContent('6 hours · toward Crow Tor');
     expect(button('March')).toHaveAttribute('aria-disabled', 'true');
     await user.keyboard('g');
     expect(sent(api)).toEqual([]);
+  });
+
+  it("names the caller once at a table with a referee, and gives the buttons the caller's name as their reason", async () => {
+    const { user } = await travel(TRAVEL.barrow, 'traveling', (snapshot) => {
+      snapshot.table.settings.party_control = 'caller';
+      const other = snapshot.table.members.find(({ user_id }) => user_id !== snapshot.user.id);
+      if (other === undefined) throw new Error('The fixture has one person.');
+      snapshot.table.settings.caller_user_id = other.user_id;
+    });
+    await user.keyboard('9');
+    const said = screen
+      .getAllByText(/ is the caller\.$/)
+      .filter((part) => part.closest('.visually-hidden, [hidden]') === null);
+    expect(said).toHaveLength(1);
+    for (const name of ['March', 'Force march'])
+      expect(button(name)).toHaveAccessibleDescription(/^\S+ is the caller\.$/);
+  });
+
+  it('gives no time for a march whose time the game leaves out', async () => {
+    const moves = TRAVEL.barrow.moves.map((move) => ({ ...move, rounds: null }));
+    const { user } = await travel({ ...TRAVEL.barrow, moves });
+    await user.keyboard('9');
+    expect(button('Direction, Northeast')).toBeInTheDocument();
+    expect(line()).toHaveTextContent('toward Crow Tor');
+    expect(line()).not.toHaveTextContent('No time');
+  });
+
+  it('takes no time for a crossing that is done', async () => {
+    const moves = TRAVEL.barrow.moves.map((move) => ({ ...move, rounds: 0 }));
+    const { user } = await travel({ ...TRAVEL.barrow, moves });
+    await user.keyboard('2');
+    expect(line()).toHaveTextContent('No time');
   });
 
   it('does nothing by key under a dialog', async () => {
@@ -174,10 +229,18 @@ describe('the camp', () => {
     expect(screen.getByText('Rest owed').closest('header')).toBeInTheDocument();
   });
 
-  it('opens Light in the menu on T', async () => {
-    const { user } = await travel(TRAVEL.barrow);
+  it('opens Light in the menu on T, with what the party can light', async () => {
+    const { user } = await travel(TRAVEL.barrow, 'traveling', (snapshot) => {
+      if (snapshot.game === null) throw new Error('The fixture has no game.');
+      snapshot.game.commands.push({
+        command_type: 'light_source',
+        kind: 'play',
+        class: 'member',
+        member_field: 'character_id',
+      });
+    });
     await user.keyboard('t');
-    await waitFor(() => expect(document.activeElement).toHaveAttribute('role', 'menuitem'));
-    expect(screen.getAllByRole('menuitem')[0]).toHaveTextContent(/^Light/);
+    await waitFor(() => expect(screen.getAllByRole('menu')).toHaveLength(2));
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/torch/i));
   });
 });

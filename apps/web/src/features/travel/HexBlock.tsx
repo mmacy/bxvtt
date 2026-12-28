@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { setPageCollapsed, useShownGame, useShownMode } from '@/app';
+import { setPageCollapsed, useShortcut, useShownGame, useShownMode } from '@/app';
 import { FOLDED_LINES, useColumnFit } from '@/features/explore/columnFit';
 import { RoomShortcut, useFocusOnAsk } from '@/features/explore/RoomBlock';
 import { thingsHere } from '@/features/explore/ScenePanel';
 import explore from '@/features/explore/explore.module.css';
+import { useRestCardShown, useRestUi } from '@/features/rest';
 import { cx, fadesClass, Icon, PageFoldButton, Parchment, Prose, useMoreEdge, useScrolls } from '@/ui';
 import { HexEyebrow, HexHeading, HexThings, TerrainButton } from './HexThings';
-import { hexEyebrow, hexPlace } from './place';
+import { hexEyebrow, hexName, hexPlace } from './place';
 import styles from './travel.module.css';
 
 /**
@@ -109,15 +110,32 @@ export function HexPlaceBar() {
   // Another hex, and an encounter, close the block over the map.
   const key = `${place?.at ?? ''} ${mode ?? ''}`;
   const [opened, setOpened] = useState<string | null>(null);
-  const open = opened === key;
+  const resting = useRestCardShown();
+  const open = opened === key && !resting;
+  // A phone has room for one of the two, so the card about resting closes the block, and the block closes the card.
+  if (resting && opened !== null) setOpened(null);
+  const show = () => {
+    useRestUi.getState().close();
+    setOpened(key);
+  };
+  useShortcut({
+    id: 'travel.place.close',
+    keys: 'escape',
+    label: 'Close',
+    enabled: open,
+    onPage: true,
+    unlisted: true,
+    run: () => setOpened(null),
+  });
   if (place === null) return null;
   const count = place.count === 0 ? null : thingsHere(place.count);
+  const eyebrow = hexEyebrow(place);
   return (
     <section className={styles.place} aria-label={place.heading} data-hex-place="">
       <RoomShortcut
         label="Current hex"
         run={() => {
-          setOpened(key);
+          show();
           focusTitle();
         }}
       />
@@ -126,12 +144,13 @@ export function HexPlaceBar() {
           ref={title}
           type="button"
           className={styles.placeBar}
+          aria-label={[hexName(place), count].filter((part) => part !== null).join(', ')}
           aria-expanded={open}
           aria-controls={open ? id : undefined}
-          onClick={() => setOpened(open ? null : key)}
+          onClick={() => (open ? setOpened(null) : show())}
         >
           <span className={styles.placeName}>{place.heading}</span>{' '}
-          <span className={styles.placeMeta}>{hexEyebrow(place)}</span>{' '}
+          <span className={styles.placeMeta}>{eyebrow !== null && `· ${eyebrow}`}</span>{' '}
           {count !== null && <span className={styles.placeCount}>{count}</span>}
           <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} className={styles.chevron} />
         </button>

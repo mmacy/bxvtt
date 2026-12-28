@@ -1217,7 +1217,7 @@ test.describe('exploration', () => {
     const page = sam.page;
     const scene = scenePanel(page);
 
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await page
       .getByRole('list', { name: 'Marching order' })
       .getByRole('button', { name: 'Mazpar', exact: true })
@@ -1256,7 +1256,7 @@ test.describe('exploration', () => {
       character_id: mazpar,
       item_id: scroll,
     });
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await page
       .getByRole('list', { name: 'Marching order' })
       .getByRole('button', { name: 'Mazpar', exact: true })

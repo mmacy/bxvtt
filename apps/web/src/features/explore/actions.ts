@@ -489,7 +489,8 @@ export function lightEntries(ctx: ActionContext): MenuEntry[] {
 
 /**
  * Why the Light menu is empty. When no living member carries or burns a light, no one has one to use. When someone
- * does, the viewer lacks the right to act for them, and the reason is the permission's own.
+ * does, the viewer lacks the right to act for them, and the reason is the permission's own. Nobody sees the pack of a
+ * companion whom the referee controls, so with one alive the reason speaks of the viewer alone.
  *
  * @param ctx - The action context.
  * @param permissionFor - The permission to send `light_source` for a member, such as `canSendCommand`.
@@ -498,7 +499,9 @@ export function lightUnavailableReason(
   ctx: ActionContext,
   permissionFor: (memberId: string) => { allowed: boolean; reason: string | null },
 ): string {
-  const none = 'No living member carries a torch or lantern.';
+  const none = ctx.view.companions?.some((companion) => !companion.dead)
+    ? 'No torch or lantern available to you.'
+    : 'No living member carries a torch or lantern.';
   const living = new Set(livingMembers(ctx.view.party).map((member) => member.id));
   const holders = new Set([
     ...carriedLights(ctx.view.party).map((light) => light.memberId),

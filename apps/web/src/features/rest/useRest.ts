@@ -12,10 +12,14 @@ export type StepResult = { ok: true } | { ok: false; message: string | null };
 /** What came of a rest. `outcome` is what the rest did, for a screen that doesn't show the story. */
 type RestResult = { ok: true; outcome: string | null } | { ok: false; message: string | null };
 
-/** What a button that rests the party for a night says, with the length that the rest card shows: "Rest 8 hours". */
+/**
+ * What a button that rests the party for a night says, with the length that the rest card shows: "Rest 8 hours", or "Rest
+ * overnight" when the view has none.
+ */
 export function useNightRestLabel(): string {
   const view = usePlayerView();
-  return `Rest ${restTime(view?.rests ?? [], 'night')}`;
+  const rests = view?.rests ?? [];
+  return rests.some(({ kind }) => kind === 'night') ? `Rest ${restTime(rests, 'night')}` : 'Rest overnight';
 }
 
 /** The command for a rest. A rest of one day leaves out `days`, as bxapi writes it. */

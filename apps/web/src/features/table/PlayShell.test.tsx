@@ -60,8 +60,8 @@ describe('PlayShell', () => {
       phone();
       const snapshot = fixtureSnapshot('town', 'player');
       const rendered = renderWithTable(<PlayShell />, { snapshot, preferences: { dockTab: 'story' } });
-      await rendered.user.click(screen.getByRole('button', { name: 'Open table panels' }));
-      await prepare(await screen.findByRole('dialog', { name: 'Table panels' }));
+      await rendered.user.click(screen.getByRole('button', { name: 'Open panels' }));
+      await prepare(await screen.findByRole('dialog', { name: 'Panels' }));
       const { game } = rendered.store.getState();
       if (game === null) throw new Error('The fixture has no game.');
       act(() =>
@@ -74,7 +74,7 @@ describe('PlayShell', () => {
 
     it('closes the drawer and puts focus on the result', async () => {
       await win(() => {});
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Table panels' })).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Panels' })).toBeNull());
       await waitFor(() => expect(screen.getByRole('heading', { name: 'Victory' })).toHaveFocus());
     });
 
@@ -84,7 +84,7 @@ describe('PlayShell', () => {
         field.focus();
         fireEvent.change(field, { target: { value: 'Well played' } });
       });
-      expect(screen.getByRole('dialog', { name: 'Table panels' })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Panels' })).toBeInTheDocument();
       expect(document.activeElement).toHaveValue('Well played');
     });
   });

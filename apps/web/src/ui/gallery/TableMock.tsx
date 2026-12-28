@@ -271,7 +271,7 @@ export function KitTableMock({ fullscreen = false }: KitTableMockProps) {
         stage={<MapPlaceholder />}
         dock={
           <Dock
-            aria-label="Table panels"
+            aria-label="Panels"
             tabs={[
               { value: 'party', label: 'Party', icon: 'users', content: <PartyTab /> },
               { value: 'feed', label: 'Feed', icon: 'feed', count: 2, content: <FeedTab /> },

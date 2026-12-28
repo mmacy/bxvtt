@@ -36,9 +36,7 @@ const GROUP = 'Adventure module';
 /** Puts focus on the dock's selected tab, for a referee whose lens turned off while focus was in the module. */
 function focusDock(): void {
   document
-    .querySelector<HTMLElement>(
-      '[role="tablist"][aria-label="Table panels"] [role="tab"][aria-selected="true"]',
-    )
+    .querySelector<HTMLElement>('[role="tablist"][aria-label="Panels"] [role="tab"][aria-selected="true"]')
     ?.focus();
 }
 

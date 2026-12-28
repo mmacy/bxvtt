@@ -1,8 +1,8 @@
-import { useAction, useGameMode, useShortcut, useShownMode, useTextContext } from '@/app';
+import { useGameMode, useShownMode, useTextContext } from '@/app';
 import { DIRECTION_KEYS, hexDirectionLabel, type HexDirection } from '@/hexmap';
 import { useDirection } from './direction';
-import { somethingInFront } from './front';
 import { closedText } from './moves';
+import { useTravelKey } from './useTravelKey';
 
 const DIRECTIONS = Object.keys(DIRECTION_KEYS) as HexDirection[];
 
@@ -10,26 +10,14 @@ function DirectionKey({ direction }: { direction: HexDirection }) {
   const ctx = useTextContext();
   const { moves, choose } = useDirection();
   const move = moves.find((candidate) => candidate.direction === direction);
-  const entry = {
+  useTravelKey({
     id: `travel.direction.${direction}`,
     label: hexDirectionLabel(direction),
-    group: 'Travel',
-  };
-  useShortcut({
-    ...entry,
-    keys: DIRECTION_KEYS[direction],
-    // The list of keys is a dialog too and shows only the shortcuts that are enabled, so this one stays enabled.
-    run: () => {
-      if (!somethingInFront()) choose(direction);
-    },
-  });
-  useAction({
-    ...entry,
     icon: 'footprints',
-    shortcut: DIRECTION_KEYS[direction],
+    keys: DIRECTION_KEYS[direction],
     keywords: ['direction', 'march'],
-    disabled: move?.open !== true,
-    disabledReason: move === undefined || move.open ? null : closedText(move, ctx),
+    reason: move === undefined || move.open ? null : closedText(move, ctx),
+    answers: true,
     run: () => choose(direction),
   });
   return null;

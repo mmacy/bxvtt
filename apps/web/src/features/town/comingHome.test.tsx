@@ -428,7 +428,10 @@ describe('spells before setting out', () => {
         return answer(table, command, ...rest);
       });
       await user.click(within(dialog).getByRole('button', { name: 'Set out' }));
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent(/./);
+      const button = within(dialog).getByRole('button', { name: 'Set out' });
+      await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
+      expect(button).toHaveAccessibleDescription(/./);
+      expect(within(dialog).queryByRole('alert')).toBeNull();
       expect(within(dialog).queryByText("Can't set out")).toBeNull();
       expect(types(api).map(({ command_type }) => command_type)).toEqual(['rest', 'prepare_spells']);
     });

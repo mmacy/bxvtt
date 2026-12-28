@@ -78,11 +78,20 @@ function DockTabShortcut({ tab, onSelect }: { tab: DockTabId; onSelect: (tab: Do
 }
 
 /** The key that folds the page column away and brings it back, where the window has room for the column. */
-function PageShortcut({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+function PageShortcut({
+  collapsed,
+  what,
+  onToggle,
+}: {
+  collapsed: boolean;
+  /** What the column has, such as `Room and story`. */
+  what: string;
+  onToggle: () => void;
+}) {
   useShortcut({
     id: 'table.page',
     keys: TAB_KEYS.story,
-    label: `${collapsed ? 'Expand' : 'Collapse'} the room and story`,
+    label: `${collapsed ? 'Expand' : 'Collapse'} the ${what.toLowerCase()}`,
     group: 'Panels',
     run: onToggle,
   });
@@ -305,7 +314,7 @@ function PlayPage({ mode }: { mode: string | null }) {
   const session = useTableStore((s) => s.game?.session_id);
   return (
     <div className={styles.page}>
-      {panel('The place', <PlaceBlock />)}
+      {panel('This panel', <PlaceBlock />)}
       <div className={styles.pageStory} data-page-story="">
         {panel('The story', <FeedPanel />)}
       </div>
@@ -365,6 +374,7 @@ function PlayLayout({
   const ended = isEndedMode(mode);
   const phoneBattle = usePhoneBattleView(mode);
   const inDungeon = location?.kind === 'dungeon';
+  const pageLabel = location?.kind === 'wilderness' ? 'Place and story' : 'Room and story';
   // When a battle on the grid starts, the dock opens on the Battle tab. After that it stays as the person leaves it.
   const wasTactical = useRef(tactical);
   useEffect(() => {
@@ -429,7 +439,6 @@ function PlayLayout({
     if (compact) setDockDrawerOpen(true);
   }, [journalAsked, compact, setPreference, setDockDrawerOpen]);
 
-  const dockName = noReferee ? 'Panels' : 'Table panels';
   const tabs: DockTab[] = [
     ...(battleSheet
       ? []
@@ -494,6 +503,7 @@ function PlayLayout({
       <TableLayout
         topBar={<ShellTopBar />}
         page={<PlayPage mode={mode} />}
+        pageLabel={pageLabel}
         pageCollapsed={pageCollapsed}
         onPageCollapsedChange={setPageCollapsed}
         pageNote={<PageNote />}
@@ -509,8 +519,7 @@ function PlayLayout({
           )
         }
         stage={panel('The stage', <Stage />)}
-        dock={<Dock aria-label={dockName} tabs={tabs} value={tab} onValueChange={selectTab} />}
-        dockLabel={dockName}
+        dock={<Dock tabs={tabs} value={tab} onValueChange={selectTab} />}
         actionBar={ended ? undefined : <ShellActionBar />}
         dockWidth={dockWidth}
         onDockWidthChange={(width) => setPreference('dockWidth', width)}
@@ -530,6 +539,7 @@ function PlayLayout({
         // In the story's place, so the list of shortcuts has the keys in order.
         id === 'story' && pageFits ? (
           <PageShortcut
+            what={pageLabel}
             key={id}
             collapsed={pageCollapsed}
             onToggle={() => setPageCollapsed(!pageCollapsed)}

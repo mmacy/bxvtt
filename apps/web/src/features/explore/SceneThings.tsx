@@ -420,6 +420,7 @@ function ThingsList({ things, blocked = null }: { things: Things; blocked?: stri
   const menus = openCaches.filter((cache) => cache.inReach && cacheMoreEntries(ctx, cache).length > 0).length;
   const key = levelKey(here.dungeonId, here.levelNumber);
   const [x, y] = here.position;
+  const exitReason = exit === null ? null : (exit.reason ?? blocked ?? ctx.permission(exit.command).reason);
   return (
     <ul className={styles.sceneList} aria-label="Things here" onFocus={onFocus}>
       {here.area && <CalmGroups area={here.area} ctx={ctx} />}
@@ -448,17 +449,15 @@ function ThingsList({ things, blocked = null }: { things: Things; blocked?: stri
         <Row
           icon={exit.icon}
           action={
-            ctx.can(exit.command) ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={exit.reason !== null}
-                disabledReason={exit.reason}
-                onClick={() => ctx.run({ command_type: exit.command })}
-              >
-                {exit.label}
-              </Button>
-            ) : undefined
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={exitReason !== null}
+              disabledReason={exitReason}
+              onClick={() => ctx.run({ command_type: exit.command })}
+            >
+              {exit.label}
+            </Button>
           }
         >
           {capitalizeFirst(wayOutName(ctx.view))}

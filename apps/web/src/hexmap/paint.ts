@@ -9,8 +9,18 @@ import type { HexDirection } from '@bxvtt/shared/bxapi';
 import { screenToWorld, worldToScreen, type Camera, type Viewport } from '@/map/camera';
 import { addressesIn, centreOf, cornersOf, sideOf, towardSide, type Point } from './geometry';
 import { DIRECTION_KEYS } from './text';
-import { placeLabels, type PlacedLabel } from './labels';
-import { ARCH, ARCH_DOOR, PILE_MARK, SIGN_WIDTH, TERRAIN_SIGN, TOWN_MARK, TOWN_REACH } from './signs';
+import { overlap, placeLabels, type PlacedLabel } from './labels';
+import {
+  ARCH,
+  ARCH_DOOR,
+  PILE_MARK,
+  SIGN_DROP,
+  SIGN_REACH,
+  SIGN_WIDTH,
+  TERRAIN_SIGN,
+  TOWN_MARK,
+  TOWN_REACH,
+} from './signs';
 import { VELLUM, type ChartColours } from './theme';
 import type { Box, HexBrush, HexChart, HexLabel, HexLayer, HexMove } from './types';
 import { sheetBounds } from './view';
@@ -190,10 +200,15 @@ export function paintChart(
     });
   }
 
+  const marks: Box[] = [];
+
   // A sign for each terrain.
   for (const hex of hexes) {
     const { x, y } = centre(hex.at);
-    sign(TERRAIN_SIGN[hex.terrain], { x, y: y + w * 0.04 }, scale, (path) => {
+    const [left, up, right, down] = SIGN_REACH[hex.terrain];
+    const middle = y + w * SIGN_DROP;
+    marks.push([x - left * scale, middle - up * scale, x + right * scale, middle + down * scale]);
+    sign(TERRAIN_SIGN[hex.terrain], { x, y: middle }, scale, (path) => {
       ctx.globalAlpha = hex.faint ? 0.4 : 0.85;
       ctx.strokeStyle = hex.terrain === 'water' ? colours.water : colours.ink;
       ctx.lineWidth = 1.4;
@@ -214,7 +229,6 @@ export function paintChart(
     ctx.strokeRect(...sheet);
   });
 
-  const marks: Box[] = [];
   if (w >= NUMBER_MIN_WIDTH)
     own(() => {
       const px = Math.max(9, w * 0.1);
@@ -389,10 +403,12 @@ export function paintChart(
   // The party's marker, whose place on the way to its hex doesn't move the names.
   const radius = markerRadius(w);
   const reach = scene.crossedPercent > 0 ? radius + 7.5 : radius + 2.5;
-  const stand = centre(scene.at);
-  marks.push([stand.x - reach - 4, stand.y - reach - 4, stand.x + reach + 4, stand.y + reach + 4]);
+  const markerBox = ({ x, y }: Point): Box => [x - reach - 4, y - reach - 4, x + reach + 4, y + reach + 4];
+  marks.push(markerBox(centre(scene.at)));
 
   const font = (label: HexLabel, px: number) => `600 ${px}px ${label.tag ? colours.ui : colours.display}`;
+  // On its way the marker passes over names, and each is left out for as long as it does.
+  const passing = markerBox(on(scene.marker));
   const placed = placeLabels({
     labels,
     marks,
@@ -403,7 +419,7 @@ export function paintChart(
       ctx.font = font(label, px);
       return ctx.measureText(label.text).width;
     },
-  });
+  }).filter(({ box }) => !overlap(box, passing));
   // The cursor's ring goes under the names, which can be as wide as the hex.
   if (scene.cursor !== null) {
     const cursor = scene.cursor;

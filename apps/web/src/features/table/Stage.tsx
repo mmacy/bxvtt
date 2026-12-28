@@ -334,11 +334,14 @@ export function Stage() {
           </Suspense>
         )}
       </div>
-      <div className={styles.overlays}>
+      {/* Every layer here has the front, and the stage's keys wait for it, unless it's marked as beside the map: a notice, a
+          friend's question, and the parts that say where the party is. */}
+      <div className={styles.overlays} data-stage-layers="">
         {/* On a map, the prompts sit below the map's toolbar, so its level switcher stays usable during a pick. The
             cards follow them on the map. */}
         <div
           ref={top}
+          data-stage-layers=""
           className={cx(
             styles.overlayTop,
             !inTown && !returning && styles.overlayBelowChrome,
@@ -348,23 +351,30 @@ export function Stage() {
           )}
           style={outdoors ? ({ '--stage-place-height': `${barHeight}px` } as CSSProperties) : undefined}
         >
-          <ConnectionBanner floating />
-          <AwayBar className={styles.floatingBanner} />
-          <RejoinPrompt />
-          <SetOutCard className={styles.floatingBanner} />
+          <div className={styles.beside} data-beside="">
+            <ConnectionBanner floating />
+            <AwayBar className={styles.floatingBanner} />
+            <RejoinPrompt />
+            <SetOutCard className={styles.floatingBanner} />
+          </div>
           <RestCard />
-          <PickPrompt />
-          {standingOnTop && <LastStanding />}
-          {(mode === 'encounter' || mode === 'tactical') && <FightLastStanding />}
-          {!cardsInPage && <Moments place="map" holdJournal={holdJournal} />}
+          {/* The map takes the pick, so its keys go on working. */}
+          <div className={styles.beside} data-beside="">
+            <PickPrompt />
+            {standingOnTop && <LastStanding />}
+            {(mode === 'encounter' || mode === 'tactical') && <FightLastStanding />}
+            {!cardsInPage && <Moments place="map" holdJournal={holdJournal} />}
+          </div>
         </div>
-        <MomentsNews holdJournal={holdJournal} />
-        <PlaceNewsAnnouncer />
-        <WayAnnouncer />
+        <div className={styles.beside} data-beside="">
+          <MomentsNews holdJournal={holdJournal} />
+          <PlaceNewsAnnouncer />
+          <WayAnnouncer />
+        </div>
         <DirectionKeys />
         <HexKeys />
         {barShown && (
-          <div ref={bar} className={styles.overlayPlace}>
+          <div ref={bar} className={styles.overlayPlace} data-beside="">
             <HexPlaceBar />
           </div>
         )}
@@ -379,12 +389,13 @@ export function Stage() {
           }
           style={noticeOnTop ? ({ '--stage-top-height': `${topHeight}px` } as CSSProperties) : undefined}
           hidden={!sceneOnStage}
+          data-beside=""
         >
           <ScenePanel key={session} docked={pageFits} onStage={sceneOnStage} underNotice={noticeOnTop} />
         </div>
         {/* The page column has the encounter. On a phone, and while the column is folded, it is a card over the map. */}
         {meetingOver && (
-          <div className={cx(styles.overlayBottom, styles.overlayMeeting)}>
+          <div className={cx(styles.overlayBottom, styles.overlayMeeting)} data-beside="">
             <div ref={meeting} className={styles.meetingFrame}>
               <EncounterPanel key={session} />
             </div>
@@ -403,12 +414,13 @@ export function Stage() {
                   : styles.overlayBottom
             }
             inert={phone ? mapShown : boardOpen && picking}
+            data-beside={phone || boardOpen ? undefined : ''}
           >
             <BattleBoard key={session} />
           </div>
         )}
         {mode === 'battle' && phone && mapShown && (
-          <div className={styles.overlayBottom}>
+          <div className={styles.overlayBottom} data-beside="">
             <BackToBattle />
           </div>
         )}
@@ -419,9 +431,11 @@ export function Stage() {
           picking={picking}
           notice={noticeInSummary}
         />
-        <RestoreAftermath />
-        <EncounterEndAnnouncer />
-        <MeetingAnnouncer />
+        <div className={styles.beside} data-beside="">
+          <RestoreAftermath />
+          <EncounterEndAnnouncer />
+          <MeetingAnnouncer />
+        </div>
       </div>
     </div>
   );

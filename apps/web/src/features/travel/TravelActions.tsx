@@ -8,7 +8,6 @@ import {
   useFeed,
   useLegalCommands,
   usePermissionContext,
-  useShortcut,
   useShownGame,
   useTableStore,
   useTableUi,
@@ -29,13 +28,13 @@ import {
   type IconName,
   type MenuEntry,
 } from '@/ui';
-import { somethingInFront } from './front';
 import { useDirection } from './direction';
-import { FORCED_REASON, MARCH_REASON } from './MarchLine';
-import { lastHeading, orderText } from './march';
+import { FORCED_ORDER, FORCED_REASON, MARCH_ORDER, MARCH_REASON } from './MarchLine';
+import { lastHeading } from './march';
 import { aimText, closedText } from './moves';
 import { useOrderRefusal } from './orders';
 import { useMarch } from './useMarch';
+import { useTravelKey } from './useTravelKey';
 
 const ARROWS: Record<HexDirection, IconName> = {
   north: 'arrow-up',
@@ -146,22 +145,25 @@ export function TravelActions() {
           })),
     [travel, moves, text, choose],
   );
-  const more = useMemo<MenuEntry[]>(() => {
-    if (ctx === null) return [];
-    const light = lightEntries(ctx);
-    const unavailable =
-      light.length > 0
+  const light = useMemo(() => (ctx === null ? [] : lightEntries(ctx)), [ctx]);
+  const unlit = useMemo(
+    () =>
+      ctx === null || light.length > 0
         ? null
         : (noCharacter ??
-          lightUnavailableReason(ctx, (memberId) => canSendCommand(permissions, 'light_source', memberId)));
+          lightUnavailableReason(ctx, (memberId) => canSendCommand(permissions, 'light_source', memberId))),
+    [ctx, light, noCharacter, permissions],
+  );
+  const more = useMemo<MenuEntry[]>(() => {
+    if (ctx === null) return [];
     const entries: MenuEntry[] = [
       {
         type: 'submenu',
         label: 'Light',
         icon: 'torch',
         items: light,
-        disabled: unavailable !== null,
-        disabledReason: unavailable,
+        disabled: unlit !== null,
+        disabledReason: unlit,
       },
       ...otherEntries(ctx, legal, openSheet, setForm),
     ];
@@ -172,7 +174,7 @@ export function TravelActions() {
         { label: 'Roll dice', icon: 'dice', onSelect: () => setDiceOpen(true) },
       );
     return entries;
-  }, [ctx, noCharacter, permissions, legal, openSheet, alone, setDiceOpen]);
+  }, [ctx, light, unlit, legal, openSheet, alone, setDiceOpen]);
 
   const openDirections = () => {
     setOpenedAt(revision);
@@ -188,36 +190,25 @@ export function TravelActions() {
     if (chosen === null || pendingType !== null || (force ? forced : march) !== null) return;
     void send({ command_type: 'travel', direction: chosen.direction, forced: force });
   };
-  // A key of the page does nothing under a dialog, whose list of keys still shows it.
-  const key = (run: () => void) => () => {
-    if (!somethingInFront()) run();
-  };
   const runMarch = () => (chosen === null ? openDirections() : go(false));
-  useShortcut({ id: 'travel.march', keys: 'g', label: 'March', group: 'Travel', run: key(runMarch) });
-  useShortcut({
+  const marchOff = chosen !== null && march !== null;
+  useTravelKey({
+    id: 'travel.march',
+    keys: 'g',
+    label: chosen === null ? 'Direction' : 'March',
+    icon: 'footprints',
+    reason: marchOff ? march : null,
+    run: runMarch,
+  });
+  useTravelKey({
     id: 'travel.light',
     keys: 't',
     label: 'Light',
-    group: 'Travel',
-    run: key(() => openMore(true)),
+    icon: 'torch',
+    reason: unlit,
+    run: () => openMore(true),
   });
-  useShortcut({
-    id: 'travel.more',
-    keys: 'm',
-    label: 'More',
-    group: 'Travel',
-    run: key(() => openMore(false)),
-  });
-  useAction({
-    id: 'travel.march',
-    label: chosen === null ? 'Direction' : 'March',
-    group: 'Travel',
-    icon: 'footprints',
-    shortcut: 'g',
-    disabled: chosen !== null && march !== null,
-    disabledReason: march,
-    run: runMarch,
-  });
+  useTravelKey({ id: 'travel.more', keys: 'm', label: 'More', icon: 'more', run: () => openMore(false) });
   useAction({
     id: 'travel.forced',
     label: 'Force march',
@@ -244,7 +235,7 @@ export function TravelActions() {
           variant="primary"
           shortcut="G"
           loading={pendingType === 'travel'}
-          tooltip={chosen === null ? undefined : orderText(chosen, false)}
+          aria-describedby={march === null ? MARCH_ORDER : undefined}
           disabled={march !== null}
           disabledBy={MARCH_REASON}
           onClick={() => go(false)}
@@ -256,7 +247,7 @@ export function TravelActions() {
         <Button
           size="sm"
           variant="secondary"
-          tooltip={chosen === null ? undefined : orderText(chosen, true)}
+          aria-describedby={forced === null ? FORCED_ORDER : undefined}
           disabled={forced !== null}
           disabledBy={shared ? MARCH_REASON : FORCED_REASON}
           onClick={() => go(true)}

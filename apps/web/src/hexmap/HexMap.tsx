@@ -76,8 +76,11 @@ export interface HexMapProps {
   untitled?: boolean;
   /** Leaves out the chip with the map's name and the view's buttons, for a small copy. */
   bare?: boolean;
-  /** What Enter does on the cursor's hex, each time it changes, for a list of keys. It's there whether or not the map has focus. `null` for nothing. */
-  onCursorAct?: (act: CursorAct | null) => void;
+  /**
+   * What Enter does on the cursor's hex, or `null` for nothing, and whether the hex has details to inspect. A list of keys
+   * or commands takes them from here each time either changes, whether or not the map has focus.
+   */
+  onCursorAct?: (act: CursorAct | null, readable: boolean) => void;
   /** Takes what the map's buttons do, for a screen that has other ways to them, such as a list of commands. */
   controls?: Ref<HexMapControls>;
   className?: string;
@@ -104,8 +107,8 @@ const SETTLE_MS = 250;
 const PAN_STEP = 80;
 
 const ARROWS: ReadonlySet<string> = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-/** The other keys that work with Shift. */
-const WITH_SHIFT: ReadonlySet<string> = new Set(['F10', '+', '_']);
+/** The other keys that work with Shift. The underscore is Shift with the minus key, which zooms out only by itself. */
+const WITH_SHIFT: ReadonlySet<string> = new Set(['F10', '+']);
 const PAN: Record<ArrowKey, readonly [dx: number, dy: number]> = {
   ArrowUp: [0, PAN_STEP],
   ArrowDown: [0, -PAN_STEP],
@@ -224,6 +227,7 @@ export function HexMap({
   const picking = onPick !== undefined;
   const actAt = (hex: string) => actOn(hex, { chart, moves, picking });
   const act = actAt(cursor);
+  const readable = canInspect(chart, cursor);
 
   const place = () => {
     const map = canvas.current;
@@ -303,8 +307,8 @@ export function HexMap({
     lastAct.current = act;
   });
   useEffect(() => {
-    reportAct.current?.(lastAct.current);
-  }, [actKey]);
+    reportAct.current?.(lastAct.current, readable);
+  }, [actKey, readable]);
 
   const focus = useCallback(() => element.current?.focus({ preventScroll: true }), []);
 
@@ -352,7 +356,7 @@ export function HexMap({
       if (picking || cursor === at) return;
       goTo(at);
     } else if (key === '+' || key === '=') map.zoomIn();
-    else if (key === '-' || key === '_') map.zoomOut();
+    else if (key === '-') map.zoomOut();
     else if (key === '0') map.fit();
     else if (key === 'c' || key === 'C') map.centreOnParty();
     else return;
@@ -380,13 +384,13 @@ export function HexMap({
   };
 
   const menuItems = (hex: string): MenuEntry[] => {
-    const readable = canInspect(chart, hex);
+    const known = canInspect(chart, hex);
     return [
       {
         label: 'Inspect',
         icon: 'info',
-        disabled: !readable,
-        disabledReason: readable ? undefined : 'Unknown hex',
+        disabled: !known,
+        disabledReason: known ? undefined : 'Unknown hex',
         onSelect: () => {
           next.current = hex;
         },
@@ -396,7 +400,7 @@ export function HexMap({
   };
 
   const inspect = () => {
-    if (!canInspect(chart, cursor)) return;
+    if (!readable) return;
     canvas.current?.show(cursor);
     setDetails({ at: cursor, open: true });
   };
@@ -506,7 +510,7 @@ export function HexMap({
             label="Inspect a hex"
             size="sm"
             tooltipSide="left"
-            disabled={!canInspect(chart, cursor)}
+            disabled={!readable}
             disabledReason="Unknown hex"
             onClick={inspect}
           />

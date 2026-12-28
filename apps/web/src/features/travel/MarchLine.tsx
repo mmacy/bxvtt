@@ -1,7 +1,7 @@
 import { useShownGame, useShownMode } from '@/app';
 import { marchTime } from '@/hexmap';
 import { aimText } from './moves';
-import { dayBar, dayText } from './march';
+import { dayBar, dayText, orderText } from './march';
 import { useMarch } from './useMarch';
 import styles from './travel.module.css';
 
@@ -10,6 +10,9 @@ const share = (part: number) => `${(100 * part).toFixed(3)}%`;
 /** The ID of the sentence that says why both march buttons, or one of them, are off. The buttons point to it. */
 export const MARCH_REASON = 'march-reason';
 export const FORCED_REASON = 'march-forced-reason';
+/** The IDs of what each order comes to in the day, which the buttons that are on read to a screen reader. */
+export const MARCH_ORDER = 'march-order';
+export const FORCED_ORDER = 'march-forced-order';
 
 /**
  * The line over the actions while the party travels: how long the chosen march takes and what it aims at, why it can't go,
@@ -18,7 +21,7 @@ export const FORCED_REASON = 'march-forced-reason';
 export function MarchLine() {
   const { view } = useShownGame();
   const mode = useShownMode();
-  const { chosen, march, forced, shared } = useMarch();
+  const { chosen, march, forced, shared, callers } = useMarch();
   const travel = view?.travel;
   if (travel == null || mode !== 'traveling') return null;
   const { day } = travel;
@@ -33,11 +36,25 @@ export function MarchLine() {
         {(estimate !== null || aim !== null) && (
           <p>
             {estimate !== null && <span className={styles.estimate}>{estimate}</span>}
-            {estimate !== null && aim !== null && ' '}
+            {estimate !== null && aim !== null && ' · '}
             {aim}
           </p>
         )}
-        {march !== null && <p id={MARCH_REASON}>{march}</p>}
+        {chosen !== null && march === null && (
+          <span id={MARCH_ORDER} hidden>
+            {orderText(chosen, false)}
+          </span>
+        )}
+        {chosen !== null && forced === null && (
+          <span id={FORCED_ORDER} hidden>
+            {orderText(chosen, true)}
+          </span>
+        )}
+        {march !== null && (
+          <p id={MARCH_REASON} className={callers ? 'visually-hidden' : undefined}>
+            {march}
+          </p>
+        )}
         {forced !== null && !shared && <p id={FORCED_REASON}>{forced}</p>}
         {warns && <p>The party owes a full day of rest if it goes beyond the day&rsquo;s march.</p>}
       </div>

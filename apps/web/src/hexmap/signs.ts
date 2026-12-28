@@ -84,6 +84,27 @@ export const TERRAIN_SIGN: Record<Terrain, string> = {
   water: waves,
 };
 
+/**
+ * How far each terrain's ink reaches from the point that its sign is drawn around: left, up, right, and down, with half of
+ * the line's width.
+ */
+export const SIGN_REACH: Record<Terrain, readonly [left: number, up: number, right: number, down: number]> = {
+  clear: [14.7, -3.3, 14.7, 10.7],
+  grassland: [17.7, 14.7, 17.7, 8.7],
+  settled: [18.7, 4.7, 17.7, 11.7],
+  city: [20.7, 7.7, 20.7, 11.7],
+  forest: [19.7, 14.7, 19.7, 22.7],
+  hills: [20.7, 10.7, 18.7, 14.7],
+  barren: [19.7, 9.7, 18.7, 13.7],
+  desert: [21.7, 3.7, 21.7, 16.7],
+  jungle: [22.7, 10.1, 24.7, 15.7],
+  swamp: [19.7, 11.7, 17.7, 14.7],
+  mountains: [22.7, 19.7, 21.7, 14.7],
+  water: [16.7, 11.2, 16.7, 15.2],
+};
+/** How far below the middle of its hex a terrain's sign is drawn around, in widths of a hex. */
+export const SIGN_DROP = 0.04;
+
 /** Three roofs, for a town. */
 export const TOWN_MARK = (
   [

@@ -266,7 +266,7 @@ for (const [size, viewport] of [
     await enterDungeon(sam.client, setup.table.id, 'bridge');
     await page.setViewportSize(viewport);
     await openTable(page, setup.path);
-    const panels = page.getByRole('button', { name: 'Open table panels' });
+    const panels = page.getByRole('button', { name: 'Open panels' });
     if (phone) await panels.click();
     const quests = await openRefereeSection(page, 'story');
     const complete = quests.getByRole('button', { name: 'Complete quest' });
@@ -279,7 +279,7 @@ for (const [size, viewport] of [
     const closing = 'By evening the first carts are rolling over Crookback Bridge';
     if (phone) {
       // The drawer lay over the result, and the next Tab went to a button nobody could see.
-      await expect(page.getByRole('dialog', { name: 'Table panels' })).toHaveCount(0);
+      await expect(page.getByRole('dialog', { name: 'Panels' })).toHaveCount(0);
       await expect(heading).toBeFocused();
       await page.keyboard.press('Tab');
       const seen = await page.evaluate(() => {
@@ -369,10 +369,7 @@ test('after a total party kill, a referee command that changes the story asks fi
   await send(sam.client, tableId, { command_type: 'engage_battle' });
   expect((await fightThroughSdk(table)).mode).toBe('game_over');
   await openTable(ruth.page, table.path);
-  await ruth.page
-    .getByRole('tablist', { name: 'Table panels' })
-    .getByRole('tab', { name: 'Referee' })
-    .click();
+  await ruth.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Referee' }).click();
   await ruth.page.getByRole('tab', { name: 'Quests, flags, gates, and triggers' }).click();
   await ruth.page.getByRole('button', { name: 'Complete quest' }).first().click();
   const guard = ruth.page.getByRole('alertdialog', { name: 'Run “Complete a quest” in a finished game?' });

@@ -1,13 +1,10 @@
-import { encounterAudience, capitalizeFirst } from '@bxvtt/shared/text';
+import { nameInSentence } from '@bxvtt/shared/text';
 import { useId } from 'react';
 import {
-  useAction,
   useCanSend,
   useCombatStage,
   useLegalCommand,
-  usePlayerTextContext,
   usePlayerView,
-  useShortcut,
   useShownGame,
   useShownMode,
   useTableUi,
@@ -17,20 +14,16 @@ import { PileRow, Row } from '@/features/explore/SceneThings';
 import { useFocusFallsToMap } from '@/features/explore/mapFocus';
 import { useExploreSend } from '@/features/explore/useExploreSend';
 import { Button, SectionLabel } from '@/ui';
-import { somethingInFront } from './front';
 import { useOrderRefusal } from './orders';
 import { hexEyebrow, hexPlace, type HexPlace } from './place';
 import styles from './travel.module.css';
+import { useTravelKey, type TravelKey } from './useTravelKey';
 
-/**
- * Why nothing on the hex can be done now: the creatures the party has met. It reads the encounter on screen, and it's
- * `null` while the party travels.
- */
+/** Why nothing on the hex can be done now, or `null` while the party travels. It reads what is on screen. */
 function useBlocked(): string | null {
   const mode = useShownMode();
-  const met = encounterAudience(usePlayerTextContext());
-  if (mode !== 'encounter' && mode !== 'battle' && mode !== 'tactical') return null;
-  return `${capitalizeFirst(met.text)} ${met.plural ? 'are' : 'is'} here.`;
+  if (mode === 'encounter') return 'The party is in an encounter.';
+  return mode === 'battle' || mode === 'tactical' ? 'The party is in battle.' : null;
 }
 
 /** The terrain's name as a button that opens its rules. */
@@ -50,7 +43,9 @@ export function TerrainButton({ terrain }: { terrain: NonNullable<HexPlace['terr
 
 /** The line over the heading: the hex's address, after the terrain's name where the heading isn't the terrain. */
 export function HexEyebrow({ place }: { place: HexPlace }) {
-  if (!place.named || place.terrain === null) return <p className={styles.eyebrow}>{hexEyebrow(place)}</p>;
+  const eyebrow = hexEyebrow(place);
+  if (eyebrow === null) return null;
+  if (!place.named || place.terrain === null) return <p className={styles.eyebrow}>{eyebrow}</p>;
   return (
     <p className={styles.eyebrow}>
       <TerrainButton terrain={place.terrain} />
@@ -115,7 +110,7 @@ export function HexThings({ place }: { place: HexPlace }) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      aria-label={`Enter ${entrance.name}`}
+                      aria-label={`Enter ${nameInSentence(entrance.name)}`}
                       loading={pendingType === 'enter_dungeon'}
                       disabled={reason !== null}
                       disabledReason={reason}
@@ -148,7 +143,7 @@ export function HexThings({ place }: { place: HexPlace }) {
             {landmarks.map((landmark) => (
               <li key={landmark.name} className={styles.landmark}>
                 <span>{landmark.name}</span>
-                <span className={styles.directions}>{landmark.directions}</span>
+                <span className={styles.directions}>· {landmark.directions}</span>
               </li>
             ))}
           </ul>
@@ -158,31 +153,9 @@ export function HexThings({ place }: { place: HexPlace }) {
   );
 }
 
-/** A key and the palette's entry for one act on the hex. */
-function HexKey({
-  id,
-  label,
-  icon,
-  keys,
-  run,
-}: {
-  id: string;
-  label: string;
-  icon: 'town' | 'door' | 'coins';
-  keys?: string;
-  run: () => void;
-}) {
-  const definition = { id: `travel.${id}`, label, group: 'Travel' };
-  useShortcut({
-    ...definition,
-    keys: keys ?? '',
-    enabled: keys !== undefined,
-    // The list of keys is a dialog too and shows only the shortcuts that are enabled, so this one stays enabled.
-    run: () => {
-      if (!somethingInFront()) run();
-    },
-  });
-  useAction({ ...definition, icon, ...(keys !== undefined && { shortcut: keys }), run });
+/** The key and the palette's entry of one act on the hex. */
+function HexKey(act: TravelKey) {
+  useTravelKey(act);
   return null;
 }
 
@@ -196,38 +169,40 @@ export function HexKeys() {
   const mode = useShownMode();
   const refusal = useOrderRefusal();
   const { send } = useExploreSend();
-  const canTake = useCanSend('take_treasure').allowed;
+  const take = useCanSend('take_treasure');
   const offered = useCombatStage((s) => s.aftermath !== null);
   const place = hexPlace(view);
   const travel = view?.travel;
   if (place === null || travel == null || mode !== 'traveling' || view?.mode !== 'traveling') return null;
-  const open = place.entrances.filter((entrance) => refusal('enter_dungeon', entrance.rejections) === null);
   return (
     <>
-      {place.town && refusal('enter_town', travel.enter_town_rejections) === null && (
+      {place.town && (
         <HexKey
-          id="town"
+          id="travel.town"
           label="Enter town"
           icon="town"
           keys="shift+r"
+          reason={refusal('enter_town', travel.enter_town_rejections)}
           run={() => void send({ command_type: 'enter_town' })}
         />
       )}
-      {open.map((entrance) => (
+      {place.entrances.map((entrance) => (
         <HexKey
           key={entrance.dungeon_id}
-          id={`enter.${entrance.dungeon_id}`}
-          label={`Enter ${entrance.name}`}
+          id={`travel.enter.${entrance.dungeon_id}`}
+          label={`Enter ${nameInSentence(entrance.name)}`}
           icon="door"
           keys={place.entrances.length === 1 ? 'u' : undefined}
+          reason={refusal('enter_dungeon', entrance.rejections)}
           run={() => void send({ command_type: 'enter_dungeon', dungeon_id: entrance.dungeon_id })}
         />
       ))}
-      {place.pile !== null && canTake && !offered && (
+      {place.pile !== null && !offered && (
         <HexKey
-          id="pile"
+          id="travel.pile"
           label="Pick up dropped goods"
           icon="coins"
+          reason={take.reason}
           run={() => void send({ command_type: 'take_treasure', feature_id: 'pile' })}
         />
       )}

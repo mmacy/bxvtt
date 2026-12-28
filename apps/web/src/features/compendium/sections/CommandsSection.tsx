@@ -147,7 +147,9 @@ export function CommandsSection() {
               onClear={() => set({ query: '', when: 'all' })}
               message={
                 filter.when === 'now' && filter.query === ''
-                  ? `No actions are available ${mode ? `while ${sessionModeLabel(mode).toLowerCase()}` : 'right now'}.`
+                  ? mode === 'traveling'
+                    ? 'No actions available'
+                    : `No actions are available ${mode ? `while ${sessionModeLabel(mode).toLowerCase()}` : 'right now'}.`
                   : undefined
               }
             />

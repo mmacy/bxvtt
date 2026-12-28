@@ -127,7 +127,15 @@ export function MenuAction({ id, label, icon, keys, items, reason, emptyReason, 
   const [open, setOpen] = useState(false);
   const disabled = reason !== null || items.length === 0;
   const disabledReason = reason ?? (items.length === 0 ? (emptyReason ?? null) : null);
-  useShortcut({ id, keys, label, group: 'Party', enabled: !disabled, run: () => setOpen(true) });
+  useShortcut({
+    id,
+    keys,
+    label,
+    group: 'Party',
+    enabled: !disabled,
+    disabledReason,
+    run: () => setOpen(true),
+  });
   useAction({
     id,
     label,
@@ -165,7 +173,7 @@ export function RestAction({ loading, refusal = null }: { loading: boolean; refu
   const show = useRestUi((s) => s.show);
   const run = () => show('rest');
   const definition = { id: 'explore.rest', label: 'Rest', group: 'Party', run };
-  useShortcut({ ...definition, keys: 'z', enabled: allowed });
+  useShortcut({ ...definition, keys: 'z', enabled: allowed, disabledReason: reason, onPage: true });
   useAction({ ...definition, icon: 'rest', shortcut: 'z', disabled: !allowed, disabledReason: reason });
   return (
     <ActionBarItem>
@@ -201,7 +209,7 @@ function RoomKey({
   run: () => void;
 }) {
   const definition = { id, label, group: 'Party' };
-  useShortcut({ ...definition, keys, run });
+  useShortcut({ ...definition, keys, onPage: true, run });
   useAction({ ...definition, icon, shortcut: keys, run });
   return null;
 }
@@ -243,10 +251,13 @@ function WayOutKey({
   run: () => void;
 }) {
   const definition = { id: 'explore.town', label, group: 'Party' };
-  useShortcut({ ...definition, keys: 'shift+r', enabled, run });
+  useShortcut({ ...definition, keys: 'shift+r', enabled, disabledReason: reason, onPage: true, run });
   useAction({ ...definition, icon, shortcut: 'shift+r', disabled: !enabled, disabledReason: reason, run });
   return null;
 }
+
+/** The acts whose menu holds the member, so the act's name is enough. */
+const SHEET_LABELS: Readonly<Record<string, string>> = { equip_item: 'Equip', unequip_item: 'Unequip' };
 
 /**
  * The entries of **More** that every mode with the menu has: the character sheet of each member who can act on their
@@ -267,7 +278,7 @@ export function otherEntries(
     if (members.length === 0) continue;
     sheet.push({
       type: 'submenu',
-      label: commandInfo(command.command_type).label,
+      label: SHEET_LABELS[command.command_type] ?? commandInfo(command.command_type).label,
       items: members.map((member) => ({
         label: `Open ${member.name}'s sheet`,
         onSelect: () => openSheet(member.id),
@@ -287,7 +298,7 @@ export function otherEntries(
     entries.push({ type: 'separator' });
     for (const command of others)
       entries.push({
-        label: `${commandInfo(command.command_type).label}…`,
+        label: commandInfo(command.command_type).label,
         onSelect: () => openForm(command.command_type),
       });
   }
@@ -436,7 +447,13 @@ export function ExploreActions() {
         label={exit?.label ?? (ctx.view.travel == null ? 'Return to town' : 'Walk to exit')}
         icon={exit?.icon ?? (ctx.view.travel == null ? 'town' : 'door')}
         enabled={canLeave || (exit === null && out !== null)}
-        reason={exit?.reason}
+        reason={
+          exit === null
+            ? canWalk
+              ? "The party doesn't know the way out of this level."
+              : (noCharacter ?? ctx.permission('move_party').reason)
+            : (exit.reason ?? ctx.permission(exit.command).reason)
+        }
         run={() => {
           if (exit !== null) void send({ command_type: exit.command });
           else if (out !== null && store.getState().walk?.to.kind !== 'way_out') walkTo(out);

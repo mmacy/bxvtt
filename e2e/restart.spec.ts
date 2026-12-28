@@ -56,7 +56,7 @@ test('the table reconnects after the server restarts, with its state intact', as
   await expect(sam.page.getByRole('region', { name: 'Story' })).toContainText(
     'Hold the torch higher, Clarence.',
   );
-  await sam.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Journal' }).click();
+  await sam.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Journal' }).click();
   const journal = sam.page.getByRole('tabpanel', { name: 'Journal' });
   await journal
     .getByRole('radiogroup', { name: 'Journal section' })
