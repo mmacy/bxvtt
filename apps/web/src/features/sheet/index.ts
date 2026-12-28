@@ -1,4 +1,5 @@
 export { NewCharacterOverlay, WHEN_TO_ADD } from './NewCharacter';
+export { focusWhenSettled } from './focusAfter';
 export { InTown } from './InTown';
 export { PartyPanel } from './PartyPanel';
 export { CharacterSheet } from './CharacterSheet';

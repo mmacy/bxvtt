@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
@@ -187,6 +187,51 @@ describe('placing the party in town', () => {
       { command_type: 'place_party', location: { kind: 'town' } },
       { command_type: 'place_party', location: { kind: 'town' }, ends_expedition: true },
     ]);
+  }, 15_000);
+
+  it('forgets the choice and the result when the party sets out again with the form open', async () => {
+    const { user, api, store } = await inTown(open);
+    /** Moves the game on, as a command from someone else does. */
+    const now = (kind: 'town' | 'dungeon', expedition_open: boolean) =>
+      act(() => {
+        const { game } = store.getState();
+        if (!game) throw new Error('No game.');
+        const location = { ...game.view.location, kind } as typeof game.view.location;
+        store.setState({ game: { ...game, view: { ...game.view, location, expedition_open } } });
+      });
+    api.sendCommand.mockImplementation(() =>
+      Promise.resolve(
+        commandResult(
+          standingAt(KITCHEN, (snapshot) => {
+            if (!snapshot.game) return;
+            Object.assign(snapshot.game.view, { expedition_open: false });
+            Object.assign(snapshot.game.view.location, { kind: 'town' });
+          }),
+        ),
+      ),
+    );
+    await user.click(screen.getByRole('checkbox', { name: 'End the expedition' }));
+    await place(user);
+    expect(await screen.findByRole('status')).toHaveTextContent('done');
+    now('town', false);
+    expect(screen.getByRole('status')).toHaveTextContent('done');
+    now('dungeon', true);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'End the expedition' })).not.toBeChecked();
+    await place(user);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(2));
+    expect(api.sendCommand.mock.lastCall?.[1]).toEqual({
+      command_type: 'place_party',
+      location: { kind: 'town' },
+    });
+  }, 15_000);
+
+  it('forgets the choice when the referee picks another place', async () => {
+    const { user } = await inTown(open);
+    await user.click(screen.getByRole('checkbox', { name: 'End the expedition' }));
+    await user.click(screen.getByRole('radio', { name: 'Area' }));
+    await user.click(screen.getByRole('radio', { name: 'Town' }));
+    expect(screen.getByRole('checkbox', { name: 'End the expedition' })).not.toBeChecked();
   }, 15_000);
 
   it('offers no end of an expedition that is over, or of a fallen party', async () => {

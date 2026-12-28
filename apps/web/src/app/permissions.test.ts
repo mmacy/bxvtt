@@ -84,7 +84,7 @@ describe('canSendCommand', () => {
     expect(canSendCommand(ruth, 'light_source', memberId(ruth, 'Brenna')).allowed).toBe(true);
     expect(canSendCommand(ruth, 'advance_time').allowed).toBe(true);
     const lensOff = canSendCommand(context('exploring', 'referee', { lens: false }), 'advance_time');
-    expect(lensOff).toEqual({ allowed: false, reason: 'Turn on the referee lens to advance time.' });
+    expect(lensOff).toEqual({ allowed: false, reason: 'The referee lens is off.' });
   });
 
   it("refuses a command that isn't legal now, and a referee command to a player", () => {
@@ -292,9 +292,7 @@ describe('a full party', () => {
     for (const type of ['add_member', 'join_party', 'rejoin'])
       expect(canSendCommand(ruth, type)).toEqual({ allowed: false, reason: 'The party is full.' });
     expect(canSendCommand(ruth, 'advance_time').allowed).toBe(true);
-    expect(canSendCommand({ ...ruth, lens: false }, 'join_party').reason).toMatch(
-      /^Turn on the referee lens/,
-    );
+    expect(canSendCommand({ ...ruth, lens: false }, 'join_party').reason).toBe('The referee lens is off.');
     expect(canSendCommand({ ...ruth, lens: false }, 'rejoin').reason).toBe('The referee lens is off.');
     // Nobody comes back to a fallen party, however many members it has.
     ruth.game.view.party_fallen = true;

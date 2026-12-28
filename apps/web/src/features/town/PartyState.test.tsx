@@ -5,7 +5,14 @@ import { useTableUi } from '@/app';
 import { fixtureSnapshot, type FixtureRole, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { useMapFeedback } from '@/features/explore';
-import { accepted, offerExpeditionCommands, refused, stubCatalog, withNoReferee } from './testKit';
+import {
+  accepted,
+  offerExpeditionCommands,
+  partyWithPackItem,
+  refused,
+  stubCatalog,
+  withNoReferee,
+} from './testKit';
 import { TownStage } from './TownStage';
 import { useTownUi } from './townUi';
 
@@ -88,6 +95,25 @@ describe('an open expedition', () => {
     expect(notice('Expedition open')).toHaveTextContent(/^Expedition openEnd the expedition$/);
   });
 
+  it("doesn't call the party ready while it can't set out", () => {
+    const { snapshot, game } = town('open');
+    game.view.expedition_open = false;
+    for (const id of ['torch', 'tinder_box', 'rations_iron', 'waterskin', 'rope'])
+      game.view.party = partyWithPackItem(game, game.view.party[0]?.id ?? '', {
+        id,
+        name: id,
+        itemType: 'gear',
+      });
+    const ready = open(snapshot);
+    const checklist = () =>
+      screen.getByRole('heading', { name: 'Ready for the dungeon?' }).closest('section') as HTMLElement;
+    expect(within(checklist()).getByText('Ready')).toBeInTheDocument();
+    ready.unmount();
+    game.view.expedition_open = true;
+    open(snapshot);
+    expect(within(checklist()).queryByText('Ready')).not.toBeInTheDocument();
+  });
+
   it('has no button for someone who may not act for the party', () => {
     const { snapshot } = town('open', { noReferee: false });
     snapshot.table.settings = { ...snapshot.table.settings, party_control: 'caller', caller_user_id: null };
@@ -128,6 +154,25 @@ describe('a fallen party in town', () => {
     expect(api.sendCommand.mock.calls.map(([, command]) => command)).toEqual([
       { command_type: 'leave_adventure' },
     ]);
+  });
+
+  it('has one button for the temple, which leaves focus on the temple page', async () => {
+    const { snapshot, game } = town('fallen');
+    game.view.town_healing_prices = { ...game.view.town_healing_prices, raise_dead: 10 };
+    game.view.town_healing_funds_gp = 10;
+    game.view.town_healing_rejections = Object.fromEntries(
+      game.view.party.map((member) => [member.id, { raise_dead: [] }]),
+    );
+    const { user } = open(snapshot);
+    expect(labels('Fallen')[0]).toMatch(/^Go to the temple/);
+    const temples = screen.getAllByRole('button', { name: /^Go to the temple/ });
+    expect(temples).toHaveLength(1);
+    await user.click(temples[0] as HTMLElement);
+    // The notice's own rescue runs after the page has taken focus.
+    await act(async () => {});
+    const heading = document.querySelector('[data-town-page] h2');
+    expect(heading).toBeInTheDocument();
+    expect(heading).toHaveFocus();
   });
 
   it('is one notice, with one button for the saves, when someone can go on as a companion', () => {

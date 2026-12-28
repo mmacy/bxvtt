@@ -3,7 +3,6 @@ import type { RosterEntry } from '@bxvtt/shared/protocol';
 import { classLabel } from '@bxvtt/shared/text';
 import { useState, type ReactNode } from 'react';
 import {
-  YoursBadge,
   isEndedMode,
   partyFullReason,
   tokenClass,
@@ -17,7 +16,7 @@ import {
   useTableDetail,
   useTableUser,
 } from '@/app';
-import { Avatar, Banner, Button, Icon, LinkButton, SectionLabel, TokenPortrait, toast } from '@/ui';
+import { Avatar, Badge, Banner, Button, Icon, LinkButton, SectionLabel, TokenPortrait, toast } from '@/ui';
 import { focusWhenSettled, memberRowButton } from './focusAfter';
 import {
   addUnavailableReason,
@@ -298,7 +297,9 @@ export function WaitingPerson({
           <span className={party.name}>{name}</span>
           {userId !== null && userId === me?.id ? (
             <span className={styles.owner}>
-              <YoursBadge />
+              <Badge tone="neutral" appearance="outline">
+                Yours
+              </Badge>
             </span>
           ) : owner ? (
             <span className={styles.owner}>

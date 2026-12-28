@@ -348,9 +348,6 @@ export function partyFullReason(game: GameState, characterRef?: string): string 
   return partyIsFull(game, characterRef) ? 'The party is full.' : null;
 }
 
-/** The referee's commands with a button of their own outside the referee panel, where the lens is what the reason names. */
-const LENS_IS_OFF: ReadonlySet<string> = new Set(['leave_behind', REJOIN, 'leave_adventure', 'place_party']);
-
 /** The commands that add a member at once, and the roll that comes before one of them and costs a day. */
 const ADDS_MEMBER: readonly string[] = ['add_member', 'join_party', REJOIN, 'roll_recruit', 'enrol_recruit'];
 
@@ -420,12 +417,7 @@ export function canSendCommand(
       return deny("In a battle, declare each character's action on the battle board.");
     case 'referee':
       if (!isReferee(ctx)) return deny(`Only a referee can ${phrase}.`);
-      if (!ctx.lens)
-        return deny(
-          LENS_IS_OFF.has(commandType)
-            ? 'The referee lens is off.'
-            : `Turn on the referee lens to ${phrase}.`,
-        );
+      if (!ctx.lens) return deny('The referee lens is off.');
       return joiningBlocked(game, commandType);
     case 'member':
       if (memberId === undefined) {

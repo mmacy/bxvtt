@@ -363,9 +363,7 @@ export function TurnPanel({ fighter }: { fighter: BattlePerson }) {
     body = null;
   } else if (sheet === null) {
     // A companion whom the referee controls. The status line says who everyone waits for.
-    body = referee && acting && (
-      <p className={styles.hint}>Turn on the referee lens to declare for {member.name}.</p>
-    );
+    body = referee && acting && <p className={styles.hint}>The referee lens is off.</p>;
   } else if (yours && acting) {
     if (state.unavailable || !preview) {
       body = <p className={styles.hint}>This turn&apos;s choices didn&apos;t load. Trying again.</p>;

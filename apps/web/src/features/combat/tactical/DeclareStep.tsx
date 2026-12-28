@@ -320,7 +320,7 @@ function DeclareRow({
     // declaration that the game refuses doesn't count.
     status_ =
       isReferee && !confused ? (
-        <span className={styles.hint}>Turn on the referee lens to declare for {member.name}.</span>
+        <span className={styles.hint}>The referee lens is off.</span>
       ) : state.declared.includes(member.id) && !refusal ? (
         <Badge>Declared</Badge>
       ) : null;

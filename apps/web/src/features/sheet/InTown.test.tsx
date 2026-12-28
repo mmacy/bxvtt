@@ -1,6 +1,7 @@
 /** The list of who stayed in town: who may bring each one back, what stops it, and where the refusal and the focus go. */
 import type { AwayView } from '@bxvtt/shared/bxapi';
-import { screen, waitFor, within } from '@testing-library/react';
+import type { CommandResult } from '@bxvtt/shared/protocol';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useTableUi } from '@/app';
 import { fixtureSnapshot, type FixtureRole, type FixtureStage } from '@/app/testing/fixtures';
@@ -118,6 +119,82 @@ describe('Waiting in town', () => {
     expect(within(row('Edda')).queryByText(/allows at most/)).not.toBeInTheDocument();
     expect(back('Pim')).toHaveFocus();
   });
+
+  it('drops a refusal once what it was about changes, and keeps it through anything else', async () => {
+    const { snapshot, game } = town();
+    const { api, user, store } = renderWithTable(<InTown />, { snapshot });
+    api.sendCommand.mockResolvedValue(refused(game, 'town.recruit.party_full', { limit: 4 }));
+    await user.click(screen.getByRole('button', { name: 'Bring back Pim' }));
+    await within(row('Pim')).findByText(/allows at most/);
+    act(() => store.setState({ game: { ...game, revision: game.revision + 1 } }));
+    expect(within(row('Pim')).getByText(/allows at most/)).toBeInTheDocument();
+    // Edda comes back, so the party isn't the one that the game answered for.
+    const later = { ...game, view: { ...game.view, away: game.view.away.slice(0, 1) } };
+    act(() => store.setState({ game: later }));
+    expect(within(row('Pim')).queryByText(/allows at most/)).not.toBeInTheDocument();
+    act(() => store.setState({ game }));
+    expect(within(row('Pim')).queryByText(/allows at most/)).not.toBeInTheDocument();
+  });
+
+  it('shows no refusal that arrives after what it was about has changed', async () => {
+    const { snapshot, game } = town();
+    const { api, user, store } = renderWithTable(<InTown />, { snapshot });
+    let answer: (result: CommandResult) => void = () => {};
+    api.sendCommand.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await user.click(screen.getByRole('button', { name: 'Bring back Pim' }));
+    const later = {
+      ...game,
+      revision: game.revision + 1,
+      view: { ...game.view, away: game.view.away.slice(0, 1) },
+    };
+    act(() => store.setState({ game: later }));
+    await act(async () => answer(refused(game, 'town.recruit.party_full', { limit: 4 })));
+    expect(back('Pim')).toBeEnabled();
+    expect(screen.queryByText(/allows at most/)).not.toBeInTheDocument();
+  });
+
+  it('follows the person whom someone else brings back, when focus was on their button', async () => {
+    const { snapshot, game } = town();
+    game.view.away = game.view.away.slice(1);
+    const { store } = renderWithTable(<PartyPanel />, { snapshot });
+    const [first] = game.view.party;
+    if (first === undefined) throw new Error('The fixture has no party.');
+    const together = {
+      ...game.view,
+      away: [],
+      party: [...game.view.party, { ...first, id: EDDA, name: 'Edda' }],
+    };
+    act(() => back('Edda')?.focus());
+    act(() => store.setState({ game: { ...game, view: together } }));
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-member-id', EDDA));
+  });
+
+  it('leaves focus where it is when someone else brings back a character', async () => {
+    const { snapshot, game } = town();
+    const { store } = renderWithTable(<PartyPanel />, { snapshot });
+    act(() => back('Edda')?.focus());
+    act(() => back('Pim')?.focus());
+    act(() =>
+      store.setState({ game: { ...game, view: { ...game.view, away: game.view.away.slice(0, 1) } } }),
+    );
+    await act(async () => {});
+    expect(back('Pim')).toHaveFocus();
+  });
+
+  it.each(['player', 'referee'] as const)(
+    "marks the viewer's own character with one word, as a %s",
+    (role) => {
+      const { snapshot } = town({ role });
+      const { unmount } = renderWithTable(<InTown />, { snapshot });
+      expect(within(row('Pim')).getByText('Yours')).toBeInTheDocument();
+      unmount();
+      // Alone too, where a retainer whom nobody plays can wait beside them.
+      snapshot.table.members = snapshot.table.members.filter((member) => member.user_id === snapshot.user.id);
+      renderWithTable(<InTown />, { snapshot });
+      expect(within(row('Pim')).getByText('Yours')).toBeInTheDocument();
+      expect(within(row('Edda')).queryByText('Yours')).not.toBeInTheDocument();
+    },
+  );
 
   it('shows a dead character by one chip, and says how old the other conditions are', () => {
     const { snapshot, game } = town();

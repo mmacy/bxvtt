@@ -212,7 +212,7 @@ describe('a round in which the game plays the turn of a confused member', () => 
     for (const refereeLens of [true, false]) {
       const { unmount } = screenOf(snapshot(), MIREL, { refereeLens });
       expect(screen.getAllByText(/takes no orders/i)).toHaveLength(1);
-      expect(screen.queryByText(/Turn on the referee lens/)).not.toBeInTheDocument();
+      expect(screen.queryByText('The referee lens is off.')).not.toBeInTheDocument();
       unmount();
     }
   });

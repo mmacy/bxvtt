@@ -43,6 +43,50 @@ describe('PlayShell', () => {
     expect(screen.queryByRole('tab', { name: /Referee/ })).not.toBeInTheDocument();
   });
 
+  describe('the end of the game behind the drawer of a phone', () => {
+    const phone = () =>
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query.includes('max-width'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    afterEach(() => vi.unstubAllGlobals());
+
+    /** Opens the drawer, focuses something in it, and wins the game. */
+    async function win(prepare: (drawer: HTMLElement) => void | Promise<void>) {
+      phone();
+      const snapshot = fixtureSnapshot('town', 'player');
+      const rendered = renderWithTable(<PlayShell />, { snapshot, preferences: { dockTab: 'story' } });
+      await rendered.user.click(screen.getByRole('button', { name: 'Open table panels' }));
+      await prepare(await screen.findByRole('dialog', { name: 'Table panels' }));
+      const { game } = rendered.store.getState();
+      if (game === null) throw new Error('The fixture has no game.');
+      act(() =>
+        rendered.store.setState({
+          game: { ...game, mode: 'victory', view: { ...game.view, mode: 'victory' } },
+        }),
+      );
+      return rendered;
+    }
+
+    it('closes the drawer and puts focus on the result', async () => {
+      await win(() => {});
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Table panels' })).toBeNull());
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Victory' })).toHaveFocus());
+    });
+
+    it('stays out of the way of someone who is writing', async () => {
+      await win((drawer) => {
+        const field = within(drawer).getByRole('textbox');
+        field.focus();
+        fireEvent.change(field, { target: { value: 'Well played' } });
+      });
+      expect(screen.getByRole('dialog', { name: 'Table panels' })).toBeInTheDocument();
+      expect(document.activeElement).toHaveValue('Well played');
+    });
+  });
+
   it('shows the town stage without map tools in town', () => {
     renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('town', 'player') });
     expect(screen.getByText('In town')).toBeInTheDocument();

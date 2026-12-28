@@ -4074,6 +4074,49 @@ export interface DescribeEventsOptions {
    * no turn has a line.
    */
   confusedTurns?: readonly string[];
+  /**
+   * For a list that runs over several commands, such as the referee's log, what the table recorded with each event, one
+   * per event of the unfiltered list in order. `undefined` is an event that no record is known for. Without the option,
+   * the list is one command.
+   */
+  recorded?: ReadonlyArray<RecordedEvent | undefined>;
+}
+
+/** What the table recorded with one event of a list that runs over several commands. */
+export interface RecordedEvent {
+  /** Tells one command from another: the same for every event of a command. */
+  command: number;
+  /** The entry's `waits_in_town`. */
+  waitsInTown?: boolean;
+  /** The entry's `returned_from_kind`. */
+  returnedFromKind?: string;
+}
+
+/**
+ * The events as they read beside the end screen, which has the adventure's closing words. A quest that won the
+ * adventure with the same words in the same command loses them here. A quest that completed in an earlier command keeps
+ * its words, and so does another quest with the same words.
+ */
+function withoutClosingWords(
+  events: ReadonlyArray<GameEvent | LooseEvent>,
+  options: DescribeEventsOptions,
+): ReadonlyArray<GameEvent | LooseEvent> {
+  const { recorded, entry } = options;
+  return events.map((event, index) => {
+    if (event.event_type !== 'quest_completed' || typeof event.narrative !== 'string') return event;
+    const command = recorded?.[index]?.command;
+    const inCommand =
+      recorded === undefined
+        ? (entry ?? events)
+        : events.filter((_, other) => command !== undefined && recorded[other]?.command === command);
+    const won = inCommand.some(
+      (other) =>
+        other.event_type === 'adventure_completed' &&
+        other.quest_id === event.quest_id &&
+        other.narrative === event.narrative,
+    );
+    return won ? { ...event, narrative: null } : event;
+  });
 }
 
 /** The line for a turn that the session played for a confused member, before the lines of what they did in it. */
@@ -4256,10 +4299,11 @@ function searchesFirst(events: ReadonlyArray<GameEvent | LooseEvent>, indexes: r
  * `Brenna hits a goblin for 5 damage.`, and drops a `dead` condition that a death event repeats.
  */
 export function describeEvents(
-  events: ReadonlyArray<GameEvent | LooseEvent>,
+  told: ReadonlyArray<GameEvent | LooseEvent>,
   ctx: TextContext,
   options: DescribeEventsOptions = {},
 ): EventLine[] {
+  const events = withoutClosingWords(told, options);
   const merge = options.mergeAttacks ?? true;
   const dropRedundant = options.dropRedundant ?? true;
   const collapse = options.collapseChecks ?? true;
@@ -4291,7 +4335,17 @@ export function describeEvents(
     return message === undefined ? {} : { message };
   };
   const base = extendContextWithEvents(ctx, list as readonly LearnableEvent[]);
-  const contextAt = groupCountContexts(base, list, options.groupCounts);
+  const counted = groupCountContexts(base, list, options.groupCounts);
+  const contextAt = (index: number): TextContext => {
+    const record = options.recorded?.[kept[index] ?? -1];
+    if (record === undefined) return counted(index);
+    const { waitsInTown, returnedFromKind } = record;
+    return {
+      ...counted(index),
+      ...(waitsInTown === undefined ? {} : { waitsInTown }),
+      ...(returnedFromKind === undefined ? {} : { returnedFromKind }),
+    };
+  };
   const lines: EventLine[] = [];
   const confused = confusedTurns(list as readonly LooseEvent[], options.confusedTurns);
   // The last hit point report for each creature, so a report that repeats it can be dropped.

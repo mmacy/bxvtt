@@ -2,11 +2,13 @@
 import { useId, useMemo } from 'react';
 import { useHungerRule, useParty, usePlayerView } from '@/app';
 import { Button, Icon, Panel, Prose } from '@/ui';
+import { useTempleButton } from '@/features/table/LastStanding';
 import { gaps, readinessChecklist } from './checklist';
 import { useExchangers } from './ExchangeDialog';
 import { usePlaceInText, useTownServices } from './hooks';
 import { hasSpellAdvice, useSpellAdvice } from './SpellAdvice';
 import { cardLabel, townCards } from './services';
+import { usePartyState } from './PartyState';
 import { useTownUi } from './townUi';
 import styles from './Glance.module.css';
 
@@ -77,6 +79,9 @@ export function ChecklistPanel({ told }: { told: readonly { id: string }[] }) {
   const setSection = useTownUi((s) => s.setSection);
   const setSearch = useTownUi((s) => s.setOutfitterSearch);
   const spells = hasSpellAdvice(useSpellAdvice());
+  const state = usePartyState();
+  // The notice of a fallen party has the same button.
+  const rescued = useTempleButton() !== null && state === 'fallen';
   const view = usePlayerView();
   const supplies = view?.supplies ?? null;
   const temple = usePlaceInText('temple');
@@ -99,7 +104,8 @@ export function ChecklistPanel({ told }: { told: readonly { id: string }[] }) {
     setSearch(search);
     setSection('outfitter');
   };
-  const meta = missing > 0 ? `${missing} to check` : spells || dead ? undefined : 'Ready';
+  // While something else keeps the party in town, carrying everything isn't an answer.
+  const meta = missing > 0 ? `${missing} to check` : spells || dead || state !== null ? undefined : 'Ready';
   return (
     <Panel title="Ready for the dungeon?" meta={meta}>
       <ul className={styles.checklist}>
@@ -119,7 +125,7 @@ export function ChecklistPanel({ told }: { told: readonly { id: string }[] }) {
               </span>
               {line.detail !== '' && <span className={styles.checkDetail}>{line.detail}</span>}
             </div>
-            {line.key === 'health' && services.temple && (
+            {line.key === 'health' && services.temple && !rescued && (
               <Button size="sm" variant="ghost" onClick={() => setSection('temple')}>
                 {`Go to ${temple}`}
               </Button>

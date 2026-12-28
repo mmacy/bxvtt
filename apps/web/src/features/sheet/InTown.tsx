@@ -1,7 +1,8 @@
 /** The characters who stayed in town, whom the party can bring back while it's there. */
 import type { AwayView } from '@bxvtt/shared/bxapi';
+import type { GameState } from '@bxvtt/shared/protocol';
 import { classInSentence, conditionLabel } from '@bxvtt/shared/text';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   canSendCommand,
   mayBringBack,
@@ -15,7 +16,7 @@ import {
   useTableUser,
 } from '@/app';
 import { Banner, Button, ConditionChip, SectionLabel } from '@/ui';
-import { focusWhenSettled, memberRowButton } from './focusAfter';
+import { focusWhenSettled, marchingOrderHeading, memberRowButton } from './focusAfter';
 import { hasNoLivingCharacter } from './joinGame';
 import { uniqueConditions } from './model';
 import { conditionTone } from './SheetSections';
@@ -40,6 +41,22 @@ function personLine(person: AwayView): string {
   return `${person.kind === 'retainer' ? 'Retainer' : 'Companion'}, ${classInSentence(name)}`;
 }
 
+/** Everything that can decide whether someone may come back, as text. A refusal holds only while it stays the same. */
+function standing(game: GameState | null): string {
+  if (game === null) return '';
+  const { party, away, expedition_open, party_fallen } = game.view;
+  const people = [...party, ...(away ?? [])].map(({ id, kind, conditions }) => [id, kind, conditions]);
+  return JSON.stringify([game.session_id, game.mode, expedition_open, party_fallen, party.length, people]);
+}
+
+/** Where focus goes from the button of someone whom another person brought back: to them, or to the party they're not in. */
+function followPerson(lost: Element): HTMLElement | null {
+  const id = lost.getAttribute('data-bring-back');
+  if (id === null) return null;
+  const others = document.querySelector('[data-bring-back]') !== null;
+  return memberRowButton(id) ?? (others ? null : marchingOrderHeading());
+}
+
 /**
  * Who stayed in town, in the order they left, with the button that brings each one back. The button shows in town, to
  * whoever may bring that character back. The game says why it refuses one only after the press, so the reason goes under
@@ -53,10 +70,17 @@ export function InTown({ withButtons = true, own = false }: { withButtons?: bool
   const shownMode = useShownMode();
   const permissions = usePermissionContext();
   const me = useTableUser()?.id ?? null;
-  const rescue = useFocusRescue();
+  const rescue = useFocusRescue(followPerson);
   const { send } = useSendCommand();
   const [busy, setBusy] = useState<string | null>(null);
-  const [refusal, setRefusal] = useState<{ id: string; sentence: string } | null>(null);
+  const [refusal, setRefusal] = useState<{ id: string; sentence: string; standing: string } | null>(null);
+  const now = standing(game);
+  const latest = useRef(now);
+  useEffect(() => {
+    latest.current = now;
+  }, [now]);
+  // The answer that a change made old stays gone, also when the change is undone.
+  if (refusal !== null && refusal.standing !== now) setRefusal(null);
   const away = game?.view.away ?? [];
   // The host stays when the last row goes, so focus on its button has somewhere to go.
   if (game === null || away.length === 0) return <div ref={rescue} className={styles.host} />;
@@ -64,13 +88,15 @@ export function InTown({ withButtons = true, own = false }: { withButtons?: bool
   const changed = away.some((person) => !person.dead && person.conditions.length > 0);
 
   const bringBack = async (person: AwayView) => {
+    const asked = now;
     setBusy(person.id);
     setRefusal(null);
     const result = await send({ command_type: 'rejoin', character_id: person.id }, { display: 'inline' });
     setBusy(null);
     if (result.status === 'accepted') focusWhenSettled(() => memberRowButton(person.id));
-    // With no reason, another notice has said why.
-    else if (result.message !== null) setRefusal({ id: person.id, sentence: result.message });
+    // With no reason, another notice has said why. A refusal of how things stood before says nothing about now.
+    else if (result.message !== null && !(result.status === 'refused' && latest.current !== asked))
+      setRefusal({ id: person.id, sentence: result.message, standing: latest.current });
   };
 
   return (
@@ -110,6 +136,7 @@ export function InTown({ withButtons = true, own = false }: { withButtons?: bool
                       size="sm"
                       variant={own && player !== null && player === me ? 'primary' : 'secondary'}
                       aria-label={`Bring back ${person.name}`}
+                      data-bring-back={person.id}
                       loading={busy === person.id}
                       disabled={!permission.allowed}
                       disabledReason={permission.reason}

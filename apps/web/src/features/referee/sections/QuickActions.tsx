@@ -493,20 +493,35 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
   // A fallen party can't end its expedition, and one that has ended can't end again.
   const canEnd = view?.expedition_open === true && !view.party_fallen;
   const [ends, setEnds] = useState(false);
+  // The choice is about the expedition it was made in, and the result of an arrival in town about that stay.
+  const [couldEnd, setCouldEnd] = useState(canEnd);
+  const inTown = view?.location.kind === 'town';
+  const [wasInTown, setWasInTown] = useState(inTown);
   const [placed, setPlaced] = useState<{
     dungeonId: string;
     levelNumber: number;
     area: AreaSpec;
     wasInside: boolean;
   } | null>(null);
+  if (couldEnd !== canEnd) {
+    setCouldEnd(canEnd);
+    setEnds(false);
+  }
+  if (wasInTown !== inTown) {
+    setWasInTown(inTown);
+    if (!inTown && where === 'town') clear();
+  }
   const submit = async () => {
     setPlaced(null);
-    if (where === 'town')
-      return void run({
+    if (where === 'town') {
+      const ok = await run({
         command_type: 'place_party',
         location: { kind: 'town' },
         ...(canEnd && ends ? { ends_expedition: true } : {}),
       });
+      if (ok) setEnds(false);
+      return;
+    }
     let target = cell;
     if (where === 'area') {
       // Two levels can each have an area with the same ID, so the whole choice finds the area.
@@ -545,7 +560,12 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
       <SegmentedControl
         aria-label="Where to"
         value={where}
-        onValueChange={(next) => setWhere(next as typeof where)}
+        onValueChange={(next) => {
+          setWhere(next as typeof where);
+          setEnds(false);
+          setPlaced(null);
+          clear();
+        }}
         options={[
           { value: 'area', label: 'Area' },
           { value: 'cell', label: 'Cell' },

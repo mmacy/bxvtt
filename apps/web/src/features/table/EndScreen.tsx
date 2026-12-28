@@ -446,7 +446,7 @@ export function EndScreen() {
     <div className={styles.end}>
       <div className={styles.endCard}>
         <p className={styles.endKicker}>{game.adventure_name}</p>
-        <h2 ref={title} tabIndex={-1} className={styles.endTitle}>
+        <h2 ref={title} tabIndex={-1} data-end-title="" className={styles.endTitle}>
           {victory
             ? 'Victory'
             : game.mode === 'left'
