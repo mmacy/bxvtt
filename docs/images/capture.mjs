@@ -5,7 +5,7 @@
 //
 //   node docs/images/capture.mjs
 //
-// The script starts a temporary bxvtt server and plays The Drowned Bell and The Toll at Crookback Bridge
+// The script starts a temporary bxvtt server and plays all four included adventures
 // in headless Chromium. It writes one WebP per screen, stops its server and removes the games and temporary data.
 //
 // The browsers send only the commands that a screenshot shows, such as the town purchase. Every other game command,
@@ -14,8 +14,7 @@
 // screenshot needs, so a stray fight can't end up in a screenshot of exploring. If you change a command before a
 // screenshot, check every image after it.
 //
-// No picture shows an invite link, a return link, or an adventure other than the ones every server lists: the two
-// samples in `adventures/`, and the one that comes with bxapi.
+// No picture shows an invite link or a return link. The personal adventure is the Reed Landing test fixture.
 //
 // Settings (environment variables):
 //
@@ -28,8 +27,10 @@
 //   `grid` fights on a grid and `company` hires retainers and takes on a companion.
 //   In The Toll at Crookback Bridge, `kingsway` follows the road to the bridge, `journey` shows the referee's
 //   tools, `flight` follows a pursuit and `exit` shows how to leave the field.
+//   The campaign parts are `campaign` for the Bell and the barrow, `question` for a friend's adventure,
+//   `survivors` for the end screen, the Kingsway and Home, and `referee` for the lobby between adventures.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -47,6 +48,7 @@ const viewport = { width: 1440, height: 900 };
 const LISTED_ADVENTURES = [
   'The Barrow of the Forgotten King',
   'The Drowned Bell',
+  'The Second Ram',
   'The Toll at Crookback Bridge',
 ];
 
@@ -496,8 +498,10 @@ async function playAlone() {
   for (const title of LISTED_ADVENTURES) await visitor.getByRole('link', { name: title }).waitFor();
   const { items: covers } = await client()('GET', '/adventures');
   if (covers.length !== LISTED_ADVENTURES.length)
-    throw new Error(`The first page lists ${covers.length} adventures, and only three may show.`);
-  await snap(visitor, 'first-page');
+    throw new Error(
+      `The first page lists ${covers.length} adventures, expected ${LISTED_ADVENTURES.length}.`,
+    );
+  await wholePage(visitor, 'first-page');
   await visitor.getByRole('link', { name: 'The Drowned Bell' }).click();
   await visitor.getByRole('button', { name: 'Play' }).waitFor();
   await snap(visitor, 'adventure');
@@ -547,15 +551,6 @@ async function playAlone() {
   await blur(page);
   await sleep(1500);
   await snap(page, 'end-of-game');
-
-  // The first page of a person who comes back. The window ends above the adventures, which `first-page` shows.
-  await page.goto(base);
-  await page.getByRole('heading', { level: 1, name: 'Your games' }).waitFor();
-  const shelf = await page.getByRole('heading', { name: 'Adventures', exact: true }).boundingBox();
-  if (shelf === null) throw new Error('The first page has no adventures.');
-  await page.setViewportSize({ width: viewport.width, height: Math.floor(shelf.y) - 16 });
-  await sleep(500);
-  await snap(page, 'home');
 }
 
 /**
@@ -723,7 +718,7 @@ async function playTheGame() {
   await ruthPage.goto(`${base}/tables/${tableId}`);
   await ruthPage.getByRole('button', { name: 'Start game' }).waitFor();
   await sleep(1200);
-  // Include the adventure cards below the settings, with the map badge on the Toll.
+  // Include the adventure cards below the settings, with both map badges.
   await ruthPage.setViewportSize({ width: viewport.width, height: 2800 });
   const adventure = ruthPage
     .locator('section')
@@ -731,7 +726,7 @@ async function playTheGame() {
       has: ruthPage.getByRole('heading', { name: 'Adventure', exact: true }),
     })
     .last();
-  await adventure.getByText('Map', { exact: true }).waitFor();
+  await adventure.getByText('Map', { exact: true }).nth(1).waitFor();
   const panel = await adventure.boundingBox();
   if (panel === null) throw new Error('The lobby has no Adventure panel.');
   await ruthPage.setViewportSize({
@@ -1566,10 +1561,370 @@ async function leaveTheField() {
   await snap(phone, 'field-exit');
 }
 
+const bell = 'The Drowned Bell';
+const barrow = 'The Barrow of the Forgotten King';
+const ram = 'The Second Ram';
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const phoneSize = { width: 390, height: 844 };
+
+async function menu(page, name, referee = false) {
+  await button(page, referee ? 'Table menu' : 'Game menu').click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
+}
+
+/** Fit the whole list at its original width. */
+async function wholePage(page, name) {
+  await page.evaluate(() => document.fonts.ready);
+  await sleep(500);
+  const size = page.viewportSize();
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ ...size, height });
+  await page.evaluate(() => scrollTo(0, 0));
+  await blur(page);
+  await snap(page, name);
+  await page.setViewportSize(size);
+}
+
+async function leaveVisit(page) {
+  await menu(page, 'Adventures');
+  await button(page, 'Leave adventure').click();
+  await button(page.getByRole('dialog'), 'Go on').click();
+  await page.getByRole('heading', { name: 'Between adventures' }).waitFor();
+}
+
+/** Six fighters bring the tongue of Mercy back by the bone hall stair, as in campaign-bell-barrow.spec.ts. */
+async function winBell(ana) {
+  const adventure_id = 'sample:the-drowned-bell';
+  const { id } = await ana.call('POST', '/tables', { kind: 'no_referee', adventure_id });
+  await ana.call('PATCH', `/tables/${id}`, { settings: { ruleset: WITHOUT_A_MAP } });
+  for (const name of ['Wren', 'Pim', 'Bess', 'Jack', 'Hal', 'Walt']) {
+    await createCharacter(id, ana, {
+      name,
+      classId: 'fighter',
+      seed: 109,
+      buy: ['chainmail', 'shield', 'sword', 'torch', 'tinder_box'],
+      equip: ['chainmail', 'shield', 'sword'],
+    });
+  }
+  await ana.call('POST', `/tables/${id}/game`, { adventure_id, seed: 2 });
+  await ana.call('POST', `/tables/${id}/saves`, { label: 'At the ferry' });
+  const api = at(ana, id);
+  await api.send({ command_type: 'set_party_columns', columns: null });
+  await enterThePriory(api);
+  const leader = (await api.game()).view.party[0];
+  const walk = async (direction, steps) => {
+    for (let step = 0; step < steps; step++) {
+      let { game } = await api.send({ command_type: 'move_party', direction });
+      while (game.mode === 'battle') {
+        const { groups, declarers } = game.view.encounter;
+        for (const member of declarers) {
+          const near = groups.find(
+            (g) =>
+              g.count &&
+              !g.fled &&
+              g.front_rank.includes(member) &&
+              (g.member_distance_feet?.[member] ?? g.distance_feet ?? 0) <= 5,
+          );
+          await api.declare(
+            member,
+            near ? { action: 'attack', target_group_id: near.id } : { action: 'hold' },
+          );
+        }
+        game = await waitForGame(api, (next) => next.revision > game.revision, 'the round to end');
+      }
+    }
+  };
+  const open = (direction) => api.send({ command_type: 'open_door', direction });
+  const stairs = () => api.send({ command_type: 'use_stairs' });
+  await walk('north', 4);
+  await walk('east', 2);
+  await open('east');
+  await walk('east', 4);
+  await walk('south', 3);
+  await api.send({ command_type: 'force_door', direction: 'east', character_id: leader.id });
+  await walk('east', 7);
+  await stairs();
+  await walk('north', 1);
+  await walk('west', 4);
+  await open('west');
+  await walk('west', 5);
+  await walk('south', 1);
+  await walk('west', 4);
+  await walk('south', 1);
+  await walk('west', 3);
+  await walk('north', 1);
+  await walk('west', 1);
+  const pit = await api.game();
+  const tongue = pit.view.explored
+    .flatMap((l) => l.features)
+    .find((f) => f.description.includes('iron clapper'));
+  if (!tongue) throw Error('The party cannot see the tongue of Mercy.');
+  await api.send({ command_type: 'take_treasure', feature_id: tongue.id });
+  await walk('east', 1);
+  await walk('south', 1);
+  await walk('east', 3);
+  await walk('north', 1);
+  await walk('east', 4);
+  await walk('north', 1);
+  await walk('east', 4);
+  await open('east');
+  await walk('east', 5);
+  await walk('south', 1);
+  await stairs();
+  await walk('west', 6);
+  await open('west');
+  await walk('west', 1);
+  await walk('north', 3);
+  await walk('west', 3);
+  await open('west');
+  await walk('west', 3);
+  await walk('south', 4);
+  await api.send({ command_type: 'travel_to_town' });
+  return id;
+}
+
+async function playCampaign() {
+  const ana = await newPerson('Ana');
+  const page = await newPage(ana);
+  const id = await winBell(ana);
+  await openPlay(page, id);
+  const go = button(page, 'Go on with this party');
+  await go.waitFor();
+  await wholePage(page, 'victory');
+  await go.click();
+  const dialog = page.getByRole('dialog');
+  await button(page, 'Begin The Toll at Crookback Bridge').click();
+  await button(dialog, 'Go on').waitFor();
+  await snap(page, 'change-maps');
+  await button(dialog, 'Cancel').click();
+  await button(page, 'Begin ' + barrow).click();
+  await button(dialog, 'Go on').click();
+  await page.getByRole('heading', { name: 'Startingdale', exact: true }).waitFor();
+  await ana.call('POST', `/tables/${id}/saves`, { label: 'At Startingdale' });
+  await menu(page, 'Saves');
+  await button(dialog, 'New game from “At the ferry”').waitFor();
+  await snap(page, 'visit-saves');
+  await page.keyboard.press('Escape');
+  const api = at(ana, id);
+  const { party } = (await api.game()).view;
+  await api.send({
+    command_type: 'leave_behind',
+    character_id: party.find((member) => member.name === 'Hal').id,
+  });
+  const sam = await newPerson('Sam');
+  const { invite_code } = await ana.call('GET', `/tables/${id}`);
+  await sam.call('POST', '/join', { invite_code });
+  await ana.call('PUT', `/tables/${id}/game/seats/${party[1].id}`, { user_id: sam.user.id });
+  await sam.call('POST', `/tables/${id}/leave`, {});
+  await menu(page, 'Adventures');
+  await button(page, 'Resume ' + bell).waitFor();
+  await wholePage(page, 'resume');
+  await button(page, 'Leave adventure').click();
+  await button(dialog, 'Go on').click();
+  await page.getByRole('heading', { name: 'Between adventures' }).waitFor();
+  await button(page, 'Game menu').waitFor();
+  await wholePage(page, 'between');
+}
+
+/** A friend reads an invitation and a question about a personal adventure. */
+async function playQuestion() {
+  const ana = await newPerson('Ana');
+  const sam = await newPerson('Sam');
+  const page = await newPage(ana);
+  const phone = await newPage(sam, { phone: true });
+  const personal = join(root, 'apps/server/test/fixtures/reed-landing.adventure.json');
+  await ana.call('POST', '/adventures', JSON.parse(readFileSync(personal, 'utf8')));
+  const game = await newGame(ana, [sam], SESSION_SEED, undefined, TOLL);
+  await game.begin();
+  await ana.call('POST', `/tables/${game.tableId}/saves`, { label: 'At Wethercote' });
+  await openPlay(phone, game.tableId);
+  await openPlay(page, game.tableId);
+  await menu(page, 'Leave adventure');
+  const begin = button(page, 'Begin The Reed Landing');
+  await begin.waitFor();
+  await wholePage(page, 'own-adventure');
+  await begin.click();
+  await button(page.getByRole('dialog'), 'Go on').click();
+  const question = phone.getByRole('group', { name: /Asked by Ana.*Reed Landing/ });
+  await button(question, 'Cancel').waitFor();
+  await snap(phone, 'go-on-question');
+}
+
+async function playSurvivors() {
+  const ana = await newPerson('Ana');
+  const page = await newPage(ana);
+  const lost = await newGame(ana, [], SESSION_SEED, undefined, 'builtin-barrow');
+  await lost.begin();
+  await openPlay(page, lost.tableId);
+  await menu(page, 'Leave adventure');
+  await button(page, 'Begin ' + bell).click();
+  await button(page.getByRole('dialog'), 'Go on').click();
+  await page.getByRole('heading', { name: 'Hollin Ferry', exact: true }).waitFor();
+  await leaveVisit(page);
+  await page.route(
+    '**/campaign/visits',
+    (route) =>
+      route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), seed: LOSS_SEED }) }),
+    { times: 1 },
+  );
+  await button(page, 'Resume ' + bell).click();
+  await page.getByRole('heading', { name: 'Hollin Ferry', exact: true }).waitFor();
+  await page.goto('about:blank');
+  const survivor = (await lost.api.game()).view.party.at(-1);
+  await lost.api.send({ command_type: 'leave_behind', character_id: survivor.id });
+  await ana.call('POST', `/tables/${lost.tableId}/saves`, { label: 'Before the crossing' });
+  await enterThePriory(lost.api);
+  await meetTheGoblins(lost.api);
+  await lost.api.send({ command_type: 'engage_battle' });
+  const game = await standStill(ana, lost);
+  if (game.mode !== 'game_over') throw new Error('The party survived the battle.');
+  await openPlay(page, lost.tableId);
+  await button(page, 'Carry on').waitFor();
+  await wholePage(page, 'fallen');
+  await page.setViewportSize(phoneSize);
+  await button(page, 'Carry on').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox', { name: new RegExp(survivor.name) }).check();
+  await dialog.getByText(/The party loses everything/).waitFor();
+  await snap(page, 'carry-on');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(viewport);
+
+  // One game stays in the barrow. The other party stops outside Wethercote.
+  const trip = await newGame(ana, [], 7, undefined, TOLL);
+  await trip.begin();
+  const west = (await trip.api.game()).view.party[1];
+  await trip.api.send({ command_type: 'leave_behind', character_id: west.id });
+  await openPlay(page, trip.tableId);
+  await menu(page, 'Leave adventure');
+  await button(page, 'Begin ' + ram).click();
+  await button(dialog, 'Go on').click();
+  await page.getByRole('heading', { name: ram, level: 1 }).waitFor();
+  const { invite_code } = await ana.call('GET', `/tables/${trip.tableId}`);
+  const phone = await newPage(await newPerson('Sam'), { phone: true });
+  await phone.goto(`${base}/join/${invite_code}`);
+  await phone.getByText('Why go', { exact: true }).waitFor();
+  await wholePage(phone, 'visit-invite');
+  await trip.api.send({ command_type: 'set_out' });
+  await page.getByRole('application', { name: 'Map of The Kingsway' }).waitFor();
+  await trip.api.send({ command_type: 'travel', direction: 'southeast' });
+  await leaveVisit(page);
+  await page.setViewportSize(phoneSize);
+  await wholePage(page, 'waiting-in-town');
+  await page.setViewportSize(viewport);
+
+  const ongoing = await newGame(ana, [], 7);
+  await ongoing.begin();
+  await openPlay(page, ongoing.tableId);
+  await menu(page, 'Leave adventure');
+  await button(page, 'Begin ' + barrow).click();
+  await button(dialog, 'Go on').click();
+  await page.getByRole('heading', { name: 'Startingdale', exact: true }).waitFor();
+  await page.goto(base);
+  await page.getByText('Between adventures', { exact: true }).waitFor();
+  await page.getByText('Fallen', { exact: true }).waitFor();
+  await button(page, 'Close').click();
+  const shelf = await page.getByRole('heading', { name: 'Adventures', exact: true }).boundingBox();
+  if (!shelf) throw new Error('Home has no adventures.');
+  await page.setViewportSize({ width: viewport.width, height: Math.floor(shelf.y) - 16 });
+  await snap(page, 'home');
+}
+
+/** A referee takes the party through the lobby twice, then sets the open visit aside. */
+async function refereeCampaign() {
+  const ruth = await newPerson('Ruth');
+  const sam = await newPerson('Sam');
+  const table = await ruth.call('POST', '/tables', { name: TABLE_NAME });
+  const id = table.id;
+  await sam.call('POST', '/join', { invite_code: table.invite_code });
+  for (const name of ['Wren', 'Pim', 'Bess', 'Jack']) {
+    await createCharacter(id, sam, {
+      name,
+      classId: 'fighter',
+      seed: 109,
+      buy: ['chainmail', 'shield', 'sword', 'torch', 'tinder_box'],
+      equip: ['chainmail', 'shield', 'sword'],
+    });
+  }
+  await ruth.call('POST', `/tables/${id}/game`, {
+    adventure_id: 'sample:the-drowned-bell',
+    seed: SESSION_SEED,
+  });
+  const page = await newPage(ruth);
+  const phone = await newPage(sam, { phone: true });
+  const confirm = (name) => button(page.getByRole('alertdialog'), name).click();
+  const select = (name) => page.getByRole('radio', { name: new RegExp(name) }).click();
+  const lobby = async () => {
+    await menu(page, 'Leave adventure', true);
+    await confirm('Go on');
+    await page.getByRole('list', { name: 'Party in marching order' }).waitFor();
+  };
+  await openPlay(page, id);
+  await lobby();
+  await select(barrow);
+  await page.getByRole('checkbox', { name: 'Show to players' }).click();
+  await page.getByRole('checkbox', { name: 'Show to players', checked: true }).waitFor();
+  await openPlay(phone, id);
+  await phone.getByText('Waiting for the referee to start').waitFor();
+  await wholePage(phone, 'player-lobby');
+  await wholePage(page, 'campaign-lobby');
+  await button(page, 'Change settings').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Rules of play' }).click();
+  await dialog.getByText('Other rules', { exact: true }).waitFor();
+  // The tabs share a fixed height. Extend the dialog for the full list of rules.
+  const height = await dialog.evaluate((box) => {
+    const body = [...box.querySelectorAll('*')].find(
+      (el) => getComputedStyle(el).overflowY === 'auto' && el.scrollHeight > el.clientHeight,
+    );
+    if (!body) return box.offsetHeight;
+    return box.offsetHeight + body.scrollHeight - body.clientHeight;
+  });
+  await page.setViewportSize({ width: viewport.width, height: height + 100 });
+  await dialog.evaluate((box, pixels) => {
+    box.style.height = pixels + 'px';
+  }, height);
+  await snap(page, 'campaign-rules');
+  await page.setViewportSize(viewport);
+  await button(dialog, 'Close').click();
+  await button(page, 'Start game').click();
+  await page.getByRole('heading', { name: 'Startingdale', exact: true }).waitFor();
+  await ruth.call('POST', `/tables/${id}/saves`, { label: 'At Startingdale' });
+  await lobby();
+  await page.setViewportSize(phoneSize);
+  await menu(page, 'New party', true);
+  await button(page.getByRole('alertdialog'), 'New party').waitFor();
+  await snap(page, 'new-party');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(viewport);
+  await select(bell);
+  await button(page, 'Resume adventure').click();
+  await page.getByRole('heading', { name: 'Hollin Ferry', exact: true }).waitFor();
+  await page.setViewportSize(phoneSize);
+  await menu(page, 'Undo visit', true);
+  await button(dialog, 'Undo visit').waitFor();
+  await snap(page, 'undo-visit');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(viewport);
+  await menu(page, 'Return to lobby', true);
+  await confirm('Return to lobby');
+  await button(page, 'Continue from a save').waitFor();
+  await dismissToasts(page);
+  await button(page, 'Continue from a save').click();
+  await button(
+    page.getByRole('dialog', { name: 'Continue from a save' }),
+    'Restore Before returning to the lobby',
+  ).waitFor();
+  await snap(page, 'lobby-saves');
+}
+
 async function main() {
   await startServer();
   browser = await chromium.launch();
-  const parts = (process.env.CAPTURE_PARTS ?? 'alone,friends,game,grid,company,kingsway,journey,flight,exit')
+  const parts = (
+    process.env.CAPTURE_PARTS ??
+    'alone,friends,game,grid,company,kingsway,journey,flight,exit,campaign,question,survivors,referee'
+  )
     .split(',')
     .map((part) => part.trim());
   if (parts.includes('alone')) await playAlone();
@@ -1581,6 +1936,10 @@ async function main() {
   if (parts.includes('journey')) await refereeKingsway();
   if (parts.includes('flight')) await fleeOnTheRoad();
   if (parts.includes('exit')) await leaveTheField();
+  if (parts.includes('campaign')) await playCampaign();
+  if (parts.includes('question')) await playQuestion();
+  if (parts.includes('survivors')) await playSurvivors();
+  if (parts.includes('referee')) await refereeCampaign();
 }
 
 try {

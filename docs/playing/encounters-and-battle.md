@@ -507,3 +507,5 @@ The end screen shows game time and lists the quests you completed or failed. Loo
 With a referee, the end screen also shows the party. The [referee chooses what happens next](../refereeing/between-adventures.md). After a loss, the referee can turn on the lens and select **Place in town** to try a rescue.
 
 ![The party has fallen: the names of the dead, the Start again and Home buttons, and two saves with a Restore button each](../images/end-of-game.webp)
+
+![The party has fallen with a character waiting in town. You can carry on, start again or restore a save.](../images/fallen.webp)

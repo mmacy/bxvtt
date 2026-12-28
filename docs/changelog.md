@@ -30,7 +30,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- **The last save (`@bxvtt/server`).** When you set a party aside, the server keeps the last save that brings it back. Another party's autosaves can no longer replace it.
+- **The last save (`@bxvtt/server`).** When you set a party aside, the server keeps the last save that brings it back. Another party's autosaves can no longer replace it. Check the adventure and the characters' names beside the save and before you delete it.
+- **Changing maps (`@bxvtt/web`, `@bxvtt/server`).** Before you agree to change maps, everyone sees why the party can't return to the adventure it leaves.
+- **Carry on (`@bxvtt/web`).** If you can't ask to carry on after a fall, the button names a player who can.
+- **Story (`@bxvtt/web`, `@bxvtt/server`).** When the party resumes an adventure, the story keeps its title even after another game takes its place.
 - **Adventure credit (`adventures`).** The Toll at Crookback Bridge lists Slophaus Games and the AI assistants that helped produce it.
 - **Fleeing through a door (`@bxvtt/shared`).** The story reports when the door closes. Pursuers can catch the party before anyone drives in the spike.
 - **Adventure rumours (`@bxvtt/web`).** Friends can read **Why go** on the invitation. During play with no referee, **Game menu** includes **Adventure page** for adventures you can open from **Home**.

@@ -1,7 +1,7 @@
 /**
  * Calm groups, in The Toll Road: parting from one, its row in the room, going up to it again, a walk past it, and a trap
  * that carries the party away during the meeting. Alone, with a friend, at 390 by 844, and at a table with a referee. The
- * two samples' calm rooms show how the page column shares its height.
+ * calm rooms show how the page column shares its height.
  */
 import type { Page } from '@playwright/test';
 import { describeViolations, liveTexts, seriousViolations } from './support/a11y';

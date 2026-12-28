@@ -182,7 +182,7 @@ A referee can use `DELETE /tables/{t}/game` to return to the roster after losing
 
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
-| `GET /tables` | `listTables()` | User | `CampaignTableList` includes `online_count`. Between adventures a game with no referee has `card.adventure_id: null`. |
+| `GET /tables` | `listTables()` | User | `TableList` includes `online_count`. Between adventures a game with no referee has `card.adventure_id: null`. |
 | `POST /tables` | `createTable(body)` | User (`host_key` required when configured) | `RefereeTableDetail` (a `TableDetail` with `invite_code`). A body with `kind: "no_referee"` and an `adventure_id` from `GET /adventures` in place of `name` creates a [game with no referee](../architecture.md#games-with-no-referee). The table starts with the user's default settings, if any. See [Table settings files and defaults](#table-settings-files-and-defaults). |
 | `GET /tables/{t}` | `getTable(tableId)` | Table member | `TableDetail`, with `invite_code` for a referee, and for every member of a game with no referee who has a name. In a game with no referee where someone [came back through a friend](../architecture.md#games-with-no-referee), `earlier_profiles` has the `user_id`, `name`, and `color` of each earlier profile, and the `member_user_id` of the member who has its place. Show the earlier profile's name on what it wrote. |
 | `PATCH /tables/{t}` | `updateTable(tableId, body)` | Referee. In a game with no referee, any member before the start, and only `ruleset`, `ability_score_rerolls`, and `sub_par_restart`. | `TableDetail`. See [Table rules](#table-rules) for the ruleset settings. |
@@ -299,7 +299,7 @@ Both routes answer a visitor with no token, so anyone can read the rules referen
 
 ### Campaigns and visits
 
-Read `TableDetail.campaign` or the snapshot's `campaign` for the choices this member can make. Replace that state on each `campaign` frame. Use `CampaignServerMessage` for the full union of frames and `CampaignTableList` for `GET /api/tables`. At `phase: "between"` the party has no active session. Read `campaign.party`, `waiting` and `map` instead. Check `unavailable` before showing the party.
+Read `TableDetail.campaign` or the snapshot's `campaign` for the choices this member can make. Replace that state on each `campaign` frame. Use `ServerMessage` for the full union of frames and `TableList` for `GET /api/tables`. At `phase: "between"` the party has no active session. Read `campaign.party`, `waiting` and `map` instead. Check `unavailable` before showing the party.
 
 The [route table](../architecture.md#going-on-to-another-adventure) lists paths and permissions. Send the current [protocol header](#an-order-names-its-game) and send the value of `campaign.game_number` as `game_number` in the body of each order, even between adventures. Use the version of the choice the member saw.
 
@@ -307,6 +307,8 @@ The [route table](../architecture.md#going-on-to-another-adventure) lists paths 
 2. If `question` appears, send `POST /tables/{t}/questions/{id}/answers` with the question's `version` and `answer` set to `agree`, `refuse` or, for the asker, `withdraw`. A change can clear earlier answers. If `confirmed` becomes false, the asker must confirm the revised choice with the original route.
 3. If `act.status` is `pending`, wait for the result. For `failed` with `may_retry`, send the displayed `attempt` to `POST /tables/{t}/acts/{id}/retry`. Read the updated state before another order.
 4. Between adventures, use `POST /tables/{t}/campaign/visits` with the chosen `adventure` and `version` to begin or resume.
+
+When a `starts_over` loss includes `cause`, the party can't return to the adventure. The party has no map (`no_map`), the adventure has no place on the map (`unplaced`) or the adventure uses another map (`other_map`). When the party resumes an adventure, `GameEntry.adventure_name` gives its title at the time. Older entries can omit it.
 
 After a fall, send the selected `character_ids` and `revision` to `POST /tables/{t}/campaign/carry-on/preview`. Show the losses or rejections. To confirm, add the returned `version` and post to `/tables/{t}/campaign/carry-on`. To undo an eligible visit, check `visit.may_undo` and send `visit.version` as `version` to `POST /tables/{t}/campaign/undo`.
 
@@ -320,7 +322,7 @@ Use `SaveEntry.current` to group saves. Check `restore` before offering an actio
 | `apart` | Restore a separate game. It can't go on while the original party exists. |
 | `busy` | Wait for campaign deletion to finish. |
 
-Check `last_for_visit` before deleting a save. It marks the last way back to a party the referee set aside.
+For a party the referee set aside, show `SaveEntry.adventure_name` and the names in `party` when present. Check `last_for_visit` before deleting a save. It marks the last way back to a party the referee set aside.
 
 ### Reading an adventure before a game
 

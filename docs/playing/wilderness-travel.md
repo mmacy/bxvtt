@@ -10,7 +10,7 @@ In an adventure with a map, [set out from town](table-and-town.md#set-out) and m
 
 Everyone can choose a direction to see how long a march takes. [Whoever acts for the party](table-and-town.md#who-controls-what) gives the order to march.
 
-When you [change adventures on the same map](going-on.md#what-goes-with-you), you usually begin in the town or on the hex where you left off. An expedition can span two adventures. Return to the town where you left a character to bring them back.
+When you [change adventures on the same map](going-on.md#what-goes-with-you), you usually begin in the town or on the hex where you left off. On the Kingsway, you can go from The Toll at Crookback Bridge to [The Second Ram](../adventures/included-adventures.md#the-second-ram) in one expedition. Return to the town where you left a character to bring them back.
 
 ## Read the map
 
@@ -34,7 +34,7 @@ Read about the party's hex beside the map. On a phone, tap the name above the ma
 - Look under **Here** for dungeon entrances and dropped goods. Choose **Pick up** to collect the goods. After a fight, look in the summary while it's open.
 - **In sight** lists landmarks and the directions that lead towards them.
 
-![The open place bar on a phone shows Crookback Bridge on hex 0503, with Enter beside the bridge and the Gibbet in sight to the southwest](../images/hex-phone.webp)
+![The open place bar on a phone shows Crookback Bridge on hex 0503, with a link to the terrain rules, Enter beside the bridge and the Gibbet in sight to the southwest](../images/hex-phone.webp)
 
 ## March
 

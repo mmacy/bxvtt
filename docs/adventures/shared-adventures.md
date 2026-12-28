@@ -6,7 +6,7 @@ sidebar_position: 2.5
 
 # Adventures for the same party
 
-To let a party leave one adventure and resume it after another, give both adventures the same wilderness map or leave the map out of both. The Drowned Bell and The Barrow of the Forgotten King need no map. Each has a town. The party goes straight from one town to the other.
+To let a party leave one adventure and resume it after another, give both adventures the same wilderness map or leave the map out of both. The Drowned Bell and The Barrow of the Forgotten King need no map. Each has a town. The party goes straight from one town to the other. The Toll at Crookback Bridge and The Second Ram share the Kingsway. A party can change adventures on the road.
 
 When players [go on for the first time](../playing/going-on.md#what-goes-with-you), they can choose an adventure on a different map. They give up their progress in the first adventure. The second adventure fixes the map, or the absence of one, for the rest of the party's adventures. If the party carries on after a fall or a referee takes it on through the lobby, the first adventure normally fixes the map.
 
@@ -21,6 +21,8 @@ A party can arrive with treasure, companions and unfinished quests from another 
 ## Who can choose an adventure?
 
 With no referee, everyone can choose from the host's adventures that fit the party. You can also suggest [a file you added or a dungeon you rolled](../playing/play-with-no-referee.md#add-an-adventure-of-your-own). **Only on your list** means your friends can't browse it. When you suggest it, they see the title, **Added by** with your name and what the party gives up. They can decline with **Cancel**.
+
+![The Reed Landing on Ana’s list of adventures, with Added by and Only on your list](../images/own-adventure.webp)
 
 On the first change of adventure, everyone gets the adventure when the party arrives. Later, the game can add it to everyone's list before the party leaves. If the question warns that it may stay on the list, your friends can still choose it even if the party never arrives.
 

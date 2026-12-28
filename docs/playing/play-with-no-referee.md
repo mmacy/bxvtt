@@ -12,7 +12,7 @@ You need a current browser on a computer or a phone, and the address of a bxvtt 
 
 ## Begin an adventure
 
-![The home page of a new player: under Adventures, the covers of The Barrow of the Forgotten King, The Drowned Bell, and The Toll at Crookback Bridge, with the Add an adventure and Roll a dungeon buttons above them, and Open a link and Referee a table at the right](../images/first-page.webp)
+![The home page of a new player: under Adventures, the covers of The Barrow of the Forgotten King, The Drowned Bell, The Second Ram and The Toll at Crookback Bridge, with the Add an adventure and Roll a dungeon buttons above them, and Open a link and Referee a table at the right](../images/first-page.webp)
 
 1. On the home page, under **Adventures**, select an adventure. A cover shows the party it suits, whether it's a small, medium, or large adventure, and the credit from its file. Its page adds what it's about, why your party would go, and, under **About**, the version, what it's based on, and the licence, when the file states them.
 2. Select **Play**. If the server asks for the host key, get it from the person who runs the server. Your browser remembers it.
@@ -91,6 +91,8 @@ If the town page says **Fallen**, a new recruit can't get you out of town. Until
 2. Enter your name and select **Join**. If your browser already has your name, select **Join as** followed by your name.
 
 When the party has an adventure, the invitation lists its rumours under **Why go**. If the adventure appears on your Home page, you can read them again during play. Open **Game menu** and select **Adventure page**.
+
+![An invitation to a game that began at Crookback Bridge, with the party and Why go for The Second Ram](../images/visit-invite.webp)
 
 If the game has begun and you have no character in the party, select **Add a character** in the **Party** tab while the party is in town. See [Add a character in town](#add-a-character-in-town). While the party is away from town, a friend can still give you one of theirs.
 
@@ -173,7 +175,7 @@ If the party falls in town, you can [try a rescue](#end-an-expedition). After a 
 
 ## Come back to a game
 
-![The home page of a person who comes back: Your games with a game of The Drowned Bell, the place, the time, the party, and the Continue button, a Copy link button for the return link under it, and Open a link and Referee a table at the right](../images/home.webp)
+![Your games on Home, with the current adventure under the original game name, another party between adventures and a fallen party](../images/home.webp)
 
 On **Home**, select **Continue** under **Your games**. The game keeps its name when you change adventures. Look below it for the adventure you're playing, or for **Between adventures**. **Fallen** means someone waiting in town can carry on.
 

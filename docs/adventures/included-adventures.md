@@ -11,7 +11,12 @@ Choose an adventure on **Home** to [play with no referee](../playing/play-with-n
 
 ## Ready-to-play adventures
 
-The three samples come with bxvtt. The barrow comes with bxapi. Look for the badges in the lobby.
+You can play any of the four adventures on its own or [take the same party](../playing/going-on.md) through a pair.
+
+- **The Drowned Bell** and **The Barrow of the Forgotten King** have no wilderness map. The party goes straight from town to town.
+- **The Toll at Crookback Bridge** and **The Second Ram** share the Kingsway. You can change adventures on the road and stay on the same hex.
+
+In the lobby, **Sample** marks an adventure that comes with bxvtt. **Built-in** marks the barrow, which comes with bxapi.
 
 | Title | Badge | Recommended party | Scope |
 | --- | --- | --- | --- |
