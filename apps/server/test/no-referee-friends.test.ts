@@ -53,6 +53,9 @@ class HandClock implements Clock {
     return () => this.works.delete(work);
   };
 
+  // The repeated work does here what a timer does at its own moment.
+  after = (): (() => void) => () => undefined;
+
   /** Moves the time, and runs the repeated work once. */
   move(ms: number): void {
     this.time += ms;

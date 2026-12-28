@@ -20,7 +20,8 @@ import { useTacticalUi } from './state';
  * In a game with no referee it names the person who has the orders of a member whom nobody here plays, in place of the
  * player who is away. A member whom nobody plays has no name before theirs: "Waiting for Priya (Tomas) and Mazpar."
  * While the reader's own member acts too, the round waits for the reader as well. The line then says only who has the orders
- * of the member they selected: "Priya gives Tomas's orders."
+ * of the member they selected: "Priya gives Tomas's orders." An idle player whose own member acts under someone else's
+ * orders reads the same sentence, because the table doesn't wait for anyone but them.
  */
 export function useWaitingForOthers(): string | null {
   const view = useTacticalView();
@@ -42,6 +43,12 @@ export function useWaitingForOthers(): string | null {
     return `${holder.name} gives ${possessive(memberName(selected, ctx))} orders.`;
   }
   if (others.length === 0) return null;
+  const lent = noReferee ? others.filter((id) => orders.isIdle(id) && orders.isLent(id)) : [];
+  const [holder] = lent.flatMap((id) => holderOf(id) ?? []);
+  if (holder !== undefined) {
+    const names = lent.filter((id) => holderOf(id) === holder).map((id) => possessive(memberName(id, ctx)));
+    return `${holder.name} gives ${joinList(names)} orders.`;
+  }
   const byOwner = new Map<string | null, string[]>();
   for (const id of others) {
     const holder = holderOf(id);
