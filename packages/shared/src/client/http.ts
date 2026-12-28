@@ -266,11 +266,15 @@ export class BxvttClient {
     return number === undefined ? {} : { game_number: number };
   }
 
-  /** Records the table or the game state in a response. */
+  /**
+   * Records the table or the game state in a response. A response is a table or a game state, has one as `game`, or has the
+   * result of a command as `result`, with the state in that.
+   */
   private noteResponse(value: unknown): void {
-    if (typeof value === 'object' && value !== null && 'id' in value && 'phase' in value)
-      this.noteTable(value as TableDetail);
-    for (const state of [value, (value as { game?: unknown } | null)?.game]) {
+    if (typeof value !== 'object' || value === null) return;
+    if ('id' in value && 'phase' in value) this.noteTable(value as TableDetail);
+    const { game, result } = value as { game?: unknown; result?: { game?: unknown } | null };
+    for (const state of [value, game, result?.game]) {
       if (typeof state !== 'object' || state === null || !('table_id' in state) || !('game_number' in state))
         continue;
       this.noteGame(state as Pick<GameState, 'table_id' | 'game_number'>);

@@ -1,9 +1,10 @@
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon, type IconName } from '../icons/Icon';
 import { cx } from '../lib/cx';
 import { useReturnFocus } from '../lib/hooks';
 import { Kbd, ariaKeyShortcuts } from './Kbd';
+import { useCloseWithScope } from './choiceScope';
 import styles from './CommandPalette.module.css';
 
 export interface CommandAction {
@@ -53,7 +54,10 @@ export function useCommandPaletteShortcut(onOpen: () => void, key = 'k') {
   }, [onOpen, key]);
 }
 
-/** A searchable list of actions in a modal. Type to filter, arrow keys to move, Enter to run. */
+/**
+ * A searchable list of actions in a modal. Type to filter, arrow keys to move, Enter to run. When the table's game changes,
+ * such as after a restored save, it closes and drops the search, because its actions are then about another game.
+ */
 export function CommandPalette({
   open,
   onOpenChange,
@@ -79,6 +83,13 @@ export function CommandPalette({
     setQuery('');
     setActive(0);
   };
+
+  // Someone typing a search presses Enter next. Focus stays off the control that had it before, which that key would press.
+  const leaves = useRef(false);
+  useCloseWithScope(open, () => {
+    leaves.current = true;
+    close();
+  });
 
   const run = (action: CommandAction | undefined) => {
     if (!action || action.disabled) return;
@@ -111,8 +122,14 @@ export function CommandPalette({
         <DialogPrimitive.Content
           className={styles.palette}
           aria-describedby={undefined}
-          onOpenAutoFocus={focus.onOpenAutoFocus}
-          onCloseAutoFocus={focus.onCloseAutoFocus}
+          onOpenAutoFocus={() => {
+            leaves.current = false;
+            focus.onOpenAutoFocus();
+          }}
+          onCloseAutoFocus={(event) => {
+            if (leaves.current) event.preventDefault();
+            else focus.onCloseAutoFocus(event);
+          }}
         >
           <DialogPrimitive.Title className="visually-hidden">Command palette</DialogPrimitive.Title>
           <div className={styles.search}>
