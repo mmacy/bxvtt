@@ -250,11 +250,13 @@ function staticChecks(adventure) {
 
 // Find the next step from the party's current cell, including passages and stairs between dungeons.
 function nextStep(adventure, start, matches) {
-  // Try ordinary doors before locks, secret doors and doors that need a key.
+  // Try ordinary doors before locks, secret doors and gates that need an item.
   for (const route of ['ordinary', 'search', 'gated']) {
     const next = findStep(adventure, start, matches, route);
     if (next !== undefined) return next;
   }
+  // A fall counts for reachability, but the party can't order a trap to spring.
+  if (findStep(adventure, start, matches, 'trap')) return { kind: 'trap' };
 }
 
 function findStep(adventure, start, matches, route) {
@@ -267,10 +269,11 @@ function findStep(adventure, start, matches, route) {
     if (matches(id, number, cell)) return first;
     const level = levelOf(adventure, id, number);
     for (const [kind, to, floor, target, direction, obstacle] of exits(adventure, id, level, cell)) {
-      if (kind === 'trap') continue;
+      if (kind === 'trap' && route !== 'trap') continue;
       const gate = obstacle?.requires?.condition;
-      const needsItem = kind === 'door' && gate?.condition_type === 'has_item' && !gate.consumes;
-      if (route !== 'gated' && (obstacle?.hidden || (gate && !needsItem))) continue;
+      const needsItem = gate?.condition_type === 'has_item' && !gate.consumes;
+      if ((route === 'ordinary' || route === 'search') && (obstacle?.hidden || (gate && !needsItem)))
+        continue;
       if (route === 'ordinary' && (needsItem || obstacle?.locked || obstacle?.kind === 'secret')) continue;
       queue.push([to, floor, target, first ?? { kind, direction, obstacle }]);
     }
@@ -302,6 +305,21 @@ function doorOrder(view, direction, reason, attempt) {
     return { command_type: 'light_source', character_id: bearer.id, item_id: 'torch', until_lit: true };
 }
 
+// Return to the gate after a detour. A key may lie behind the gate it opens.
+async function tryGate(session, obstacle) {
+  if (!obstacle?.requires || session.gatesInProgress.has(obstacle)) return false;
+  const { dungeon_id, level_number, position } = session.location();
+  session.gatesInProgress.add(obstacle);
+  try {
+    await satisfyGate(session, obstacle.requires);
+    if (session.mode !== 'victory' && !session.at(dungeon_id, level_number, position))
+      await session.place(dungeon_id, level_number, position);
+    return true;
+  } finally {
+    session.gatesInProgress.delete(obstacle);
+  }
+}
+
 const DOOR_ATTEMPTS = 12;
 
 async function passDoor(session, direction, door) {
@@ -312,34 +330,36 @@ async function passDoor(session, direction, door) {
     tried.set(body.command_type, (tried.get(body.command_type) ?? 0) + 1);
     return session.command(body);
   };
+  let reason;
+  let triedGate = false;
   for (let attempt = 0; attempt <= DOOR_ATTEMPTS; attempt += 1) {
-    const result = await order({ command_type: 'open_door', direction });
-    const reason = result.rejections[0]?.code;
-    if (result.accepted || reason === 'exploration.door.already_open')
-      return session.mode === 'exploring' && session.at(dungeon_id, level_number, position);
+    if (!reason) {
+      const result = await order({ command_type: 'open_door', direction });
+      reason = result.rejections[0]?.code;
+      if (result.accepted || reason === 'exploration.door.already_open')
+        return session.mode === 'exploring' && session.at(dungeon_id, level_number, position);
+    }
     if (attempt === DOOR_ATTEMPTS) break;
-    if (reason === 'exploration.door.gate_refused' && door.requires && !session.gatesInProgress.has(door)) {
-      // A key may lie behind the very door it opens. Never follow that chain twice.
-      session.gatesInProgress.add(door);
-      try {
-        await satisfyGate(session, door.requires);
-      } finally {
-        session.gatesInProgress.delete(door);
-      }
+    if (reason === 'exploration.door.gate_refused') {
+      if (triedGate || !(await tryGate(session, door))) break;
       if (!session.at(dungeon_id, level_number, position) || session.mode !== 'exploring') return false;
-      if (attempt === 0) continue;
-      break;
+      triedGate = true;
+      reason = undefined;
+      continue;
     }
     const action = doorOrder(session.view, direction, reason, attempt);
     if (!action) break;
-    await order(action);
+    const result = await order(action);
     await session.finishEncounter();
     if (!session.at(dungeon_id, level_number, position) || session.mode !== 'exploring') return false;
+    // Forcing a stuck door can reveal a lock. Lighting a torch leaves that lock to pick.
+    if (!result.accepted) reason = result.rejections[0]?.code;
+    else if (action.command_type !== 'light_source') reason = undefined;
   }
   const kinds = [
     door.kind === 'secret' && 'secret',
     door.stuck && 'stuck',
-    door.locked && 'locked',
+    door.wizard_lock_level ? 'wizard-locked' : door.locked && 'locked',
     door.requires && 'gated',
   ].filter(Boolean);
   const orders = [...tried].map(([name, count]) => `${name} (${count})`).join(', ');
@@ -351,6 +371,7 @@ async function passDoor(session, direction, door) {
 // A trigger can move the party during a walk. Read its position again after each step.
 async function walk(session, matches) {
   let rests = 0;
+  const triedGates = new Set();
   for (let n = 0; n < 200; n += 1) {
     await session.finishEncounter();
     if (session.mode !== 'exploring') return;
@@ -360,6 +381,10 @@ async function walk(session, matches) {
       throw new Error(`no passage from ${dungeon_id} level ${level_number} at ${position}`);
     if (!next) return;
     const { kind, direction, obstacle } = next;
+    if (kind === 'trap')
+      throw new NotChecked(
+        `the only route from ${dungeon_id} level ${level_number} at (${position}) requires a fall through a trap`,
+      );
     if (obstacle?.hidden)
       throw new NotChecked(
         `the checker can't reveal the hidden ${kind} in ${dungeon_id} level ${level_number} at (${position})`,
@@ -369,6 +394,14 @@ async function walk(session, matches) {
     const outcome = await session.command(move);
     if (!outcome.accepted) {
       const reason = outcome.rejections[0]?.code;
+      if (
+        reason === 'exploration.transition.gate_refused' &&
+        !triedGates.has(obstacle) &&
+        (await tryGate(session, obstacle))
+      ) {
+        triedGates.add(obstacle);
+        continue;
+      }
       if (reason === 'exploration.move.cannot_move' && rests < 12) {
         rests += 1;
         await session.must({ command_type: 'rest', kind: 'turn' });
@@ -1195,6 +1228,38 @@ function unmet(message, pattern, conditions = []) {
   throw new Error(message);
 }
 
+async function shopStocks(itemId) {
+  const { status } = await request('GET', `/v1/rules/equipment/${encodeURIComponent(itemId)}`);
+  if (status === 404) return false;
+  if (status !== 200) throw new NotChecked(`the checker could not look up ${itemId} (HTTP ${status})`);
+  return true;
+}
+
+async function buyItem(session, itemId) {
+  const { setting, placement } = session.adventure;
+  const towns = new Set([session.location().town_id, placement.town, ...setting.towns.map((t) => t.id)]);
+  for (const town of towns) {
+    if (!town) continue;
+    if (session.location().town_id !== town) await visitTown(session, town);
+    if (session.mode === 'victory') return;
+    if (!session.view.town_service_kinds.includes('outfitter')) continue;
+    const result = await session.command({
+      command_type: 'purchase_equipment',
+      character_id: session.first.id,
+      item_ids: [itemId],
+    });
+    if (result.accepted) {
+      report.note(`the party bought ${itemId} in ${town}`);
+      return result;
+    }
+    const reason = result.rejections[0]?.code;
+    if (reason === 'items.purchase.insufficient_funds')
+      throw new NotChecked(`the party can't afford ${itemId} in ${town}`);
+    throw new NotChecked(`the party could not buy ${itemId} in ${town} (${reason})`);
+  }
+  throw new NotChecked(`the party found no outfitter selling ${itemId}`);
+}
+
 // Make the event a pattern matches happen, after making its conditions hold.
 async function satisfy(session, pattern, conditions = []) {
   const adventure = session.adventure;
@@ -1222,6 +1287,10 @@ async function satisfy(session, pattern, conditions = []) {
       return session.toTown();
     }
     case 'level_entered': {
+      if (session.byRoad) {
+        await reachDungeon(session, pattern.dungeon_id);
+        return walk(session, (id, floor) => id === pattern.dungeon_id && floor === pattern.level_number);
+      }
       for (const dungeon of adventure.dungeons) {
         for (const level of dungeon.levels) {
           if (dungeon.id === pattern.dungeon_id && level.number === pattern.level_number) continue;
@@ -1240,6 +1309,9 @@ async function satisfy(session, pattern, conditions = []) {
       return enterArea(session, pattern.dungeon_id, level, area, conditions);
     }
     case 'item_acquired': {
+      const forSale = session.byRoad && (await shopStocks(pattern.item_id));
+      if (forSale && session.mode === 'town' && session.view.town_service_kinds.includes('outfitter'))
+        return buyItem(session, pattern.item_id);
       for (const dungeon of adventure.dungeons) {
         for (const level of dungeon.levels) {
           const holders = [
@@ -1269,7 +1341,7 @@ async function satisfy(session, pattern, conditions = []) {
           }
         }
       }
-      // No cache holds it. A trigger may grant it, and if none does, the referee hands it over.
+      // Try a trigger before sending the party back to town.
       const granters = adventure.triggers.filter(
         (trigger) =>
           !session.settersInProgress.has(trigger.id) &&
@@ -1284,6 +1356,7 @@ async function satisfy(session, pattern, conditions = []) {
         }
         if (session.carries(pattern.item_id)) return;
       }
+      if (forSale) return buyItem(session, pattern.item_id);
       if (session.byRoad) throw new Error(`no cache or trigger gives ${pattern.item_id}`);
       report.note(`no cache or trigger gives ${pattern.item_id}, so the referee grants it`);
       return session.must({
@@ -1411,11 +1484,15 @@ async function playTransitions(session) {
       for (const transition of level.transitions) {
         const label = `${dungeon.id} level ${level.number}: ${transition.kind} at (${transition.position})`;
         try {
-          await takeTransition(session, dungeon.id, level, transition);
+          const { events } = await takeTransition(session, dungeon.id, level, transition);
           if (session.at(transition.to_dungeon_id, transition.to_level_number, transition.to_position)) {
             report.pass(
               `${label} took the party to level ${transition.to_level_number} (${transition.to_position})`,
             );
+          } else if (
+            events.some((event) => event.event_type === 'location_entered' && event.via === 'trap')
+          ) {
+            report.skip(label, 'a trap moved the party before the checker could verify the landing');
           } else {
             report.fail(`${label} left the party at ${JSON.stringify(session.location())}`);
           }
@@ -1576,12 +1653,16 @@ async function reachDungeon(session, id) {
   const { adventure } = session;
   if (session.location().dungeon_id === id) return;
   const sites = adventure.placement.dungeons;
-  const entrance = sites[id]
-    ? id
-    : Object.keys(sites).find((key) => {
-        const level = adventure.dungeons.find((d) => d.id === key).levels.find((l) => l.entrance);
-        return nextStep(adventure, [key, level.number, level.entrance], (to) => to === id);
-      });
+  let entrance = sites[id] && id;
+  if (!entrance) {
+    for (const key of Object.keys(sites)) {
+      const level = adventure.dungeons.find((d) => d.id === key).levels.find((l) => l.entrance);
+      const step = nextStep(adventure, [key, level.number, level.entrance], (to) => to === id);
+      if (!step) continue;
+      entrance = key;
+      if (step.kind !== 'trap') break;
+    }
+  }
   if (!entrance) throw new Error(`no overland entrance or passage leads to ${id}`);
   const gate = sites[entrance].shown_when;
   if (gate) await satisfyGate(session, { condition: gate });

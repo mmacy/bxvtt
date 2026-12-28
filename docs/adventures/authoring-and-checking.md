@@ -537,9 +537,13 @@ Each placed dungeon gets a separate trip from home with no referee. The checker 
 
 For a `hex_entered` trigger, the party crosses the hex, finishes any fight and checks the journal entry if you wrote one. Unless victory ends the game, the party crosses a one-time trigger again and walks home. The checker counts how often the trigger fired.
 
-The checker plays each mapped quest with no referee. It tries the adventure's triggers and caches for the flags and items that reveal an entrance or complete an objective. The party walks through doors, passages and stairs to reach a dungeon with no entrance on the map. The checker fails a quest when play shows that an objective doesn't complete or the expected victory doesn't happen. For a quest with a town objective, the checker also plays an early trip home and warns if that visit completes the town objective.
+The checker plays each mapped quest with no referee. The party can reach a dungeon with no entrance on the map through another dungeon. The checker fails a quest when play shows that an objective doesn't complete or the expected victory doesn't happen. For a quest with a town objective, the checker also plays an early trip home and warns if that visit completes the town objective.
 
-The party prefers ordinary doors. It tries locks, secret doors and doors that need a reusable item before other gates. When a door needs an item or flag, the checker looks for a cache or trigger that supplies it. If bxapi refuses to open a door, the party tries to force it, pick the lock or search for a secret door. The checker reads each member's choices from bxapi and lights a torch when needed. It tries up to 12 such orders per door, asking bxapi to open it after each one. A door that stops the party gets a line with its kind, place and the orders tried.
+When an objective, entrance, door, stair or passage needs a flag, the checker tries the triggers that set it. When the party needs an item, it buys it if the local outfitter sells it. Otherwise it looks for a cache or trigger that supplies it, then tries a shop in town. The party pays with its coins. A `note` names the item and town. If the party can't afford the item, the checker reports `Not checked`.
+
+The party prefers ordinary doors. It tries locks, secret doors and gates that need a reusable item before other gates. After each refusal, the checker reads the reason and each member's choices from bxapi. For example, if forcing a stuck door reveals a lock, the party tries to pick it. The party lights a torch when needed. It tries up to 12 orders per door in addition to asking bxapi to open it. A door that stops the party gets a line with its kind, place and the orders tried.
+
+The map check counts routes through traps. The checker reports `Not checked` when the only way to reach a destination in play is to fall through a trap. It also reports `Not checked` if a trap moves the party before the checker can verify where a stair or passage lands.
 
 ### Check triggers and objectives
 
