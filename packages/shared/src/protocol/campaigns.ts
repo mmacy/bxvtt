@@ -66,6 +66,8 @@ const Adventure = z.object({
   listing: ListedAdventure,
   status: z.enum(['new', 'unfinished', 'won']),
   current: z.boolean(),
+  /** The open question is about this listing, which the reader already has. */
+  proposed: z.literal(true).optional(),
   opened: z.boolean().optional(),
   published: z.boolean().optional(),
   placed: z.boolean().optional(),
