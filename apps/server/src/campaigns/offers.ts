@@ -182,6 +182,7 @@ export class Offers {
   private source: string | null = null;
   private current: string | null = null;
   private campaign: string | null = null;
+  private failure?: { id: string; text: string };
   private apart = false;
   private noDestination = { losses: [] as CampaignLoss[], version: '' };
   private reasons: string[] = [];
@@ -354,6 +355,13 @@ export class Offers {
     }
     if (campaign) {
       const reading = cached(ctx, campaign);
+      const failed = ctx.db.get(
+        "SELECT adventure_id,subject_json->>'cause_text' AS detail FROM acts WHERE table_id=? AND campaign_id=? AND status IN ('refused','done') ORDER BY rowid DESC LIMIT 1",
+        table,
+        campaign,
+      );
+      if (failed?.detail && failed.adventure_id)
+        this.failure = { id: str(failed, 'adventure_id'), text: str(failed, 'detail') };
       const view =
         reading?.view ??
         (row.session_id
@@ -431,6 +439,7 @@ export class Offers {
       if (!fits && !f.stored && !refereed) continue;
       this.choices.set(id, {
         listing: f.listing,
+        ...(this.failure?.id === id && !refereed ? { cause_text: this.failure.text } : {}),
         added_by: f.addedBy,
         current,
         private: !!f.owner,
@@ -497,6 +506,7 @@ export class Offers {
         if (referee && file)
           return {
             ...a,
+            ...(this.failure?.id === a.listing.id ? { cause_text: this.failure.text } : {}),
             opened: file.opened ?? false,
             published: file.published ?? false,
             placed: file.placed,

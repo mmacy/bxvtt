@@ -2093,11 +2093,20 @@ it('Stage 2.2. both members go on after winning the second adventure', async () 
   ).toHaveLength(1);
   expect(db().all('SELECT * FROM saves WHERE session_id=?', visit.session_id)).toEqual([]);
 });
+async function fillAutosaves() {
+  const { game } = ctx();
+  await game.locked(id, async () => {
+    const live = await game.require(id);
+    for (let n = 0; n < 10; n++) await game.saves.createLocked(live, null, 'Before ' + n, true);
+  });
+  expect(game.saves.list(id).filter((s) => s.autosave)).toHaveLength(10);
+}
 it.each(['adventures', 'commands', 'close'])(
   'Stage 2.3. a refused %s leaves the game in play',
   async (step) => {
     await later();
     await ben.client.createSave(id, 'Before');
+    await fillAutosaves();
     const before = async () => [
       await ben.client.getGame(id),
       db().all('SELECT * FROM saves'),
@@ -2401,6 +2410,7 @@ it('Stage 2.16. an independent restored game survives removal of its source', as
 });
 it('Stage 2.22. a failed restore commit leaves no save or session', async () => {
   await later();
+  await fillAutosaves();
   const save = await ben.client.createSave(id, 'Here');
   const old = () => [db().all('SELECT * FROM saves'), db().all('SELECT * FROM feed'), ctx().tables.game(id)];
   const before = old();
@@ -2510,6 +2520,7 @@ it('Stage 2.7. restart after an open with an unreadable game still allows undo',
     entry: { party: ['Wren'], clock_rounds: entry.clock_rounds },
   });
   expect((await ben.client.getTable(id)).game?.unreadable).toBe(true);
+  expect(db().get('SELECT user_id FROM seats WHERE session_id=?', session)?.user_id).toBe(cy.id);
   expect(state.act).toBeNull();
   await undo();
   expect(ctx().tables.phase(id)).toBe('between');
@@ -2540,10 +2551,20 @@ it('Stage 2.20. a held open arrives after the replacement visit was undone', asy
 });
 it('Stage 2.21. the next entry survives a restart before the open reaches bxapi', async () => {
   await later();
-  fault('runs', async () => {
-    throw lost();
+  const dbRun = db().run.bind(db());
+  let stopped = false;
+  const stop = vi.spyOn(db(), 'run').mockImplementation((sql, ...params) => {
+    if (stopped) throw Error('stopped');
+    const result = dbRun(sql, ...params);
+    if (sql.startsWith('UPDATE acts SET subject_json') && params.includes(7)) stopped = true;
+    return result;
   });
-  await ask(ben, barrow, 409);
+  const spy = vi.spyOn(bx(), 'raw');
+  await rawOrder('POST', '/campaign/go-on', await body(ben, barrow));
+  stop.mockRestore();
+  expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p.endsWith('/runs'))).toEqual([]);
+  expect(row()).toMatchObject({ status: 'pending', step: 7 });
+  expect(actCalls().find((c) => c.kind === 'open')?.result).toBe('unsent');
   const saved = json<{ entry: { party: string[]; clock_rounds: number }; number: number }>(
     row(),
     'subject_json',
@@ -2738,45 +2759,54 @@ async function apartGames() {
   await ask(ben, valeStart);
   return { source: id, root: campaignPath(), target: await newFrom(save.id) };
 }
-it('Stage 2.19. deleting the source releases both generations at their old revisions', async () => {
-  const { source, root, target } = await apartGames();
-  id = target;
-  const standing = await ben.client.createSave(id, 'Still standing');
-  const order = await fall();
-  const spy = vi.spyOn(bx(), 'raw');
-  await post(ben, 'campaign/carry-on', { ...order, version: 'stale' }, 409);
-  expect(spy.mock.calls.some(([m, p]) => m === 'POST' && p.endsWith('/saves'))).toBe(false);
-  expect((await ben.client.listTables()).items.find((t) => t.id === id)?.carry_on).toBe('nobody');
-  const other = await newFrom(standing.id);
-  id = other;
-  const before = await ben.client.getGame(id);
-  await post(
-    ben,
-    'campaign/go-on',
-    { adventure: valeStart, game_number: before.game_number, version: 'stale' },
-    409,
-  );
-  await ben.client.deleteTable(source);
-  await sweep();
-  await gone(root.slice(4));
-  expect(await bx().get('/v1/sessions', { campaign_id: root.split('/').at(-1) ?? '' })).toMatchObject({
-    total: 2,
-  });
-  expect((await ben.client.getGame(id)).revision).toBe(before.revision);
-  expect((await campaign()).going_on?.can).toBe(true);
-  spy.mockRestore();
-  const replies: number[] = [];
-  fault('campaign', async (send) => {
-    const result = await send();
-    replies.push(result.status);
-    return result;
-  });
-  await ask(ben, valeStart);
-  id = target;
-  expect((await campaign()).carry_on?.status).toBe('ready');
-  await carry(order);
-  expect(replies).toEqual([201, 201]);
-});
+it.each([true, false])(
+  'Stage 2.19. releasing both generations at the same revisions, second save after the fall %s',
+  async (fallen) => {
+    const { source, root, target } = await apartGames();
+    id = target;
+    const standing = await ben.client.createSave(id, 'Still standing');
+    const order = await fall();
+    const spy = vi.spyOn(bx(), 'raw');
+    await post(ben, 'campaign/carry-on', { ...order, version: 'stale' }, 409);
+    expect(spy.mock.calls.some(([m, p]) => m === 'POST' && p.endsWith('/saves'))).toBe(false);
+    expect((await ben.client.listTables()).items.find((t) => t.id === id)?.carry_on).toBe('nobody');
+    const other = await newFrom(fallen ? (await ben.client.createSave(id, 'Fallen')).id : standing.id);
+    id = other;
+    const before = await ben.client.getGame(id);
+    await post(
+      ben,
+      'campaign/go-on',
+      { adventure: valeStart, game_number: before.game_number, version: 'stale' },
+      409,
+    );
+    await ben.client.deleteTable(source);
+    await sweep();
+    await gone(root.slice(4));
+    expect(await bx().get('/v1/sessions', { campaign_id: root.split('/').at(-1) ?? '' })).toMatchObject({
+      total: 2,
+    });
+    expect((await ben.client.getGame(id)).revision).toBe(before.revision);
+    const released = await campaign();
+    if (fallen) {
+      expect(before.view.party_fallen).toBe(true);
+      expect(released.going_on).toBeNull();
+      expect(released.carry_on?.status).toBe('ready');
+    } else expect(released.going_on?.can).toBe(true);
+    spy.mockRestore();
+    const replies: number[] = [];
+    fault('campaign', async (send) => {
+      const result = await send();
+      replies.push(result.status);
+      return result;
+    });
+    if (fallen) await carry({ ...order, game_number: before.game_number, revision: before.revision });
+    else await ask(ben, valeStart);
+    id = target;
+    expect((await campaign()).carry_on?.status).toBe('ready');
+    await carry(order);
+    expect(replies).toEqual([201, 201]);
+  },
+);
 it('Stage 2.28. losing the source frees its descendants without changing their games', async () => {
   const { source, root, target } = await apartGames();
   await bx().request('DELETE', root);

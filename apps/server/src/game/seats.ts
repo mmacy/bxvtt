@@ -118,7 +118,8 @@ export function writeSeats(db: Database, tableId: string, sessionId: string, sea
   db.transaction(() => replaceSeats(db, tableId, sessionId, seats));
 }
 
-function replaceSeats(db: Database, tableId: string, sessionId: string, seats: SeatRecord[]) {
+/** Replace a session's seats within the transaction that installs the game. */
+export function replaceSeats(db: Database, tableId: string, sessionId: string, seats: SeatRecord[]) {
   db.run('DELETE FROM seats WHERE table_id = ? AND session_id = ?', tableId, sessionId);
   seats.forEach((seat, position) => {
     db.run(

@@ -4,12 +4,12 @@ import type { Context } from '../context';
 import type { GameRecord } from '../tables';
 import { BxapiProblem, campaignReason } from '../bxapi';
 import { ApiError } from '../errors';
-import { BUSY } from '../game-words';
+import { BUSY, inGame } from '../game-words';
 import { json, str, type Row } from '../db';
 import { now } from '../ids';
 import { type LiveGame, partyTests, playerEvents, type SessionParts } from '../game/service';
 import { gameProgress } from '../game/progress';
-import { copySeats } from '../game/seats';
+import { copySeats, replaceSeats } from '../game/seats';
 import { Act, type Consent } from './act';
 import { call, changed, KEY_LIFETIME, type Call } from './record';
 import { addDestination } from './reservations';
@@ -201,12 +201,15 @@ async function closeVisit(act: Visit, closing: Call, retry: boolean) {
   ctx.game.release(table);
   act.announce();
 }
-async function entryFor(ctx: Context, id: string) {
+async function entryFor(ctx: Context, id: string, act?: Visit) {
   const { reading } = await readParty(ctx, id).catch((error: unknown) => {
     if (error instanceof BxapiProblem && error.status === 404) throw error;
     throw busy();
   });
-  if (!reading) throw changed();
+  if (!reading) {
+    if (act) return supersede(act);
+    throw changed();
+  }
   return { entry: partyEntry(ctx, reading), number: (reading.info.last_run?.number ?? 0) + 1 };
 }
 async function openRun(act: Visit, open: Call) {
@@ -214,7 +217,7 @@ async function openRun(act: Visit, open: Call) {
   const root = '/v1/campaigns/' + campaign;
   if (!campaign || !s.destination || !s.key) throw changed();
   if (!s.entry) {
-    Object.assign(s, await entryFor(ctx, campaign));
+    Object.assign(s, await entryFor(ctx, campaign, act));
     act.write(7);
   }
   const current = await ctx.bxapi.get<CampaignInfo>(root);
@@ -422,6 +425,16 @@ async function begin(act: Visit, open: Call) {
         parts.view,
         true,
       );
+    else
+      replaceSeats(
+        db,
+        table,
+        session.id,
+        s.entry.seats.seats.map((seat) => ({
+          ...seat,
+          user_id: seat.user_id && tables.roleOf(table, seat.user_id) ? seat.user_id : null,
+        })),
+      );
     tables.notePlayed(table, own ? act.user : null);
     const userId = own ? act.user : null;
     if (resumed && parts)
@@ -487,7 +500,7 @@ async function execute(act: Visit, retry: boolean, live: LiveGame | null) {
       open?.result === 'sent' ||
       open?.result === 'answered' ||
       (after && open?.result === 'unsent');
-    const problem = refusal(e, '');
+    const problem = ctx.tables.isRefereed(table) ? refusal(e, '') : inGame(refusal(e, ''));
     ctx.db.transaction(() => {
       if (uncertain && !lost) {
         ctx.db.run(
@@ -498,7 +511,15 @@ async function execute(act: Visit, retry: boolean, live: LiveGame | null) {
           JSON.stringify(act.calls),
           act.id,
         );
-      } else act.end(lost ? 'superseded' : after ? 'done' : 'refused', problem.code);
+      } else {
+        if (open && (open.result === 'refused' || act.find('add')?.result === 'refused'))
+          ctx.db.run(
+            "UPDATE acts SET subject_json=json_set(subject_json,'$.cause_text',?) WHERE id=?",
+            problem.message,
+            act.id,
+          );
+        act.end(lost ? 'superseded' : after ? 'done' : 'refused', problem.code);
+      }
     });
     ctx.campaigns?.changed(table);
     throw uncertain && !lost ? busy() : problem;

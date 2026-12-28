@@ -222,6 +222,11 @@ export class TableQuestions {
     const q = this.open.get(table);
     if (q) throw this.pending(user, q.user);
   }
+  partyLost(table: string) {
+    const q = this.open.get(table);
+    this.forget(table);
+    if (q) this.push(table, { q, ended: { id: q.id, reason: 'changed', detail: CHANGED_BEFORE } });
+  }
   forget(table: string) {
     this.open.delete(table);
     this.offers.delete(table);
@@ -295,7 +300,7 @@ export class TableQuestions {
     await reconcile(this.ctx, table);
     const live = await this.ctx.game.current(table).catch(() => null);
     if (live) await lookup(this.ctx, live, true);
-    await this.refresh(table, live);
+    if (!this.open.has(table)) await this.rebuild(table, live);
   }
   async refresh(table: string, live: LiveGame | null, push = false) {
     if (this.open.has(table)) {

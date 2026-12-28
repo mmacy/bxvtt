@@ -212,7 +212,7 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
       number,
       sessionId,
       live.revision,
-      destination.listing.id,
+      stop ? null : destination.listing.id,
       subject(),
       JSON.stringify(calls),
       time(),

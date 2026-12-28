@@ -164,8 +164,16 @@ export function registerPartyRoutes(app: FastifyInstance, ctx: Context, question
       const membershipId = membership(ctx, table, user.id);
       if (!file || !membershipId || file.owner) throw changed();
       try {
-        if (file.stored?.key) await patchFile(ctx, id, file.stored.key, update);
-        else {
+        if (file.stored?.key) {
+          await patchFile(ctx, id, file.stored.key, update);
+          if (update.published !== undefined)
+            ctx.db.run(
+              'UPDATE campaign_adventures SET published=? WHERE campaign_id=? AND key=?',
+              update.published ? 1 : 0,
+              id,
+              file.stored.key,
+            );
+        } else {
           const act = Act.start(
             ctx,
             table,

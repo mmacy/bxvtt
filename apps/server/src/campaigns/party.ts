@@ -2,7 +2,7 @@ import type { CampaignInfo, CampaignView, CampaignAdventureInfo } from '@bxvtt/s
 import type { Context } from '../context';
 import { json, str, strOrNull } from '../db';
 import { BxapiProblem } from '../bxapi';
-import { readSeatRecords, type SeatRecord } from '../game/seats';
+import { replaceSeats, readSeatRecords, type SeatRecord } from '../game/seats';
 import type { LiveGame } from '../game/service';
 import { listEntries, reconcileReservation } from './reservations';
 import { unresolved } from './record';
@@ -141,7 +141,7 @@ export function lost(ctx: Context, id: string) {
     return [...active.map((r) => str(r, 'id')), ...free(ctx, id)];
   });
   for (const table of tables) {
-    ctx.campaigns?.forget(table);
+    ctx.campaigns?.partyLost(table);
     ctx.tables.broadcastTable(table);
   }
 }
@@ -196,6 +196,7 @@ export async function reconcile(ctx: Context, table: string) {
           adventure,
           table,
         );
+        replaceSeats(ctx.db, table, session, seats(ctx, id));
         ctx.tables.setGame(table, {
           sessionId: session,
           record: {
