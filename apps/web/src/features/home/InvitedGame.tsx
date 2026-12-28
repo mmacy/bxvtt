@@ -10,7 +10,7 @@ import {
   useIdentity,
   type ProblemMessage,
 } from '@/app';
-import { About, sizeLine } from '@/features/adventures/About';
+import { About, sizeLine, WhyGo } from '@/features/adventures/About';
 import { modeBadge, withNames } from '@/features/games';
 import { partyRecommendation } from '@/features/lobby/partyLine';
 import { Avatar, Badge, Banner, Button, Card, Cover, Field, TextInput, TokenPortrait } from '@/ui';
@@ -171,6 +171,7 @@ export function InvitedGame({ code, lookup, game }: { code: string; lookup: Rejo
               <Rejoin inviteCode={code} members={lookup.members} game onActiveChange={setAsking} />
             )}
           </div>
+          {game.adventure !== null && <WhyGo hooks={game.adventure.hooks} className={styles.inviteAbout} />}
           {game.adventure !== null && <About adventure={game.adventure} className={styles.inviteAbout} />}
         </div>
       </Card>

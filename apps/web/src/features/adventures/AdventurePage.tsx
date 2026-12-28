@@ -19,7 +19,7 @@ import {
   PageLayout,
   Skeleton,
 } from '@/ui';
-import { About, sizeLine } from './About';
+import { About, sizeLine, WhyGo } from './About';
 import { Check } from './Check';
 import { ProblemBanner } from './ProblemBanner';
 import { useHostKey } from './useHostKey';
@@ -212,18 +212,7 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
             way. Send the party home in the quest&apos;s closing words. Players get no other prompt.
           </p>
         )}
-        {adventure.hooks.length > 0 && (
-          <section className={styles.block} aria-labelledby="why-title">
-            <h2 id="why-title" className={styles.shelfTitle}>
-              Why go
-            </h2>
-            <ul className={styles.hooks}>
-              {adventure.hooks.map((hook, index) => (
-                <li key={index}>{hook}</li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <WhyGo hooks={adventure.hooks} />
         {town.name.trim() !== '' && (
           <section className={styles.block} aria-labelledby="town-title">
             <h2 id="town-title" className={styles.shelfTitle}>
