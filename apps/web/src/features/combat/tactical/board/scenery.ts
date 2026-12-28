@@ -8,6 +8,7 @@
  */
 import { BACK_H, REACH, RIM, TILE_H, TILE_W } from './metrics';
 import type { ScenePlan } from './plan';
+import type { BoardField } from './types';
 import { at, context2d } from './util';
 
 export { REACH, TILE_H, TILE_W };
@@ -614,7 +615,7 @@ interface Light {
 }
 
 /** Paint a battlefield's scenery. */
-export function buildScenery(plan: ScenePlan): Scenery {
+export function buildScenery(plan: ScenePlan, ground: BoardField['ground']): Scenery {
   const { field } = plan;
   const { width, height, derived } = field;
   const { seen, blocked, northWall, westWall, exit, column, open, rock, walled, dark, face, lined } = plan;
@@ -628,6 +629,7 @@ export function buildScenery(plan: ScenePlan): Scenery {
   const south = height * TILE_H;
   const east = width * TILE_W;
   const capStone = at(STONE.caps, 1);
+  const earth = ground && shift(ground.base, -0.32);
   /** The top of a wall, seen from above, along one side of a square of rock. */
   const top = (x: number, y: number, wide: number, tall: number): void => {
     tops.rect(x, y, wide, tall, capStone.base);
@@ -677,7 +679,18 @@ export function buildScenery(plan: ScenePlan): Scenery {
       }
       if (!seen(lx, ly)) continue;
       if (field.wilderness) {
-        floor.rect(x0, y0, TILE_W, TILE_H, at(STONE.bricks, 1).base);
+        if (earth) {
+          floor.rect(x0, y0, TILE_W, TILE_H, earth);
+          if (ground?.reeds && hash(lx, ly, 31) % 5 === 0) {
+            const x = x0 + 5 + (hash(lx, ly, 32) % 12);
+            const y = y0 + 7 + (hash(lx, ly, 33) % 12);
+            floor.rect(x - 4, y, 9, 1, ground.base);
+            floor.rect(x + 1, y + 2, 5, 1, ground.base);
+            floor.rect(x - 2, y - 3, 1, 3, ground.reeds);
+            floor.rect(x, y - 5, 1, 5, ground.reeds);
+            floor.rect(x + 2, y - 2, 1, 2, ground.reeds);
+          }
+        }
         floor.rect(x0, y0, TILE_W, 1, shade(ly % 5 === 0 ? 0.46 : 0.22));
         floor.rect(x0, y0, 1, TILE_H, shade(lx % 5 === 0 ? 0.46 : 0.22));
         continue;

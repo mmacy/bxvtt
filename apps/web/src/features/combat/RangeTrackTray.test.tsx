@@ -36,7 +36,7 @@ const theo = member('character-0002', 'Theo', { down: true, hp: 0 });
 
 describe('the tray of the range track', () => {
   it('stacks nearby groups on a hex and shows the fleeing, asleep, fallen and gone', () => {
-    const state = track(wren, { ...theo, conditions: ['dead'] });
+    const state = track({ ...wren, advance: 30 }, { ...theo, conditions: ['dead'] });
     const group = (label: string, patch: Partial<TrackGroup>): TrackGroup => ({
       id: label,
       label,
@@ -61,13 +61,14 @@ describe('the tray of the range track', () => {
     renderWithTable(<RangeTrack wilderness track={state} colors={{}} animate={false} />);
     const asleep = screen.getByRole('img', { name: /4 goblins, 180 feet from the party line, 4 asleep/i });
     const fleeing = screen.getByRole('img', { name: /4 orcs, 185 feet from the party line, fleeing/i });
+    expect(asleep).toHaveAttribute('title', '4 goblins, 180 feet from the party line, 4 asleep');
     expect(screen.getByText('4 asleep')).toBeVisible();
     expect(fleeing.querySelector('svg')).toBeVisible();
     expect(asleep.style.bottom).not.toEqual(fleeing.style.bottom);
     expect(screen.getByText('Fallen')).toBeVisible();
     expect(screen.getByRole('img', { name: /Theo, .*dead/ })).toBeVisible();
     expect(screen.getByText('Gone')).toBeVisible();
-    expect(screen.getByRole('img', { name: 'The bandits, slain' })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Bandit, slain' })).toBeVisible();
     expect(screen.getByRole('img', { name: 'The zombies, escaped' })).toBeVisible();
   });
 

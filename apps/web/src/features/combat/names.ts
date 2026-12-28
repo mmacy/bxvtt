@@ -53,6 +53,11 @@ export function isAre(group: GroupLabels): 'is' | 'are' {
   return group.count === 1 ? 'is' : 'are';
 }
 
+/** Battle targets show a count unless the label names one individual. */
+export function battleCount(group: GroupLabels): string | null {
+  return isNamedOne(group) ? null : `×${group.count}`;
+}
+
 /** A count badge such as "×3", or `null` for a single monster, whose count says nothing. */
 export function countBadge(group: GroupLabels): string | null {
   return group.count > 1 ? `×${group.count}` : null;

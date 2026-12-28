@@ -23,7 +23,7 @@ import { TacticalBoard, type Board } from './board';
 import { useBoardRoom } from './boardRoom';
 import { centreOnParty, centreOnSelected, toggleFollow, useTurnCamera } from './camera';
 import { FieldFoes } from './FieldFoes';
-import { boardField } from './field';
+import { boardField, fieldGround } from './field';
 import { useKeepOrders, useOrdersReturn } from './friendOrders';
 import {
   useLatestTacticalView,
@@ -178,13 +178,15 @@ function BoardView({
     }
     return 'Battlefield';
   });
+  const travel = shownGame?.view.travel;
   const field = useMemo(
     () => ({
       ...boardField(scene.view, scene.referee?.battle?.grid ?? null),
       wilderness,
+      ground: wilderness ? fieldGround(travel) : undefined,
       reachableExits: wilderness ? turn?.exits.map((option) => option.exit) : undefined,
     }),
-    [scene.view, scene.referee, wilderness, turn],
+    [scene.view, scene.referee, wilderness, travel, turn],
   );
   const tokens = useMemo(
     () =>
@@ -297,7 +299,7 @@ function BoardView({
               covered={covered}
             />
           )}
-          <ViewControls ref={controls} selectedName={selectedName} />
+          <ViewControls wilderness={wilderness} ref={controls} selectedName={selectedName} />
         </div>
       </div>
       <BattleSheet ref={sheet} />
@@ -306,13 +308,26 @@ function BoardView({
 }
 
 /** Zoom, fit, centre, and follow, at the board's bottom right. */
-function ViewControls({ selectedName, ref }: { selectedName: string | null; ref: Ref<HTMLDivElement> }) {
+function ViewControls({
+  wilderness,
+  selectedName,
+  ref,
+}: {
+  wilderness: boolean;
+  selectedName: string | null;
+  ref: Ref<HTMLDivElement>;
+}) {
   const board = useTacticalUi((s) => s.board);
   const follow = usePreferences((s) => s.followFight);
   const whole = useTacticalUi((s) => s.whole);
   const centre = selectedName === null ? 'Centre on the party' : `Centre on ${selectedName}`;
   return (
-    <div ref={ref} className={styles.controls} role="group" aria-label="Board view">
+    <div
+      ref={ref}
+      className={styles.controls}
+      role="group"
+      aria-label={wilderness ? 'Battlefield view' : 'Board view'}
+    >
       <IconButton
         icon="zoom-in"
         label="Zoom in"

@@ -3,7 +3,7 @@ import { describeEvents, formatFeet } from '@bxvtt/shared/text';
 import { useEffect, useState } from 'react';
 import { moveToGrid, useTableStoreApi, useTextContext } from '@/app';
 import { Badge, Button, StageLiveRegion } from '@/ui';
-import { countedGroup, groupHeading, viewLabels } from '../names';
+import { battleCount, countedGroup, groupHeading, viewLabels } from '../names';
 import type { Board, Square } from './board';
 import type { Scene } from './usePlayback';
 import styles from './tactical.module.css';
@@ -11,7 +11,7 @@ import styles from './tactical.module.css';
 function groupText(group: EncounterGroupView, distance: boolean) {
   const label = viewLabels(group);
   const feet = distance && group.distance_feet != null ? formatFeet(group.distance_feet) : null;
-  const title = `${groupHeading(label)} ×${group.count}`;
+  const title = [groupHeading(label), battleCount(label)].filter(Boolean).join(' ');
   return { title: feet ? `${title} · ${feet}` : title, counted: countedGroup(label), feet };
 }
 

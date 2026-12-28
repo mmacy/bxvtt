@@ -24,6 +24,7 @@ export interface BoardDoor {
  */
 export interface BoardField {
   wilderness?: boolean;
+  ground?: { base: string; reeds?: string };
   /** Edges that the selected member's turn preview offers. */
   reachableExits?: readonly string[];
   width: number;

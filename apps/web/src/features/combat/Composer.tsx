@@ -102,7 +102,7 @@ import { useCasting } from './casting';
 import { useSpellScene } from './companionSpells';
 import { FreeReadyButton, readyingIsFree } from './FreeReady';
 import { useAmmunitionCatalog } from './useAmmunitionCatalog';
-import { countBadge, groupHeading, theGroup, viewLabels } from './names';
+import { battleCount, groupHeading, theGroup, viewLabels } from './names';
 
 export type ComposerTab =
   'attack' | 'cast' | 'move' | 'item' | 'ready' | 'give' | 'wake' | 'turn' | 'hide' | 'hold';
@@ -1184,7 +1184,7 @@ function GroupMeta({
     );
     return (
       <span className={styles.rangeFacts}>
-        {countBadge(viewLabels(group))}
+        {battleCount(viewLabels(group))}
         {facts.map((fact) => (
           <span key={fact}>{fact}</span>
         ))}
@@ -1192,7 +1192,7 @@ function GroupMeta({
     );
   }
   if (move) return formatFeet(distance, 'short');
-  const badge = countBadge(viewLabels(group));
+  const badge = battleCount(viewLabels(group));
   return badge ? `${badge} · ${formatFeet(distance, 'short')}` : formatFeet(distance, 'short');
 }
 

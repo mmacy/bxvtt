@@ -455,6 +455,7 @@ export class Board {
       field.walls,
       field.exits,
       field.wilderness,
+      field.ground,
       field.reachableExits,
       field.seen ?? null,
       field.unseen ?? null,
@@ -467,7 +468,7 @@ export class Board {
     this.unseen = field.unseen ?? [];
     this.plan = planScenery(this.field);
     this.signature = signature;
-    this.scenery = buildScenery(this.plan);
+    this.scenery = buildScenery(this.plan, field.ground);
     // The battlefield can grow to the north or the west as the party sees more, and what is in view stays where it is.
     this.#shift((origin[0] - before[0]) * TILE_W, (origin[1] - before[1]) * TILE_H);
     this.#resize();

@@ -25,7 +25,7 @@ Choose how the party responds. At a table with a referee, the caller chooses. In
 
 - **Talk** (`T`): Choose a speaker from the list. Each row shows the character's reaction modifier, and the highest is first. When you play with friends and no referee, your characters come first, and each friend's characters are under the friend's name. Selecting a friend's character asks the friend, who answers **Talk** or **Not now**. While a friend is away, you choose for their characters yourself. If the talk settles the encounter at a table with a referee, the referee ends it from the referee panel.
 - **Wait** (`W`): Let a round pass. The monsters act on their mood. During a chase, the button is **Keep running**, and the party runs on until the chase ends or something changes. See [Run from a chase](#run-from-a-chase).
-- **Flee** (`Shift+F`): Run before a battle begins. Choose **Run**, **Scatter every coin**, or **Drop food**. If the monsters follow, the party runs until the chase ends or something changes.
+- **Flee** (`Shift+F`): Run before a battle begins. Choose **Run**, **Scatter coins**, or **Drop food**. If the monsters follow, the party runs until the chase ends or something changes.
 - **Fight** (`F`): Start a battle. In a dungeon, a fight on a grid opens at the declare step unless the monsters act first. During a chase, the button is **Turn and fight**.
 - **Turn undead**: Present a holy symbol to the undead. The button appears when the party faces undead and has a character who can turn them, such as a cleric. You can use it if you control any character whom the game lets turn undead now. If you control more than one, choose who turns.
 - **Part ways**: Leave calm monsters where they are. The button appears when their mood is **Indifferent** or **Friendly** and nobody is chasing the party. The encounter ends, and a group that belongs in the room stays there. See [Go back to a calm group](#go-back-to-a-calm-group).
@@ -422,7 +422,7 @@ If the game server fails while a round resolves by itself, the battle board says
 
 ### See why an action won't work
 
-Each time an action changes, the game checks the round, so a row shows why an action won't work before anyone resolves it. For example, a hide that another character's move would leave in the front rank, a spell with the wrong number of targets, or an attack out of reach gets a row that starts with **Won't work:** and the action, followed by the reason, and the player can choose a valid action. The action stays saved, because another character's move can make it work, and the warning disappears when that happens. While an action won't work, **Resolve round** and **Resolve now** are unavailable, and they say that the character needs a different action first.
+The game checks the round each time an action changes. If an action won't work, the character's row shows why. For example, your thief can't hide if another character's move puts the thief in the front rank. The action stays on the row. If another character changes their move and the action works again, the warning disappears. Until then, **Resolve round** and **Resolve now** stay unavailable.
 
 Sometimes the game can't check the actions. The footer then says that actions can't be checked right now, and that you'll find out if one won't work when the round resolves. **Resolve round** stays available. If an action still can't be carried out when the round resolves, the board names the character and the reason, and the round waits until someone changes the action.
 

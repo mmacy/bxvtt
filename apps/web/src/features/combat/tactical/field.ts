@@ -2,8 +2,29 @@
  * Describes the battlefield for the board, from the party's view of it or from the referee's. Ported from
  * bxarena's `boardField`.
  */
-import type { TacticalBattle, TacticalView } from '@bxvtt/shared/bxapi';
+import type { TacticalBattle, TacticalView, Terrain, TravelView } from '@bxvtt/shared/bxapi';
+import { chromeColors, coinColors, eventColors, playerColorHex } from '@/ui/tokens';
 import type { BoardDoor, BoardField, Square } from './board';
+
+const groundColours: Record<Terrain, string> = {
+  clear: chromeColors.accent,
+  grassland: playerColorHex('weld'),
+  settled: coinColors.ep,
+  city: chromeColors.textMuted,
+  forest: playerColorHex('malachite'),
+  hills: coinColors.cp,
+  barren: chromeColors.textMuted,
+  desert: eventColors.gold,
+  jungle: eventColors.heal,
+  swamp: playerColorHex('verdigris'),
+  mountains: playerColorHex('slate'),
+  water: playerColorHex('cerulean'),
+};
+
+export function fieldGround(travel: TravelView | null | undefined): BoardField['ground'] {
+  const terrain = travel?.chart.hexes.find((hex) => hex.at === travel.at)?.terrain ?? 'clear';
+  return { base: groundColours[terrain], reeds: terrain === 'swamp' ? playerColorHex('weld') : undefined };
+}
 
 /**
  * The key of the edge on one side of a square, written as the board and bxapi write it: always the north or west

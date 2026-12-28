@@ -68,6 +68,9 @@ for (const seed of [5, 6]) {
     });
     await expect(boardOf(page)).toBeVisible();
     await expect(page.getByRole('list', { name: 'Other foes' })).toContainText(`Wolves ×2 · ${feet} feet`);
+    await expect(boardOf(page)).toHaveAccessibleName(/^Battlefield\. The arrow keys move the cursor\./);
+    await expect(page.getByRole('group', { name: 'Battlefield view' })).toBeVisible();
+    await page.screenshot({ path: info.outputPath('swamp.png') });
     resume();
   });
 }

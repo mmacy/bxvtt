@@ -13,7 +13,7 @@ import { linePosition } from './model';
 import { groupStateText } from './lane';
 import { useCombatMemory } from './memory';
 import { useMemorySession } from './useSnapshots';
-import { countBadge, countedGroup, groupHeading, theGroup, type GroupLabels } from './names';
+import { battleCount, countedGroup, groupHeading, theGroup, type GroupLabels } from './names';
 import type { Pop, TrackGroup, TrackMember, TrackState } from './playback';
 import { fitTray, LEAVER_ROW, splitLeavers } from './tray';
 import styles from './track.module.css';
@@ -532,13 +532,9 @@ function memberLabel(
   const parts = [name];
   if (!member.companion && member.hp !== null) parts.push(`${member.hp} of ${member.maxHp} hit points`);
   if (meleeWith.length > 0) parts.push(`in melee with ${joinList(meleeWith)}`);
-  if (member.down) parts.push(member.conditions.includes('dead') ? 'dead' : 'unconscious');
-  else if (member.advance !== null && member.advance !== 0)
-    parts.push(
-      member.advance > 0 ? `${formatFeet(member.advance)} forward` : `${formatFeet(-member.advance)} back`,
-    );
-  for (const condition of member.conditions)
-    if (condition !== 'dead') parts.push(conditionLabel(condition).toLowerCase());
+  if (!member.down && member.advance !== null && member.advance !== 0)
+    parts.push(linePosition(member.advance));
+  for (const condition of new Set(member.conditions)) parts.push(conditionLabel(condition).toLowerCase());
   if (planned !== null)
     parts.push(
       planned === 0
@@ -591,9 +587,10 @@ function useGroupPeaks() {
 }
 
 function goneLabel(group: TrackGroup, peaks: Record<string, number>) {
-  return group.count === 0
-    ? `${capitalizeFirst(theGroup({ ...trackLabels(group), count: peaks[group.id] ?? 2 }))}, slain`
-    : `${capitalizeFirst(theGroup(trackLabels(group)))}, escaped`;
+  if (group.count !== 0) return `${capitalizeFirst(theGroup(trackLabels(group)))}, escaped`;
+  const count = peaks[group.id];
+  const label = count ? theGroup({ ...trackLabels(group), count }) : group.label;
+  return `${capitalizeFirst(label)}, slain`;
 }
 
 function goneHeading(gone: TrackGroup[]) {
@@ -914,8 +911,8 @@ function DungeonTrack({
                     size={TOKEN}
                     decorative
                   />
-                  {countBadge(trackLabels(group)) && (
-                    <span className={styles.count}>{countBadge(trackLabels(group))}</span>
+                  {battleCount(trackLabels(group)) && (
+                    <span className={styles.count}>{battleCount(trackLabels(group))}</span>
                   )}
                 </span>
                 <span className={styles.groupLabel} aria-hidden="true">
@@ -1265,7 +1262,6 @@ function WildernessTrack({
   const groupRowHeight = groups.some((g) => conditionsText(g)) ? 68 : 52;
   const groupHeight = (Math.max(0, ...groupRows) + 1) * groupRowHeight;
   const height = Math.max(partyHeight, clearance + groupHeight) + 16;
-  const onLine = marks.every((mark) => mark.ghost || mark.at === 0);
   const floats = (id: string) => <Pops pops={pops.filter((pop) => pop.tokenId === id)} popKey={popKey} />;
   return (
     <figure
@@ -1283,7 +1279,6 @@ function WildernessTrack({
           const label = trackLabels(g);
           const distance = formatFeet(g.distance);
           const name = groupLabel(g, null, true);
-          const detail = groupLabel(g, onLine ? g.distance : null);
           return (
             <span
               key={g.id}
@@ -1295,11 +1290,11 @@ function WildernessTrack({
               style={{ left: left(g.distance), bottom: 8 + clearance + (groupRows[i] ?? 0) * groupRowHeight }}
               role="img"
               aria-label={name}
-              title={detail}
+              title={name}
             >
               <strong>
                 <span>
-                  {groupHeading(label)} {countBadge(label)}
+                  {groupHeading(label)} {battleCount(label)}
                 </span>
                 {g.fleeing && <Icon name="arrow-right" size={12} />}
               </strong>

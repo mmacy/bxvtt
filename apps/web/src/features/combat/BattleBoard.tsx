@@ -1106,35 +1106,28 @@ function MemberRow({
   };
 
   let status: React.ReactNode;
-  if (ended) {
-    // The battle is over, but this viewer is still watching its last round. The row says only who falls, from the
-    // beat where they fall, so nothing gives the result away.
-    status = shown?.down ? (
-      <span className={styles.statusMuted}>
-        {shown.conditions.includes('dead') ? conditionLabel('dead') : 'Unconscious'}
-      </span>
-    ) : null;
+  if ((ended || playedRound) && shown?.down) {
+    const condition = ['dead', 'petrified', 'unconscious'].find((key) => shown.conditions.includes(key));
+    status = <span className={styles.statusMuted}>{condition ? conditionLabel(condition) : 'Fallen'}</span>;
+  } else if (ended) {
+    status = null;
   } else if (playedRound) {
-    // The round on screen: what the member declared for it, or, once they fall, that they're down.
-    status = shown?.down ? (
-      <span className={styles.statusMuted}>
-        {shown.conditions.includes('dead') ? conditionLabel('dead') : 'Unconscious'}
-      </span>
-    ) : played && !lensOff ? (
-      <span className={styles.statusDeclared}>
-        <Icon name="check" size={14} />
-        <span>
-          <span className={playedStoodIn === null ? 'visually-hidden' : styles.declaredLabel}>
-            {playedStoodIn === null ? 'Declared' : `Declared by ${playedStoodIn.name}`}:{' '}
+    status =
+      played && !lensOff ? (
+        <span className={styles.statusDeclared}>
+          <Icon name="check" size={14} />
+          <span>
+            <span className={playedStoodIn === null ? 'visually-hidden' : styles.declaredLabel}>
+              {playedStoodIn === null ? 'Declared' : `Declared by ${playedStoodIn.name}`}:{' '}
+            </span>
+            {describeDeclaration(played, sceneCtx, gear, null, {
+              ...scene,
+              fallen: playedScene?.fallen ?? scene.fallen,
+              encounter: playedScene?.encounter ?? encounter,
+            })}
           </span>
-          {describeDeclaration(played, sceneCtx, gear, null, {
-            ...scene,
-            fallen: playedScene?.fallen ?? scene.fallen,
-            encounter: playedScene?.encounter ?? encounter,
-          })}
         </span>
-      </span>
-    ) : null;
+      ) : null;
   } else if (!declarer) {
     // A member who falls this round shows as standing until the beat where they fall.
     status =
@@ -1149,11 +1142,7 @@ function MemberRow({
       <span className={styles.statusRefused}>
         {!tooFar && <Icon name="warning" size={14} />}
         <span>
-          {tooFar ? (
-            <Badge tone="warning">Too far</Badge>
-          ) : (
-            <span className={styles.declaredLabel}>Won't work: </span>
-          )}
+          {tooFar && <Badge tone="warning">Too far</Badge>}
           {describeDeclaration(declaration, ctx, gear, attackKind, scene)}
         </span>
       </span>

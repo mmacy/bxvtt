@@ -792,7 +792,7 @@ describe('BattleBoard', () => {
     expect(footer()).toHaveTextContent('Brenna needs a different action before the round can resolve.');
   });
 
-  it("marks a refused member's row as won't work, with the reason as the Change button's description", () => {
+  it('shows the refused action and describes the Change button with the reason', () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('battle', 'player');
@@ -806,7 +806,7 @@ describe('BattleBoard', () => {
     ];
     renderWithTable(<BattleBoard />, { snapshot, api });
     const brenna = row('Brenna');
-    expect(brenna).toHaveTextContent(/Won't work: Close in and attack the goblins/);
+    expect(brenna).toHaveTextContent(/Close in and attack the goblins/);
     expect(within(brenna).queryByText(/Declared:/)).not.toBeInTheDocument();
     const change = within(brenna).getByRole('button', { name: "Change Brenna's action" });
     expect(change).toHaveAccessibleDescription(/Brenna isn't in the front rank/);
@@ -939,7 +939,7 @@ describe('BattleBoard', () => {
     ];
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
     // The row names the hide as the button did, not as "An action", and says why it won't work.
-    expect(row('Wren')).toHaveTextContent(/Won't work: Hide in shadows/);
+    expect(row('Wren')).toHaveTextContent(/Hide in shadows/);
     expect(
       within(row('Wren')).getAllByText(/Wren will be in the front rank this round/).length,
     ).toBeGreaterThan(0);
