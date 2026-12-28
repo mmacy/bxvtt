@@ -1156,13 +1156,17 @@ it.each([false, true])(
   async (refused) => {
     await play();
     const { adventure } = await ben.client.addPlayableAdventure(JSON.parse(bell));
-    if (refused) intercept('adventures', async () => problem(422, 'content_invalid'));
     const reached = gate<void>(),
       release = gate<void>();
-    intercept('saves', async (send) => {
-      const response = await send();
-      reached.resolve();
-      await release.promise;
+    const raw = bx().raw.bind(bx());
+    vi.spyOn(bx(), 'raw').mockImplementation(async (method, path, o) => {
+      if (method === 'POST' && o?.idempotencyKey && refused && path.endsWith('/adventures'))
+        return problem(422, 'content_invalid');
+      const response = await raw(method, path, o);
+      if (method === 'POST' && path.endsWith('/saves')) {
+        reached.resolve();
+        await release.promise;
+      }
       return response;
     });
     const pending = ask(ben, adventure.id, refused ? 422 : 200);
@@ -2673,6 +2677,7 @@ it('Stage 2.10. Dagny waits for Wren and can carry on with her', async () => {
     'terms',
   );
   expect(result.accepted).toBe(true);
+  await damage(thirdPC);
   await waitInTown(thirdPC, secondPC);
   const order = await fall();
   expect((await campaign()).carry_on?.groups.flatMap((g) => g.candidates)).toContainEqual({
