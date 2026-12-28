@@ -4,10 +4,17 @@
  * when the person lets go, for a game that they never pressed it in.
  */
 
-/** Each pointer that is down, by its `pointerId`, with what it went down on. */
-const down = new Map<number, { target: EventTarget | null; pointerType: string }>();
-/** The pointers whose press is over before they lift. */
-const ended = new Set<number>();
+interface Press {
+  readonly target: EventTarget | null;
+  readonly pointerType: string;
+  /** Whether the pointer is up again. The click of a finger comes in an event of its own, after the lift. */
+  lifted: boolean;
+  /** Whether the press is over before its click. */
+  ended: boolean;
+}
+
+/** The last press of each pointer, by its `pointerId`, until its click or another press. */
+const presses = new Map<number, Press>();
 /** The keys that are down, and those of them whose press is over. */
 const keysDown = new Set<string>();
 const keysEnded = new Set<string>();
@@ -24,18 +31,27 @@ if (typeof window !== 'undefined') {
   const listen = <K extends keyof WindowEventMap>(type: K, listener: (event: WindowEventMap[K]) => void) =>
     window.addEventListener(type, listener, true);
   listen('pointerdown', ({ pointerId, pointerType, target }) => {
-    ended.delete(pointerId);
-    down.set(pointerId, { target, pointerType });
+    // A finger has a new ID each time, so presses that are over leave here.
+    for (const [id, { lifted }] of presses) if (lifted) presses.delete(id);
+    presses.set(pointerId, { target, pointerType, lifted: false, ended: false });
     latest = pointerId;
   });
-  listen('pointerup', ({ pointerId }) => void down.delete(pointerId));
-  listen('pointercancel', ({ pointerId }) => void down.delete(pointerId));
+  listen('pointerup', ({ pointerId }) => {
+    const press = presses.get(pointerId);
+    if (press) press.lifted = true;
+  });
+  listen('pointercancel', ({ pointerId }) => {
+    // A press that ended here keeps its place, because the browser still clicks as the pointer lifts.
+    if (presses.get(pointerId)?.ended !== true) presses.delete(pointerId);
+  });
   listen('click', (event) => {
     // A click from a key or from assistive technology has no detail.
     if (event.detail === 0) return;
     const named = 'pointerId' in event && typeof event.pointerId === 'number' && event.pointerId >= 0;
     const pointer = named ? (event.pointerId as number) : latest;
-    if (pointer !== null && ended.has(pointer)) drop(event);
+    if (pointer === null) return;
+    if (presses.get(pointer)?.ended === true) drop(event);
+    presses.delete(pointer);
   });
   listen('keydown', (event) => {
     if (!event.repeat) keysEnded.delete(event.key);
@@ -61,8 +77,11 @@ if (typeof window !== 'undefined') {
  */
 export function endHeldPresses(): void {
   for (const key of keysDown) keysEnded.add(key);
-  for (const [pointerId, { target, pointerType }] of [...down]) {
-    ended.add(pointerId);
+  for (const [pointerId, press] of [...presses]) {
+    if (press.ended) continue;
+    press.ended = true;
+    if (press.lifted) continue;
+    const { target, pointerType } = press;
     target?.dispatchEvent(new PointerEvent('pointercancel', { pointerId, pointerType, bubbles: true }));
   }
 }
