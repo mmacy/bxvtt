@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Going on with the party (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`).** The campaign screens stay switched off. With them on, a table with no referee can choose another adventure after a win or during play. Everyone present sees what the party gives up and decides whether to go on. The party can read the journal of its previous adventure.
 - **Campaigns (`@bxvtt/server`).** Database layout 27 adds the records for campaigns. Layout 28 records the party and its seats between adventures. The campaign routes stay off.
 - **The name of a map (`@bxvtt/server`, `@bxvtt/shared`).** `AdventureListing.map_name` and `PlayableAdventure.map_name` name an adventure's map. They're `null` for an adventure with no map.
 - **Rules of the wilderness (`@bxvtt/server`, `@bxvtt/shared`).** `GET /api/rules/wilderness` returns the rules of each terrain. `GET /api/rules/wilderness/march` returns the time to leave a hex, and `GET /api/rules/wilderness/evasion` returns the chance to escape outdoors. A referee can run the generators `wilderness-roll`, `wandering-encounter`, and `high-level-party`.

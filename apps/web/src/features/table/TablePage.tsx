@@ -20,6 +20,7 @@ import {
 import { Button, EmptyState, PageLayout, Skeleton, Spinner } from '@/ui';
 import { useTownUi } from '@/features/town/townUi';
 import { MovedPlaceScreen, NotInGame, ProfileMenu, homeNoticeState, type HomeNotice } from '@/features/home';
+import { CampaignGame, useCampaignMessages } from '@/features/campaign/CampaignGame';
 import { ConnectionBanner } from './ConnectionBanner';
 import { GameMissing } from './GameMissing';
 import { LoadingScreen } from './LoadingScreen';
@@ -150,7 +151,7 @@ function AuthFailed() {
   return <NotInGame />;
 }
 
-function TableScreen() {
+function TableScreen({ end }: { end: ReturnType<typeof useCampaignMessages> }) {
   const ready = useTableStore((s) => s.ready);
   const status = useTableStore((s) => s.status);
   const closeReason = useTableStore((s) => s.closeReason);
@@ -255,7 +256,13 @@ function TableScreen() {
   if (hasGame) {
     return (
       <Suspense fallback={<LoadingScreen />}>
-        <PlayShell />
+        {inGame && table?.campaign ? (
+          <CampaignGame end={end}>
+            <PlayShell />
+          </CampaignGame>
+        ) : (
+          <PlayShell />
+        )}
       </Suspense>
     );
   }
@@ -288,6 +295,7 @@ function TableScreen() {
 /** Opens a table's live session and shows its lobby or its play screen. */
 function TableSessionView({ tableId, token }: { tableId: string; token: string }) {
   const store = useTableSession(tableId, token);
+  const end = useCampaignMessages(store);
   useEffect(
     () => () => {
       useMapBus.getState().reset();
@@ -306,7 +314,7 @@ function TableSessionView({ tableId, token }: { tableId: string; token: string }
   }
   return (
     <TableProvider store={store}>
-      <TableScreen />
+      <TableScreen end={end} />
     </TableProvider>
   );
 }

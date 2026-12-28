@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { adventuresPath, useDeparture } from '@/features/campaign/useCampaign';
 import {
   getApi,
   useApiAction,
@@ -54,6 +56,8 @@ export function isGameMode(mode: string | null): mode is GameMode {
 /** The play screen's top bar: table name, mode, clock, referee lens, presence, and the table menu. */
 export function ShellTopBar() {
   const table = useTableDetail();
+  const { state, offered, reason } = useDeparture();
+  const navigate = useNavigate();
   const mode = useShownMode();
   const view = usePlayerView();
   const { view: shown } = useShownGame();
@@ -81,6 +85,17 @@ export function ShellTopBar() {
   });
   if (table === null) return null;
 
+  const adventure = state?.visit?.adventure.listing.name;
+  const items = [...menu.items];
+  if ((offered || state?.lasting) && table.phase === 'playing') {
+    items.splice(2, 0, {
+      label: state?.lasting ? 'Adventures' : 'Leave adventure',
+      icon: 'adventure',
+      disabled: !state?.lasting && !!reason,
+      disabledReason: state?.lasting ? null : reason,
+      onSelect: () => navigate(adventuresPath(table.id)),
+    });
+  }
   const end = async () => {
     await run(() => order((api) => api.endGame(table.id)), {
       errorTitle: "Couldn't end the game",
@@ -93,7 +108,7 @@ export function ShellTopBar() {
   return (
     <>
       <TableTopBar
-        tableName={table.name}
+        tableName={adventure && adventure !== table.name ? `${table.name}, ${adventure}` : table.name}
         mode={isGameMode(mode) ? mode : undefined}
         clock={
           view && clock ? (
@@ -145,7 +160,7 @@ export function ShellTopBar() {
           <DropdownMenu
             align="end"
             trigger={<IconButton icon="menu" label={noReferee ? 'Game menu' : 'Table menu'} />}
-            items={menu.items}
+            items={items}
           />
         }
       />

@@ -33,6 +33,10 @@ import {
   useTableUser,
 } from '@/app';
 import { Badge, Banner, Button, ConfirmDialog, HpBar, SectionLabel, Skeleton } from '@/ui';
+import { GoingOnQuestion } from '@/features/campaign/Question';
+import { adventuresPath, useCampaign, useDeparture } from '@/features/campaign/useCampaign';
+import { pendingReason } from '@/features/campaign/choices';
+import campaignStyles from '@/features/campaign/campaign.module.css';
 import { useHostKey } from '@/features/adventures/useHostKey';
 import { chooseJournalSection } from '@/features/journal';
 import { saveTitle, useRestore, whenText } from '@/features/saves';
@@ -180,6 +184,7 @@ function EndSaves({ title, children }: { title: string; children?: ReactNode }) 
   const noReferee = useNoReferee();
   const setSavesOpen = useTableUi((s) => s.setSavesOpen);
   const { saves, error } = useNewestSaves();
+  const pending = pendingReason(useCampaign()?.question);
   const nameOf = noReferee ? saveTitle : writtenTitle;
   const { restore, sending, dialog } = useRestore({ nameOf });
   return (
@@ -215,6 +220,8 @@ function EndSaves({ title, children }: { title: string; children?: ReactNode }) 
                 size="sm"
                 variant="secondary"
                 icon="undo"
+                disabled={!!pending}
+                disabledReason={pending}
                 loading={sending === save.id}
                 onClick={() => restore(save)}
               >
@@ -283,12 +290,26 @@ function RefereeChoices() {
 /** What comes next after a victory with no referee: another adventure, or the journal of this one. */
 function VictoryChoices() {
   const tableId = useTableId();
+  const { state, offered: canGoOn, reason } = useDeparture();
+  const offered = canGoOn && !state?.lasting;
+  const navigate = useNavigate();
   const readJournal = useTableUi((s) => s.readJournal);
   return (
-    <div className={styles.endActions}>
+    <div className={offered ? [styles.endActions, campaignStyles.victory].join(' ') : styles.endActions}>
       <Button asChild variant="primary" size="lg">
-        <RouterLink to="/#adventures">Choose another adventure</RouterLink>
+        <RouterLink to="/#adventures">{offered ? 'New characters' : 'Choose another adventure'}</RouterLink>
       </Button>
+      {offered && state?.question?.kind !== 'go_on' && (
+        <Button
+          size="lg"
+          aria-label="Go on with this party"
+          disabled={!!reason}
+          disabledReason={reason}
+          onClick={() => navigate(adventuresPath(tableId))}
+        >
+          Go on
+        </Button>
+      )}
       <Button
         variant="secondary"
         size="lg"
@@ -422,6 +443,7 @@ function EndParty() {
 export function EndScreen() {
   const game = useGame();
   const company = useCompany();
+  const table = useTableDetail();
   const referee = useIsReferee();
   const noReferee = useNoReferee();
   const tableId = useTableId();
@@ -440,6 +462,7 @@ export function EndScreen() {
   }, [shown]);
   if (game === null) return null;
   const victory = game.mode === 'victory';
+  const standing = noReferee && !game.view.party_fallen && (victory || game.mode === 'left');
   const dead = company.filter((person) => person.dead).map((person) => person.name);
   const stone = company
     .filter((person) => !person.dead && (person.member ?? person.companion).conditions.includes('petrified'))
@@ -495,7 +518,8 @@ export function EndScreen() {
           )}
         </dl>
 
-        {noReferee && (victory ? <VictoryChoices /> : <LossChoices />)}
+        {noReferee && <GoingOnQuestion />}
+        {noReferee && ((table?.campaign ? standing : victory) ? <VictoryChoices /> : <LossChoices />)}
 
         {!noReferee && <EndParty />}
 
