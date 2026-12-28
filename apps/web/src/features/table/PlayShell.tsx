@@ -439,7 +439,6 @@ function PlayLayout({
     if (compact) setDockDrawerOpen(true);
   }, [journalAsked, compact, setPreference, setDockDrawerOpen]);
 
-  const dockName = noReferee ? 'Panels' : 'Table panels';
   const tabs: DockTab[] = [
     ...(battleSheet
       ? []
@@ -520,8 +519,7 @@ function PlayLayout({
           )
         }
         stage={panel('The stage', <Stage />)}
-        dock={<Dock aria-label={dockName} tabs={tabs} value={tab} onValueChange={selectTab} />}
-        dockLabel={dockName}
+        dock={<Dock tabs={tabs} value={tab} onValueChange={selectTab} />}
         actionBar={ended ? undefined : <ShellActionBar />}
         dockWidth={dockWidth}
         onDockWidthChange={(width) => setPreference('dockWidth', width)}

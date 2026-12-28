@@ -27,8 +27,13 @@ export interface ShortcutDefinition {
   label: string;
   /** The heading it appears under in the help dialog, such as "Map" or "Party". Defaults to "General". */
   group?: string;
-  /** Turns the shortcut off without unregistering it. */
+  /** Turns the shortcut off without unregistering it. The help dialog leaves it out, unless it has a `disabledReason`. */
   enabled?: boolean;
+  /**
+   * Why the act is off, as its button says it. The help dialog lists the shortcut with the reason. A key that answers with
+   * the reason stays enabled.
+   */
+  disabledReason?: string | null;
   /** Fires even while focus is in a text field. */
   allowInInputs?: boolean;
   /**
@@ -180,12 +185,32 @@ function isTextTarget(target: EventTarget | null): boolean {
   return !['checkbox', 'radio', 'button', 'submit', 'range', 'color'].includes(type);
 }
 
+const OPEN = '[data-state="open"]';
+
+/** Whether an element that holds the stage's layers has one in front of the map. */
+function holdsLayer(layers: Element): boolean {
+  return Array.from(layers.children).some(
+    (child) =>
+      !child.matches('[data-beside], [inert], [hidden]') &&
+      (!child.matches('[data-stage-layers]') || holdsLayer(child)),
+  );
+}
+
 /**
- * Whether a dialog, a popover, or a menu is over the page. Everything on this page that opens over it has one of these
- * roles. The kit's own count has only the dialogs in the middle of the screen, and a popover beside a hex isn't one.
+ * Whether anything is open over the stage, so the stage's keys wait. It keeps no list of what can open:
+ *
+ * - Everything that the kit opens over the page is outside the element that holds the stage, and says that it's open.
+ * - Everything that `Stage` draws over the map is a layer. A layer has the front unless `Stage` marks it as beside the map,
+ *   as it marks a notice or the place where the party is, so a new layer has the front from the start.
  */
 export function somethingInFront(): boolean {
-  return document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
+  if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null) return true;
+  const stage = document.querySelector('[data-stage-layers]');
+  const outside = Array.from(document.body.children).filter(
+    (host) => stage === null || !host.contains(stage),
+  );
+  if (outside.some((host) => host.matches(OPEN) || host.querySelector(OPEN) !== null)) return true;
+  return stage !== null && holdsLayer(stage);
 }
 
 /**
@@ -200,7 +225,19 @@ export function useShortcut(definition: ShortcutDefinition): void {
     runRef.current = definition.run;
     displayRef.current = definition.display;
   });
-  const { id, keys, label, group, enabled, allowInInputs, onPage, unlisted, listOnly, display } = definition;
+  const {
+    id,
+    keys,
+    label,
+    group,
+    enabled,
+    disabledReason,
+    allowInInputs,
+    onPage,
+    unlisted,
+    listOnly,
+    display,
+  } = definition;
   const shown = display === undefined ? undefined : JSON.stringify(display);
   useEffect(() => {
     const entry: ShortcutDefinition = {
@@ -209,6 +246,7 @@ export function useShortcut(definition: ShortcutDefinition): void {
       label,
       group,
       enabled,
+      disabledReason,
       allowInInputs,
       onPage,
       unlisted,
@@ -224,7 +262,7 @@ export function useShortcut(definition: ShortcutDefinition): void {
         return { shortcuts: rest };
       });
     };
-  }, [id, keys, label, group, enabled, allowInInputs, onPage, unlisted, listOnly, shown]);
+  }, [id, keys, label, group, enabled, disabledReason, allowInInputs, onPage, unlisted, listOnly, shown]);
 }
 
 /**
@@ -338,7 +376,7 @@ function ShortcutHelpDialog() {
         .map((shortcut) => `${shortcut.group}\n${shortcut.label}`),
     );
     for (const shortcut of shortcuts) {
-      if (shortcut.enabled === false || shortcut.unlisted === true) continue;
+      if (shortcut.unlisted === true || (shortcut.enabled === false && !shortcut.disabledReason)) continue;
       if (!shortcut.listOnly && stood.has(`${shortcut.group}\n${shortcut.label}`)) continue;
       const group = shortcut.group ?? 'General';
       byGroup.set(group, [...(byGroup.get(group) ?? []), shortcut]);
@@ -356,7 +394,10 @@ function ShortcutHelpDialog() {
             <dl className={styles.list}>
               {items.map((item) => (
                 <div key={item.id} className={styles.row}>
-                  <dt className={styles.label}>{item.label}</dt>
+                  <dt className={styles.label}>
+                    {item.label}
+                    {item.disabledReason && <span className={styles.reason}>{item.disabledReason}</span>}
+                  </dt>
                   <dd className={styles.keys}>
                     {(item.display ?? [formatShortcut(item.keys)]).map((keysOf, index) => (
                       <Fragment key={keysOf.join('+')}>

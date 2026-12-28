@@ -24,7 +24,7 @@ Once the party enters a dungeon, the page column on the left shows the room the 
 
 ## Use the map on a narrow screen
 
-In a window narrower than 640 pixels, such as a phone, there is no room for the page column. The room moves to a scene panel over the map, and the story moves to the **Story** tab in the table panels.
+In a window narrower than 640 pixels, such as a phone, there is no room for the page column. The room moves to a scene panel over the map, and the story moves to the **Story** tab in the panels.
 
 - **Map bar:** The level selector, the light status, and the **Map** menu move to a bar at the bottom left of the map, clear of the camera controls. A long level name ends in an ellipsis. Hover the name to read all of it, or select it to open the level menu. For a referee, the **Referee map** badge, the wandering monster chip, and the off-level banner stack above the bar.
 - **Pins:** The list of pins opens above the bar and takes keyboard focus. Escape closes the list and returns focus to the **Map** button. The list stops below an open scene panel and scrolls inside its own box.

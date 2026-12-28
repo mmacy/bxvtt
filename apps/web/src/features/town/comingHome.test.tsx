@@ -428,8 +428,36 @@ describe('spells before setting out', () => {
         return answer(table, command, ...rest);
       });
       await user.click(within(dialog).getByRole('button', { name: 'Set out' }));
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent(/./);
+      const button = within(dialog).getByRole('button', { name: 'Set out' });
+      await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
+      expect(button).toHaveAccessibleDescription(/./);
+      expect(within(dialog).queryByRole('alert')).toBeNull();
       expect(within(dialog).queryByText("Can't set out")).toBeNull();
+      expect(types(api).map(({ command_type }) => command_type)).toEqual(['rest', 'prepare_spells']);
+    });
+
+    it('sends nothing once the party has another caller, and says who may lead it', async () => {
+      const snapshot = onMap();
+      makeCaster(snapshot, 'Wren', 'magic_user', { book: 1 });
+      gameOf(snapshot).view.spell_levels = { sleep: 1 };
+      snapshot.table.kind = 'refereed';
+      snapshot.table.settings.party_control = 'caller';
+      snapshot.table.settings.caller_user_id = snapshot.user.id;
+      const { api, store, user, dialog } = await openOnMap(snapshot);
+      play(api, store);
+      const answer = api.sendCommand.getMockImplementation();
+      api.sendCommand.mockImplementation(async (table, command, ...rest) => {
+        if (answer === undefined) throw new Error('No answer.');
+        const result = await answer(table, command, ...rest);
+        const open = store.getState().table;
+        if (command.command_type === 'prepare_spells' && open !== null)
+          store.setState({ table: { ...open, settings: { ...open.settings, caller_user_id: null } } });
+        return result;
+      });
+      await user.click(within(dialog).getByRole('button', { name: 'Set out' }));
+      const button = within(dialog).getByRole('button', { name: 'Set out' });
+      await waitFor(() => expect(button).toHaveAccessibleDescription('The party has no caller.'));
+      expect(within(dialog).queryByRole('alert')).toBeNull();
       expect(types(api).map(({ command_type }) => command_type)).toEqual(['rest', 'prepare_spells']);
     });
 

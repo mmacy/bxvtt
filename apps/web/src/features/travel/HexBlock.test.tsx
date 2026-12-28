@@ -1,8 +1,9 @@
 import type { TravelView } from '@bxvtt/shared/bxapi';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { useTableUi } from '@/app';
+import { useCombatStage, useTableUi } from '@/app';
 import type { FakeApi } from '@/app/testing/renderWithTable';
+import { pileView } from '@/app/testing/views';
 import { installCanvas, TRAVEL } from '@/hexmap/testSupport';
 import { useDirectionChoice } from './direction';
 import { travel } from './testSupport';
@@ -66,11 +67,64 @@ describe('the hex beside the map', () => {
     expect(sent(api)).toHaveLength(1);
   });
 
-  it('enters a town by its button and by Shift R', async () => {
+  it('enters a town by its button', async () => {
     const { user, api } = await travel(TOWN);
     hold(api);
     await user.click(block().getByRole('button', { name: 'Enter town' }));
     expect(sent(api)).toEqual([{ command_type: 'enter_town' }]);
+  });
+
+  it('enters a town on Shift R', async () => {
+    const { user, api } = await travel(TOWN);
+    hold(api);
+    await user.keyboard('{Shift>}R{/Shift}');
+    expect(sent(api)).toEqual([{ command_type: 'enter_town' }]);
+  });
+
+  it('leaves dropped goods to the summary of a fight while that is open', async () => {
+    const { user } = await travel(TRAVEL.barrow, 'traveling', (snapshot) => {
+      if (snapshot.game === null) throw new Error('The fixture has no game.');
+      snapshot.game.view.piles = { pile: pileView({ coins_gp_value: 5 }) };
+    });
+    const pickUp = () => block().queryByRole('button', { name: /^Pick up/ });
+    const listed = async () => {
+      await user.keyboard('{Control>}k{/Control}');
+      const palette = await screen.findByRole('dialog', { name: 'Command palette' });
+      const found = within(palette).queryByRole('option', { name: /^Pick up dropped goods/ }) !== null;
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      return found;
+    };
+    expect(pickUp()).toBeInTheDocument();
+    expect(await listed()).toBe(true);
+    act(() => useCombatStage.setState({ aftermath: <p>The fight is over.</p> }));
+    expect(pickUp()).toBeNull();
+    expect(await listed()).toBe(false);
+    act(() => useCombatStage.setState({ aftermath: null }));
+    expect(pickUp()).toBeInTheDocument();
+  });
+
+  it('lists an act that is off, with its reason, in the palette and in the list of keys', async () => {
+    const shut = [{ code: 'travel.party.immobile', params: {} }];
+    const { user, api } = await travel({ ...TOWN, enter_town_rejections: shut });
+    hold(api);
+    await user.keyboard('{Control>}k{/Control}');
+    const palette = await screen.findByRole('dialog', { name: 'Command palette' });
+    const option = within(palette).getByRole('option', { name: /^Enter town/ });
+    expect(option).toHaveAttribute('aria-disabled', 'true');
+    const reason = document.getElementById(option.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+    expect(reason).not.toBe('');
+    for (const name of ['Light', 'More', 'Direction', 'Force march'])
+      expect(within(palette).getByRole('option', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.keyboard('?');
+    const list = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(within(list).getByText('Enter town')).toHaveTextContent(reason);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.keyboard('{Shift>}R{/Shift}');
+    expect(sent(api)).toEqual([]);
   });
 
   it('offers no town that only the map has at this address, as for a party that is lost', async () => {
@@ -120,5 +174,21 @@ describe('the bar over the map on a phone', () => {
     expect(bar).toHaveAttribute('aria-expanded', 'true');
     await user.click(screen.getByRole('button', { name: 'Enter the Barrow' }));
     await waitFor(() => expect(sent(api)).toHaveLength(1));
+  });
+
+  it('closes on Escape, and makes way for the card about resting', async () => {
+    onPhone();
+    const { user } = await travel(TRAVEL.barrow);
+    const bar = screen.getByRole('button', { name: /^Hills, hex 0202/ });
+    await user.click(bar);
+    await user.keyboard('{Escape}');
+    expect(bar).toHaveAttribute('aria-expanded', 'false');
+    await user.click(bar);
+    await user.keyboard('z');
+    expect(await screen.findByRole('region', { name: 'Rest' })).toBeInTheDocument();
+    expect(bar).toHaveAttribute('aria-expanded', 'false');
+    await user.click(bar);
+    expect(bar).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Rest' })).toBeNull());
   });
 });

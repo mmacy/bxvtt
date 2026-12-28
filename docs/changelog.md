@@ -39,6 +39,9 @@ bxvtt needs `bxapi` 0.28.0 or later and `osrlib` 4.1.0 or later. The file `.bxap
 - **The end of an encounter (`@bxvtt/web`).** The titles read **The party escapes** and **The encounter ends**. The surprise rolls have the same words as in the story.
 
 - **Rest card (`@bxvtt/web`).** Each choice shows its kind and its length, such as **Night · 8 hours** and **Full day · 24 hours**. The card shows how many times the party eats.
+- **Shorter labels (`@bxvtt/web`).** At a table with a referee, the dock and the drawer on the right are named **Panels**, as they are in a game with no referee. In **More**, **Equip an item** and **Unequip an item** read **Equip** and **Unequip**, and the names of the other actions have no ellipsis.
+- **Keys and what is over the map (`@bxvtt/web`).** The keys for the map's tools, **Rest**, the stairs, and the exit do nothing while anything is open over the map, such as the **Rest** card, the summary of a fight, or a map in a dialog.
+- **Actions that are unavailable (`@bxvtt/web`).** The list of keyboard shortcuts shows the reason beside an action that is unavailable. At the exit of a dungeon, a player who can't give the party's orders sees the button with the reason.
 
 ### Added
 

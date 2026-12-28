@@ -8,7 +8,6 @@ import {
   useFeed,
   useLegalCommands,
   usePermissionContext,
-  useShortcut,
   useShownGame,
   useTableStore,
   useTableUi,
@@ -35,6 +34,7 @@ import { lastHeading } from './march';
 import { aimText, closedText } from './moves';
 import { useOrderRefusal } from './orders';
 import { useMarch } from './useMarch';
+import { useTravelKey } from './useTravelKey';
 
 const ARROWS: Record<HexDirection, IconName> = {
   north: 'arrow-up',
@@ -145,22 +145,25 @@ export function TravelActions() {
           })),
     [travel, moves, text, choose],
   );
-  const more = useMemo<MenuEntry[]>(() => {
-    if (ctx === null) return [];
-    const light = lightEntries(ctx);
-    const unavailable =
-      light.length > 0
+  const light = useMemo(() => (ctx === null ? [] : lightEntries(ctx)), [ctx]);
+  const unlit = useMemo(
+    () =>
+      ctx === null || light.length > 0
         ? null
         : (noCharacter ??
-          lightUnavailableReason(ctx, (memberId) => canSendCommand(permissions, 'light_source', memberId)));
+          lightUnavailableReason(ctx, (memberId) => canSendCommand(permissions, 'light_source', memberId))),
+    [ctx, light, noCharacter, permissions],
+  );
+  const more = useMemo<MenuEntry[]>(() => {
+    if (ctx === null) return [];
     const entries: MenuEntry[] = [
       {
         type: 'submenu',
         label: 'Light',
         icon: 'torch',
         items: light,
-        disabled: unavailable !== null,
-        disabledReason: unavailable,
+        disabled: unlit !== null,
+        disabledReason: unlit,
       },
       ...otherEntries(ctx, legal, openSheet, setForm),
     ];
@@ -171,7 +174,7 @@ export function TravelActions() {
         { label: 'Roll dice', icon: 'dice', onSelect: () => setDiceOpen(true) },
       );
     return entries;
-  }, [ctx, noCharacter, permissions, legal, openSheet, alone, setDiceOpen]);
+  }, [ctx, light, unlit, legal, openSheet, alone, setDiceOpen]);
 
   const openDirections = () => {
     setOpenedAt(revision);
@@ -188,40 +191,24 @@ export function TravelActions() {
     void send({ command_type: 'travel', direction: chosen.direction, forced: force });
   };
   const runMarch = () => (chosen === null ? openDirections() : go(false));
-  useShortcut({
+  const marchOff = chosen !== null && march !== null;
+  useTravelKey({
     id: 'travel.march',
     keys: 'g',
     label: chosen === null ? 'Direction' : 'March',
-    group: 'Travel',
-    onPage: true,
+    icon: 'footprints',
+    reason: marchOff ? march : null,
     run: runMarch,
   });
-  useShortcut({
+  useTravelKey({
     id: 'travel.light',
     keys: 't',
     label: 'Light',
-    group: 'Travel',
-    onPage: true,
+    icon: 'torch',
+    reason: unlit,
     run: () => openMore(true),
   });
-  useShortcut({
-    id: 'travel.more',
-    keys: 'm',
-    label: 'More',
-    group: 'Travel',
-    onPage: true,
-    run: () => openMore(false),
-  });
-  useAction({
-    id: 'travel.march',
-    label: chosen === null ? 'Direction' : 'March',
-    group: 'Travel',
-    icon: 'footprints',
-    shortcut: 'g',
-    disabled: chosen !== null && march !== null,
-    disabledReason: march,
-    run: runMarch,
-  });
+  useTravelKey({ id: 'travel.more', keys: 'm', label: 'More', icon: 'more', run: () => openMore(false) });
   useAction({
     id: 'travel.forced',
     label: 'Force march',

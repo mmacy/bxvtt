@@ -10,7 +10,7 @@ The story tells what happens at the table, the journal keeps what the party has 
 
 ## Read the story
 
-The story is the column under the room, on the left of the play screen. It lists game events, messages, dice rolls, and notices, newest last. Press `Alt+2` to fold the column into a strip or open it again. The strip counts the new entries and messages. In a window narrower than 770 pixels, the column starts folded. On a phone, the story is a tab in the table panels.
+The story is the column under the room, on the left of the play screen. It lists game events, messages, dice rolls, and notices, newest last. Press `Alt+2` to fold the column into a strip or open it again. The strip counts the new entries and messages. In a window narrower than 770 pixels, the column starts folded. On a phone, the story is a tab in the panels.
 
 The story follows its newest line, whoever acts. When you scroll back to read, it holds still and a **Newest** button appears under it. Select the button, or scroll down to the end, to follow the story again.
 

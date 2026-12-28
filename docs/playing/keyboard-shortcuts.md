@@ -6,7 +6,7 @@ sidebar_position: 7
 
 # Keyboard shortcuts
 
-Press `?` on any screen to inspect the shortcuts active right now, or press `Ctrl+K` (`Cmd+K` on macOS) to search and trigger any action from the command palette. Single-key shortcuts never fire while focus is inside a text box, and the keys of an encounter or a battle do nothing while a dialog is open. On macOS, use `Cmd` in place of `Ctrl` and `Option` in place of `Alt`.
+Press `?` on any screen to see its shortcuts, with the reason beside many that are unavailable, or press `Ctrl+K` (`Cmd+K` on macOS) to search and trigger any action from the command palette. Single-key shortcuts never fire while focus is inside a text box, and the keys of an encounter or a battle do nothing while a dialog is open. The keys for travel, the map's tools, **Rest**, the stairs, and the exit do nothing while anything is open over the map, such as the **Rest** card or the summary of a fight. On macOS, use `Cmd` in place of `Ctrl` and `Option` in place of `Alt`.
 
 ## General and panels
 

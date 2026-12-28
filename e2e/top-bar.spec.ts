@@ -40,8 +40,8 @@ for (const width of PHONES) {
     await expect(ruth.page.getByRole('switch', { name: 'Referee lens' })).toBeVisible();
     await expect(ruth.page.getByRole('group', { name: '4 at the table' })).toBeVisible();
     await ruth.page.screenshot({ path: `${SCREENS_DIR}/top-bar-referee-${width}.png` });
-    await expectClear(ruth.page, [/^Referee lens$/, /^Table menu$/, /table panels$/]);
-    await expectClear(sam.page, [/^Table menu$/, /table panels$/]);
+    await expectClear(ruth.page, [/^Referee lens$/, /^Table menu$/, /panels$/]);
+    await expectClear(sam.page, [/^Table menu$/, /panels$/]);
     for (const { page } of [ruth, sam]) {
       await page.getByRole('button', { name: 'Table menu' }).click();
       await expect(page.getByRole('menu')).toBeVisible();

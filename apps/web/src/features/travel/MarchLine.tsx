@@ -21,7 +21,7 @@ export const FORCED_ORDER = 'march-forced-order';
 export function MarchLine() {
   const { view } = useShownGame();
   const mode = useShownMode();
-  const { chosen, march, forced, shared } = useMarch();
+  const { chosen, march, forced, shared, callers } = useMarch();
   const travel = view?.travel;
   if (travel == null || mode !== 'traveling') return null;
   const { day } = travel;
@@ -50,7 +50,11 @@ export function MarchLine() {
             {orderText(chosen, true)}
           </span>
         )}
-        {march !== null && <p id={MARCH_REASON}>{march}</p>}
+        {march !== null && (
+          <p id={MARCH_REASON} className={callers ? 'visually-hidden' : undefined}>
+            {march}
+          </p>
+        )}
         {forced !== null && !shared && <p id={FORCED_REASON}>{forced}</p>}
         {warns && <p>The party owes a full day of rest if it goes beyond the day&rsquo;s march.</p>}
       </div>

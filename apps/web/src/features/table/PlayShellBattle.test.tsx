@@ -44,7 +44,7 @@ describe('PlayShell across the dock breakpoint in a battle on the grid', () => {
     expect(screen.getByRole('region', { name: 'Battle' })).toBeInTheDocument();
     expect(screen.queryByRole('toolbar', { name: 'Map tools' })).not.toBeInTheDocument();
     // Where the dock is a drawer, it has no Battle tab, and the journal shows in its place.
-    fireEvent.click(screen.getByRole('button', { name: 'Open table panels' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open panels' }));
     expect(screen.queryByRole('tab', { name: 'Battle' })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Journal' })).toHaveAttribute('aria-selected', 'true');
     resize(false);

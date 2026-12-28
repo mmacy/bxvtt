@@ -256,7 +256,13 @@
   transform: none;
 }
 
-.overlayBelowChrome > * {
+/* What lies beside the map: a group for the stage's keys, and nothing for the layout. */
+.beside {
+  display: contents;
+}
+
+.overlayBelowChrome > *,
+.overlayBelowChrome > .beside > * {
   max-width: 600px;
 }
 
@@ -320,7 +326,7 @@
  * takes the top of the stage, and the scene panel starts under it.
  */
 @media (max-width: 639px) {
-  .overlayNotice {
+  .overlayNotice:not(.overlayOutdoors) {
     top: var(--space-3);
   }
 

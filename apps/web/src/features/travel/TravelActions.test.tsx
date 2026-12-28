@@ -167,6 +167,38 @@ describe('the march', () => {
     expect(sent(api)).toEqual([]);
   });
 
+  it("names the caller once at a table with a referee, and gives the buttons the caller's name as their reason", async () => {
+    const { user } = await travel(TRAVEL.barrow, 'traveling', (snapshot) => {
+      snapshot.table.settings.party_control = 'caller';
+      const other = snapshot.table.members.find(({ user_id }) => user_id !== snapshot.user.id);
+      if (other === undefined) throw new Error('The fixture has one person.');
+      snapshot.table.settings.caller_user_id = other.user_id;
+    });
+    await user.keyboard('9');
+    const said = screen
+      .getAllByText(/ is the caller\.$/)
+      .filter((part) => part.closest('.visually-hidden, [hidden]') === null);
+    expect(said).toHaveLength(1);
+    for (const name of ['March', 'Force march'])
+      expect(button(name)).toHaveAccessibleDescription(/^\S+ is the caller\.$/);
+  });
+
+  it('gives no time for a march whose time the game leaves out', async () => {
+    const moves = TRAVEL.barrow.moves.map((move) => ({ ...move, rounds: null }));
+    const { user } = await travel({ ...TRAVEL.barrow, moves });
+    await user.keyboard('9');
+    expect(button('Direction, Northeast')).toBeInTheDocument();
+    expect(line()).toHaveTextContent('toward Crow Tor');
+    expect(line()).not.toHaveTextContent('No time');
+  });
+
+  it('takes no time for a crossing that is done', async () => {
+    const moves = TRAVEL.barrow.moves.map((move) => ({ ...move, rounds: 0 }));
+    const { user } = await travel({ ...TRAVEL.barrow, moves });
+    await user.keyboard('2');
+    expect(line()).toHaveTextContent('No time');
+  });
+
   it('does nothing by key under a dialog', async () => {
     const { user, api } = await travel(TRAVEL.barrow);
     hold(api);
@@ -197,10 +229,18 @@ describe('the camp', () => {
     expect(screen.getByText('Rest owed').closest('header')).toBeInTheDocument();
   });
 
-  it('opens Light in the menu on T', async () => {
-    const { user } = await travel(TRAVEL.barrow);
+  it('opens Light in the menu on T, with what the party can light', async () => {
+    const { user } = await travel(TRAVEL.barrow, 'traveling', (snapshot) => {
+      if (snapshot.game === null) throw new Error('The fixture has no game.');
+      snapshot.game.commands.push({
+        command_type: 'light_source',
+        kind: 'play',
+        class: 'member',
+        member_field: 'character_id',
+      });
+    });
     await user.keyboard('t');
-    await waitFor(() => expect(document.activeElement).toHaveAttribute('role', 'menuitem'));
-    expect(screen.getAllByRole('menuitem')[0]).toHaveTextContent(/^Light/);
+    await waitFor(() => expect(screen.getAllByRole('menu')).toHaveLength(2));
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/torch/i));
   });
 });

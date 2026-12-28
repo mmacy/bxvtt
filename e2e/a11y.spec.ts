@@ -445,9 +445,9 @@ test.describe('layout', () => {
     const { page } = staged.sam;
     await openTable(page, staged.path);
     await settle(page, 'exploring');
-    await expect(page.getByRole('complementary', { name: 'Table panels' })).toBeHidden();
+    await expect(page.getByRole('complementary', { name: 'Panels' })).toBeHidden();
     await page
-      .getByRole('button', { name: /table panels/i })
+      .getByRole('button', { name: /(open|show|collapse) panels/i })
       .first()
       .click();
     await expect(page.getByRole('tab', { name: 'Party' })).toBeVisible();
