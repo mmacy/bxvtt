@@ -912,7 +912,8 @@ const payload = {
       completion: 'any',
       concludes_adventure: false,
       narrative: narrative({
-        offer: "Miller Aske says there's 50 gp under the strap of his stolen strongbox for whoever finds it.",
+        offer:
+          'Miller Aske offers 50 gp to whoever finds his stolen strongbox. He says the money is under the strap.',
         completion:
           "Tucked into the strap of the strongbox is a note in the miller's hand: FOR THE FINDER. It is wrapped around fifty gold pieces.",
       }),

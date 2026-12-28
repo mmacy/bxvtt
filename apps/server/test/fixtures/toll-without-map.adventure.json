@@ -234,7 +234,7 @@
           ]
         }
       ],
-      "referee_notes": "Reeve Odo Pell runs Wethercote. The bandits took Miller Aske's strongbox. He drinks at the Drover's Rest every evening and tells his story to anyone who will listen.\n\nTwo people here will go to the bridge for pay: Wilf Garth and Hester Lorne. Both answer the first time the party looks for retainers.\n\nWhat the village knows:\n- The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.\n- Their captain is a woman called Mag Corrie, who used to guard wool caravans.\n- The toll is a gold piece a head, and anyone who argues goes in the river.\n- Armed men lie in wait below the Gibbet, with wolves at their heels. The shepherds leave the road before it and cross the fell to the north.\n- A goat path climbs down from the road to a beach under the west end of the bridge.",
+      "referee_notes": "Reeve Odo Pell runs Wethercote. Miller Aske drinks at the Drover's Rest every evening.\n\nWilf Garth and Hester Lorne are the two villagers who will go to the bridge for pay. Both answer the party's first call for retainers.\n\nWhat the village knows:\n- The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.\n- Their captain is a woman called Mag Corrie, who used to guard wool caravans.\n- The toll is a gold piece a head, and anyone who argues goes in the river.\n- Armed men lie in wait below the Gibbet, with wolves at their heels. The shepherds leave the road before it and cross the fell to the north.\n- A goat path climbs down from the road to a beach under the west end of the bridge.",
       "healing_prices": {
         "cure_light_wounds": 30,
         "cure_serious_wounds": 120,
@@ -3588,7 +3588,7 @@
           "refusal": "",
           "success": "",
           "fired": "",
-          "offer": "Miller Aske says there's 50 gp under the strap of his stolen strongbox for whoever finds it.",
+          "offer": "Miller Aske offers 50 gp to whoever finds his stolen strongbox. He says the money is under the strap.",
           "progress": "",
           "completion": "Tucked into the strap of the strongbox is a note in the miller's hand: FOR THE FINDER. It is wrapped around fifty gold pieces.",
           "failure": "",

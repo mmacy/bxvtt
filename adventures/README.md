@@ -9,7 +9,7 @@ Each `*.json` file in `adventures/` is an `osrlib` schema v7 adventure document 
 
 ## Rebuild from source scripts
 
-Don't edit `adventures/*.json` by hand. Edit the scripts in `adventures/src/*.mjs` (`the-drowned-bell.mjs`, `the-toll-bridge.mjs`, `kingsway.mjs`, and `named-monsters.mjs`). The shared helpers are in `adventures/tools/lib.mjs`. Then rebuild from the repository root:
+Don't edit `adventures/*.json` by hand. Edit the scripts in `adventures/src/*.mjs` (`the-drowned-bell.mjs`, `the-toll-bridge.mjs`, `kingsway.mjs`, and `named-monsters.mjs`). The shared helpers are in `adventures/tools/lib.mjs`. Rebuild from the repository root.
 
 ```sh
 node adventures/tools/build.mjs          # writes adventures/*.json

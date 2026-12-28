@@ -102,8 +102,8 @@ export const WETHERCOTE = {
     }),
   ],
   referee_notes: prose(
-    "Reeve Odo Pell runs Wethercote. The bandits took Miller Aske's strongbox. He drinks at the Drover's Rest every evening and tells his story to anyone who will listen.",
-    'Two people here will go to the bridge for pay: Wilf Garth and Hester Lorne. Both answer the first time the party looks for retainers.',
+    "Reeve Odo Pell runs Wethercote. Miller Aske drinks at the Drover's Rest every evening.",
+    "Wilf Garth and Hester Lorne are the two villagers who will go to the bridge for pay. Both answer the party's first call for retainers.",
     [
       'What the village knows:',
       'The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.',
@@ -189,7 +189,7 @@ const STADDON = {
         label: 'Ask Jennet Crake about the bridge',
         narrative: {
           success:
-            '"There\'s an iron ladder in the roadway by the toll tower," says Jennet Crake. "It leads down inside the middle pier. For a share, the old toll keeper let smugglers use the room at the bottom. They came and went by a ledge under the arch. They hid their goods behind a wall that isn\'t a wall."',
+            '"There\'s an iron ladder in the roadway by the toll tower," says Jennet Crake. "It leads down inside the middle pier. For a share, the old toll keeper let smugglers use the room at the bottom. They came and went by a ledge under the arch. They hid their goods behind what looked like a wall."',
         },
       }),
     }),
