@@ -9,7 +9,7 @@ Each `*.json` file in `adventures/` is an `osrlib` schema v7 adventure document 
 
 ## Rebuild from source scripts
 
-Do not edit `adventures/*.json` directly. Edit the generator scripts in `adventures/src/*.mjs` (`the-drowned-bell.mjs`, `the-toll-bridge.mjs`, `kingsway.mjs`, and `named-monsters.mjs`, backed by `adventures/tools/lib.mjs`), then rebuild from the repository root:
+Don't edit `adventures/*.json` by hand. Edit the scripts in `adventures/src/*.mjs` (`the-drowned-bell.mjs`, `the-toll-bridge.mjs`, `kingsway.mjs`, and `named-monsters.mjs`). The shared helpers are in `adventures/tools/lib.mjs`. Then rebuild from the repository root:
 
 ```sh
 node adventures/tools/build.mjs          # writes adventures/*.json
@@ -22,15 +22,15 @@ Each sample fills in the text fields for the referee and the players: referee no
 
 The build reads the `osrlib` version from `GET /v1/meta` on a running `bxapi` (`BXAPI_URL` or `--url`, default port 8651) and writes it into each document's `engine_version`. Pass `--engine-version 2.36.0` to stamp a version and ask no server.
 
-The tests use a copy without a map in `apps/server/test/fixtures/toll-without-map.adventure.json`. Players can't select it. The build makes it from the Toll with `the-toll-without-map.mjs`.
+The build uses `the-toll-without-map.mjs` to make a copy of the Toll without a map for the tests. Players can't select this copy (`apps/server/test/fixtures/toll-without-map.adventure.json`).
 
 ## Put a second adventure on the Kingsway
 
-`kingsway.mjs` has the map that The Toll at Crookback Bridge is played on: the terrain, the road, the two towns, the named places, and the wandering monster tables. Import `KINGSWAY` from it and use it unchanged as `payload.setting`. To share a campaign, both adventures need identical maps. Put anything that only your adventure needs in your own file.
+Adventures in the same campaign need identical maps. Import `KINGSWAY` from `kingsway.mjs` and use it unchanged as `payload.setting`. It defines the terrain, road, two towns, named places, and wandering monster tables for The Toll at Crookback Bridge. Put anything specific to your adventure in its file.
 
 Put the second dungeon on 0404, Aske's Wood, in `payload.placement.dungeons`.
 
-The Toll updates the shared flags `bridge.captain` and `bridge.portcullis` through `payload.placement.flags`. Until then, the towns describe the blockade and bandits can patrol the road. Only `bridge.captain` stops the patrols.
+The Toll updates the shared flags `bridge.captain` and `bridge.portcullis` through `payload.placement.flags`. Both towns describe the blockade until either flag changes. Bandits can patrol the road until `bridge.captain` is `beaten`.
 
 ## Validate and play-test against `bxapi`
 

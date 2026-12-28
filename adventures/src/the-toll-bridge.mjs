@@ -493,7 +493,7 @@ const payload = {
       'Running the bridge',
       prose(
         "Let the players learn about the captain's loft from the ledgers in the counting room or from a captured bandit, so that they can plan the hardest fight.",
-        "The adventure ends when the party comes home to Wethercote with Mag Corrie beaten and the east portcullis up. A party that wants the miller's reward has to take the strongbox from Mag's chest before it goes home. If the party comes home early, the quest stays open, and the party can set out again.",
+        "The adventure ends when the party returns to Wethercote with Mag Corrie beaten and the east portcullis up. If the party returns sooner, the quest stays open and the party can set out again. For the miller's reward, the party must take the strongbox from Mag's chest before that last trip home.",
         "A visit to Staddon ends the expedition and earns the party its experience, but not the reeve's reward. He pays in Wethercote.",
       ),
     ),
@@ -501,16 +501,16 @@ const payload = {
       'approach',
       'The Kingsway',
       prose(
-        'The bridge is four hexes east of Wethercote by road, and Staddon is one hex beyond it. Allow a night in camp for a party in metal armour, chainmail or plate. A forced march can get it there in a day, and it then owes a day of rest. A party in leather or in no armour can reach the bridge in a day. Every member needs food for each day out, and the party needs a waterskin. Both towns sell them.',
-        "Three of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. A party can go round by the fell in 0402, which takes longer and risks losing the way.",
-        'Nothing stops a party on the road at the bridge. The bandits stop carts, and people on foot can wade the Crook upstream. The party can walk on to Staddon and come back.',
-        'Two wandering monster tables cover the map. On the toll road, the hexes of the Gibbet and the bridge, check once a day: 4-in-6. Everywhere else the chance depends on the terrain. Once Mag is beaten, no more of her bandits wander the road, but wolves and pedlars still do.',
+        'The bridge is four hexes east of Wethercote by road. Staddon lies one hex farther on. A party in leather or no armour can reach the bridge in a day. Allow a night in camp if anyone wears chainmail or plate. A forced march can get the party to the bridge in a day but costs a day of rest afterwards. Each member needs food for each day out. The party needs a waterskin. Both towns sell food and waterskins.',
+        "Three of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. The detour over the fell in 0402 takes longer, and the party may lose its way.",
+        'The bandits stop carts at the bridge. Travellers on foot can wade the Crook upstream. The party can walk on to Staddon and back without setting foot on the bridge.',
+        'Use two tables for wandering monsters. Check once a day on the toll road (the Gibbet and bridge hexes). The chance of an encounter is 4-in-6. Elsewhere it depends on the terrain. Once Mag is beaten, her bandits leave the road. Wolves and pedlars still use it.',
       ),
     ),
     section(
       'aftermath',
       '',
-      "With the bridge open, the carts at Staddon cross within two days, and prices in Wethercote fall within the week. If Mag Corrie escapes, she turns up with a new band at another crossing by the spring. The clerk, if the party spares him, offers to keep the reeve's tolls honestly, and does, for a while.",
+      "With the bridge open, the carts at Staddon cross within two days, and prices in Wethercote fall within the week. If Mag Corrie escapes, she turns up with a new band at another crossing by the spring. If the party spares the clerk, he offers to keep the reeve's tolls honestly. He does, for a while.",
     ),
   ],
   roster: [
@@ -611,7 +611,7 @@ const payload = {
           referee_notes: prose(
             [
               'What every place on this level shares:',
-              'Light: the sky lights the gorge from dawn at seven to dusk at four. The party can arrive at any hour, and it needs its own light in the dark.',
+              'Light: daylight reaches the gorge from dawn at seven to dusk at four. The party can arrive at any hour and needs its own light from dusk to dawn.',
               'The roadway: cobbled, wide enough for one cart, and walled by a waist-high parapet.',
               'Doors: heavy oak. The east portcullis is down and locked.',
               'The river: fast and deep. If the party goes into it from the ledge, the whole party is swept downstream to the shingle beach.',
@@ -620,7 +620,7 @@ const payload = {
           ),
           wandering: { chance_in_six: 1, interval_turns: 2, table: deckTable },
           guidance:
-            'Play the bandits as lazy and greedy rather than cruel. The players should learn that the clerk is a hedge-wizard only when he casts. Mag is clever and proud. She will bargain for her life, and she will lie.',
+            'Play the bandits as lazy and greedy rather than cruel. Reveal that the clerk is a hedge-wizard only when he casts a spell. Mag is clever and proud. She lies when she bargains for her life.',
         }),
         pier.build({
           light: 'dark',
@@ -708,7 +708,7 @@ const payload = {
       narrative: narrative({
         fired: 'Three bandits attack from the heather at the Gibbet, with two wolves behind them.',
         journal:
-          'The heather below the Gibbet shakes, and three men come out of it at a run with weapons in their hands. A long way behind them, two wolves get up and follow.',
+          'The heather below the Gibbet shakes. Three men run out, weapons in hand. Far behind them, two wolves rise and follow.',
       }),
     },
     {
@@ -858,7 +858,7 @@ const payload = {
           reveal_when: null,
           narrative: narrative({
             progress:
-              'The east portcullis stands open. Take word to Reeve Pell in Wethercote once Mag Corrie is beaten.',
+              'The east portcullis stands open. Reeve Pell wants word in Wethercote once Mag Corrie is beaten.',
           }),
         },
         {
@@ -872,7 +872,7 @@ const payload = {
           hidden: false,
           reveal_when: null,
           narrative: narrative({
-            progress: 'The news is round the market before you have your packs off.',
+            progress: 'The news goes round the market before the party gets its packs off.',
           }),
         },
       ],
@@ -886,9 +886,9 @@ const payload = {
       wins_on: 'completion',
       narrative: narrative({
         offer:
-          'Reeve Odo Pell wants Crookback Bridge back. Follow the Kingsway past the Gibbet to the hex beyond it. Beat Mag Corrie, the captain of the bandits, raise the east portcullis so the carts can cross, and bring word home to Wethercote. The road there and back takes more than a day, so carry food and a waterskin.',
+          'Crookback Bridge lies on the Kingsway in the hex beyond the Gibbet. Reeve Odo Pell wants the bandit captain Mag Corrie beaten and the east portcullis raised so the carts can cross. He wants word brought home to Wethercote. The trip there and back takes more than a day. The party needs food and a waterskin.',
         completion:
-          "Reeve Pell pays you out of his own purse, and the Drover's Rest stays open all night. Two days later the first carts from Staddon come down the Kingsway with their bells ringing.",
+          "Reeve Pell pays the party out of his own purse. The Drover's Rest stays open all night. Two days later the first carts from Staddon come down the Kingsway with their bells ringing.",
       }),
     },
     {

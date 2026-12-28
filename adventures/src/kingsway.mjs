@@ -33,7 +33,7 @@ export const WETHERCOTE = {
   description_when: [
     {
       condition: bridgeOpen,
-      text: 'A market village of stone barns and sheep pens at the foot of the Kingsway. Crookback Bridge is open again, and wool for the lowlands is coming down out of the lofts.',
+      text: 'A market village of stone barns and sheep pens at the foot of the Kingsway. Crookback Bridge is open again. Wool for the lowlands comes down from the lofts.',
     },
     {
       condition: captain,
@@ -102,7 +102,7 @@ export const WETHERCOTE = {
     }),
   ],
   referee_notes: prose(
-    "Reeve Odo Pell runs Wethercote. Miller Aske, whose strongbox the bandits took, drinks every evening at the Drover's Rest and tells anyone who will listen.",
+    "Reeve Odo Pell runs Wethercote. The bandits took Miller Aske's strongbox. He drinks at the Drover's Rest every evening and tells his story to anyone who will listen.",
     'Two people here will go to the bridge for pay: Wilf Garth and Hester Lorne. Both answer the first time the party looks for retainers.',
     [
       'What the village knows:',
@@ -142,19 +142,19 @@ export const WETHERCOTE = {
 const STADDON = {
   name: 'Staddon',
   description:
-    'A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate, waiting for Crookback Bridge. People on foot wade the Crook above the bridge and come in wet to the waist.',
+    'A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand in the street behind the west gate. The carters wait for Crookback Bridge to reopen. People on foot wade the Crook above the bridge and come in wet to the waist.',
   description_when: [
     {
       condition: bridgeOpen,
-      text: 'A walled wool town where the Kingsway climbs away from the gorge. The west gate stands open, and carters are backing their teams into harness for the bridge.',
+      text: 'A walled wool town where the Kingsway climbs away from the gorge. The west gate stands open. Carters back their teams into harness for the bridge.',
     },
     {
       condition: captain,
-      text: 'A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The carters know that Mag Corrie is beaten, and they are waiting for the east portcullis to go up.',
+      text: 'A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The carters know Mag Corrie is beaten but still wait for the east portcullis to rise.',
     },
     {
       condition: portcullis,
-      text: 'A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The east portcullis is up, but the carters are waiting to hear that Mag Corrie is beaten.',
+      text: "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The east portcullis is up, but the carters still wait for word of Mag Corrie's defeat.",
     },
   ],
   services: [],
@@ -163,7 +163,7 @@ const STADDON = {
       kind: 'outfitter',
       name: "The carters' yard",
       description:
-        'Harness, rope, lamp oil, and food for the road, sold off the tail of a wagon by the woman who drives it.',
+        'A woman sells harness, rope, lamp oil, and food for the road from the tail of the wagon she drives.',
     },
     {
       kind: 'money_changer',
@@ -175,7 +175,7 @@ const STADDON = {
       kind: 'hiring_hall',
       name: 'The Fleece',
       description:
-        'An inn built against the town wall. Carters with no work sit on the benches along its front, and the landlord takes a coin to point one out.',
+        'An inn built against the town wall. Carters out of work sit on benches along the front. For a coin the landlord points one out.',
     },
   ],
   features: [
@@ -189,7 +189,7 @@ const STADDON = {
         label: 'Ask Jennet Crake about the bridge',
         narrative: {
           success:
-            '"There is an iron ladder in the roadway, by the toll tower," says Jennet Crake. "It goes down inside the middle pier. The old toll keeper let smugglers use the room at the bottom, for a share. They came and went by a ledge under the arch, and kept their goods behind a wall that isn\'t a wall."',
+            '"There\'s an iron ladder in the roadway by the toll tower," says Jennet Crake. "It leads down inside the middle pier. For a share, the old toll keeper let smugglers use the room at the bottom. They came and went by a ledge under the arch. They hid their goods behind a wall that isn\'t a wall."',
         },
       }),
     }),
@@ -197,7 +197,7 @@ const STADDON = {
   referee_notes: prose(
     'The wool merchants of the staple run Staddon. They want the bridge open as badly as Wethercote does, but they have offered no reward for it.',
     'Nobody here heals, and nobody buys gems or jewellery. The nearest shrine and the nearest buyer are in Wethercote.',
-    'Jennet Crake drove the Kingsway for forty years. She tells anyone who asks about the iron ladder, the room in the pier, and the false wall.',
+    "Jennet Crake drove the Kingsway for forty years. She describes the smugglers' route and hiding place to anyone who asks.",
   ),
   retainers: retainers({ applicants_dice: '1d4-1', search_fee_gp: 1 }),
 };
@@ -209,7 +209,7 @@ const MONSTERS = [
     display_name: 'fell sheep',
     display_name_plural: 'fell sheep',
     family_id: 'small_herd_animal',
-    player_intro: 'Shaggy grey sheep, loose on the hill, with a heavy-horned ram among them.',
+    player_intro: 'Shaggy grey sheep roam the hill with a heavy-horned ram among them.',
   }),
   named('normal_human', {
     id: 'fell_shepherd',
@@ -217,7 +217,7 @@ const MONSTERS = [
     display_name: 'shepherd',
     display_name_plural: 'shepherds',
     family_id: 'normal_human',
-    player_intro: 'Fell shepherds in sheepskins and nailed boots, with long crooks in their hands.',
+    player_intro: 'Fell shepherds in sheepskins and nailed boots carry long crooks.',
   }),
   named('trader', {
     id: 'pedlar',
@@ -225,7 +225,7 @@ const MONSTERS = [
     display_name: 'pedlar',
     display_name_plural: 'pedlars',
     family_id: 'trader',
-    player_intro: 'Pedlars in thick furs, bent under their packs, with hand axes in their belts.',
+    player_intro: 'Pedlars in thick furs stoop under their packs, hand axes tucked in their belts.',
   }),
 ];
 
@@ -250,9 +250,9 @@ export const KINGSWAY = {
         at: '0403',
         name: 'The Gibbet',
         description:
-          'An iron cage hangs from a tall post where the Kingsway starts to climb. The cage is empty. On both sides of the road the heather is deep enough to hide a man.',
+          'An empty iron cage hangs from a tall post where the Kingsway starts to climb. The heather on either side of the road is deep enough to hide a man.',
         referee_notes:
-          'The post stands on a rise and is in sight from two hexes away. To go round it, a party leaves the road in the hex before it and crosses 0402 to the north or 0404 to the south.',
+          'The post stands on a rise, visible from two hexes away. The party can leave the road in the hex before the Gibbet and pass through 0402 to the north or 0404 to the south.',
         landmark_range: 2,
       },
       {
@@ -265,7 +265,7 @@ export const KINGSWAY = {
         at: '0404',
         name: "Aske's Wood",
         description:
-          'Oak and holly on the slope below the road. The trees stand close together, and the ground under them is dry and bare.',
+          'Oak and holly grow close together on the slope below the road. The ground beneath them is dry and bare.',
       },
     ],
     zones: [
@@ -281,7 +281,7 @@ export const KINGSWAY = {
             // The band breaks up when its captain is beaten.
             [1, 3, "Mag Corrie's bandits", 'bandit', '1d4', { ...captain, negate: true }],
             [4, 4, 'Wolves', 'normal_wolf', '1d2'],
-            [5, 6, 'Pedlars on their way to the bridge', 'pedlar', '1d4'],
+            [5, 6, 'Pedlars bound for the bridge', 'pedlar', '1d4'],
           ],
           { dice: '1d6' },
         ),
