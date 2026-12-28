@@ -472,7 +472,8 @@ const areaEntered = (area_id) => ({
 
 const payload = {
   name: 'The Toll at Crookback Bridge',
-  author: 'Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2 and Claude Opus 5.6.',
+  author:
+    'Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2, Claude Opus 5.6, and Astra 6.3.',
   document_version: '1.1',
   description:
     'Bandits have taken the toll tower on Crookback Bridge, and they charge whatever they like to cross the gorge.',
@@ -503,7 +504,7 @@ const payload = {
       prose(
         'The bridge is four hexes east of Wethercote by road. Staddon lies one hex farther on. A party in leather or no armour can reach the bridge in a day. Allow a night in camp if anyone wears chainmail or plate. A forced march can get the party to the bridge in a day but costs a day of rest afterwards. Each member needs food for each day out. The party needs a waterskin. Both towns sell food and waterskins.',
         "Three of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. The detour over the fell in 0402 takes longer, and the party may lose its way.",
-        'The bandits stop carts at the bridge. Travellers on foot can wade the Crook upstream. The party can walk on to Staddon and back without setting foot on the bridge.',
+        'The bandits stop carts at the bridge. Travellers on foot cross by the narrow walk outside the parapet. The party can follow the Kingsway to Staddon without entering the toll gate.',
         'Use two tables for wandering monsters. Check once a day on the toll road (the Gibbet and bridge hexes). The chance of an encounter is 4-in-6. Elsewhere it depends on the terrain. Once Mag is beaten, her bandits leave the road. Wolves and pedlars still use it.',
       ),
     ),

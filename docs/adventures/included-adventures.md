@@ -1,7 +1,7 @@
 ---
 title: Included and custom adventures
 sidebar_label: Included and custom
-description: Choose among the three ready-to-play adventures, add your own from a file or from dice, upload one to a table, or offer one to everyone on a server.
+description: Choose among the four ready-to-play adventures, add your own from a file or from dice, upload one to a table, or offer one to everyone on a server.
 sidebar_position: 1
 ---
 
@@ -11,12 +11,13 @@ Choose an adventure on **Home** to [play with no referee](../playing/play-with-n
 
 ## Ready-to-play adventures
 
-The two samples come with bxvtt. The barrow comes with bxapi. Look for the badges in the lobby.
+The three samples come with bxvtt. The barrow comes with bxapi. Look for the badges in the lobby.
 
 | Title | Badge | Recommended party | Scope |
 | --- | --- | --- | --- |
 | **The Drowned Bell** | `Sample` | 3-6 characters of level 1 | Hollin Ferry and 3 dungeon levels (36 keyed areas, 3 quests, multi-session) |
 | **The Toll at Crookback Bridge** | `Sample` | 4-6 characters of levels 1-2 | A map with 2 towns and 2 dungeon levels (13 keyed areas, 2 quests, an estimated 2 to 4 days of travel) |
+| **The Second Ram** | `Sample` | 4-6 characters of levels 1-2 | The Kingsway and 1 dungeon level in Aske's Wood (11 keyed areas, 1 quest) |
 | **The Barrow of the Forgotten King** | `Built-in` | Not stated | Built-in barrow adventure bundled directly inside `bxapi` |
 
 If you write adventures, see the [sample scripts](authoring-and-checking.md#build-adventures-from-scripts) for examples of referee notes, factions, companions, traps and choices the players can make without a referee.
@@ -61,6 +62,22 @@ Wilf Garth, a carter who carries a lantern, and Hester Lorne, a first-level cler
 Play starts at 06:00. Dawn comes at 07:00 and dusk at 16:00 on the road and the Deck, the first level of the bridge. The Pier, the second level, has the undercroft and the smugglers' hole. It stays dark, so the party needs its own light there at any hour. An iron ladder joins the two levels, and so does a passage from the undercroft to the ledge under the bridge. The Deck's wandering monster table uses 2d6, and the Pier's uses 1d6.
 
 For the change at dawn and dusk, see [Day, night, and open sky](../playing/dungeon-exploration.md#day-night-and-open-sky). The authoring guide explains [how the Toll sets those hours](authoring-and-checking.md#day-night-and-open-sky).
+
+### The Second Ram
+
+The wool merchants of Staddon stamp their sacks with a brass ram that lost a horn a hundred years ago. Jennet Crake brings in six sacks of stolen wool. The ram on each seal has both horns. Bess Rudd, the weigher at the staple house, offers 25 gp a head for word that the press in Aske's Wood has sunk.
+
+The Second Ram shares the Kingsway with [The Toll at Crookback Bridge](#the-toll-at-crookback-bridge). You can play either adventure on its own.
+
+1. In Staddon, choose **Ask Jennet** and **Ask Bess**. Buy food and a waterskin at the carters' yard if you need them. Choose **Set out**.
+2. [March](../playing/wilderness-travel.md#march) northwest to Crookback Bridge, southwest to the Gibbet, then south into Aske's Wood. Only the last march leaves the road. The party can lose its way there. [Camp](../playing/wilderness-travel.md#camp) when the day's march ends.
+3. Choose **Enter the wool house**. On a phone, tap the name above the map for the entrance. Lamps light the wool stores at all hours. Read the orders in the wool hall before you open the pay chest.
+4. Lift the bar in the packer's office. Go east past the scales and pull the pin at the press. Leave by the loading bay.
+5. March north to the Gibbet, northeast to the bridge and southeast to Staddon. Choose **Enter town** to collect the reward and win.
+
+Two marches southwest from Staddon also lead to the wood. Neither follows a road. If you copy the marks in the office, you can cross open country without losing your way.
+
+A visit to Wethercote ends the expedition and earns the party experience for treasure. Wethercote has a temple and a treasure buyer. Bess pays only in Staddon.
 
 ### The Barrow of the Forgotten King
 

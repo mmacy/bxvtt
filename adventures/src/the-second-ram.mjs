@@ -48,7 +48,7 @@ const gone = (area) => keyedGroup(DUNGEON, 1, area, 'gone');
 level
   .open([2, 5], 'east')
   .open([4, 5], 'south')
-  .door([4, 7], 'south', { kind: 'secret' })
+  .door([4, 7], 'south')
   .open([5, 4], 'east')
   .door([8, 5], 'east', {
     requires: gate(unbarred, {
@@ -99,9 +99,9 @@ level
     id: 'office',
     name: "Packer's office",
     description:
-      "A slate desk stands under a row of hooks. Each hook has a carter's name above it and a twist of wool below. A draught stirs the wool on the south wall.",
+      "A slate desk stands under a row of hooks. Each hook has a carter's name above it and a twist of wool below. Someone has chalked SAMPLES on the south door.",
     referee_notes:
-      'A secret door behind the south hooks opens into the sample room. The marks on the board show how the thieves find their way off the road, even in a fog.',
+      'The south door opens into the sample room. The marks on the board show how the thieves find their way off the road, even in a fog.',
     features: [
       {
         id: 'chain',
@@ -160,7 +160,7 @@ level
     id: 'benches',
     name: 'Sorting benches',
     description:
-      'Three clubs the size of fence posts lie on a splintered bench. A piece of red wool hangs from the latch of the north door. Through a split board the party can see men in leather armour, swords across their knees.',
+      'One of the pine benches has split down the middle. A piece of red wool hangs from the latch of the north door. Through a split board the party can see men in leather armour, swords across their knees.',
     description_when: [
       {
         condition: gone('watch'),
@@ -224,7 +224,7 @@ level
     id: 'gong_room',
     name: 'Gong room',
     description:
-      "A red cord runs over a pulley in the roof. Sword cuts scar the west arch to the watch room. A broken shield hangs there. Rat tracks as big as a cat's run south through spilled flour to a gnawed sack.",
+      "A pulley hangs from a beam above the gong. Sword cuts scar the west arch to the watch room. A broken shield hangs there. Rat tracks as big as a cat's run south through spilled flour to a gnawed sack.",
     referee_notes:
       'The red cord runs to the lid of the pay chest. The ogres sleep in a hollow outside the vent above the gong.',
     features: [
@@ -233,7 +233,11 @@ level
         kind: 'custom',
         description:
           'A wooden hammer hangs by the cord against a bronze gong. A pad of wool lies on the floor beneath it. Tufts of the same wool stick to the hammer.',
-        description_when: [{ condition: muffled, text: 'The hammer rests against a thick pad of wool.' }],
+        description_when: [
+          { condition: sunk, text: 'The cord has snapped. Its frayed end dangles from the pulley.' },
+          { condition: paid, text: 'The cord hangs slack. The pay chest stands open.' },
+          { condition: muffled, text: 'The hammer rests against a thick pad of wool.' },
+        ],
         referee_notes: 'With the pad in place the hammer makes no sound when the party opens the chest.',
         use: featureUse({
           id: 'pad',
@@ -248,7 +252,7 @@ level
     id: 'press_room',
     name: 'Press room',
     description:
-      'An oak press stands over black water. A brass ram with two horns sits in its jaws. Huge footprints lead to a cleft in the wall.',
+      'An oak press and a pay chest stand side by side on planks over black water. A brass ram with two horns sits in its jaws. Huge footprints lead to a cleft in the wall.',
     description_when: [
       {
         condition: sunk,
@@ -290,9 +294,9 @@ level
     id: 'wash_house',
     name: 'Wash house',
     description:
-      "A skin of yellow grease covers the water in the tubs. A strip of sacking hangs on a drying frame. In tar on the back someone has drawn a box with a mill wheel on the lid, an arrow pointing up a ladder and the words CAPTAIN'S LOFT.",
+      "A skin of yellow grease covers the water in the tubs. Strips of sacking hang on a drying frame. Only a few stitches of blue thread remain where someone has picked out a carter's name.",
     referee_notes:
-      "The thieves wash the old marks out of the wool wrappers here. A bandit showed the others where Mag put Miller Aske's strongbox at Crookback Bridge.",
+      'The thieves wash the old marks out of the wool wrappers here. They miss the coloured threads in the seams.',
   });
 
 const used = (feature_id) => ({
@@ -334,13 +338,14 @@ const wandering = wanderingTable(
 
 const payload = {
   name: 'The Second Ram',
-  author: 'Produced by Slophaus Games, with the assistance of AI: GPT-6 and Claude Fable 5.2.',
+  author:
+    'Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2, Claude Opus 5.6, and Astra 6.3.',
   document_version: '1.0',
   description:
     'The brass ram at the staple house in Staddon lost a horn a hundred years ago. This week a carter brought in six sacks of stolen wool. The ram on every seal had both horns.',
   hooks: [
     "Bess Rudd weighs the wool in Staddon. She pays 25 gp a head for word that the false stamp in Aske's Wood is gone.",
-    'Jennet Crake followed the cart ruts to a wool house cut into the hill. From Staddon she goes southwest twice. From the Gibbet she goes due south.',
+    'Jennet Crake followed the cart ruts to a wool house cut into the hill. She takes the Kingsway to the Gibbet and turns south.',
     'A packer with a broken arm came to the Fleece last night. He said three ogres came running at the sound of a gong.',
   ],
   party: { min_level: 1, max_level: 2, min_size: 4, max_size: 6 },
@@ -357,7 +362,7 @@ const payload = {
       'approach',
       "Aske's Wood",
       prose(
-        'From Staddon march southwest twice. From Wethercote follow the road to the Gibbet and turn south. The party can lose its way off the road. Both towns sell food and waterskins. Wethercote has the nearest temple and treasure buyer.',
+        'From either town follow the Kingsway to the Gibbet and turn south. Two marches southwest from Staddon also reach the wood across open country. The party can lose its way off the road. Both towns sell food and waterskins. Wethercote has the nearest temple and treasure buyer.',
         'The track under the oaks leads down to the loading bay. The thieves have cut marks on trees and piled stones at forks all over the Kingsway.',
       ),
     ),
@@ -385,7 +390,7 @@ const payload = {
     npc(
       'jennet',
       'Jennet Crake',
-      'The old carter knows the track to the wool house. She brought the six sacks to Bess and can still pick out the cart by a broken spoke.',
+      'The old carter knows the way to the wool house. She brought the six sacks to Bess and can still pick out the cart by a broken spoke.',
     ),
     faction(
       'packers',
@@ -404,20 +409,34 @@ const payload = {
   town: {
     ...STADDON,
     features: [
-      ...STADDON.features,
+      feature({
+        id: 'jennet_crake',
+        kind: 'custom',
+        description: 'Jennet Crake sits outside the Fleece with a sack of wool between her knees.',
+        referee_notes: 'Jennet brought the six sacks to Bess. She found the cart ruts under the oaks.',
+        use: featureUse({
+          id: 'ask_wool',
+          label: 'Ask Jennet',
+          narrative: {
+            success:
+              '"I know that blue thread. I sewed it in myself," says Jennet Crake. "I followed the ruts through Aske\'s Wood to a wool house in the hill. The packer at the Fleece says three ogres came running when the gong rang."',
+          },
+        }),
+      }),
       feature({
         id: 'bess',
         kind: 'custom',
         description:
           'Bess Rudd wears six lead seals on a string round her neck. She stands by the scales in the staple house.',
-        referee_notes:
-          'She has seen the loading bay from the track and knows the layout from the injured packer.',
+        description_when: [{ condition: sunk, text: 'Bess Rudd weighs a fresh sack of wool at the scales.' }],
+        referee_notes: 'The injured packer drew Bess a plan of the press.',
         use: featureUse({
           id: 'ask',
           label: 'Ask Bess',
+          shown_when: [unless(sunk)],
           narrative: {
             success:
-              '"Take the southwest track twice from Staddon. The packer showed me where the chain runs, from the office to the press door. The press stands on boards over a shaft. One iron pin holds the lot up."',
+              '"Follow the Kingsway to the Gibbet," says Bess Rudd. "Turn south there for the wood. The packer showed me how the chain runs from the office to the press door. The press stands on boards over a shaft. One iron pin holds the lot up."',
           },
         }),
       }),
@@ -427,7 +446,11 @@ const payload = {
   placement: {
     town: 'staddon',
     dungeons: { [DUNGEON]: { at: '0404', charted: false } },
-    flags: { 'bridge.captain': 'bridge.captain', 'ram.marks': 'ram.marks' },
+    flags: {
+      'bridge.captain': 'bridge.captain',
+      'bridge.portcullis': 'bridge.portcullis',
+      'ram.marks': 'ram.marks',
+    },
     guided_when: [marks],
   },
   dungeons: [
@@ -536,7 +559,7 @@ const payload = {
     trigger('press_falls', 'The false stamp sinks', used('pin'), [setFlag(sunk)], {
       fired: 'The press and chest fall into the shaft.',
       journal:
-        'The pin slides out. The planks tip and the press goes down with the chest. The brass horns catch the lamplight once under the water.',
+        'The pin slides out. The cord snaps as the planks tip and the press goes down with the chest. The brass horns catch the lamplight once under the water.',
       guidance: 'The shaft is too deep to see the bottom.',
     }),
   ],
@@ -577,7 +600,7 @@ const payload = {
       wins_on: 'completion',
       narrative: narrative({
         offer:
-          "Bess Rudd pays 25 gp a head to sink the press that stamps stolen wool in Aske's Wood. From Staddon go southwest twice. From the Gibbet go south. Lift the bar in the office and pull the pin at the press. Bring word back to Staddon. Take food and a waterskin.",
+          "Bess Rudd pays 25 gp a head to sink the press that stamps stolen wool in Aske's Wood. Follow the Kingsway to the Gibbet and turn south. The party can lose its way off the road. Lift the bar in the office and pull the pin at the press. Bring word back to Staddon. Take food and a waterskin.",
         completion:
           'Bess counts out the gold. She melts the six false seals in a ladle, pours the lead round the cord of a fresh sack and stamps it with the one-horned ram. The merchants start bidding.',
         guidance: 'The carters crowd round the scales.',

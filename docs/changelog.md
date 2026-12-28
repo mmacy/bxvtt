@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **[The Second Ram](playing/included-adventures.md) (adventures).** A party of 4 to 6 characters of levels 1 to 2 sets out from Staddon to find a false wool stamp in Aske's Wood. The adventure shares the Kingsway with The Toll at Crookback Bridge. You can play either one without a referee.
+- **[The Second Ram](adventures/included-adventures.md#the-second-ram) (adventures).** A party of 4 to 6 characters of levels 1 to 2 sets out from Staddon to find a false wool stamp in Aske's Wood. The adventure shares the Kingsway with The Toll at Crookback Bridge. You can play either one without a referee.
 - **Campaigns with a referee (switched off).** The referee can take the party on to another adventure, show adventures to the players and assign seats in the lobby. **Return to lobby** saves the visit and brings back the roster. **New party** ends the campaign and keeps the saves. The story marks where each visit begins.
 - **Later adventures (switched off).** With the campaign screens on, you can leave an adventure and choose the next one later. Everyone present can vote to resume an adventure, carry on with characters who waited in town or undo a visit the game can't load or close. A save from an earlier visit starts a separate game.
 - **Going on with the party (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`).** The campaign screens stay switched off. With them on, a table with no referee can choose another adventure after a win or during play. Everyone present sees what the party gives up and decides whether to go on. The party can read the journal of its previous adventure.

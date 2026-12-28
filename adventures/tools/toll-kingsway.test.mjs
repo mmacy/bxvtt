@@ -665,6 +665,29 @@ async function returnToStaddon(game) {
 describe('The Second Ram with four first-level characters and no referee', () => {
   const start = { document: RAM, seed: 2, hitPoints: 0 };
 
+  it('follows the carters to the sample room without searching', async () => {
+    await play(async (game) => {
+      const ask = async (label) => {
+        const person = game.view.town_features.find((f) => f.uses.some((u) => u.label === label));
+        const { events } = await game.send({
+          command_type: 'use_feature',
+          feature_id: person.id,
+          use_id: person.uses[0].id,
+        });
+        return events.find((event) => event.event_type === 'feature_used').narrative;
+      };
+      expect(await ask('Ask Jennet')).toMatch(/Jennet Crake.*Aske's Wood.*ogres.*gong/);
+      expect(await ask('Ask Bess')).toMatch(/Gibbet.*Bess Rudd.*south/);
+      await office(game, ['northwest', 'southwest', 'south']);
+      await game.walk('south');
+      await game.throughDoor('south');
+      const partyGold = () => purse(game.view).reduce((total, gp) => total + gp, 0);
+      const before = partyGold();
+      await game.send({ command_type: 'take_treasure', feature_id: game.view.features_here[0] });
+      expect(partyGold()).toBe(before + 60);
+    }, start);
+  });
+
   it('wins from Staddon without opening the chest and takes the waymarks to the Toll', async () => {
     await play(async (game, { branch }) => {
       expect(game.view.town_name).toBe('Staddon');
@@ -682,6 +705,7 @@ describe('The Second Ram with four first-level characters and no referee', () =>
       expect(detour.mode).toBe('town');
       expect(detour.objective('tell_bess').state).toBe('incomplete');
       await returnToStaddon(game);
+      expect(game.view.town_features.map((f) => f.description).join(' ')).not.toContain('six lead seals');
 
       await goOn(game, TOLL, 1, async (toll) => {
         expect(toll.view.town_name).toBe('Staddon');
@@ -711,6 +735,9 @@ describe('The Second Ram with four first-level characters and no referee', () =>
       expect(taken.events.some((event) => event.event_type === 'item_acquired')).toBe(true);
       expect(game.mode).toBe('exploring');
       await sinkPress(game);
+      const gong = game.view.explored[0].features.find((f) => f.area_id === 'gong_room');
+      expect(gong.uses).toEqual([]);
+      expect(gong.description).toMatch(/cord has snapped/);
       await returnToStaddon(game);
     }, start);
   });
@@ -735,6 +762,7 @@ describe('The Second Ram with four first-level characters and no referee', () =>
           expect(purse(ram.view)[0]).toBe(before[0] + 160);
           await sinkPress(ram);
           await returnToStaddon(ram);
+          expect(ram.view.town_description).toMatch(/gate stands open/);
         });
       },
       { seed: 1, hitPoints: 0 },

@@ -8,7 +8,10 @@ import { adventureFile } from './support/adventure';
 import { expect, test } from './support/fixtures';
 
 const BELL = 'The Drowned Bell';
-const CREDIT = 'Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2 and Claude Opus 5.6.';
+const KINGSWAY_CREDIT =
+  'Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2, Claude Opus 5.6, and Astra 6.3.';
+const BELL_CREDIT =
+  'Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2 and Claude Opus 5.6.';
 const PHONE = { width: 390, height: 844 };
 
 /** The card of an adventure on the home page. */
@@ -36,8 +39,11 @@ for (const [where, viewport] of [
     const { page } = visitor;
 
     await page.goto('/');
+    for (const title of ['The Second Ram', 'The Toll at Crookback Bridge']) {
+      await expect(card(page, title).getByText(KINGSWAY_CREDIT, { exact: true })).toBeVisible();
+    }
     const bell = card(page, BELL);
-    const credit = bell.getByText(CREDIT, { exact: true });
+    const credit = bell.getByText(BELL_CREDIT, { exact: true });
     await expect(credit).toBeVisible();
     await expect(bell.getByText('A medium adventure', { exact: true })).toBeVisible();
     // The card shows all of the credit, with none of it cut off.
@@ -45,7 +51,7 @@ for (const [where, viewport] of [
 
     await page.getByRole('link', { name: BELL, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: BELL })).toBeVisible();
-    await expect(page.getByText(CREDIT, { exact: true })).toHaveCount(1);
+    await expect(page.getByText(BELL_CREDIT, { exact: true })).toHaveCount(1);
     await expect(page.getByText('A medium adventure', { exact: true })).toHaveCount(1);
     await expect(about(page).getByRole('term')).toHaveText(['Version']);
     await expect(about(page).getByRole('definition')).toHaveText(['1.0']);
@@ -64,7 +70,7 @@ for (const [where, viewport] of [
       adventure_id: 'sample:the-drowned-bell',
     });
     await page.goto(`/join/${game.invite_code}`);
-    await expect(page.getByText(CREDIT, { exact: true })).toHaveCount(1);
+    await expect(page.getByText(BELL_CREDIT, { exact: true })).toHaveCount(1);
     await expect(page.getByText('A medium adventure', { exact: true })).toHaveCount(1);
     await expect(about(page).getByRole('term')).toHaveText(['Version']);
     await expect(page.getByText(/written by/i)).toHaveCount(0);

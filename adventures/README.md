@@ -6,7 +6,7 @@ Each `*.json` file in `adventures/` is an `osrlib` schema v7 adventure document 
 | --- | --- | --- | --- |
 | **The Drowned Bell** | `the-drowned-bell.json` | 3-6 characters of level 1 | Hollin Ferry and 3 dungeon levels, 36 keyed areas, 3 quests |
 | **The Toll at Crookback Bridge** | `the-toll-bridge.json` | 4-6 characters of levels 1-2 | A map with 2 towns, 2 dungeon levels, 13 keyed areas, 2 quests |
-| **[The Second Ram](../docs/playing/included-adventures.md)** | `the-second-ram.json` | 4-6 characters of levels 1-2 | Staddon and Aske's Wood on the Kingsway, 11 keyed areas, 1 quest |
+| **[The Second Ram](../docs/adventures/included-adventures.md#the-second-ram)** | `the-second-ram.json` | 4-6 characters of levels 1-2 | Staddon and Aske's Wood on the Kingsway, 11 keyed areas, 1 quest |
 
 ## Rebuild from source scripts
 

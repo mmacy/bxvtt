@@ -4,12 +4,12 @@
   "engine_version": "4.1.0",
   "payload": {
     "name": "The Second Ram",
-    "author": "Produced by Slophaus Games, with the assistance of AI: GPT-6 and Claude Fable 5.2.",
+    "author": "Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2, Claude Opus 5.6, and Astra 6.3.",
     "document_version": "1.0",
     "description": "The brass ram at the staple house in Staddon lost a horn a hundred years ago. This week a carter brought in six sacks of stolen wool. The ram on every seal had both horns.",
     "hooks": [
       "Bess Rudd weighs the wool in Staddon. She pays 25 gp a head for word that the false stamp in Aske's Wood is gone.",
-      "Jennet Crake followed the cart ruts to a wool house cut into the hill. From Staddon she goes southwest twice. From the Gibbet she goes due south.",
+      "Jennet Crake followed the cart ruts to a wool house cut into the hill. She takes the Kingsway to the Gibbet and turns south.",
       "A packer with a broken arm came to the Fleece last night. He said three ogres came running at the sound of a gong."
     ],
     "party": {
@@ -27,7 +27,7 @@
       {
         "kind": "approach",
         "title": "Aske's Wood",
-        "text": "From Staddon march southwest twice. From Wethercote follow the road to the Gibbet and turn south. The party can lose its way off the road. Both towns sell food and waterskins. Wethercote has the nearest temple and treasure buyer.\n\nThe track under the oaks leads down to the loading bay. The thieves have cut marks on trees and piled stones at forks all over the Kingsway."
+        "text": "From either town follow the Kingsway to the Gibbet and turn south. Two marches southwest from Staddon also reach the wood across open country. The party can lose its way off the road. Both towns sell food and waterskins. Wethercote has the nearest temple and treasure buyer.\n\nThe track under the oaks leads down to the loading bay. The thieves have cut marks on trees and piled stones at forks all over the Kingsway."
       },
       {
         "kind": "running",
@@ -51,7 +51,7 @@
         "id": "jennet",
         "name": "Jennet Crake",
         "kind": "npc",
-        "referee_notes": "The old carter knows the track to the wool house. She brought the six sacks to Bess and can still pick out the cart by a broken spoke."
+        "referee_notes": "The old carter knows the way to the wool house. She brought the six sacks to Bess and can still pick out the cart by a broken spoke."
       },
       {
         "id": "packers",
@@ -71,7 +71,7 @@
     "dusk_hour": 16,
     "town": {
       "name": "Staddon",
-      "description": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand in the street behind the west gate. The carters wait for Crookback Bridge to reopen. People on foot wade the Crook above the bridge and come in wet to the waist.",
+      "description": "A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie holds the toll tower at Crookback Bridge. The east portcullis bars the carts. People on foot cross by the narrow walk outside the parapet.",
       "description_when": [
         {
           "condition": {
@@ -100,7 +100,7 @@
             "key": "bridge.captain",
             "value": "beaten"
           },
-          "text": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The carters know Mag Corrie is beaten but still wait for the east portcullis to rise."
+          "text": "A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie has lost Crookback Bridge. The east portcullis still bars the carts. People on foot cross by the narrow walk outside the parapet."
         },
         {
           "condition": {
@@ -108,7 +108,7 @@
             "key": "bridge.portcullis",
             "value": "raised"
           },
-          "text": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The east portcullis is up, but the carters still wait for word of Mag Corrie's defeat."
+          "text": "A walled wool town where the Kingsway climbs away from the gorge. The east portcullis is up at Crookback Bridge. People cross on foot, but the carters refuse to go while Mag Corrie holds the tower."
         }
       ],
       "services": [],
@@ -133,8 +133,8 @@
         {
           "id": "jennet_crake",
           "kind": "custom",
-          "description": "Jennet Crake, an old carter, sits on the shaft of her cart outside the Fleece and watches the west gate.",
-          "referee_notes": "",
+          "description": "Jennet Crake sits outside the Fleece with a sack of wool between her knees.",
+          "referee_notes": "Jennet brought the six sacks to Bess. She found the cart ruts under the oaks.",
           "cell": null,
           "item_ids": [],
           "magic_item_ids": [],
@@ -148,12 +148,12 @@
           "valuables": [],
           "trap": null,
           "use": {
-            "id": "ask_bridge",
-            "label": "Ask Jennet Crake about the bridge",
+            "id": "ask_wool",
+            "label": "Ask Jennet",
             "turns": 0,
             "narrative": {
               "refusal": "",
-              "success": "\"There's an iron ladder in the roadway by the toll tower,\" says Jennet Crake. \"It leads down inside the middle pier. For a share, the old toll keeper let smugglers use the room at the bottom. They came and went by a ledge under the arch. They hid their goods behind what looked like a wall.\"",
+              "success": "\"I know that blue thread. I sewed it in myself,\" says Jennet Crake. \"I followed the ruts through Aske's Wood to a wool house in the hill. The packer at the Fleece says three ogres came running when the gong rang.\"",
               "fired": "",
               "offer": "",
               "progress": "",
@@ -169,7 +169,7 @@
           "id": "bess",
           "kind": "custom",
           "description": "Bess Rudd wears six lead seals on a string round her neck. She stands by the scales in the staple house.",
-          "referee_notes": "She has seen the loading bay from the track and knows the layout from the injured packer.",
+          "referee_notes": "The injured packer drew Bess a plan of the press.",
           "cell": null,
           "item_ids": [],
           "magic_item_ids": [],
@@ -186,9 +186,17 @@
             "id": "ask",
             "label": "Ask Bess",
             "turns": 0,
+            "shown_when": [
+              {
+                "condition_type": "flag_equals",
+                "key": "ram.press",
+                "value": "sunk",
+                "negate": true
+              }
+            ],
             "narrative": {
               "refusal": "",
-              "success": "\"Take the southwest track twice from Staddon. The packer showed me where the chain runs, from the office to the press door. The press stands on boards over a shaft. One iron pin holds the lot up.\"",
+              "success": "\"Follow the Kingsway to the Gibbet,\" says Bess Rudd. \"Turn south there for the wood. The packer showed me how the chain runs from the office to the press door. The press stands on boards over a shaft. One iron pin holds the lot up.\"",
               "fired": "",
               "offer": "",
               "progress": "",
@@ -198,7 +206,17 @@
               "guidance": "",
               "speaker": ""
             }
-          }
+          },
+          "description_when": [
+            {
+              "condition": {
+                "condition_type": "flag_equals",
+                "key": "ram.press",
+                "value": "sunk"
+              },
+              "text": "Bess Rudd weighs a fresh sack of wool at the scales."
+            }
+          ]
         }
       ],
       "referee_notes": "The wool merchants of the staple run Staddon. They want the bridge open as badly as Wethercote does, but they have offered no reward for it.\n\nNobody here heals, and nobody buys gems or jewellery. The nearest shrine and the nearest buyer are in Wethercote.\n\nJennet Crake drove the Kingsway for forty years. She describes the smugglers' route and hiding place to anyone who asks.",
@@ -660,7 +678,7 @@
           "at": "0603",
           "town": {
             "name": "Staddon",
-            "description": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand in the street behind the west gate. The carters wait for Crookback Bridge to reopen. People on foot wade the Crook above the bridge and come in wet to the waist.",
+            "description": "A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie holds the toll tower at Crookback Bridge. The east portcullis bars the carts. People on foot cross by the narrow walk outside the parapet.",
             "description_when": [
               {
                 "condition": {
@@ -689,7 +707,7 @@
                   "key": "bridge.captain",
                   "value": "beaten"
                 },
-                "text": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The carters know Mag Corrie is beaten but still wait for the east portcullis to rise."
+                "text": "A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie has lost Crookback Bridge. The east portcullis still bars the carts. People on foot cross by the narrow walk outside the parapet."
               },
               {
                 "condition": {
@@ -697,7 +715,7 @@
                   "key": "bridge.portcullis",
                   "value": "raised"
                 },
-                "text": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The east portcullis is up, but the carters still wait for word of Mag Corrie's defeat."
+                "text": "A walled wool town where the Kingsway climbs away from the gorge. The east portcullis is up at Crookback Bridge. People cross on foot, but the carters refuse to go while Mag Corrie holds the tower."
               }
             ],
             "services": [],
@@ -1128,6 +1146,7 @@
       },
       "flags": {
         "bridge.captain": "bridge.captain",
+        "bridge.portcullis": "bridge.portcullis",
         "ram.marks": "ram.marks"
       },
       "guided_when": [
@@ -1518,7 +1537,7 @@
               "4,8:north": {
                 "kind": "door",
                 "door": {
-                  "kind": "secret",
+                  "kind": "normal",
                   "stuck": false,
                   "locked": false,
                   "starts_open": false,
@@ -1694,8 +1713,8 @@
               {
                 "id": "office",
                 "name": "Packer's office",
-                "description": "A slate desk stands under a row of hooks. Each hook has a carter's name above it and a twist of wool below. A draught stirs the wool on the south wall.",
-                "referee_notes": "A secret door behind the south hooks opens into the sample room. The marks on the board show how the thieves find their way off the road, even in a fog.",
+                "description": "A slate desk stands under a row of hooks. Each hook has a carter's name above it and a twist of wool below. Someone has chalked SAMPLES on the south door.",
+                "referee_notes": "The south door opens into the sample room. The marks on the board show how the thieves find their way off the road, even in a fog.",
                 "cells": [
                   [
                     3,
@@ -1931,7 +1950,7 @@
               {
                 "id": "benches",
                 "name": "Sorting benches",
-                "description": "Three clubs the size of fence posts lie on a splintered bench. A piece of red wool hangs from the latch of the north door. Through a split board the party can see men in leather armour, swords across their knees.",
+                "description": "One of the pine benches has split down the middle. A piece of red wool hangs from the latch of the north door. Through a split board the party can see men in leather armour, swords across their knees.",
                 "referee_notes": "The watch room is north. The men guard the way to the gong. The party can back out south to the hall.",
                 "cells": [
                   [
@@ -2143,7 +2162,7 @@
               {
                 "id": "gong_room",
                 "name": "Gong room",
-                "description": "A red cord runs over a pulley in the roof. Sword cuts scar the west arch to the watch room. A broken shield hangs there. Rat tracks as big as a cat's run south through spilled flour to a gnawed sack.",
+                "description": "A pulley hangs from a beam above the gong. Sword cuts scar the west arch to the watch room. A broken shield hangs there. Rat tracks as big as a cat's run south through spilled flour to a gnawed sack.",
                 "referee_notes": "The red cord runs to the lid of the pay chest. The ogres sleep in a hollow outside the vent above the gong.",
                 "cells": [
                   [
@@ -2231,6 +2250,22 @@
                       {
                         "condition": {
                           "condition_type": "flag_equals",
+                          "key": "ram.press",
+                          "value": "sunk"
+                        },
+                        "text": "The cord has snapped. Its frayed end dangles from the pulley."
+                      },
+                      {
+                        "condition": {
+                          "condition_type": "flag_equals",
+                          "key": "ram.chest",
+                          "value": "empty"
+                        },
+                        "text": "The cord hangs slack. The pay chest stands open."
+                      },
+                      {
+                        "condition": {
+                          "condition_type": "flag_equals",
                           "key": "ram.gong",
                           "value": "muffled"
                         },
@@ -2245,7 +2280,7 @@
               {
                 "id": "press_room",
                 "name": "Press room",
-                "description": "An oak press stands over black water. A brass ram with two horns sits in its jaws. Huge footprints lead to a cleft in the wall.",
+                "description": "An oak press and a pay chest stand side by side on planks over black water. A brass ram with two horns sits in its jaws. Huge footprints lead to a cleft in the wall.",
                 "referee_notes": "The chest and the press stand on the same shelf. The pin releases the shelf. A cord on the lid pulls the hammer against the gong. The party can leave by the west door without touching either.",
                 "cells": [
                   [
@@ -2434,8 +2469,8 @@
               {
                 "id": "wash_house",
                 "name": "Wash house",
-                "description": "A skin of yellow grease covers the water in the tubs. A strip of sacking hangs on a drying frame. In tar on the back someone has drawn a box with a mill wheel on the lid, an arrow pointing up a ladder and the words CAPTAIN'S LOFT.",
-                "referee_notes": "The thieves wash the old marks out of the wool wrappers here. A bandit showed the others where Mag put Miller Aske's strongbox at Crookback Bridge.",
+                "description": "A skin of yellow grease covers the water in the tubs. Strips of sacking hang on a drying frame. Only a few stitches of blue thread remain where someone has picked out a carter's name.",
+                "referee_notes": "The thieves wash the old marks out of the wool wrappers here. They miss the coloured threads in the seams.",
                 "cells": [
                   [
                     9,
@@ -2802,7 +2837,7 @@
           "progress": "",
           "completion": "",
           "failure": "",
-          "journal": "The pin slides out. The planks tip and the press goes down with the chest. The brass horns catch the lamplight once under the water.",
+          "journal": "The pin slides out. The cord snaps as the planks tip and the press goes down with the chest. The brass horns catch the lamplight once under the water.",
           "guidance": "The shaft is too deep to see the bottom.",
           "speaker": ""
         }
@@ -2924,7 +2959,7 @@
           "refusal": "",
           "success": "",
           "fired": "",
-          "offer": "Bess Rudd pays 25 gp a head to sink the press that stamps stolen wool in Aske's Wood. From Staddon go southwest twice. From the Gibbet go south. Lift the bar in the office and pull the pin at the press. Bring word back to Staddon. Take food and a waterskin.",
+          "offer": "Bess Rudd pays 25 gp a head to sink the press that stamps stolen wool in Aske's Wood. Follow the Kingsway to the Gibbet and turn south. The party can lose its way off the road. Lift the bar in the office and pull the pin at the press. Bring word back to Staddon. Take food and a waterskin.",
           "progress": "",
           "completion": "Bess counts out the gold. She melts the six false seals in a ladle, pours the lead round the cord of a fresh sack and stamps it with the one-horned ram. The merchants start bidding.",
           "failure": "",
