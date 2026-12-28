@@ -562,7 +562,8 @@ export function saidElsewhere(event: GameEvent | LooseEvent, entry: Entry): bool
     case 'offer_answered':
       return typed.code === 'town.hiring.offer_accepted';
     case 'member_added':
-      return typed.kind === 'retainer';
+      // A retainer who comes back to the party isn't hired again.
+      return typed.kind === 'retainer' && !typed.returned;
     case 'retainers_settled':
       return typed.character_ids.length === 0;
     case 'xp_awarded':

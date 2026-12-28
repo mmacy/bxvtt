@@ -415,7 +415,7 @@ test.describe('first run and lobby', () => {
     await expect(refused.getByText('broken.json has problems.')).toBeVisible();
     await expect(refused.getByRole('list', { name: 'Problems' }).getByRole('listitem')).toHaveText([
       'Town: Field required',
-      'Dungeon “The mill” > Levels: Field required',
+      'The mill, levels: Field required',
     ]);
     await expect(refused.getByRole('button', { name: 'Full message' })).toHaveAttribute(
       'aria-expanded',
