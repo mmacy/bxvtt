@@ -3,6 +3,7 @@ import {
   canSendCommand,
   formatShortcut,
   noCharacterReason,
+  somethingInFront,
   useAction,
   useAlone,
   useFeed,
@@ -29,7 +30,6 @@ import {
   type IconName,
   type MenuEntry,
 } from '@/ui';
-import { somethingInFront } from './front';
 import { useDirection } from './direction';
 import { FORCED_REASON, MARCH_REASON } from './MarchLine';
 import { lastHeading, orderText } from './march';

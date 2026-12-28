@@ -157,6 +157,7 @@ export {
   ShortcutLayer,
   formatShortcut,
   matchesShortcut,
+  somethingInFront,
   useAction,
   useRegisteredShortcuts,
   useShortcut,

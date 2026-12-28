@@ -77,6 +77,28 @@ describe('the map in a page', () => {
     expect(onChoose).toHaveBeenCalledExactlyOnceWith('northeast');
   });
 
+  it('zooms out with the minus key alone', async () => {
+    const { map, user } = show(TRAVEL.barrow);
+    /** The size of the party's disc in the last frame, which grows and shrinks with the hexes. */
+    const disc = () => {
+      const { drawn } = canvas.context();
+      return Number(drawn.filter(({ method }) => method === 'arc').at(-1)?.args[2]);
+    };
+    const settled = async () => {
+      await new Promise((done) => setTimeout(done, 400));
+      return disc();
+    };
+    act(() => map.focus());
+    const whole = await settled();
+    await user.keyboard('+');
+    const close = await settled();
+    expect(close).toBeGreaterThan(whole);
+    fireEvent.keyDown(map, { key: '_', shiftKey: true });
+    expect(await settled()).toBe(close);
+    await user.keyboard('-');
+    expect(await settled()).toBeLessThan(close);
+  });
+
   it("reads the party's hex on focus, and then the hex of each arrow", async () => {
     const { map, user, heard } = show(TRAVEL.barrow);
     act(() => map.focus());

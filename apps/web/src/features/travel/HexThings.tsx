@@ -1,6 +1,7 @@
 import { encounterAudience, capitalizeFirst } from '@bxvtt/shared/text';
 import { useId } from 'react';
 import {
+  somethingInFront,
   useAction,
   useCanSend,
   useCombatStage,
@@ -17,7 +18,6 @@ import { PileRow, Row } from '@/features/explore/SceneThings';
 import { useFocusFallsToMap } from '@/features/explore/mapFocus';
 import { useExploreSend } from '@/features/explore/useExploreSend';
 import { Button, SectionLabel } from '@/ui';
-import { somethingInFront } from './front';
 import { useOrderRefusal } from './orders';
 import { hexEyebrow, hexPlace, type HexPlace } from './place';
 import styles from './travel.module.css';

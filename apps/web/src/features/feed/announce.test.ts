@@ -82,22 +82,26 @@ describe('announcing a march', () => {
     command_type: 'travel',
   });
 
-  it('leaves the hex to the map, and reads the march where no map shows', () => {
-    expect(announcementFor(march(), options) ?? '').not.toMatch(/hex|swamp/i);
-    expect(announcementFor(march(), { ...options, mapShown: false })).not.toBeNull();
+  it.each([true, false])('leaves the hex to the stage, with the map beside the feed: %s', (mapShown) => {
+    expect(announcementFor(march(), { ...options, mapShown }) ?? '').not.toMatch(/hex|swamp/i);
   });
 
-  it('leaves a corrected map to the map', () => {
-    const found = {
-      event_type: 'bearings_found',
-      code: 'travel.bearings.found',
-      visibility: 'player',
-      reason: 'chart',
-      at: '0503',
-      reckoned: '0702',
-    };
-    expect(announcementFor(march([found]), options) ?? '').not.toMatch(/corrects/);
-  });
+  it.each([true, false])(
+    'leaves a corrected map to the stage, with the map beside the feed: %s',
+    (mapShown) => {
+      const found = {
+        event_type: 'bearings_found',
+        code: 'travel.bearings.found',
+        visibility: 'player',
+        reason: 'chart',
+        at: '0503',
+        reckoned: '0702',
+      };
+      expect(announcementFor(march([found]), { ...options, mapShown }) ?? '').not.toMatch(
+        /corrects|bearings/,
+      );
+    },
+  );
 });
 
 describe('announcing arrivals', () => {

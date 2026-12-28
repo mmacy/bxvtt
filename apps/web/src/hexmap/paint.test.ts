@@ -4,8 +4,8 @@ import { addressesOf, addressOf, APOTHEM, centreOf, columnAndRow, type HexDirect
 import { largeMap, marsh } from './harness/charts';
 import { keepsToHex, overlap } from './labels';
 import { paintChart, type HexScene } from './paint';
-import { TERRAIN_SIGN } from './signs';
-import { recordingContext, TRAVEL, type Drawn } from './testSupport';
+import { SIGN_REACH, TERRAIN_SIGN } from './signs';
+import { extentOf, recordingContext, TRAVEL, type Drawn } from './testSupport';
 import type { Box } from './types';
 import { chartColours } from './theme';
 import { fitSheet } from './view';
@@ -78,6 +78,19 @@ const numbersOf = (drawn: readonly Drawn[]) =>
     const [text, x, y] = args;
     return method === 'fillText' && /^\d{4}$/.test(String(text)) ? [[String(text), x, y] as const] : [];
   });
+
+/** The box of the ink of every terrain's sign, from where the sign is drawn and the path that it's drawn with. */
+function signBoxes(drawn: readonly Drawn[]): Box[] {
+  const terrains = new Set(Object.values(TERRAIN_SIGN));
+  let [x, y, size] = [0, 0, 1];
+  return drawn.flatMap(({ method, args }) => {
+    if (method === 'translate') [x, y] = args as [number, number];
+    if (method === 'scale') size = Number(args[0]);
+    if (method !== 'stroke' || !(args[0] instanceof FakePath) || !terrains.has(args[0].d)) return [];
+    const [left, top, right, bottom] = extentOf(args[0].d);
+    return [[x + left * size, y + top * size, x + right * size, y + bottom * size]];
+  });
+}
 
 /** Every straight line of two points, with its colour. */
 function linesOf(drawn: readonly Drawn[]) {
@@ -211,6 +224,7 @@ describe('the sheet', () => {
       (zoom) => {
         const { x, y } = centreOf(travel.at);
         const { drawn, placed, centre } = draw(travel, [1400, 1400], {}, { x, y, zoom });
+        const signs = signBoxes(drawn);
         const numbers = numberBoxes(drawn, zoom);
         expect(numbers.length > 0).toBe(zoom >= 56);
         // The party stands on the name of a small hex.
@@ -218,24 +232,88 @@ describe('the sheet', () => {
         for (const { label, box } of placed) {
           expect(keepsToHex(box, centre(label.at), zoom), label.text).toBe(true);
           expect(numbers.filter((number) => overlap(box, number))).toEqual([]);
-          // A sign reaches no more than a quarter of a hex from the middle of its own.
-          for (const hex of travel.chart.hexes) {
-            if (hex.at === label.at) continue;
-            const middle = centre(hex.at);
-            const sign: Box = [
-              middle.x - zoom * 0.25,
-              middle.y - zoom * 0.25,
-              middle.x + zoom * 0.25,
-              middle.y + zoom * 0.25,
-            ];
-            expect(overlap(box, sign), `${label.text} on the sign of ${hex.at}`).toBe(false);
-          }
+          expect(
+            signs.filter((sign) => overlap(box, sign)),
+            label.text,
+          ).toEqual([]);
         }
         placed.forEach(({ box }, i) =>
           placed.slice(i + 1).forEach((other) => expect(overlap(box, other.box)).toBe(false)),
         );
       },
     );
+  });
+
+  it('knows how far the ink of each sign reaches', () => {
+    const HALF_A_LINE = 0.7;
+    for (const [terrain, d] of Object.entries(TERRAIN_SIGN)) {
+      const [left, top, right, bottom] = extentOf(d);
+      const reach = SIGN_REACH[terrain as keyof typeof SIGN_REACH];
+      [-left, -top, right, bottom].forEach((ink, i) => {
+        const room = (reach[i] ?? 0) - ink - HALF_A_LINE;
+        expect(room, terrain).toBeGreaterThanOrEqual(-0.001);
+        expect(room, terrain).toBeLessThan(0.11);
+      });
+    }
+  });
+
+  it.each(Object.keys(TERRAIN_SIGN) as (keyof typeof TERRAIN_SIGN)[])(
+    "keep off their own hex's sign: %s",
+    (terrain) => {
+      const base = marsh();
+      const [first] = base.chart.hexes;
+      if (first === undefined) throw new Error('The chart has no hexes.');
+      const hexes = [
+        ...base.chart.hexes.filter(({ at }) => at !== '0305'),
+        {
+          ...first,
+          at: '0305',
+          terrain,
+          name: 'Greywood',
+          town_id: null,
+          town_name: '',
+          routes: [],
+          shore: [],
+        },
+      ];
+      const chart = { ...base.chart, hexes, sites: [], piles: [] };
+      const { x, y } = centreOf('0305');
+      for (const zoom of [44, 52, 60, 72, 92, 104, 130, 160, 190, 220]) {
+        const { drawn, placed } = draw(base, [1400, 1400], { chart }, { x, y, zoom });
+        const name = placed.find(({ label }) => label.text === 'Greywood');
+        // There is room for it under every sign once the hexes are this wide.
+        if (zoom >= 92) expect(name, `at ${zoom} pixels`).toBeDefined();
+        if (name !== undefined)
+          expect(
+            signBoxes(drawn).filter((sign) => overlap(name.box, sign)),
+            `at ${zoom} pixels`,
+          ).toEqual([]);
+      }
+    },
+  );
+
+  it('leave out each name that the party passes over, for as long as it does', () => {
+    const travel = { ...marsh(), at: '0405' };
+    const from = centreOf('0404');
+    const to = centreOf('0405');
+    const view = { ...from, zoom: 104 };
+    const shown = Array.from({ length: 41 }, (_, i) => {
+      const t = i / 40;
+      const marker = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+      const { drawn, placed } = draw(travel, [628, 720], { marker, moves: [] }, view);
+      const disc = drawn.filter(({ method }) => method === 'arc').at(-3)?.args as number[];
+      const [x = 0, y = 0, r = 0] = disc;
+      for (const { box, label } of placed) {
+        const [dx, dy] = [
+          x - Math.min(box[2], Math.max(box[0], x)),
+          y - Math.min(box[3], Math.max(box[1], y)),
+        ];
+        expect(Math.hypot(dx, dy), `${label.text} under the party, ${i} of 40`).toBeGreaterThanOrEqual(r);
+      }
+      return placed.some(({ label }) => label.text === 'Alder');
+    });
+    expect(shown).toContain(false);
+    expect(shown.at(-1)).toBe(true);
   });
 
   it('names the towns on a phone, and leaves out an entrance whose name is wider than its hex', () => {

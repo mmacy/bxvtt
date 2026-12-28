@@ -1,7 +1,6 @@
 import { useAction, useGameMode, useShortcut, useShownMode, useTextContext } from '@/app';
 import { DIRECTION_KEYS, hexDirectionLabel, type HexDirection } from '@/hexmap';
 import { useDirection } from './direction';
-import { somethingInFront } from './front';
 import { closedText } from './moves';
 
 const DIRECTIONS = Object.keys(DIRECTION_KEYS) as HexDirection[];
@@ -18,10 +17,8 @@ function DirectionKey({ direction }: { direction: HexDirection }) {
   useShortcut({
     ...entry,
     keys: DIRECTION_KEYS[direction],
-    // The list of keys is a dialog too and shows only the shortcuts that are enabled, so this one stays enabled.
-    run: () => {
-      if (!somethingInFront()) choose(direction);
-    },
+    onPage: true,
+    run: () => choose(direction),
   });
   useAction({
     ...entry,

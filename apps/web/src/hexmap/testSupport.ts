@@ -97,3 +97,66 @@ export function installCanvas(
     restore: () => spies.forEach((spy) => spy.mockRestore()),
   };
 }
+
+/** Points along a curve, close enough together that the curve goes no further than they do by a tenth of a pixel. */
+const ALONG = Array.from({ length: 65 }, (_, i) => i / 64);
+
+/**
+ * The rectangle that an SVG path covers, without the width of its line. It reads the commands that the map's signs use: `M`,
+ * `L`, `l`, `h`, `v`, `z`, `q`, `t`, and `a` with a circle, each with one or more sets of numbers.
+ */
+export function extentOf(d: string): [left: number, top: number, right: number, bottom: number] {
+  let [x, y] = [0, 0];
+  let [startX, startY] = [0, 0];
+  /** The control point that a `t` mirrors. */
+  let control: [number, number] | null = null;
+  const seen: [number, number][] = [];
+  const to = (nextX: number, nextY: number) => {
+    [x, y] = [nextX, nextY];
+    seen.push([x, y]);
+  };
+  const curve = (cx: number, cy: number, endX: number, endY: number) => {
+    const [fromX, fromY] = [x, y];
+    for (const t of ALONG)
+      to(
+        (1 - t) ** 2 * fromX + 2 * t * (1 - t) * cx + t ** 2 * endX,
+        (1 - t) ** 2 * fromY + 2 * t * (1 - t) * cy + t ** 2 * endY,
+      );
+    control = [cx, cy];
+  };
+  const arc = (r: number, large: boolean, clockwise: boolean, endX: number, endY: number) => {
+    const [halfX, halfY] = [(endX - x) / 2, (endY - y) / 2];
+    const half = Math.hypot(halfX, halfY);
+    const off = (Math.sqrt(Math.max(0, r * r - half * half)) / half) * (large === clockwise ? -1 : 1);
+    const [cx, cy] = [x + halfX - off * halfY, y + halfY + off * halfX];
+    const from = Math.atan2(y - cy, x - cx);
+    let sweep = Math.atan2(endY - cy, endX - cx) - from;
+    if (clockwise && sweep <= 0) sweep += 2 * Math.PI;
+    if (!clockwise && sweep >= 0) sweep -= 2 * Math.PI;
+    for (const t of ALONG) to(cx + r * Math.cos(from + t * sweep), cy + r * Math.sin(from + t * sweep));
+  };
+  const SIZES: Record<string, number> = { M: 2, L: 2, l: 2, h: 1, v: 1, q: 4, t: 2, a: 7, z: 0 };
+  for (const [, command = '', rest = ''] of d.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
+    const numbers = (rest.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+    const size = SIZES[command];
+    if (size === undefined || (size === 0 ? numbers.length > 0 : numbers.length % size !== 0))
+      throw new Error(`The path has a command that this can't read: ${command}${rest}`);
+    for (let i = 0; i === 0 || i < numbers.length; i += size || 1) {
+      const [a = 0, b = 0, c = 0, e = 0, f = 0, g = 0, h = 0] = numbers.slice(i, i + size);
+      const mirrored: [number, number] = control === null ? [x, y] : [2 * x - control[0], 2 * y - control[1]];
+      control = null;
+      if (command === 'M' && i === 0) [startX, startY] = [a, b];
+      if (command === 'M' || command === 'L') to(a, b);
+      else if (command === 'l') to(x + a, y + b);
+      else if (command === 'h') to(x + a, y);
+      else if (command === 'v') to(x, y + a);
+      else if (command === 'z') to(startX, startY);
+      else if (command === 'q') curve(x + a, y + b, x + c, y + e);
+      else if (command === 't') curve(...mirrored, x + a, y + b);
+      else arc(a, e === 1, f === 1, x + g, y + h);
+    }
+  }
+  const xs = seen.map(([at]) => at);
+  const ys = seen.map(([, at]) => at);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
