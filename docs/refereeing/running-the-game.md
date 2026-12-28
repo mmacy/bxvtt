@@ -422,7 +422,7 @@ Pick the lightest tool that corrects the error:
 
 ## Save, restore, and return to the lobby
 
-Any table member can create a manual save (`Ctrl+S` / `Cmd+S`, or **Saves** in the **Table menu**, up to 100 manual saves per table). When **Save automatically** is on, the server also retains the newest 10 autosaves whenever the party enters a dungeon, returns to town, changes dungeon levels, meets monsters, or enters battle while it explores or travels. That last autosave restores the moment before the action that started it.
+Any table member can create a manual save (`Ctrl+S` / `Cmd+S`, or **Saves** in the **Table menu**, up to 100 manual saves per table). When **Save automatically** is on, the server also retains the newest 10 autosaves whenever the party enters a dungeon, arrives in a town, changes dungeon levels, meets monsters, or enters battle while it explores or travels. That last autosave restores the moment before the action that started it.
 
 As a referee, you can restore saves from three places:
 

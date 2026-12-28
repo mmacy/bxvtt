@@ -61,8 +61,9 @@ const BATTLE_MODES: ReadonlySet<string> = new Set(['battle', 'tactical']);
 
 /**
  * Whether a command took the party from town, a dungeon, or the wilderness straight into a battle, as when monsters that
- * surprise the party attack, or a march meets some that attack. The battle can be over by the end of the command, when the monsters' free round leaves nobody
- * standing, so the command's events count too.
+ * surprise the party attack, or some that attack come upon a march, a rest, or the party as it leaves a dungeon. The battle
+ * can be over by the end of the command, when the monsters' free round leaves nobody standing, so the command's events
+ * count too.
  *
  * @param before - The view before the command.
  * @param after - The view after it.
@@ -81,8 +82,8 @@ export function openedBattle(
 
 /**
  * Decides whether a command reached a moment worth an autosave, and labels it: a battle that opens
- * ("Before the battle in …", or "Before the battle" in the wilderness, because no save names a hex), entering a dungeon, reaching another level, meeting monsters ("Met 4
- * bandits in Crookback Bridge, level 1"), and returning to town.
+ * ("Before the battle in …", or "Before the battle" in the wilderness, because no save names a hex), entering a dungeon,
+ * reaching another level, meeting monsters ("Met 4 bandits in Crookback Bridge, level 1"), and arriving in a town.
  *
  * The label is true of the moment that the save restores. A save "Before the battle" has the state before the command
  * (see {@link SaveService.captureLocked}), and every other autosave has the state after it. A command that opens a
@@ -109,7 +110,7 @@ export function autosaveLabel(
   } else if (from.kind !== 'dungeon' && to.kind === 'dungeon') {
     label = `Entered ${nameInSentence(dungeon)}`;
   } else if (from.kind !== 'town' && to.kind === 'town') {
-    label = `Returned to ${nameInSentence(after.town_name)}`;
+    label = `Arrived in ${nameInSentence(after.town_name)}`;
   } else if (
     from.kind === 'dungeon' &&
     to.kind === 'dungeon' &&

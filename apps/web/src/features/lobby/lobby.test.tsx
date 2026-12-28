@@ -695,6 +695,11 @@ describe('LobbyPage', () => {
     expect(mode).toHaveTextContent('By range');
     expect(mode).toBeEnabled();
     expect(dialog.getByText('The party fights in ranks at distances measured in feet.')).toBeInTheDocument();
+    expect(
+      dialog.getByText(
+        'On a grid, combatants act in initiative order. By range, initiative decides which side acts first.',
+      ),
+    ).toBeInTheDocument();
     const turns = dialog.getByRole('combobox', { name: 'Turns on the grid' });
     expect(turns).toBeDisabled();
     expect(turns).toHaveTextContent('In phases');
@@ -732,6 +737,9 @@ describe('LobbyPage', () => {
     });
     const dialog = within(await openSettings(user, 'Rules of play'));
     expect(await dialog.findByRole('combobox', { name: 'Turns on the grid' })).toBeEnabled();
+    expect(
+      dialog.getByText('Combatants move on squares. In the wilderness, a fight can start by range.'),
+    ).toBeInTheDocument();
     expect(dialog.getByRole('switch', { name: 'Back-stab in melee' })).toBeEnabled();
     expect(dialog.queryByText('Applies only to battles on a grid.')).toBeNull();
     // The same table turns on individual initiative.

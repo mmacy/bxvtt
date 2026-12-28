@@ -35,6 +35,7 @@ bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxap
 - **Battles (`@bxvtt/web`).** The rule **Battles in dungeons** reads **Battles**, because it decides the battles in the wilderness too. Its options are **By range**, which was **Without a map**, and **On a grid**.
 - **The last one standing (`@bxvtt/web`).** The notice reads "Only Mirela still stands". In a dungeon of an adventure with a map, a retainer who stands alone has **Walk to exit**, or **Leave dungeon** at the entrance.
 - **Light and food (`@bxvtt/web`).** The tips on the light and the food left are shorter, such as "Burning · 1 hour. Spare · 5 hours." A tip that only repeats its badge is gone.
+- **Autosaves in town (`@bxvtt/server`).** The autosave made when the party enters a town reads "Arrived in" and the town's name, on a first visit and on a return.
 - **The end of an encounter (`@bxvtt/web`).** The titles read **The party escapes** and **The encounter ends**. The surprise rolls have the same words as in the story.
 
 ### Added

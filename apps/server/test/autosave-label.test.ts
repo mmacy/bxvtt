@@ -61,6 +61,15 @@ describe('an autosave label in the wilderness', () => {
   });
 });
 
+describe('an autosave label in a town', () => {
+  it('says that the party arrives, on a first visit and a return alike', () => {
+    const town = { ...view('town', []), location: { kind: 'town' } } as PlayerView;
+    const hex = { ...view('traveling', []), location: { kind: 'wilderness' } } as PlayerView;
+    expect(autosaveLabel(hex, town)).toBe('Autosave: Arrived in Hollin Ferry');
+    expect(autosaveLabel(view('exploring', []), town)).toBe('Autosave: Arrived in Hollin Ferry');
+  });
+});
+
 describe('an autosave label in a dungeon that has no name', () => {
   it("says the dungeon, and not the author's ID of it", () => {
     const unnamed = { ...view('exploring', []), dungeons: [{ id: 'priory', name: '', description: '' }] };
