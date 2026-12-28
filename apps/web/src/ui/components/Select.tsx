@@ -5,6 +5,7 @@ import { cx } from '../lib/cx';
 import { setChoosing, useControllableState } from '../lib/hooks';
 import { hasContent, joinIds, useControlHelp } from './ControlHelp';
 import { useFieldContext } from './Field';
+import { useCloseWithScope } from './choiceScope';
 import type { InputSize } from './TextInput';
 import styles from './Select.module.css';
 
@@ -101,6 +102,7 @@ export function Select({
   const locked = readOnly || help.unavailable || loading;
   // The list is always controlled, so a select that becomes locked or unlocked doesn't change how it is driven.
   const [open, setOpen] = useState(false);
+  useCloseWithScope(open, () => setOpen(false));
   const trigger = useRef<HTMLButtonElement>(null);
   const choose = (next: string) => {
     if (open) setChoosing(trigger.current);

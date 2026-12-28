@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BxvttClient, isProblem } from '@bxvtt/shared/client';
 import type { GameState } from '@bxvtt/shared/protocol';
-import { PROTOCOL_HEADER, PROTOCOL_VERSION } from '@bxvtt/shared/protocol';
+import { ClientMessage, PROTOCOL_HEADER, PROTOCOL_VERSION, ReportedActivity } from '@bxvtt/shared/protocol';
+import { FRAMES, WRITES } from '../src/protocol-version';
 import type { TestServer, TestUser } from './helpers';
 import {
   ORDER_HEADERS,
@@ -57,6 +58,31 @@ afterAll(async () => {
   await server.close();
 }, 60_000);
 
+describe('what is an order', () => {
+  const HOW =
+    "declare it in apps/server/src/protocol-version.ts as 'order', when a restore just before it arrives would make it act in a game that its person didn't see, or else with the reason that it isn't one";
+
+  it('is declared for every route that writes, and for no other route', () => {
+    const writes = server.server.routes.filter((route) => !/^(GET|HEAD|OPTIONS) /.test(route));
+    expect(writes.length).toBeGreaterThan(0);
+    const undeclared = writes.filter((route) => !Object.hasOwn(WRITES, route));
+    expect(undeclared, `WRITES has no entry for ${undeclared.join(', ')}: ${HOW}`).toEqual([]);
+    const gone = Object.keys(WRITES).filter((route) => !writes.includes(route));
+    expect(gone, `No route is registered for ${gone.join(', ')}: remove it from WRITES`).toEqual([]);
+  });
+
+  it('is declared for every kind of frame that a client can send, and for no other', () => {
+    const activities = ReportedActivity.options.map((option) => `activity ${option.shape.kind.value}`);
+    const kinds = ClientMessage.options.flatMap(({ shape }) =>
+      shape.type.value === 'activity' ? ['activity null', ...activities] : [shape.type.value],
+    );
+    const undeclared = kinds.filter((kind) => !Object.hasOwn(FRAMES, kind));
+    expect(undeclared, `FRAMES has no entry for ${undeclared.join(', ')}: ${HOW}`).toEqual([]);
+    const gone = Object.keys(FRAMES).filter((kind) => !kinds.includes(kind));
+    expect(gone, `No client can send ${gone.join(', ')}: remove it from FRAMES`).toEqual([]);
+  });
+});
+
 describe.each([
   ['a game with no referee', false],
   ['a table with a referee', true],
@@ -109,14 +135,7 @@ describe.each([
     async (_page, version) => {
       const { id, save, restore } = await begin();
       const restored = await restore();
-      // No route that could be an order is left out of the check by accident.
-      const orders = server.server.routes.filter(
-        (route) =>
-          !route.startsWith('GET ') &&
-          /\/tables\/:tableId\/(game(\/.*)?|saves\/:saveId\/restore|order-questions)$/.test(route) &&
-          !/\/(preview|check|area-preview)$/.test(route),
-      );
-      expect(orders).toHaveLength(16);
+      const orders = Object.keys(WRITES).filter((route) => WRITES[route] === 'order');
       const send = (route: string, body: object, headers: Record<string, string>) => {
         const [method = '', url = ''] = route.split(' ');
         const path = url.replace(':tableId', id).replace(':memberId', WREN).replace(':saveId', save.id);

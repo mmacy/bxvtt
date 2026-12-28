@@ -14,7 +14,6 @@ import { personName } from './authority';
 import { dungeonNames } from './labels';
 import { copySeats, rosterFollowsSeats, snapshotSeats } from './seats';
 import type { GameService, LiveGame, SessionParts } from './service';
-import { ORDER } from '../protocol-version';
 
 /** The path parameters of a save route. */
 const SaveParams = z.object({ tableId: z.string(), saveId: z.string() });
@@ -668,7 +667,7 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
     return reply.status(204).send();
   });
 
-  app.post('/api/tables/:tableId/saves/:saveId/restore', ORDER, async (request, reply) => {
+  app.post('/api/tables/:tableId/saves/:saveId/restore', async (request, reply) => {
     const { tableId, saveId } = SaveParams.parse(request.params);
     const user = ctx.auth.user(request);
     if (ctx.tables.isRefereed(tableId)) {
