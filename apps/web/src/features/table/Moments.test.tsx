@@ -2,7 +2,7 @@ import type { FeedEntry, GameEntry } from '@bxvtt/shared/protocol';
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useCombatStage, type TableStore } from '@/app';
-import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { fixtureSnapshot, restored } from '@/app/testing/fixtures';
 import { renderWithTable, type RenderWithTableOptions } from '@/app/testing/renderWithTable';
 import type * as FeedModule from '@/features/feed';
 import { PlayShell } from './PlayShell';
@@ -110,6 +110,19 @@ describe('the top of the stage', () => {
     expect(screen.getByRole('region', { name: 'Journal entry' })).toBeInTheDocument();
     await user.click(within(note).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('region', { name: 'Journal entry' })).not.toBeInTheDocument();
+  });
+
+  it('drops the old journal note on restore and shows the next entry on its own', () => {
+    const { store } = renderFolded({ snapshot: fixtureSnapshot('exploring', 'player') });
+    const game = store.getState().game;
+    if (!game) throw new Error('No game.');
+    arrive(store, 'move_party', [journal]);
+    expect(screen.getByRole('region', { name: 'Journal entry' })).toHaveTextContent(journal.text);
+
+    act(() => store.getState().receive({ type: 'game', game: restored(game) }));
+    expect(screen.queryByRole('region', { name: 'Journal entry' })).not.toBeInTheDocument();
+    arrive(store, 'move_party', [{ ...journal, text: 'A bell rings below.' }]);
+    expect(screen.getByRole('region', { name: 'Journal entry' })).toHaveTextContent('A bell rings below.');
   });
 
   it('puts a journal note away when its reader walks the party on, and not when someone else does', () => {

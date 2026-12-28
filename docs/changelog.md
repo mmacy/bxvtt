@@ -46,6 +46,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **Walk to exit (`@bxvtt/web`).** The party walks on when it grows fatigued, including on the way back across Crookback Bridge. If the party knows no way out, `Shift+R` tells you so.
+- **Journal (`@bxvtt/web`).** Restoring a save clears the journal card over the map, including entries that wait for a battle to end.
+- **Rules reference (`@bxvtt/web`).** In the wilderness, **Available now** marks only the towns and dungeons the party can enter on its hex.
+- **March planner (`@bxvtt/web`).** The planner tells you when the party would leave the hex before the march ends. It also explains why a march fails when the party has already crossed the hex or the slowest member can't move.
 - **Orders on a grid that has moved on (`@bxvtt/web`).** An order that waits for the one before it is dropped when the game changes in the meantime. A press on a turn's button does nothing when the game changes before you let go.
 - **Places in older lines of the story (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** A line about a character who waits in town keeps that town's name when the party is in another one, and a line about a room keeps the room's name when you restore an earlier save. `names.town` in a feed entry has the town. In an adventure with a map, the referee's panel names the town where the party is.
 - **Keyboard focus on a grid (`@bxvtt/web`).** When the game changes while the focus is on **Start round** or another control of the battle, the focus stays there. Before, it went to the board.
