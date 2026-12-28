@@ -16,6 +16,7 @@ import {
   createUser,
   startGamesAsBefore,
   startServer,
+  commandFor,
 } from './helpers';
 
 const BARROW = 'builtin-barrow';
@@ -167,7 +168,7 @@ const force = async (id: string, command: Record<string, unknown>) => {
     id,
     user,
     'referee',
-    { command: command as Command },
+    commandFor(server, id, command as Command),
     'req_force',
   );
   expect(rejections).toEqual([]);

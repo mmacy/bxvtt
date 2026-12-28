@@ -892,7 +892,7 @@ export class TacticalService {
    * @param role - The sender's role.
    * @param requestId - The request ID, for bxapi's log.
    * @param expectedRevision - The revision the sender acted on, if it said.
-   * @param madeFor - The number of the game that the sender acted on, if they said.
+   * @param madeFor - The number of the game that the sender acted on.
    * @param byItself - Whether the sender's browser opened the round with nobody asking. It says nothing of whether the
    *   sender is here, and a conflict sends no notice.
    * @throws ApiError `revision_conflict` when the game has moved on.
@@ -902,8 +902,8 @@ export class TacticalService {
     user: User,
     role: Role,
     requestId: string,
-    expectedRevision?: number,
-    madeFor?: number,
+    expectedRevision: number | undefined,
+    madeFor: number,
     byItself = false,
   ): Promise<OpenTacticalRoundResult> {
     if (!byItself) this.ctx.away.ordered(tableId, user.id);

@@ -169,6 +169,41 @@ function checkGameWords(body: string): void {
 }
 
 /**
+ * A client that hears of every game at once, as a browser with the table open does over its WebSocket. Before each method
+ * about a table, it learns the number of the table's game or lobby, so a test that isn't about that number never names it. A
+ * test of a late request gives the number itself, with `orderIn` or in a plain `BxvttClient`.
+ *
+ * @param server - The server.
+ * @param client - The client that sends the requests.
+ */
+export function hearing(server: TestServer, client: BxvttClient): BxvttClient {
+  const { tables } = server.server.ctx;
+  return new Proxy(client, {
+    get(target, name) {
+      const value: unknown = Reflect.get(target, name);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]): unknown => {
+        const [table_id] = args;
+        if (typeof table_id === 'string' && table_id.startsWith('tbl_'))
+          target.noteGame({ table_id, game_number: tables.gameNumber(table_id) });
+        return Reflect.apply(value, target, args);
+      };
+    },
+  });
+}
+
+/**
+ * The body of a command for the game that a table plays now, for a test that calls the server's own services.
+ *
+ * @param server - The server.
+ * @param tableId - The table.
+ * @param command - The command.
+ */
+export function commandFor<T>(server: TestServer, tableId: string, command: T) {
+  return { command, game_number: server.server.ctx.tables.gameNumber(tableId) };
+}
+
+/**
  * Creates a user on the server.
  *
  * @param server - The server.
@@ -185,7 +220,7 @@ export async function createUser(server: TestServer, name: string): Promise<Test
     if (response.ok) succeeded.push(`${init?.method ?? 'GET'} ${new URL(response.url).pathname}`);
     return response;
   };
-  const client = new BxvttClient({ baseUrl: server.url, fetch: recordingFetch });
+  const client = hearing(server, new BxvttClient({ baseUrl: server.url, fetch: recordingFetch }));
   const created = await client.createUser(name);
   return { client, id: created.user.id, name, token: created.token, received, succeeded };
 }

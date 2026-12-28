@@ -516,7 +516,7 @@ describe('the adventures that belong to a person', () => {
     // The game that hadn't started still starts, and its members read the names of its dungeons.
     const character = await createCharacter(alice, 'Wren', 'fighter', 21, game.id);
     await alice.client.addToRoster(game.id, character.id);
-    await ctx.game.start(game.id, await alice.client.me(), { adventure_id: adventure.id });
+    await ctx.game.start(game.id, await alice.client.me(), { adventure_id: adventure.id, game_number: 0 });
     expect((await alice.client.listAdventures(game.id)).items).toMatchObject([
       { id: adventure.id, info: { dungeons: [{ id: 'kiln', name: 'The Hollow Kiln' }] } },
     ]);
@@ -577,7 +577,10 @@ describe('the adventures that belong to a person', () => {
     ]);
     const character = await createCharacter(bob, 'Odo', 'fighter', 24, game.id);
     await bob.client.addToRoster(game.id, character.id);
-    const started = await ctx.game.start(game.id, await bob.client.me(), { adventure_id: played.id });
+    const started = await ctx.game.start(game.id, await bob.client.me(), {
+      adventure_id: played.id,
+      game_number: 0,
+    });
     expect(started.adventure_name).toBe('Played by a friend');
     await bob.client.leaveTable(game.id);
     expect(await inBxapi(played.id)).toBe(false);
@@ -643,7 +646,11 @@ describe('an adventure whose own IDs are the names of the referee’s fields', (
         cleric.created_at,
       );
       await alice.client.addToRoster(id, cleric.id);
-      await ctx.game.start(id, await alice.client.me(), { adventure_id: adventure.id, seed: 3 });
+      await ctx.game.start(id, await alice.client.me(), {
+        adventure_id: adventure.id,
+        seed: 3,
+        game_number: 0,
+      });
       const connection = await connect(server, alice, id);
       const must = async (command: Record<string, unknown>): Promise<GameState> => {
         const result = await alice.client.sendCommand(id, command as never);

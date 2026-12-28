@@ -19,6 +19,7 @@ import {
   startGamesAsBefore,
   startServer,
   waitFor,
+  commandFor,
 } from './helpers';
 import { clock, pass, Tab, tabs } from './tabs';
 
@@ -104,7 +105,13 @@ afterAll(async () => {
 /** Does what only the engine's referee commands do, which no person in the game can. */
 const force = async (id: string, command: Command): Promise<void> => {
   const user = await alice.client.me();
-  const result = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_force');
+  const result = await server.server.ctx.game.command(
+    id,
+    user,
+    'referee',
+    commandFor(server, id, command),
+    'req_force',
+  );
   expect(result.rejections).toEqual([]);
 };
 
@@ -410,7 +417,7 @@ describe.each([
     const save = await alice.client.createSave(id, 'In the barrow');
     const question = await ask(alice, id, SEARCH);
     const { ctx } = server.server;
-    await ctx.game.saves.restore(id, await alice.client.me(), save.id);
+    await ctx.game.saves.restore(id, await alice.client.me(), save.id, ctx.tables.gameNumber(id));
     expect(await ended(open.alice)).toMatchObject({ id: question.id, reason: 'over' });
     expect(await ended(open.bob)).toMatchObject({ id: question.id, reason: 'over' });
     const { revision } = await alice.client.getGame(id);

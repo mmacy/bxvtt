@@ -397,7 +397,7 @@ describe('the table ruleset', () => {
     const response = await fetch(`${server.url}/api/tables/${table.id}/game`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${referee.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ adventure_id: 'builtin-barrow', ruleset: {} }),
+      body: JSON.stringify({ adventure_id: 'builtin-barrow', game_number: 1, ruleset: {} }),
     });
     expect(response.status).toBe(422);
   });
