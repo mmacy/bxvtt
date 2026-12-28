@@ -265,9 +265,12 @@ export function usableItems(gear: MemberGear): CarriedItem[] {
 
 // The encounter ------------------------------------------------------------------------------------------------
 
-/** The groups still in the fight: not fled, with someone alive. */
+/**
+ * The groups still in the fight: not fled, with someone alive, and not on the way to a grid outdoors, where nobody can
+ * target them.
+ */
 export function liveGroups(encounter: EncounterView | null): EncounterGroupView[] {
-  return (encounter?.groups ?? []).filter((group) => !group.fled && group.count > 0);
+  return (encounter?.groups ?? []).filter((group) => !group.fled && !group.approaching && group.count > 0);
 }
 
 /**

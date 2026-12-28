@@ -133,11 +133,13 @@ function StatusStrip({ data }: { data: RefereeData }) {
   const where =
     place?.kind === 'town'
       ? (ctx.townName ?? 'Town')
-      : here
-        ? here.area
-          ? roomName(here.area.name)
-          : levelLabel
-        : 'In the dungeon';
+      : place?.kind === 'wilderness'
+        ? 'On the road'
+        : here
+          ? here.area
+            ? roomName(here.area.name)
+            : levelLabel
+          : 'In the dungeon';
   const detail = here?.area ? levelLabel : null;
   const coords = place?.kind === 'dungeon' ? `cell ${place.x}, ${place.y}` : null;
   const monsters = encounter?.groups.reduce((sum, g) => sum + g.monster_ids.length, 0) ?? 0;

@@ -12,6 +12,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxapi-version` names `v0.27.0`. The database layout stays at `SCHEMA_VERSION` 25.
+
+`bxapi` 0.27.0 upgrades an older save when you restore it. A game or save from an earlier release still ends when its concluding quest completes.
+
+### Changed
+
+- **Winning (`@bxvtt/web`).** An adventure can require the party to return to town after its concluding quest. The referee's **Quests** tab says which ending a quest has. Both sample adventures still end when the quest completes.
+- **Return to town (`@bxvtt/server`, `@bxvtt/web`).** When the referee places the party in town, the trip ends and the party earns its experience points. If a trip is still open when the party leaves town, bxvtt ends it first.
+- **Left behind in town (`@bxvtt/shared`, `@bxvtt/web`).** A character whom the party leaves behind waits in town. No screen brings them back.
+- **Purchases (`@bxvtt/shared`).** `item_acquired` lists one ID for each unit bought. `describeEvent` reads `item_quantities` for the totals.
+- **Refused parties (`@bxvtt/server`, `@bxvtt/web`).** When the rules refuse to start a game with a party, you see each reason.
+
+### Added
+
+- **Adventures with a map (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** The server and the story understand travel in the wilderness. bxvtt has no screens for it. While the party travels, the stage says that it's on the road.
+- **Leaving an adventure (`@bxvtt/shared`).** `GameSummary.result` can be `left`, for a party that left the adventure without winning or losing.
+- **Spells from another adventure (`@bxvtt/server`).** `GET /api/tables/{t}/game/rules/spells/{spell_id}` accepts an ID with an adventure's key in front, such as `@mines/glow`. Encode the slash as `%2F`.
+- **Winning on return (`adventures/tools`).** The checker plays a quest whose `wins_on` is `"return"` back to town. It fails an adventure that has a map of the wilderness.
+
 ### Fixed
 
 - **Order strip on a phone (`@bxvtt/web`).** The strip scrolls to the current turn without cutting off the start of a name. When you drag the names to the left, they fade before they reach the round number. The strip shortens long names with an ellipsis to fit the current turn and the next one. You can still see each monster's number. Your screen reader reads each name in full.

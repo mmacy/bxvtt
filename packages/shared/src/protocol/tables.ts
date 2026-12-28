@@ -143,15 +143,18 @@ export type ReadyMadeParty = z.infer<typeof ReadyMadeParty>;
 
 /**
  * Where the table is: in its `lobby`, or `playing` a game. A `no_referee` game is in the `lobby` until someone starts it,
- * never goes back, and is `finished` once it is won or lost. Restoring a save takes a `finished` game back to `playing`.
+ * never goes back, and is `finished` once it is won, lost, or left. Restoring a save takes a `finished` game back to `playing`.
  * A `refereed` table is never `finished`: its {@link GameSummary} says `ended`.
  */
 export const TablePhase = z.enum(['lobby', 'playing', 'finished']);
 /** Where the table is: in its lobby, playing a game, or finished. */
 export type TablePhase = z.infer<typeof TablePhase>;
 
-/** How a `no_referee` game finished: `won` on victory, and `lost` when nobody in the party stands. */
-export const GameResult = z.enum(['won', 'lost']);
+/**
+ * How a `no_referee` game finished: `won` on victory, `lost` when nobody in the party stands, and `left` when the party
+ * left its adventure before either.
+ */
+export const GameResult = z.enum(['won', 'lost', 'left']);
 /** How a `no_referee` game finished. */
 export type GameResult = z.infer<typeof GameResult>;
 

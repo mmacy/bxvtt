@@ -367,7 +367,11 @@ test.describe('first run and lobby', () => {
     const broken = testInfo.outputPath('broken.json');
     writeFileSync(
       broken,
-      JSON.stringify({ kind: 'adventure', schema_version: 4, payload: { name: 'Half a map' } }),
+      JSON.stringify({
+        kind: 'adventure',
+        schema_version: 4,
+        payload: { name: 'Half a map', dungeons: [{ id: 'mill', name: 'The mill' }] },
+      }),
     );
     const document = JSON.parse(
       readFileSync(resolve(REPO_ROOT, 'adventures/the-toll-bridge.json'), 'utf8'),
@@ -411,7 +415,7 @@ test.describe('first run and lobby', () => {
     await expect(refused.getByText('broken.json has problems.')).toBeVisible();
     await expect(refused.getByRole('list', { name: 'Problems' }).getByRole('listitem')).toHaveText([
       'Town: Field required',
-      'Dungeons: Field required',
+      'The mill, levels: Field required',
     ]);
     await expect(refused.getByRole('button', { name: 'Full message' })).toHaveAttribute(
       'aria-expanded',

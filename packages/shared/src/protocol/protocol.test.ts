@@ -80,10 +80,21 @@ describe('request schemas', () => {
   });
 
   it('accepts a spell ID of letters, digits, and punctuation, but not a dot segment', () => {
-    for (const id of ['magic_missile', 'ember_dart', 'light-c', 'v1.2', '...']) {
+    const brought = `@${'k'.repeat(40)}/${'x'.repeat(200)}`;
+    for (const id of ['magic_missile', 'ember_dart', 'light-c', 'v1.2', '...', '@mines/glow', brought]) {
       expect(SpellId.safeParse(id).success, id).toBe(true);
     }
-    for (const id of ['.', '..', '', 'ember dart', 'a/b', 'x'.repeat(101)]) {
+    for (const id of [
+      '.',
+      '..',
+      '',
+      'ember dart',
+      'a/b',
+      '@mines/',
+      '@mines/..',
+      '@mines/a/b',
+      'x'.repeat(201),
+    ]) {
       expect(SpellId.safeParse(id).success, id).toBe(false);
     }
   });

@@ -1,0 +1,88 @@
+/**
+ * An adventure with a map of the wilderness, which the browser has no screens for. The server still runs the game, says
+ * where it stands, and keeps the party's true position from the players.
+ */
+import { readFile } from 'node:fs/promises';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Command, GameEntry, GameEvent } from '@bxvtt/shared/protocol';
+import { contextFromPlayerView, describeEvent, extendContextWithEvents } from '@bxvtt/shared/text';
+import type { TestServer, TestUser } from './helpers';
+import { createCharacter, createTable, createUser, startServer } from './helpers';
+
+describe('a game on a map', () => {
+  let server: TestServer;
+  let referee: TestUser;
+  let alice: TestUser;
+  let tableId: string;
+
+  const send = async (command: Command) => {
+    const result = await alice.client.sendCommand(tableId, command);
+    expect(result.rejections, JSON.stringify(command)).toEqual([]);
+    return result;
+  };
+
+  beforeAll(async () => {
+    const adventure = await readFile(new URL('./fixtures/marsh.adventure.json', import.meta.url), 'utf8');
+    server = await startServer({}, { 'marsh.json': adventure });
+    referee = await createUser(server, 'Rhea');
+    alice = await createUser(server, 'Alice');
+    tableId = (await createTable(referee, [alice])).id;
+    const wren = await createCharacter(alice, 'Wren', 'fighter', 11, tableId);
+    await alice.client.addToRoster(tableId, wren.id);
+    await referee.client.startGame(tableId, { adventure_id: 'sample:marsh', seed: 11 });
+  });
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('goes by road from town, and says so to everyone', async () => {
+    const refused = await alice.client.sendCommand(tableId, {
+      command_type: 'enter_dungeon',
+      dungeon_id: 'hall',
+    });
+    expect(refused.rejections.map(({ code }) => code)).toEqual(['travel.map.use_road']);
+    const { game } = await send({ command_type: 'set_out' });
+    expect(game).toMatchObject({
+      mode: 'traveling',
+      ended: false,
+      view: { location: { kind: 'wilderness' } },
+    });
+    expect(game.view.travel?.chart.name).toBe('The Grey Marsh');
+    expect(await alice.client.getTable(tableId)).toMatchObject({ game: { mode: 'traveling' } });
+  });
+
+  it("tells a player where the party believes it is, and the referee where it's gone", async () => {
+    await send({ command_type: 'travel', direction: 'north', forced: false });
+    const mine = await alice.client.getGame(tableId);
+    expect(mine.referee).toBeNull();
+    expect(mine.view).not.toHaveProperty('journey');
+    const theirs = await referee.client.getGame(tableId);
+    expect(theirs.referee?.journey?.setting).toBe('marsh');
+  });
+
+  it('has a sentence for each thing that happened on the way', async () => {
+    const { entries } = await referee.client.getFeed(tableId, { limit: 100 });
+    const { view } = await referee.client.getGame(tableId);
+    const events = entries
+      .filter((entry): entry is GameEntry => entry.kind === 'game')
+      .flatMap((entry) => entry.events as GameEvent[]);
+    expect(events.map((event) => event.event_type)).toEqual(
+      expect.arrayContaining(['location_entered', 'march_ended']),
+    );
+    const context = extendContextWithEvents(contextFromPlayerView(view), events);
+    for (const event of events)
+      expect(describeEvent(event, context)?.text, event.code).not.toMatch(/undefined|_/);
+  });
+
+  it('ends a game that the party leaves, which is neither won nor lost', async () => {
+    const town = { kind: 'town', town_id: 'alder' } as const;
+    await referee.client.sendCommand(tableId, {
+      command_type: 'place_party',
+      location: town,
+      ends_expedition: true,
+    });
+    const { game } = await send({ command_type: 'leave_adventure' });
+    expect(game).toMatchObject({ mode: 'left', ended: true });
+  });
+});

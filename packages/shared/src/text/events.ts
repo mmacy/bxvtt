@@ -104,6 +104,7 @@ import {
   healingServiceLabel,
   saveVersus,
   searchKindNoun,
+  terrainPhrase,
   stanceClause,
   stanceSentence,
   restKindLabel,
@@ -278,6 +279,21 @@ const KNOWN_EVENT_TYPES = new Set([
   'lasting_modifier',
   'recruit_rolled',
   'rest_ended',
+  // osrlib 3.0.0 to 4.0.0
+  'adventure_left',
+  'adventure_resumed',
+  'bearings_found',
+  'course_rolled',
+  'encounter_check',
+  'evasion_rolled',
+  'flight',
+  'flight_rolled',
+  'foraging',
+  'group_approached',
+  'hex_entered',
+  'hex_reached',
+  'march_ended',
+  'rest_owed',
 ]);
 
 /**
@@ -459,6 +475,25 @@ export function goodsText(
   // osrlib writes these events only when goods moved. An event from before osrlib 2.7 counts coins in whole gold
   // pieces, so goods with no items and no gold are a few coins worth less than 1 gp, such as a share of 48 cp.
   return parts.length === 0 ? 'a few coins' : joinList(parts);
+}
+
+/**
+ * The IDs of the items that an `item_acquired` event reports, one for each unit. Since osrlib 4.0, a purchase lists each
+ * unit, and before that it listed each lot, so one `torch` was six torches. The feed keeps events of both kinds, and
+ * `item_quantities` counts units in both. A purchase from before osrlib 2.19 has no quantities, so its IDs are lots.
+ *
+ * @param event - The event.
+ * @returns The IDs, and whether each one is a lot.
+ */
+export function acquiredUnits(event: {
+  item_ids: readonly string[];
+  item_quantities?: Readonly<Record<string, number>>;
+  origin?: string | null;
+}): { ids: readonly string[]; lots: boolean } {
+  const { item_ids: ids, item_quantities: quantities = {} } = event;
+  if (Object.keys(quantities).length === 0) return { ids, lots: event.origin === 'purchase' };
+  const units = [...new Set(ids)].flatMap((id) => Array.from({ length: quantities[id] ?? 1 }, () => id));
+  return { ids: units, lots: false };
 }
 
 /**
@@ -2135,9 +2170,9 @@ function describeKnown(
       // the rounded shares can add up to less than the haul.
       const exact = exactCoins(event.coins) !== undefined;
       const share = event.origin === 'treasure' && (exact || event.coins_gp_value > 0);
+      const goods = acquiredUnits(event);
       return {
-        // A purchase lists one ID per lot, so two lots of torches are 12 torches.
-        text: `${who} ${verb} ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx, { lots: event.origin === 'purchase', worth: share })}.${paymentText(event, ctx)}`,
+        text: `${who} ${verb} ${goodsText(goods.ids, event.coins, event.coins_gp_value, ctx, { lots: goods.lots, worth: share })}.${paymentText(event, ctx)}`,
         detail: share
           ? exact
             ? 'Every coin is shared out, and the odd ones go to the front of the marching order.'
@@ -2492,6 +2527,15 @@ function describeKnown(
             icon: 'rest',
           };
     case 'loot_dropped': {
+      // The author or the referee put this on the ground, so nobody left it (osrlib 3.0).
+      if (event.code === 'exploration.loot.placed')
+        return {
+          text: `On the ground: ${goodsText(event.item_ids, event.coins, event.coins_gp_value, ctx)}.`,
+          category: 'treasure',
+          tone: 'good',
+          icon: 'chest',
+          amount: event.coins_gp_value > 0 ? event.coins_gp_value : undefined,
+        };
       // osrlib sends this event only when the fallen dropped something. An event from before osrlib 2.7 counts
       // the coins in whole gold pieces, rounded down, so one with no items and 0 gp is a few coins worth less
       // than 1 gp, never an empty pile. A newer event states the coins exactly.
@@ -3335,6 +3379,7 @@ function describeKnown(
       const passed = n === 1 ? '1 turn has passed' : `${formatInteger(n)} turns have passed`;
       const since = event.since_flag == null ? 'play began' : `${flagName(event.since_flag)} was set`;
       const details: string[] = [];
+      if (event.missed_for != null) details.push('This happened while the party was away.');
       if (event.occurrence > 1) details.push(`The count repeats every ${count(event.turns, 'turn')}.`);
       const entryRounds = ctx.entryRounds;
       if (
@@ -3443,6 +3488,170 @@ function describeKnown(
         icon: 'rest',
       };
     }
+    // New in osrlib 3.0.0 to 4.0.0: travel on a map, adventures that a party leaves and resumes, and approaching groups.
+    case 'adventure_left':
+      return { text: 'The party leaves the adventure.', category: 'system', tone: 'info', icon: 'step' };
+    case 'adventure_resumed': {
+      const away = formatElapsed(event.rounds_away);
+      return {
+        text: away === null ? 'The party is back.' : `The party is back after ${away}.`,
+        category: 'system',
+        tone: 'info',
+        icon: 'step',
+      };
+    }
+    case 'hex_entered': {
+      const name = nonEmpty(event.name)?.trim();
+      return {
+        text:
+          name === undefined
+            ? `The party reaches ${terrainPhrase(event.terrain)}.`
+            : `The party reaches ${placeInSentence(name)}.`,
+        detail: `Hex ${event.at}${name === undefined ? '' : `, ${terrainPhrase(event.terrain)}`}.`,
+        category: 'movement',
+        tone: 'neutral',
+        icon: 'step',
+      };
+    }
+    case 'hex_reached': {
+      const lost = event.reckoned != null && event.reckoned !== event.at;
+      return {
+        text: lost
+          ? `The party is in hex ${event.at}, and believes it's in hex ${event.reckoned}.`
+          : `The party is in hex ${event.at}.`,
+        category: 'referee',
+        tone: lost ? 'bad' : 'info',
+        icon: 'step',
+      };
+    }
+    case 'march_ended': {
+      const marched = formatElapsed(event.rounds);
+      const detail = marched === null ? undefined : `Marched for ${marched}.`;
+      const base = { detail, category: 'movement', icon: 'step' } as const;
+      switch (event.code) {
+        case 'travel.march.arrived':
+          return { ...base, text: `The party marches ${event.direction}.`, tone: 'neutral' };
+        case 'travel.march.spent':
+          return {
+            ...base,
+            text: `The party marches ${event.direction} until it can go no farther today.`,
+            tone: 'neutral',
+          };
+        case 'travel.march.stopped':
+          return { ...base, text: `The party's march ${event.direction} is cut short.`, tone: 'bad' };
+        default:
+          return unknownCode(event);
+      }
+    }
+    case 'bearings_found':
+      return {
+        text: BEARINGS[event.reason] ?? 'The party finds its bearings.',
+        detail:
+          event.at === event.reckoned
+            ? undefined
+            : `The party is in hex ${event.at}, not hex ${event.reckoned}.`,
+        category: 'exploration',
+        tone: 'good',
+        icon: 'info',
+      };
+    case 'foraging': {
+      const found = event.code === 'travel.foraging.found';
+      return {
+        text: found
+          ? `The party finds food for ${count(event.people, 'person', 'people')}.`
+          : 'The party forages and finds nothing.',
+        detail: `Rolled ${event.roll} on d6.`,
+        category: 'exploration',
+        tone: found ? 'good' : 'neutral',
+        icon: 'food',
+      };
+    }
+    case 'rest_owed': {
+      const owed = event.code === 'travel.rest.owed';
+      return {
+        text: owed ? 'The party is weary, and needs a full day of rest.' : 'The party is no longer weary.',
+        category: 'exploration',
+        tone: owed ? 'bad' : 'good',
+        icon: 'rest',
+      };
+    }
+    case 'flight': {
+      const ran = `The party flees ${event.direction == null ? '' : `${event.direction} `}for a day`;
+      const base = { detail: `Day ${event.day} of the flight.`, category: 'encounter', icon: 'run' } as const;
+      switch (event.code) {
+        case 'encounter.flight.caught':
+          return { ...base, text: `${ran}, and is caught.`, tone: 'danger' };
+        case 'encounter.flight.pursued':
+          return { ...base, text: `${ran}, and is still pursued.`, tone: 'bad' };
+        case 'encounter.flight.sheltered':
+          return { ...base, text: `${ran}, and reaches the safety of a town.`, tone: 'good' };
+        default:
+          return unknownCode(event);
+      }
+    }
+    case 'group_approached': {
+      const who = groupName(event.group_id, ctx);
+      return {
+        text: `${capitalizeFirst(who)} ${groupIsPlural(event.group_id, ctx) ? 'are' : 'is'} coming, ${formatFeet(event.distance_feet)} away.`,
+        category: 'battle',
+        tone: 'neutral',
+        icon: 'arrow',
+        ids: [event.group_id],
+        amount: event.distance_feet,
+      };
+    }
+    case 'course_rolled': {
+      const base = {
+        detail: `Rolled ${event.roll} on d6 against ${event.chance} in 6.`,
+        category: 'referee',
+        icon: 'dice',
+      } as const;
+      if (event.code === 'travel.course.kept')
+        return { ...base, text: 'The party keeps to its course.', tone: 'info' };
+      const side = event.veer < 0 ? ' to the left' : event.veer > 0 ? ' to the right' : '';
+      return { ...base, text: `The party strays${side} off its course.`, tone: 'bad' };
+    }
+    case 'encounter_check': {
+      const rolled =
+        event.roll == null
+          ? `No die rolled. The chance was ${event.chance} in 6.`
+          : `Rolled ${event.roll} on d6 against ${event.chance} in 6.`;
+      const absent = nonEmpty(event.absent_row);
+      return {
+        text: event.encounter
+          ? `Wandering monsters appear in hex ${event.at}.`
+          : `No wandering monsters come in hex ${event.at}.`,
+        detail:
+          absent === undefined
+            ? rolled
+            : `${rolled} The table gave "${absent}", but that row's condition doesn't hold.`,
+        category: 'referee',
+        tone: event.encounter ? 'danger' : 'info',
+        icon: 'dice',
+      };
+    }
+    case 'evasion_rolled':
+      return {
+        text: event.escaped ? 'The roll to escape succeeds.' : 'The roll to escape fails.',
+        detail:
+          event.roll == null
+            ? `No dice rolled. The chance was ${event.chance}%.`
+            : `Rolled ${event.roll} on d% against ${event.chance}%.`,
+        category: 'referee',
+        tone: event.escaped ? 'good' : 'danger',
+        icon: 'dice',
+      };
+    case 'flight_rolled':
+      return {
+        text: `Direction of the flight: ${HEX_DIRECTIONS[event.heading - 1] ?? event.heading}.`,
+        detail:
+          event.catch_up == null
+            ? `Rolled ${event.heading} on d6.`
+            : `Rolled ${event.heading} on d6 for the direction, and ${event.catch_up} on d2 for the pursuers.`,
+        category: 'referee',
+        tone: 'info',
+        icon: 'dice',
+      };
     default: {
       const unreachable: never = event;
       return { text: fallbackEventText(unreachable), category: 'system', tone: 'neutral', icon: 'info' };
@@ -3451,6 +3660,20 @@ function describeKnown(
 }
 
 /** How a group's stance reads after "who" or the group's name, plural and singular, by whether it changed. */
+/** The six ways from a hex, in clockwise order from north, as a referee's roll for a flight counts them. */
+const HEX_DIRECTIONS = ['north', 'northeast', 'southeast', 'south', 'southwest', 'northwest'] as const;
+
+/** How the party found its bearings, by the reason the game gives. */
+const BEARINGS: Record<string, string> = {
+  town: 'The party reaches a town, and finds its bearings.',
+  landmark: 'The party sights a landmark, and finds its bearings.',
+  guide: 'The party is guided, and finds its bearings.',
+  place: 'The party knows this place, and finds its bearings.',
+  chart: "The land doesn't match the party's map, and the party corrects it.",
+  arrival: 'The party finds its bearings.',
+  fall: "The party's map now shows where it fell.",
+};
+
 const STANCE_ANSWERS: Record<string, { changed: [string, string]; same: [string, string] }> = {
   attacks: { changed: ['attack', 'attacks'], same: ['attack', 'attacks'] },
   hostile: { changed: ['turn hostile', 'turns hostile'], same: ['stay hostile', 'stays hostile'] },
@@ -3695,6 +3918,18 @@ function describeLocation(
         category: 'town',
         tone: 'info',
         icon: 'town',
+      };
+    }
+    case 'wilderness': {
+      const land = nonEmpty(event.display_name)?.trim();
+      return {
+        text:
+          land === undefined
+            ? 'The party is on the road.'
+            : `The party is on the road in ${placeInSentence(land)}.`,
+        category: 'movement',
+        tone: 'neutral',
+        icon: 'step',
       };
     }
     case 'area': {

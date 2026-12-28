@@ -337,6 +337,8 @@ export interface PlayerViewLike {
     movement_rate_feet?: number;
     conditions?: readonly string[];
   }>;
+  /** The characters who wait in town, who aren't in `party`. */
+  away?: ReadonlyArray<{ id: string; name: string }>;
   /** The companions whom the referee controls, who aren't in `party`. */
   companions?: ReadonlyArray<{
     id: string;
@@ -587,6 +589,8 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
     if (companion.class_name) info.className = companion.class_name;
     ctx.members[companion.id] = info;
   }
+  // A character who waits in town isn't in the party, but a refusal to bring them back names them.
+  for (const waiting of view.away ?? []) ctx.members[waiting.id] ??= { name: waiting.name };
   for (const applicant of view.town_applicants ?? []) {
     (ctx.applicants ??= {})[applicant.id] = applicant.name;
   }
@@ -1204,6 +1208,7 @@ export function extendContextWithEvents(ctx: TextContext, events: readonly Learn
         }
         break;
       }
+      case 'group_approached':
       case 'encounter_group_joined': {
         const groupId = asString(event.group_id);
         const label = asString(event.label);

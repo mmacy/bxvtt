@@ -23,6 +23,7 @@ import {
   useMySeats,
   useNoReferee,
   PersonToken,
+  isEndedMode,
   kindPhrase,
   levelClassLine,
   lightTimeLeft,
@@ -125,7 +126,7 @@ export function PartyPanel() {
     const state = memberStates?.[id];
     return state ? { current: state.hp, max: state.maxHp } : { current: truly.current_hp, max: truly.max_hp };
   };
-  const ended = shownMode === 'game_over' || shownMode === 'victory';
+  const ended = isEndedMode(shownMode);
   const showLight = location?.kind === 'dungeon' && !ended;
   // The map's toolbar states the party's light. Each row shows the light its member carries, in a dungeon.
   const light = usePartyLight();

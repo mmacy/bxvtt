@@ -1,14 +1,14 @@
 import { classLabel } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { partyFullReason, useGame, useIsReferee, useMyCharacters, useTableDetail } from '@/app';
+import { isEndedMode, partyFullReason, useGame, useIsReferee, useMyCharacters, useTableDetail } from '@/app';
 import { Banner, Button, Dialog, EmptyState, RadioGroup, Skeleton, toast } from '@/ui';
 import { CharacterWizard } from '@/features/wizard';
 import { addUnavailableReason, addsAtOnce, useJoinGame, type AddTarget } from './joinGame';
 import { focusWhenSettled, memberRowButton } from './focusAfter';
 import styles from './waiting.module.css';
 
-/** The modes in which a referee adds a character. bxapi's `add_member` names the same two. */
-const ADD_MODES = ['town', 'exploring'];
+/** The modes in which a referee adds a character. bxapi's `add_member` names the same three. */
+const ADD_MODES = ['town', 'exploring', 'traveling'];
 
 /** The words of the add and the offer, from the design spec. */
 const WORDS = {
@@ -49,7 +49,7 @@ export function AddCharacter({ mode }: AddCharacterProps) {
   const [refusal, setRefusal] = useState<{ name: string; sentence: string } | null>(null);
   const adds = addsAtOnce(referee, mode);
   const words = adds ? WORDS.add : WORDS.offer;
-  const ended = mode === 'game_over' || mode === 'victory';
+  const ended = isEndedMode(mode);
   // A referee's add waits for the board too: the game's mode can move on while the battle that ended it plays back.
   const refereeBlocked = referee && (!ADD_MODES.includes(mode) || mode !== liveMode);
   // An offer adds nobody, so a full party doesn't stop it.

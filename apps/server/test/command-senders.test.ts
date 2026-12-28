@@ -69,10 +69,14 @@ const ROWS: Row[] = [
   // The wait that runs a whole pursuit is the party's too, as the wait for one round is.
   ['wait', 'party', { until_pursuit_ends: true }, 'party', 'party'],
   ...['seek_retainers', 'settle_retainers', 'part_ways', 'approach'].map(party),
+  ...['set_out', 'travel', 'enter_town', 'leave_dungeon', 'end_expedition'].map(party),
+  ...['leave_adventure', 'resume_adventure', 'carry_on'].map(party),
   // At a table with a referee, the referee adds and removes members with commands of their own (mmacy/bxvtt#335, item 5).
   ['roll_recruit', 'party', null, 'anyone', 'referee'],
   ['enrol_recruit', 'party', null, 'anyone', 'referee'],
   ['leave_behind', 'member character_id', { character_id: WREN }, 'Wren', 'referee'],
+  // The character waits in town, so nobody in the party is ordered.
+  ['rejoin', 'party', null, 'party', 'referee'],
   ...['force_door', 'listen_at_door', 'pick_lock', 'inspect_treasure', 'remove_treasure_trap'].map(member),
   ...['drop_items', 'give_items', 'take_items', 'light_source', 'extinguish_source', 'equip_item'].map(
     member,

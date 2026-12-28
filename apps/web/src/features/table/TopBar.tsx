@@ -40,6 +40,9 @@ const GAME_MODES: readonly string[] = [
   'tactical',
   'game_over',
   'victory',
+  'traveling',
+  'returning',
+  'left',
 ];
 
 /** Whether a bxapi mode is one the kit's mode badge knows. */

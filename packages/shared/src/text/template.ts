@@ -138,6 +138,9 @@ const MODE_PHRASES: Record<string, string> = {
   tactical: 'during a battle on the grid',
   game_over: 'after the game has ended',
   victory: 'after the adventure is complete',
+  returning: 'before the party is back in the adventure',
+  traveling: 'on the road',
+  left: 'after the party has left the adventure',
 };
 
 const MOVE_REASONS: Record<string, string> = {

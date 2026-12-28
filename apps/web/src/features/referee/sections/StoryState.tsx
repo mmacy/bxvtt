@@ -439,7 +439,11 @@ function QuestBody({
           {quest.completion === 'any'
             ? 'Completes when any objective is done.'
             : 'Completes when every objective is done.'}
-          {quest.concludes_adventure ? ' Completing it ends the adventure.' : ''}
+          {quest.concludes_adventure
+            ? quest.wins_on === 'completion'
+              ? ' Completing it ends the adventure.'
+              : ' The party wins when it is back in town.'
+            : ''}
         </p>
       )}
       {quest.failure && (status === 'inactive' || status === 'active') && (
@@ -469,7 +473,8 @@ function QuestBody({
       {ready && (
         <p className={styles.readyLine}>
           {quest.completion === 'any' ? 'An objective is done.' : 'Every objective is done.'} Complete the
-          quest{quest.concludes_adventure ? ' to end the adventure' : ''}.
+          quest
+          {quest.concludes_adventure && quest.wins_on === 'completion' ? ' to end the adventure' : ''}.
         </p>
       )}
       <div className={styles.rowActions}>

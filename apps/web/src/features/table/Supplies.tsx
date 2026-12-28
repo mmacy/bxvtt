@@ -6,7 +6,7 @@
  */
 import type { MemberView, SuppliesView } from '@bxvtt/shared/bxapi';
 import { ROUNDS_PER_TURN, count, joinList } from '@bxvtt/shared/text';
-import { isUnlit, partyLightFrom, useHungerRule, usePartyDaylit, useShownGame } from '@/app';
+import { isEndedMode, isUnlit, partyLightFrom, useHungerRule, usePartyDaylit, useShownGame } from '@/app';
 import { useMapFeedback } from '@/features/explore';
 import { Badge, Popover, SectionLabel, Tooltip, type BadgeTone } from '@/ui';
 import { useShownClock } from './clock';
@@ -172,9 +172,6 @@ function SupplyItem({
   );
 }
 
-/** The modes with a player view in which the badges show: every one but the end of the game. */
-const HIDDEN_MODES: readonly string[] = ['game_over', 'victory'];
-
 /** The supply badges from the player view, or nothing when the view states no supplies. */
 function SupplyBadges({ popover = false }: { popover?: boolean }) {
   const { view } = useShownGame();
@@ -183,8 +180,7 @@ function SupplyBadges({ popover = false }: { popover?: boolean }) {
   // During a battle's playback, the clock shows the moment on the board, and the light warning follows it.
   const daylit = usePartyDaylit(useShownClock()?.daytime);
   const supplies = view?.supplies;
-  if (view === null || supplies === null || supplies === undefined || HIDDEN_MODES.includes(view.mode))
-    return null;
+  if (view === null || supplies === null || supplies === undefined || isEndedMode(view.mode)) return null;
   const inTown = view.mode === 'town';
   const water = waterBadge(supplies, hunger);
   const unlit = view.location.kind === 'dungeon' && isUnlit(partyLightFrom(view.effects, view.party), daylit);
@@ -208,12 +204,7 @@ function SupplyBadges({ popover = false }: { popover?: boolean }) {
 /** Whether the player view states supplies that the badges show now. */
 function useShowsSupplies(): boolean {
   const { view } = useShownGame();
-  return (
-    view !== null &&
-    view.supplies !== null &&
-    view.supplies !== undefined &&
-    !HIDDEN_MODES.includes(view.mode)
-  );
+  return view !== null && view.supplies !== null && view.supplies !== undefined && !isEndedMode(view.mode);
 }
 
 /** The supply badges in the top bar, after the clock. A phone shows them in the party panel instead. */

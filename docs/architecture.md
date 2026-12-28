@@ -497,11 +497,11 @@ A game's `phase` moves in one direction, except that restoring a save takes a fi
 
 - **`lobby`:** the people gather a party.
 - **`playing`:** someone started the game. It never returns to `lobby`.
-- **`finished`:** the party won or lost. `GameSummary.result` is `won` or `lost`, and `finished_at` is the date.
+- **`finished`:** the party won, lost, or left the adventure. `GameSummary.result` is `won`, `lost`, or `left`, and `finished_at` is the date.
 
 A refereed table is never `finished`.
 
-The game is won in the mode `victory` and lost in the mode `game_over`, and in no other way. While anybody stands, it goes on. A member stands who is neither dead nor turned to stone.
+The game is won in the mode `victory` and lost in the mode `game_over`, and in no other way. In the mode `left` the party left the adventure, which is neither. While anybody stands, it goes on. A member stands who is neither dead nor turned to stone.
 
 When no player character stands but a retainer or a companion does, `GameState.last_standing` lists the members who stand. `lastStanding` in `apps/server/src/game/progress.ts` reads them from the player view. Nobody deserts then, at any table: `bxapi` keeps a deserting retainer in the party and takes their orders. The view still marks them `deserting`, so the screens ask `isDeserting` in `apps/web/src/app/deserters.ts`, which reads the party too. In town and while exploring, `promote_rejections` says whom `promote_retainer` makes a player character. In a fight `bxapi` states nothing about it, so the screens name nobody who can take over.
 
@@ -577,7 +577,7 @@ See [HTTP API, WebSocket, and SDK](reference/http-and-websocket.md) for the comp
 
 1. **Home (`/` and `/join/:code`):** Users start a game with no referee from an adventure's page, go on with their games, create or join tables, or request to rejoin an existing table seat after a tunnel URL or browser change. The invite link of a game with no referee shows the game before anyone joins it. `/return` opens a return link: it takes the secret out of the address before it sends any request, keeps it in memory only, and asks for the link again after a reload.
 2. **Lobby:** Players roll or attach stored characters; the referee picks or uploads an adventure, adjusts the table settings, orders the roster, and starts a new `bxapi` session (or restores an existing save).
-3. **Active session:** The play shell adapts to `game.mode`: `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, and `victory`.
+3. **Active session:** The play shell adapts to `game.mode`: `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, `victory`, and `left`. An adventure with a map of the wilderness also has the modes `traveling` and `returning`. The web client has no screens for travel, so it says that the party is on the road and leaves the rest of the shell as it is.
 4. **Saves and lobby return:** Manual saves and automatic milestone saves (`autosave`) persist in `bxapi`. An autosave holds the game after the command that reached the milestone, except the one for a battle, which holds the game before the command. The server can't know that a command will open a battle, so while the party explores, and as it enters a dungeon, it makes a save before each command and deletes it when no battle opened. The save's ID is in the `bxapi_garbage` table until then, so if the server stops before it deletes the save, the cleanup at the next start does. If that first save fails, the battle has no autosave. Each save also records the table's seats, so restoring a save creates a fresh `bxapi` session from that snapshot and puts the recorded seats back by member ID; ending a game returns the table to its lobby while retaining all saves.
 
 ## Web client layout

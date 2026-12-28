@@ -514,8 +514,14 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
   if (code === 'game_active' || code === 'party_invalid' || code === 'duplicate_character') {
     const fixed = (inGame ? IN_GAME[code] : undefined) ?? FIXED[code];
     const title = fixed?.title ?? UNKNOWN_PROBLEM.title;
-    const said = problem.detail.trim();
-    const detail = said === '' ? fixed?.detail : said === `${title}.` ? '' : problem.detail;
+    // The game's own reasons read better than its message, which is for the host's log.
+    const why = code === 'party_invalid' ? (problem.rejections ?? []) : [];
+    const said = (
+      why.length === 0
+        ? problem.detail
+        : describeRejectionsText(why.map((r) => ({ code: r.code, params: toParamMap(r.params) })))
+    ).trim();
+    const detail = said === '' ? fixed?.detail : said === `${title}.` ? '' : said;
     return { code, title, detail: detail ?? UNKNOWN_PROBLEM.detail };
   }
   if (code === 'content_invalid') {

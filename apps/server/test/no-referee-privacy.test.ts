@@ -23,6 +23,7 @@ import {
   markedAdventure,
   MARKER,
   NOT_FOR_THE_REFEREE,
+  OF_A_MAP,
   textFieldsOfAdventures,
 } from './no-referee-adventure';
 import { stockingLeaks } from './stocking-markers';
@@ -478,8 +479,8 @@ describe.each([
   });
 
   it('plays an adventure with a marker in every field for the referee', async () => {
-    const known = [...fieldsIn(FOR_THE_REFEREE), ...fieldsIn(NOT_FOR_THE_REFEREE)];
-    // A field that bxapi added is in neither list. Decide who reads it, and give a referee's field a marker.
+    const known = [FOR_THE_REFEREE, NOT_FOR_THE_REFEREE, OF_A_MAP].flatMap(fieldsIn);
+    // A field that bxapi added is in none of the lists. Decide who reads it, and give a referee's field a marker.
     expect(textFieldsOfAdventures().sort()).toEqual(known.sort());
     // A referee does receive the markers, so the scans below look for something real.
     const table = await alice.client.createTable({ name: 'With a referee' });
