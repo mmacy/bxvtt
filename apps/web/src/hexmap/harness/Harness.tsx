@@ -10,13 +10,16 @@ import barrow from '../fixtures/travel-041.json';
 import crossing from '../fixtures/travel-039.json';
 import lost from '../fixtures/travel-098.json';
 import found from '../fixtures/travel-103.json';
-import { allTerrains, largeMap } from './charts';
+import kingsway from '../fixtures/travel-236.json';
+import { allTerrains, largeMap, marsh } from './charts';
 
 const CHARTS: Record<string, TravelView> = {
   barrow: barrow as TravelView,
   crossing: crossing as TravelView,
   lost: lost as TravelView,
   found: found as TravelView,
+  kingsway: kingsway as TravelView,
+  marsh: marsh(),
   terrains: allTerrains(),
   large: largeMap(),
 };

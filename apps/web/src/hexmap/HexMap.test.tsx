@@ -59,6 +59,24 @@ describe('the map in a page', () => {
     expect(map).toHaveAttribute('tabindex', '0');
   });
 
+  it("names the party's marker", () => {
+    show(TRAVEL.barrow);
+    expect(screen.getByRole('img', { name: 'The party' })).toBeInTheDocument();
+  });
+
+  it('takes each key with no more modifiers than it has', async () => {
+    const onChoose = vi.fn();
+    const { map, user } = show(TRAVEL.barrow, { onChoose });
+    act(() => map.focus());
+    await user.keyboard('{ArrowRight}{Shift>}{Enter}{/Shift}{Control>}{Enter}{/Control}');
+    expect(onChoose).not.toHaveBeenCalled();
+    await user.keyboard('{F10}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    // The cursor is still on the hex that the arrow took it to.
+    await user.keyboard('{Shift>}{Escape}{/Shift}{Enter}');
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith('northeast');
+  });
+
   it("reads the party's hex on focus, and then the hex of each arrow", async () => {
     const { map, user, heard } = show(TRAVEL.barrow);
     act(() => map.focus());

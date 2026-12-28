@@ -112,14 +112,6 @@ export function HexPlaceBar() {
   const open = opened === key;
   if (place === null) return null;
   const count = place.count === 0 ? null : thingsHere(place.count);
-  const name = [
-    place.heading,
-    place.named && place.terrain !== null ? place.terrain.label.toLowerCase() : null,
-    `hex ${place.at}`,
-    count,
-  ]
-    .filter((part) => part !== null)
-    .join(', ');
   return (
     <section className={styles.place} aria-label={place.heading} data-hex-place="">
       <RoomShortcut
@@ -134,13 +126,12 @@ export function HexPlaceBar() {
           ref={title}
           type="button"
           className={styles.placeBar}
-          aria-label={name}
           aria-expanded={open}
           aria-controls={open ? id : undefined}
           onClick={() => setOpened(open ? null : key)}
         >
-          <span className={styles.placeName}>{place.heading}</span>
-          <span className={styles.placeMeta}>{hexEyebrow(place)}</span>
+          <span className={styles.placeName}>{place.heading}</span>{' '}
+          <span className={styles.placeMeta}>{hexEyebrow(place)}</span>{' '}
           {count !== null && <span className={styles.placeCount}>{count}</span>}
           <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} className={styles.chevron} />
         </button>

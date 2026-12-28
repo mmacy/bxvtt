@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 import crossing from './fixtures/travel-039.json';
 import barrow from './fixtures/travel-041.json';
 import lost from './fixtures/travel-098.json';
+import kingsway from './fixtures/travel-236.json';
 import owed from './fixtures/travel-102.json';
 import found from './fixtures/travel-103.json';
 
@@ -12,6 +13,7 @@ export const TRAVEL = {
   crossing: crossing as TravelView,
   barrow: barrow as TravelView,
   lost: lost as TravelView,
+  kingsway: kingsway as TravelView,
   owed: owed as TravelView,
   found: found as TravelView,
 };

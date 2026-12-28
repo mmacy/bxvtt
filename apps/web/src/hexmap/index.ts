@@ -1,6 +1,6 @@
 /** The map of the country. See `README.md` in this directory. */
 export { HEX_DIRECTIONS } from './geometry';
-export { HexMap, type HexMapProps } from './HexMap';
+export { HexMap, type HexMapControls, type HexMapProps } from './HexMap';
 export type { HexDirection } from './geometry';
 export {
   actOn,

@@ -109,14 +109,14 @@
 }
 
 .placeName {
-  min-width: 0;
+  min-width: min-content;
   color: var(--color-text-strong);
   font-family: var(--font-display);
   font-size: var(--text-lg);
   font-variation-settings: var(--font-display-plain);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-snug);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .placeMeta {

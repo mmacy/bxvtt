@@ -26,7 +26,7 @@
   content: '';
 }
 
-/* What the menu and the popover open from: the hex itself, which the canvas can't give them. */
+/* What the menu and the popover open from, and the party's name: the hex itself, which the canvas can't give them. */
 .anchor {
   position: absolute;
   top: 0;
