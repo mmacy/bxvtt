@@ -431,6 +431,19 @@ describe('the town square', () => {
 });
 
 describe('leaving town', () => {
+  it('gives Set out the focus once the dungeons have loaded, when the dialog opened before', async () => {
+    const api = stubbed();
+    let answer: (list: typeof ADVENTURES) => void = () => {};
+    api.listAdventures.mockReturnValue(new Promise((resolve) => (answer = resolve)) as never);
+    const { user } = renderWithTable(<Town />, { snapshot: fixtureSnapshot('town', 'player'), api });
+    await user.click(await screen.findByRole('button', { name: 'Set out' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Set out?' });
+    const button = within(dialog).getByRole('button', { name: 'Set out' });
+    expect(button).toBeDisabled();
+    await act(async () => answer(ADVENTURES));
+    expect(button).toHaveFocus();
+  });
+
   it('asks for the dungeons again after a list that had none', async () => {
     const api = stubbed();
     const none = ADVENTURES.items.map((item) => ({ ...item, info: { ...item.info, dungeons: [] } }));

@@ -103,6 +103,23 @@ export function LeaveDialog() {
     if (open && mustSettle) setOpen(false);
   }, [open, mustSettle, setOpen]);
 
+  // The button can't take focus while the dungeons load, so it takes it afterwards, unless the person has moved on.
+  const loading = open && dungeons === null;
+  const waited = useRef(false);
+  useEffect(() => {
+    if (loading) {
+      waited.current = true;
+      return;
+    }
+    if (!waited.current) return;
+    waited.current = false;
+    const button = setOutButton.current;
+    const dialog = button?.closest('[role="dialog"]') ?? null;
+    const active = document.activeElement;
+    if (dialog !== null && (active === dialog || !dialog.contains(active)))
+      button?.focus({ preventScroll: true });
+  }, [loading]);
+
   const go = async () => {
     if (chosen === null) return;
     setError(null);
