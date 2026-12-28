@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { UndoVisit } from '@/features/campaign/UndoVisit';
 import { adventuresPath, useDeparture } from '@/features/campaign/useCampaign';
 import {
   getApi,
@@ -56,7 +57,7 @@ export function isGameMode(mode: string | null): mode is GameMode {
 /** The play screen's top bar: table name, mode, clock, referee lens, presence, and the table menu. */
 export function ShellTopBar() {
   const table = useTableDetail();
-  const { state, offered, reason } = useDeparture();
+  const { state, offered, reason, undoReason } = useDeparture();
   const navigate = useNavigate();
   const mode = useShownMode();
   const view = usePlayerView();
@@ -71,6 +72,7 @@ export function ShellTopBar() {
   const setPreference = usePreferences((s) => s.set);
   const { run } = useApiAction();
   const order = useGiveOrder();
+  const [undo, setUndo] = useState(false);
   const [confirm, setConfirm] = useState<'end' | null>(null);
   const tableId = table?.id ?? null;
   const menu = useTableMenu('play', {
@@ -87,15 +89,23 @@ export function ShellTopBar() {
 
   const adventure = state?.visit?.adventure.listing.name;
   const items = [...menu.items];
-  if ((offered || state?.lasting) && table.phase === 'playing') {
+  if (offered && table.phase === 'playing') {
     items.splice(2, 0, {
       label: state?.lasting ? 'Adventures' : 'Leave adventure',
       icon: 'adventure',
-      disabled: !state?.lasting && !!reason,
-      disabledReason: state?.lasting ? null : reason,
+      disabled: !!reason,
+      disabledReason: reason,
       onSelect: () => navigate(adventuresPath(table.id)),
     });
   }
+  if (state?.visit?.stuck && state.visit.may_undo)
+    items.splice(offered && table.phase === 'playing' ? 3 : 2, 0, {
+      label: 'Undo visit',
+      icon: 'undo',
+      disabled: !!undoReason,
+      disabledReason: undoReason,
+      onSelect: () => setUndo(true),
+    });
   const end = async () => {
     await run(() => order((api) => api.endGame(table.id)), {
       errorTitle: "Couldn't end the game",
@@ -164,6 +174,7 @@ export function ShellTopBar() {
           />
         }
       />
+      {undo && state && <UndoVisit state={state} close={() => setUndo(false)} />}
       {menu.dialogs}
       <InviteDialog />
       <ConfirmDialog

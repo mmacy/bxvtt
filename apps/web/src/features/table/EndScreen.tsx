@@ -291,7 +291,7 @@ function RefereeChoices() {
 function VictoryChoices() {
   const tableId = useTableId();
   const { state, offered: canGoOn, reason } = useDeparture();
-  const offered = canGoOn && !state?.lasting;
+  const offered = canGoOn;
   const navigate = useNavigate();
   const readJournal = useTableUi((s) => s.readJournal);
   return (

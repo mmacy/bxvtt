@@ -10,7 +10,7 @@ import {
   useTableStoreApi,
 } from '@/app';
 import { AskCard, Button, toast } from '@/ui';
-import { blocked, lossLine } from './choices';
+import { blocked, lossLine, leavingLine, undoLine, vote } from './choices';
 import { useCampaign, useCampaignOrder } from './useCampaign';
 import styles from './campaign.module.css';
 
@@ -31,7 +31,7 @@ export function GoingOnQuestion() {
   const state = useCampaign();
   const changed = useContext(Changed);
   const question = state?.question;
-  if (!state || question?.kind !== 'go_on') return null;
+  if (!state || !question) return null;
   return <Question key={question.id} state={state} question={question} changed={changed} />;
 }
 
@@ -44,20 +44,23 @@ function Question({
   question: CampaignQuestion;
   changed: boolean;
 }) {
-  const { ask, answer } = useCampaignOrder(state);
+  const { ask, answer, undo, carry } = useCampaignOrder(state);
   const [sending, setSending] = useState<0 | 1 | null>(null);
   const [problem, setProblem] = useState('');
   const noteAnswer = useFocusAfterAnswer();
   const store = useTableStoreApi();
-  const { id, version, confirmed, adventure, waiting, title, added_by, losses } = question;
+  const { id, version, confirmed, adventure, waiting, added_by, losses } = question;
   const mine = confirmed !== undefined;
   const send = async (index: 0 | 1, choice: QuestionAnswer['answer']) => {
     noteAnswer();
     setProblem('');
     setSending(index);
     try {
-      if (adventure && choice === 'agree') await ask(adventure, version);
-      else await answer(id, version, choice);
+      if (!mine || choice !== 'agree') await answer(id, version, choice);
+      else if (question.kind === 'undo') await undo(version);
+      else if (question.kind === 'carry_on' && question.character_ids && state.carry_on)
+        await carry(question.character_ids, state.carry_on.revision, version);
+      else await ask(question.departure_only ? undefined : adventure, version);
     } catch (error) {
       const text = underTitle(describeProblem(error));
       if (store.getState().table?.campaign?.question?.id === id) setProblem(text);
@@ -68,18 +71,23 @@ function Question({
   };
   const shortcut = formatShortcut(QUESTION_KEY);
   const cancel = { label: 'Cancel', onClick: () => void send(0, 'withdraw') };
-  const prompt = `Go on to ${title}?`;
+  const { prompt, action } = vote(question);
   const credit = mine ? 'The question changed after you asked.' : `Asked by ${question.asker}`;
-  const reason = blocked(
-    state,
-    false,
-    null,
-    state.adventures.find((a) => a.listing.id === adventure),
-  );
+  const reason =
+    question.kind === 'undo' || question.kind === 'carry_on'
+      ? null
+      : blocked(
+          state,
+          false,
+          null,
+          state.adventures.find((a) => a.listing.id === adventure),
+        );
   const waitingForOthers = confirmed || question.agreed;
   const details = (
     <span className={styles.lines}>
       {!mine && changed && <span>The question changed after you answered.</span>}
+      {question.leaving && <span>{leavingLine(question.leaving)}</span>}
+      {question.entry && <span>{undoLine(question.entry)}</span>}
       <Lines by={added_by} losses={losses} />
     </span>
   );
@@ -98,7 +106,7 @@ function Question({
             mine && reason
               ? []
               : [
-                  { label: 'Go on', onClick: () => void send(0, 'agree') },
+                  { label: action, onClick: () => void send(0, 'agree') },
                   { label: 'Cancel', onClick: () => void send(1, mine ? 'withdraw' : 'refuse') },
                 ]
           }
@@ -112,7 +120,7 @@ function Question({
       {mine && !waitingForOthers && reason && (
         <div data-ask-answers="" className={styles.links}>
           <Button size="sm" disabled disabledReason={reason}>
-            Go on
+            {action}
           </Button>
           <Button size="sm" loading={sending === 0} onClick={cancel.onClick}>
             Cancel
