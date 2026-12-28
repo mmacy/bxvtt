@@ -14,6 +14,24 @@ export function sizeLine({ size }: Pick<InvitedAdventure, 'size'>): string | und
   return size === null ? undefined : SIZES[size];
 }
 
+/** The adventure's rumours on its page and the invitation. */
+export function WhyGo({ hooks, className }: { hooks: string[]; className?: string }) {
+  const titleId = useId();
+  if (hooks.length === 0) return null;
+  return (
+    <section className={cx(styles.block, className)} aria-labelledby={titleId}>
+      <h2 id={titleId} className={styles.shelfTitle}>
+        Why go
+      </h2>
+      <ul className={styles.hooks}>
+        {hooks.map((hook, index) => (
+          <li key={index}>{hook}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** The map and credits that a person can read before play. */
 export function About({
   adventure,
