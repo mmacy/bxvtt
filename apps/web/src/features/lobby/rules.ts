@@ -432,7 +432,7 @@ export const RULES_FOR_PLAY: PlayRule[] = [
     kind: 'select',
     group: 'house',
     key: 'combat_mode',
-    label: 'Battles in dungeons',
+    label: 'Battles',
     options: optionsOf('combat_mode', {
       abstract: {
         label: 'Without a map',

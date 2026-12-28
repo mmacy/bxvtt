@@ -447,6 +447,28 @@ describe('a game on a map', () => {
 describe('a fight on a hex', () => {
   let server: TestServer;
 
+  it('has a save from before the march that led to it, which puts the party back on the last hex', async () => {
+    const referee = await createUser(server, 'Rhea');
+    const alice = await createUser(server, 'Alice');
+    const tableId = (await createTable(referee, [alice])).id;
+    const wren = await createCharacter(alice, 'Wren', 'fighter', 11, tableId);
+    await alice.client.addToRoster(tableId, wren.id);
+    await referee.client.startGame(tableId, { adventure_id: 'sample:marsh', seed: 11 });
+    const before = await alice.client.sendCommand(tableId, { command_type: 'set_out' });
+    const { game } = await alice.client.sendCommand(tableId, { command_type: 'travel', direction: 'south' });
+    expect(game).toMatchObject({ mode: 'battle', view: { travel: { at: '0405' } } });
+
+    const saves = (await referee.client.listSaves(tableId)).items;
+    const save = saves.find(({ label }) => label === 'Autosave: Before the battle');
+    if (save === undefined) throw new Error(`The saves are ${saves.map(({ label }) => label).join(', ')}.`);
+    expect(save).toMatchObject({ mode: 'traveling', clock: { rounds: before.game.view.clock_rounds } });
+    await referee.client.restoreSave(tableId, save.id);
+    expect(await alice.client.getGame(tableId)).toMatchObject({
+      mode: 'traveling',
+      view: { travel: { at: '0404' }, encounter: null },
+    });
+  });
+
   beforeAll(async () => {
     server = await startServer({}, { 'marsh.json': await marshText() });
   });

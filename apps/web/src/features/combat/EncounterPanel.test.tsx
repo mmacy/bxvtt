@@ -210,6 +210,16 @@ describe('EncounterPanel', () => {
     },
   );
 
+  it('gives the referee the rolls for surprise in the words of the story', () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'referee');
+    renderWithTable(<EncounterPanel />, { snapshot, api });
+    expect(
+      screen.getByText(/^The party is not surprised\. Surprise roll · 4\. Surprise on 1 to 3\.$/),
+    ).toBeInTheDocument();
+  });
+
   it('makes Fight the primary button only when the group is hostile', () => {
     const classOf = (stance: string) => {
       const snapshot = fixtureSnapshot('encounter', 'player');

@@ -165,7 +165,7 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | **Retainer experience** | Retainers and companions | 50% | The percentage of each experience award a retainer keeps. A change takes effect when you leave the field or press Enter. |
 | **Loyalty in danger** | Retainers and companions | On | A retainer checks loyalty when their employer is killed or turned to stone, and when at least half the party is out of the fight. One who fails deserts. |
 | **Loyalty after an adventure** | Retainers and companions | On | Each retainer checks loyalty when the party settles up. One who fails quits. |
-| **Battles in dungeons** | House | **On a grid** | On a grid, you move each character along a path of squares. Without a map, the party fights in ranks and distances are in feet. |
+| **Battles** | House | **On a grid** | On a grid, you move each character along a path of squares. Without a map, the party fights in ranks and distances are in feet. |
 | **Turns on the grid** | House | **In phases** | How the party's members share the party's turn under side initiative. **In phases**: the party moves, then shoots, then casts spells, then fights in melee, and within each phase members act in any order. **One member at a time**: each member takes a whole turn before the next one starts, in the order the players choose. |
 | **Back-stab in melee** | House | On | A thief can back-stab a monster that someone else is fighting in melee, from behind it. |
 | **Experience awards** | House | **On return to town** | **On return to town**: characters receive experience when the party returns to town alive, as B/X states. **Right away**: characters receive experience as soon as they earn it, which suits an adventure with no trip back to town. |
@@ -183,7 +183,7 @@ By default, battles use a grid and individual initiative. Individual initiative 
 
 For battles without a map and one initiative roll per side, change both settings under **Rules of play**.
 
-1. Set **Battles in dungeons** to **Without a map**.
+1. Set **Battles** to **Without a map**.
 2. Turn off **Individual initiative**.
 
 You can also change either rule on its own. With individual initiative and no map, the best roll wins initiative for the whole side. Each party member who declares gets a roll. Monsters roll by group unless they have a fixed place in the order. A character who declares an attack with a slow weapon still rolls, but that roll can't win initiative against a monster group that rolls. The side with more rolls tends to go first, even if it has fewer combatants. See [Declare actions in a battle without a map](../playing/encounters-and-battle.md#declare-actions-in-a-battle-without-a-map).
@@ -192,10 +192,10 @@ To use these settings for new tables, select **Save as my default**. If you alre
 
 #### When the battle rules apply
 
-**Battles in dungeons** decides which kind of battle the table fights in a dungeon. The other two rules apply only to a battle on a grid:
+**Battles** decides which kind of battle the table fights. The other two rules apply only to a battle on a grid:
 
-- **Turns on the grid** has no effect while **Battles in dungeons** is **Without a map**, and none while **Individual initiative** is on, because each combatant then takes a whole turn in the order the dice set.
-- **Back-stab in melee** has no effect while **Battles in dungeons** is **Without a map**.
+- **Turns on the grid** has no effect while **Battles** is **Without a map**, and none while **Individual initiative** is on, because each combatant then takes a whole turn in the order the dice set.
+- **Back-stab in melee** has no effect while **Battles** is **Without a map**.
 
 A rule that doesn't apply stays in the dialog with its value intact. A hint explains why you can't change it. If the same hint applies to consecutive rules, it appears once under the first rule. Players see the same hints in their summary. During play, [Resolve rounds automatically](#running-the-table) follows the rules of the current game, even if you choose different rules for the next game.
 

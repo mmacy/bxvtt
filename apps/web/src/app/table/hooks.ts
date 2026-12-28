@@ -25,10 +25,10 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import { marchingMembers, orderedBy } from '@bxvtt/shared/protocol';
-import type { EncounterView, MemberView, Ruleset } from '@bxvtt/shared/bxapi';
+import type { EncounterView, MemberView, PileView, Ruleset } from '@bxvtt/shared/bxapi';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getApi, reportError } from '../api';
-import { partyHere, type Here } from '../here';
+import { partyHere, pileHere, type Here } from '../here';
 import {
   canActForParty,
   canControlMember,
@@ -244,7 +244,13 @@ export function useHere(): Here | null {
   return useMemo(() => (view === null ? null : partyHere(view)), [view]);
 }
 
-/** Where the party is: `{ kind: 'town' }` or a dungeon cell with its facing. */
+/** The pile of goods that the party stands on, in a dungeon or on a hex, or `null`. */
+export function usePileHere(): PileView | null {
+  const view = useTableStore((s) => s.game?.view ?? null);
+  return useMemo(() => (view === null ? null : pileHere(view)), [view]);
+}
+
+/** Where the party is: `{ kind: 'town' }`, a dungeon cell with its facing, or `{ kind: 'wilderness' }` on a hex. */
 export function usePartyLocation(): PlayerView['location'] | null {
   return useTableStore((s) => s.game?.view.location ?? null);
 }

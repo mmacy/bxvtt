@@ -194,8 +194,8 @@ test('the table reads what the party can do when only a companion or a deserter 
     send(ruth.client, id, { command_type: 'damage_member', character_id: member, amount: 1000 });
   await kill(hild);
   await kill('character-0001');
-  const notice = (page: Page) => page.getByRole('status').filter({ hasText: 'is left' });
-  await expect(notice(sam.page)).toContainText('Only Mirel is left');
+  const notice = (page: Page) => page.getByRole('status').filter({ hasText: 'still stands' });
+  await expect(notice(sam.page)).toContainText('Only Mirel still stands');
   await expect(notice(sam.page).getByRole('button')).toHaveCount(0);
   // On a phone, the room's card folds under the notice and opens below it.
   const room = scenePanel(sam.page);

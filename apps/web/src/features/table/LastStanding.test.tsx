@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useRefereePerson, useTableUi } from '@/app';
 import type { FixtureRole, Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { onHex, travelView } from '@/app/testing/views';
 import { HILD, MIREL, withCompany } from '@/features/combat/company.fixtures';
 import { useTownUi } from '@/features/town/townUi';
 import { accepted, allowRetainers } from '@/features/town/testKit';
@@ -49,7 +50,7 @@ afterEach(() => {
 describe('LastStanding', () => {
   it('offers the trip to town when only a retainer whom the referee orders is left in a dungeon', async () => {
     const { api, user } = notice(only('Hild', 'exploring', 'player'));
-    expect(screen.getByRole('status')).toHaveTextContent('Only Hild is left');
+    expect(screen.getByRole('status')).toHaveTextContent('Only Hild still stands');
     // Nobody is left to leave, although the view still has the mark.
     expect(screen.getByRole('status')).not.toHaveTextContent('deserting');
     await user.click(screen.getByRole('button', { name: 'Return to town' }));
@@ -89,7 +90,7 @@ describe('LastStanding', () => {
       expect(useTownUi.getState().section).toBe(section);
       const onPage = document.querySelector('[data-town-page]') !== null;
       expect({ section, onPage }).toEqual({ section, onPage: section !== 'square' });
-      expect(screen.getAllByText('Only Hild is left')).toHaveLength(1);
+      expect(screen.getAllByText('Only Hild still stands')).toHaveLength(1);
       unmount();
     }
   });
@@ -109,10 +110,13 @@ describe('LastStanding', () => {
 
   it('says that the referee acts for the party when only their companion is left', () => {
     const { unmount } = notice(only('Mirel', 'exploring', 'player'));
-    expect(screen.getByRole('status')).toHaveTextContent('Only Mirel is left');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      "Only Mirel still standsThe referee gives Mirel's orders.",
+    );
     expect(buttons()).toEqual([]);
     unmount();
     notice(only('Mirel', 'exploring', 'referee'));
+    expect(screen.getByRole('status')).toHaveTextContent("You give Mirel's orders.");
     screen.getByRole('button', { name: 'Referee panel' }).click();
     expect(useRefereePerson.getState().request?.memberId).toBe(MIREL);
   });
@@ -146,7 +150,65 @@ describe('LastStanding', () => {
     if (!wren) throw new Error('The fixture has no Wren.');
     wren.conditions = ['petrified'];
     notice(snapshot);
-    expect(screen.getByRole('status')).toHaveTextContent('Only Hild is left');
+    expect(screen.getByRole('status')).toHaveTextContent('Only Hild still stands');
+  });
+});
+
+describe('LastStanding in a game with a map', () => {
+  /** Only Hild stands, in the dungeon of an adventure with a map, on the way out or a square from it. */
+  function inDungeon(atEntrance: boolean, rejections: Rejection[] = []): Snapshot {
+    const snapshot = only('Hild', 'exploring', 'player');
+    const { game } = snapshot;
+    if (game === null) throw new Error('The fixture has no game.');
+    game.view.can_travel_to_town = false;
+    game.view.travel = travelView('0404', { leave_dungeon_rejections: rejections });
+    game.commands.push({
+      command_type: 'leave_dungeon',
+      kind: 'play',
+      class: 'party',
+      member_field: null,
+    });
+    const entrance = game.view.explored[0]?.entrance;
+    if (!entrance) throw new Error('The fixture has no entrance.');
+    if (atEntrance) game.view.location.position = entrance;
+    return snapshot;
+  }
+
+  it('walks to the exit of a dungeon, with nothing more to say', async () => {
+    const { user, store } = notice(inDungeon(false));
+    const walks = new Set<unknown>();
+    store.subscribe(({ walk }) => void (walk !== null && walks.add(walk.to)));
+    expect(screen.getByRole('status').textContent).toBe('Only Hild still standsWalk to exit');
+    expect(buttons()).toEqual(['Walk to exit']);
+    await user.click(screen.getByRole('button', { name: 'Walk to exit' }));
+    expect([...walks]).toEqual([{ kind: 'way_out' }]);
+  });
+
+  it('leaves the dungeon from its exit', async () => {
+    const { api, user } = notice(inDungeon(true));
+    expect(buttons()).toEqual(['Leave dungeon']);
+    await user.click(screen.getByRole('button', { name: 'Leave dungeon' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({ command_type: 'leave_dungeon' });
+  });
+
+  it("disables the exit for the game's reason", () => {
+    notice(inDungeon(true, [{ code: 'x', params: {} }]));
+    expect(screen.getByRole('button', { name: 'Leave dungeon' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('has only the title on a hex, with the referee panel for the referee', () => {
+    const onRoad = (role: FixtureRole) => {
+      const snapshot = onHex(only('Hild', 'exploring', role), '0404');
+      if (snapshot.game) snapshot.game.view.can_travel_to_town = false;
+      return snapshot;
+    };
+    const { unmount } = notice(onRoad('player'));
+    expect(screen.getByRole('status').textContent).toBe('Only Hild still stands');
+    expect(buttons()).toEqual([]);
+    unmount();
+    notice(onRoad('referee'));
+    expect(buttons()).toEqual(['Set terms']);
   });
 });
 

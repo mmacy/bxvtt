@@ -1,7 +1,9 @@
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import { describe, expect, it } from 'vitest';
-import { NO_LIGHT_TEXT, isDaylit, levelLight, partyLightFrom } from './light';
+import type { PlayerView } from '@bxvtt/shared/protocol';
+import { NO_LIGHT_TEXT, isDaylit, levelLight, partyLevelDaylit, partyLightFrom } from './light';
 import { fixtureSnapshot } from './testing/fixtures';
+import { memberEffect, playerView } from './testing/views';
 
 const party = fixtureSnapshot('exploring', 'player').game?.view.party ?? [];
 const [brenna] = party as MemberView[];
@@ -82,5 +84,19 @@ describe('daylight on a level', () => {
     expect(levelLight('open_sky')).toBe('open_sky');
     expect(levelLight('starlight')).toBe('dark');
     expect(levelLight(undefined)).toBe('dark');
+  });
+});
+
+describe('daylight on a hex', () => {
+  const on = (fields: Partial<PlayerView>) => playerView({ location: { kind: 'wilderness' }, ...fields });
+
+  it('lights the party by day and not by night', () => {
+    expect(partyLevelDaylit(on({}), true)).toBe(true);
+    expect(partyLevelDaylit(on({}), false)).toBe(false);
+  });
+
+  it('gives way to magical darkness', () => {
+    const effects = [memberEffect({ character_id: brenna?.id ?? '', kind: 'darkness' })];
+    expect(partyLevelDaylit(on({ effects, party }), true)).toBe(false);
   });
 });

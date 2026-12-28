@@ -443,7 +443,7 @@ describe('LobbyPage', () => {
       api: fake,
     });
     const playing = within(await screen.findByRole('region', { name: 'Rules of play' }));
-    expect(playing.getByText('Battles in dungeons').nextSibling).toHaveTextContent('Without a map');
+    expect(playing.getByText('Battles').nextSibling).toHaveTextContent('Without a map');
     expect(playing.getByText('Turns on the grid').nextSibling).toHaveTextContent(
       'In phasesApplies only to battles on a grid.',
     );
@@ -462,9 +462,7 @@ describe('LobbyPage', () => {
         }),
       ),
     );
-    await waitFor(() =>
-      expect(playing.getByText('Battles in dungeons').nextSibling).toHaveTextContent('On a grid'),
-    );
+    await waitFor(() => expect(playing.getByText('Battles').nextSibling).toHaveTextContent('On a grid'));
     expect(playing.getByText('Turns on the grid').nextSibling).toHaveTextContent(/^One member at a time$/);
     expect(playing.getByText('Back-stab in melee').nextSibling).toHaveTextContent(/^Off$/);
     expect(running.getByText('Resolve rounds automatically').nextSibling).toHaveTextContent(
@@ -693,7 +691,7 @@ describe('LobbyPage', () => {
     });
     api.updateTable.mockResolvedValue(abstract);
     const dialog = within(await openSettings(user, 'Rules of play'));
-    const mode = await dialog.findByRole('combobox', { name: 'Battles in dungeons' });
+    const mode = await dialog.findByRole('combobox', { name: 'Battles' });
     expect(mode).toHaveTextContent('Without a map');
     expect(mode).toBeEnabled();
     expect(

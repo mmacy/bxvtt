@@ -4,6 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { travelView } from '@/app/testing/views';
 import { ActionBar } from '@/ui';
 import { resetDungeonCache } from '@/features/explore';
 import { SetOutCard } from './SetOutCard';
@@ -157,6 +158,15 @@ describe("the return's card", () => {
     Object.assign(member(old, 'Osric'), { conditions: ['dead'], current_hp: 0 });
     setup(old);
     expect(within(returnCard()).queryByText('Dead on arrival')).not.toBeInTheDocument();
+  });
+
+  it('names the town with no way back in a game with a map, where the party can enter a town for the first time', () => {
+    const snapshot = home();
+    comeHome(snapshot, [AWARD, GAINED]);
+    gameOf(snapshot).view.travel = travelView('0404', { town_id: 'hollin' });
+    setup(snapshot);
+    expect(screen.getByRole('region', { name: 'In Hollin Ferry' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Back in Hollin Ferry' })).not.toBeInTheDocument();
   });
 
   it('has one gain for each survivor, and leaves what a trigger grants in the same command to the story', () => {

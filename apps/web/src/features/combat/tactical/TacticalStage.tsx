@@ -3,6 +3,7 @@
  * It shows the settled scene from the game state, plays each new feed entry's events on top of it, and turns what
  * the person does on the board (hover, click, tap, Enter) into the commands that the previews offer.
  */
+import { partyMovesAbout } from '@bxvtt/shared/protocol';
 import { entityName, memberName } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import {
@@ -361,7 +362,7 @@ export function TacticalStage() {
     if (gameGaveWay(store, battleSession.current)) return;
     if (endRevision.current === null) endRevision.current = store.getState().game?.revision ?? null;
     const mode = store.getState().game?.mode;
-    if (!playback.playing && (mode === 'exploring' || mode === 'town') && !useTacticalUi.getState().ended) {
+    if (!playback.playing && partyMovesAbout(mode) && !useTacticalUi.getState().ended) {
       reachedEnd.current = true;
       setEnded('waiting');
     }
@@ -391,7 +392,7 @@ export function TacticalStage() {
       resetPickState();
       // A battle that ended with no round to play leaves the board at once, and the summary follows it over the map.
       const mode = store.getState().game?.mode;
-      if (!reached && !gameGaveWay(store, battleSession.current) && (mode === 'exploring' || mode === 'town'))
+      if (!reached && !gameGaveWay(store, battleSession.current) && partyMovesAbout(mode))
         closeEncounter(store, after, focusInStage(), {
           played: true,
           endRevision: endRevision.current,

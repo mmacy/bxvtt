@@ -286,7 +286,7 @@ export function CameraControls({
       <span className={styles.controlDivider} aria-hidden="true" />
       <IconButton
         icon="target"
-        label="Center on the party"
+        label="Centre on the party"
         size="sm"
         shortcut="C"
         tooltipSide="left"

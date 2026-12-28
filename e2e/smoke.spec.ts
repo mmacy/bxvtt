@@ -205,7 +205,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await ruth.page.getByRole('button', { name: 'Change settings' }).click();
     const settings = ruth.page.getByRole('dialog', { name: 'Table settings' });
     await settings.getByRole('tab', { name: 'Rules of play' }).click();
-    const battles = settings.getByRole('combobox', { name: 'Battles in dungeons' });
+    const battles = settings.getByRole('combobox', { name: 'Battles' });
     await expect(battles).toHaveText('On a grid');
     await battles.click();
     await ruth.page.getByRole('option', { name: 'Without a map' }).click();

@@ -398,6 +398,9 @@ function QuestBody({
   const buttons = useButtons(busy);
   const keepFocus = useFocusAfterAction('quest', quest.id, status);
   const { anchor } = useLinks();
+  const game = useGame();
+  // A map can have more than one town.
+  const homeOnly = game?.view.travel != null && game.ruleset?.winning_town !== 'any';
   const [failing, setFailing] = useState(false);
   const header = useRef<HTMLElement | null>(null);
   const narrative = quest.narrative;
@@ -446,7 +449,7 @@ function QuestBody({
         <p className={styles.secondaryLine}>
           {quest.wins_on === 'completion'
             ? 'Completing this quest can win the adventure.'
-            : 'This quest can win the adventure only when the party is in town with no expedition under way.'}
+            : `This quest can win the adventure only when the party is in ${homeOnly ? 'its home town' : 'town'} with no expedition under way.`}
         </p>
       )}
       {quest.failure && (status === 'inactive' || status === 'active') && (

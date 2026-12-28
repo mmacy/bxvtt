@@ -1507,7 +1507,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
       await expect(encounterPanel(sam.page)).toHaveCount(0, { timeout: 30_000 });
       // The player sees it twice: the scene panel says the door, now behind the party, is wedged shut, and the feed narrates the wedge.
       // On a phone the account of the chase covers the scene panel until it is closed.
-      const escaped = sam.page.getByRole('region', { name: 'The party escaped' });
+      const escaped = sam.page.getByRole('region', { name: 'The party escapes' });
       if (await escaped.isVisible()) await escaped.getByRole('button', { name: 'Close' }).click();
       await openScene(sam.page);
       await expect(doorRow(scenePanel(sam.page), 'south', 'wedged shut')).toBeVisible();

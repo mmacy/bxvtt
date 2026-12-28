@@ -203,7 +203,7 @@ export function isDaylit(
 }
 
 /**
- * Whether daylight lights the level the party stands on. `false` in town and on a stored view.
+ * Whether daylight lights the party's level, or its hex by day. `false` in town, and on a stored view of a dungeon.
  *
  * @param view - The player view.
  * @param daytime - Whether it is day, when the moment shown isn't the view's own, such as during a battle's
@@ -214,17 +214,17 @@ export function partyLevelDaylit(
   daytime: boolean | null | undefined = view.daytime,
 ): boolean {
   const location = view.location;
+  const effects = effectsOnLiving(view.effects, view.party);
+  // A hex lies under the open sky.
+  if (location.kind === 'wilderness') return isDaylit('open_sky', daytime, effects);
   if (location.kind !== 'dungeon' || location.dungeon_id == null || location.level_number == null)
     return false;
-  return isDaylit(
-    viewLevelLight(view, location.dungeon_id, location.level_number),
-    daytime,
-    effectsOnLiving(view.effects, view.party),
-  );
+  return isDaylit(viewLevelLight(view, location.dungeon_id, location.level_number), daytime, effects);
 }
 
 /**
- * Whether daylight lights the level the party stands on, for the light warnings.
+ * Whether daylight lights the party's level or hex, for the light warnings. It reads the view that the screen shows, so the
+ * light of a hex changes when a playback reaches the dusk.
  *
  * @param daytime - Whether it is day at the moment shown, such as the moment a battle's playback shows, or `null`
  *   or absent to read the view's own `daytime`.

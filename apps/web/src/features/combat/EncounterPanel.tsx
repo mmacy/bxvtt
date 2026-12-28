@@ -2,6 +2,7 @@ import type { EncounterGroupView, EncounterView, MemberView, PlayerView } from '
 import {
   conditionLabel,
   audienceClause,
+  describeEvent,
   describeRejection,
   formatFeet,
   joinList,
@@ -11,7 +12,7 @@ import {
   capitalizeFirst,
   type TextContext,
 } from '@bxvtt/shared/text';
-import type { GameEntry } from '@bxvtt/shared/protocol';
+import { partyMovesAbout, type GameEntry } from '@bxvtt/shared/protocol';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   formatShortcut,
@@ -180,7 +181,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
     return () => {
       const { game } = store.getState();
       if (gameGaveWay(store, sessionId)) return;
-      if (game?.mode !== 'exploring' && game?.mode !== 'town') return;
+      if (!partyMovesAbout(game?.mode)) return;
       const ended = endRevision.current;
       closeEncounter(store, afterSeq, lastFocused(), {
         endRevision: ended,
@@ -995,6 +996,7 @@ function PartyOptions({
 // Referee facts ------------------------------------------------------------------------------------------------
 
 function RefereeFacts({ events }: { events: AnyEvent[] }) {
+  const ctx = useTextContext();
   const lines: string[] = [];
   for (const event of events) {
     if (event.event_type === 'reaction_rolled') {
@@ -1004,12 +1006,8 @@ function RefereeFacts({ events }: { events: AnyEvent[] }) {
       const result = typeof event.result === 'string' ? stanceLabel(event.result).toLowerCase() : '';
       lines.push(`Reaction roll: ${roll} ${signed(modifier)} = ${total}, ${result}.`);
     } else if (event.event_type === 'surprise_rolled') {
-      const side = event.side === 'party' ? 'The party' : 'The monsters';
-      const roll = typeof event.roll === 'number' ? event.roll : null;
-      const threshold = typeof event.threshold === 'number' ? event.threshold : null;
-      lines.push(
-        `${side} rolled ${roll ?? 'no die'} for surprise${threshold !== null ? `, surprised on 1-${threshold}` : ''}: ${event.surprised === true ? 'surprised' : 'not surprised'}.`,
-      );
+      const described = describeEvent(event, ctx);
+      if (described !== null) lines.push([described.text, described.detail].filter(Boolean).join(' '));
     }
   }
   if (lines.length === 0) return null;

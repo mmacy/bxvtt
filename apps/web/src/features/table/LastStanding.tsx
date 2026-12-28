@@ -5,10 +5,12 @@
  *   The game goes on then, but no player can act for anyone, so the notice says what the party can still do.
  * - In a game with no referee, no player character stands. The server says who does, and any of them can take over.
  */
-import { describeRejections, joinList, memberName } from '@bxvtt/shared/text';
+import { partyMovesAbout } from '@bxvtt/shared/protocol';
+import { describeRejections, joinList, memberName, possessive } from '@bxvtt/shared/text';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import {
   canSendCommand,
+  partyHere,
   useCanSend,
   useCompany,
   useGame,
@@ -20,12 +22,14 @@ import {
   useRefereeLens,
   useRefereePerson,
   useSendCommand,
+  useTableStoreApi,
   useTableUi,
   useTextContext,
   type CompanyEntry,
 } from '@/app';
 import { Banner, Button, cx } from '@/ui';
 import { NO_CHARACTER_STANDS } from '@/features/combat';
+import { useWalk, wayOut } from '@/features/explore';
 import { PromoteDialog, usePromotions } from '@/features/sheet/Promote';
 import { usePlaceInText } from '@/features/town/hooks';
 import { useTownUi } from '@/features/town/townUi';
@@ -37,26 +41,26 @@ function standing(person: CompanyEntry): boolean {
 }
 
 /**
- * The one person left standing, in town or in a dungeon outside a fight, when no player gives their orders. It's `null`
+ * The one person left standing outside a fight, when no player gives their orders. It's `null`
  * while anyone else stands, and when a player orders the one who does.
  */
 function useOnlyOneLeft(): CompanyEntry | null {
   const mode = useGameMode();
   const company = useCompany();
-  if (mode !== 'town' && mode !== 'exploring') return null;
+  if (!partyMovesAbout(mode)) return null;
   const left = company.filter(standing);
   const [only] = left;
   if (only === undefined || left.length > 1) return null;
   return only.orderSeat === null ? only : null;
 }
 
-/** Whether the notice shows now: in town or while exploring, when nobody whom a player orders stands. */
+/** Whether the notice shows now: outside an encounter and a fight, when nobody whom a player orders stands. */
 export function useLastStanding(): boolean {
   const mode = useGameMode();
   const noReferee = useNoReferee();
   const only = useOnlyOneLeft();
   const last = useGame()?.last_standing ?? null;
-  if (noReferee) return last !== null && (mode === 'town' || mode === 'exploring');
+  if (noReferee) return last !== null && partyMovesAbout(mode);
   return only !== null;
 }
 
@@ -163,6 +167,54 @@ function NobodyPlays() {
   );
 }
 
+/**
+ * In a dungeon of a game with a map, for the last retainer: the walk to the way out, and on the entrance **Leave
+ * dungeon**. `null` where the party knows of neither, or the reader may give neither order.
+ */
+function useWayOutButton(): ReactElement | null {
+  const store = useTableStoreApi();
+  const view = usePlayerView();
+  const ctx = useTextContext();
+  const mayWalk = useCanSend('move_party').allowed;
+  const mayLeave = useCanSend('leave_dungeon').allowed;
+  const { send, pendingType } = useSendCommand();
+  const { walkTo } = useWalk();
+  if (view?.travel == null) return null;
+  if (partyHere(view)?.atEntrance === true) {
+    if (!mayLeave) return null;
+    const [reason] = describeRejections(view.travel.leave_dungeon_rejections, ctx);
+    return (
+      <Button
+        key="leave"
+        size="sm"
+        variant="primary"
+        icon="door"
+        loading={pendingType === 'leave_dungeon'}
+        disabled={reason !== undefined}
+        disabledReason={reason}
+        onClick={() => void send({ command_type: 'leave_dungeon' })}
+      >
+        Leave dungeon
+      </Button>
+    );
+  }
+  const out = wayOut(view);
+  if (out === null || !mayWalk) return null;
+  return (
+    <Button
+      key="walk"
+      size="sm"
+      variant="primary"
+      icon="footprints"
+      onClick={() => {
+        if (store.getState().walk?.to.kind !== 'way_out') walkTo(out);
+      }}
+    >
+      Walk to exit
+    </Button>
+  );
+}
+
 /** At a table with a referee: the one person left, and what the party can still do. */
 function OnlyOneLeft() {
   const last = useOnlyOneLeft();
@@ -176,6 +228,7 @@ function OnlyOneLeft() {
   const mayTravel = useCanSend('travel_to_town').allowed;
   const { send, pendingType } = useSendCommand();
   const templeButton = useTempleButton();
+  const wayOutButton = useWayOutButton();
   const showPerson = useRefereePerson((s) => s.show);
   const openSaves = useTableUi((s) => s.setSavesOpen);
   if (last === null) return null;
@@ -183,10 +236,14 @@ function OnlyOneLeft() {
   const inTown = mode === 'town';
   const retainer = last.kind === 'retainer';
   const lost = inTown && retainer && raisable.length === 0;
+  // On a map the party goes by road, and the buttons and the march say all that it can do.
+  const onMap = view?.travel != null;
   const body = !retainer
-    ? `${referee ? 'You control them' : 'The referee controls them'} and can act for the party.`
+    ? `${referee ? 'You give' : 'The referee gives'} ${possessive(last.name)} orders.`
     : !inTown
-      ? `The party can return to town${temple ? ', where the temple might raise the dead' : ''}.`
+      ? onMap
+        ? undefined
+        : `The party can return to town${temple ? ', where the temple might raise the dead' : ''}.`
       : lost
         ? `${temple ? "The temple can't help. " : ''}${referee ? 'You decide' : 'The referee decides'} what happens next.`
         : `The temple can raise ${joinList(raisable, 'or')}.`;
@@ -204,6 +261,7 @@ function OnlyOneLeft() {
         Return to town
       </Button>
     ),
+    retainer && mode === 'exploring' && wayOutButton,
     retainer && inTown && templeButton,
     referee && lens && (
       <Button key="person" size="sm" variant="secondary" onClick={() => showPerson(last.id)}>
@@ -223,7 +281,7 @@ function OnlyOneLeft() {
       icon="skull"
       announce="status"
       className={inTown ? styles.inTown : undefined}
-      title={`Only ${last.name} is left`}
+      title={`Only ${last.name} still stands`}
       actions={actions.length > 0 ? actions : undefined}
     >
       {body}

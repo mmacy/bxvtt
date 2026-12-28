@@ -66,6 +66,7 @@ export function LeaveDialog() {
   const advice = useSpellAdvice();
   const view = usePlayerView();
   const supplies = view?.supplies ?? null;
+  const onMap = view?.travel != null;
   const setOut = useSetOut();
   const store = usePlaceInText('outfitter');
   const mustSettle =
@@ -146,7 +147,9 @@ export function LeaveDialog() {
       onOpenChange={close}
       initialFocus={setOutButton}
       title={
-        chosen ? `Set out for ${chosen.name ? nameInSentence(chosen.name) : 'the dungeon'}?` : 'Set out?'
+        chosen && !onMap
+          ? `Set out for ${chosen.name ? nameInSentence(chosen.name) : 'the dungeon'}?`
+          : 'Set out?'
       }
       footer={
         <>
@@ -162,7 +165,7 @@ export function LeaveDialog() {
             disabledReason={
               chosen !== null
                 ? setOut.reason
-                : dungeons === null
+                : dungeons === null || onMap
                   ? undefined
                   : 'This adventure has no dungeons to enter.'
             }

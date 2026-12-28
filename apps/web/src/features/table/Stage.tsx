@@ -205,7 +205,10 @@ export function Stage() {
   const boardStays = mode !== 'tactical' && ended !== false;
   const top = useRef<HTMLDivElement>(null);
   // In town the notice is the first thing in the town's content instead, where it covers nothing.
-  const lastStanding = useLastStanding() && mode === 'exploring' && location?.kind === 'dungeon';
+  const outside =
+    (mode === 'exploring' && location?.kind === 'dungeon') ||
+    (mode === 'traveling' && location?.kind === 'wilderness');
+  const lastStanding = useLastStanding() && outside;
   const noReferee = useNoReferee();
   // A summary that fills the stage takes the notice in, so neither covers the other.
   const noticeInSummary = noReferee && lastStanding && aftermath !== null && (phone || !boardStays);

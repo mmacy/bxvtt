@@ -1491,7 +1491,7 @@ describe('a whole-party retreat that ends the encounter at once (osrlib 2.18.0)'
     ];
     const summary = summarizeFight(events, emptyContext());
     expect(summary.outcome).toBe('fled');
-    expect(summary.title).toBe('The party escaped');
+    expect(summary.title).toBe('The party escapes');
     expect(digestRound(events, () => null).outcome).toBe('fled');
   });
 });
@@ -1506,7 +1506,7 @@ describe('a chase that ends a battle', () => {
       ],
       emptyContext(),
     );
-    expect(summary).toMatchObject({ outcome: 'escaped', title: 'The party escaped', sentence: '' });
+    expect(summary).toMatchObject({ outcome: 'escaped', title: 'The party escapes', sentence: '' });
   });
 });
 

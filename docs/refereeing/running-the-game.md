@@ -294,7 +294,7 @@ Players never receive any of this. bxvtt sends the adventure document and the re
 
 ## Run a battle on a grid
 
-At a table whose **Battles in dungeons** rule is **On a grid** (see [Rules of play](lobby-and-setup.md#rules-of-play)), a battle in a dungeon plays out on a map of squares. Players read the screen in [Fight a battle on a grid](../playing/encounters-and-battle.md#fight-a-battle-on-a-grid). `bxapi` still applies every rule and runs the monsters' turns inside the party's commands, so you don't move or roll for the monsters. This section covers what you do differently.
+At a table whose **Battles** rule is **On a grid** (see [Rules of play](lobby-and-setup.md#rules-of-play)), a battle in a dungeon plays out on a map of squares. Players read the screen in [Fight a battle on a grid](../playing/encounters-and-battle.md#fight-a-battle-on-a-grid). `bxapi` still applies every rule and runs the monsters' turns inside the party's commands, so you don't move or roll for the monsters. This section covers what you do differently.
 
 ### Read the board with the lens
 
@@ -422,7 +422,7 @@ Pick the lightest tool that corrects the error:
 
 ## Save, restore, and return to the lobby
 
-Any table member can create a manual save (`Ctrl+S` / `Cmd+S`, or **Saves** in the **Table menu**, up to 100 manual saves per table). When **Save automatically** is on, the server also retains the newest 10 autosaves whenever the party enters a dungeon, returns to town, changes dungeon levels, meets monsters, or enters battle from exploration. The autosave for a battle that starts while the party explores restores the moment before the action that started it.
+Any table member can create a manual save (`Ctrl+S` / `Cmd+S`, or **Saves** in the **Table menu**, up to 100 manual saves per table). When **Save automatically** is on, the server also retains the newest 10 autosaves whenever the party enters a dungeon, returns to town, changes dungeon levels, meets monsters, or enters battle while it explores or travels. That last autosave restores the moment before the action that started it.
 
 As a referee, you can restore saves from three places:
 

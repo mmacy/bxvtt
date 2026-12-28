@@ -1,3 +1,4 @@
+import { partyMovesAbout } from '@bxvtt/shared/protocol';
 import { formatClockReading } from '@bxvtt/shared/text';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { matchesShortcut, useCanSend, useCommandSchema, useGame, useShortcut, useShownMode } from '@/app';
@@ -246,12 +247,12 @@ function RestChoice() {
   );
 }
 
-/** Whether a card about resting is on the stage. The party rests in town and while it explores. */
+/** Whether a card about resting is on the stage. The party rests wherever it moves about. */
 export function useRestCardShown(): boolean {
   const open = useRestUi((s) => s.card !== null);
   const mode = useShownMode();
   const rests = useGame()?.view.rests.length ?? 0;
-  return open && rests > 0 && (mode === 'town' || mode === 'exploring');
+  return open && rests > 0 && partyMovesAbout(mode);
 }
 
 /** The rest card, or the card with each member's spells and gear, over the stage. Mount it for the whole game. */
