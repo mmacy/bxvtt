@@ -165,7 +165,7 @@ test.describe('adding an adventure', () => {
     await addFile(page, '{"kind":"character"}');
     await expect(page.getByText("This file isn't an adventure.")).toBeVisible();
     await addFile(page, adventureFile({ dungeons: [] }));
-    await expect(page.getByText("This adventure can't be played")).toBeVisible();
+    await expect(page.getByText("Couldn't add the adventure")).toBeVisible();
     await expect(
       page.getByText('It has 1 problem. To see it, add the file at a table you referee.'),
     ).toBeVisible();

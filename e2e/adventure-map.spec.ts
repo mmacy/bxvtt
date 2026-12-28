@@ -17,6 +17,53 @@ async function expectNoOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 
+test('a referee sees the home town and listed dungeons on a map with no name', async ({ crew }) => {
+  const { page, client } = await crew.person('Ruth');
+  const table = await client.createTable({ name: 'The marsh' });
+  const unnamed = structuredClone(marsh);
+  unnamed.payload.setting.name = '';
+  await client.uploadAdventure(table.id, unnamed);
+  await page.goto(`/tables/${table.id}`);
+  const card = page.getByRole('radio', { name: 'Across the Marsh Uploaded', exact: true });
+  await expect(card.getByText('Alder')).toBeVisible();
+  await expect(card.getByText('The Long Hall')).toBeVisible();
+  await expect(card).toHaveAccessibleDescription('Alder A town on stilts. The Long Hall');
+  await expect(card.getByText('Map', { exact: true })).toHaveCount(0);
+});
+
+test('long names wrap and the town description expands on selection at 390px', async ({ crew }) => {
+  const { page, client } = await crew.person('Ruth', { viewport: { width: 390, height: 844 } });
+  const table = await client.createTable({ name: 'The marsh' });
+  const file = structuredClone(marsh);
+  const { setting, dungeons, placement } = file.payload;
+  const home = setting.towns.find(({ id }) => id === placement.town);
+  const hall = dungeons.find(({ id }) => id === 'hall');
+  if (!home || !hall) throw new Error('The marsh needs a home town and a hall.');
+  file.payload.name = 'A'.repeat(46);
+  home.town.name = 'T'.repeat(46);
+  hall.name = 'D'.repeat(46);
+  home.town.description = 'The houses stand on stilts above the marsh. '.repeat(6).trim();
+  await client.uploadAdventure(table.id, file);
+  await page.goto(`/tables/${table.id}`);
+  const card = page.getByRole('radio', { name: `${file.payload.name} Uploaded Map`, exact: true });
+  await expect(card).not.toBeChecked();
+  for (const name of [file.payload.name, home.town.name, hall.name]) {
+    await expect(card.getByText(name, { exact: true })).toBeVisible();
+  }
+  const description = card.getByText(home.town.description);
+  const lines = () =>
+    description.evaluate((node) =>
+      Math.round(node.clientHeight / parseFloat(getComputedStyle(node).lineHeight)),
+    );
+  expect(await lines()).toBe(2);
+  await expectNoOverflow(page);
+  await card.press('Space');
+  await expect(card).toBeChecked();
+  expect(await lines()).toBeGreaterThan(2);
+  expect(await description.evaluate((node) => node.clientHeight === node.scrollHeight)).toBe(true);
+  await expectNoOverflow(page);
+});
+
 for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },

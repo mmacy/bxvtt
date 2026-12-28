@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { ReviewSummary } from '@bxvtt/shared/bxapi';
 import marsh from './fixtures/marsh.adventure.json' with { type: 'json' };
-import { createCharacter, createTable, createUser, startServer } from './helpers';
+import { createCharacter, createTable, createUser, startServer, type TestServer } from './helpers';
 
 it('starts on the map even when the lobby lists no entrances', async () => {
   const hidden = structuredClone(marsh);
@@ -33,18 +33,22 @@ it('starts on the map even when the lobby lists no entrances', async () => {
   }
 });
 
+function omitUploadCount(server: TestServer) {
+  const { bxapi } = server.server.ctx;
+  const request = bxapi.request.bind(bxapi);
+  vi.spyOn(bxapi, 'request').mockImplementation(async (method, path, options) => {
+    const answer = await request<{ review: { summary: Partial<ReviewSummary> } }>(method, path, options);
+    if (method === 'POST' && path === '/v1/adventures') delete answer.review.summary.needs_referee;
+    return answer;
+  });
+}
+
 it('keeps a member’s map playable and asks again when the upload lacks a review count', async () => {
   const server = await startServer();
-  const { bxapi, adventureChecks } = server.server.ctx;
-  const request = bxapi.request.bind(bxapi);
+  const { adventureChecks } = server.server.ctx;
   try {
     const { client } = await createUser(server, 'Alice');
-    // Drop one count from the real upload. The crypt accounts for a gap on the next review.
-    vi.spyOn(bxapi, 'request').mockImplementation(async (method, path, options) => {
-      const answer = await request<{ review: { summary: Partial<ReviewSummary> } }>(method, path, options);
-      if (method === 'POST' && path === '/v1/adventures') delete answer.review.summary.needs_referee;
-      return answer;
-    });
+    omitUploadCount(server);
     const { adventure } = await client.addPlayableAdventure(marsh);
     expect(adventure).toMatchObject({ map_name: 'The Grey Marsh', check: null });
     await adventureChecks.settled();
@@ -57,6 +61,43 @@ it('keeps a member’s map playable and asks again when the upload lacks a revie
     ).resolves.toMatchObject({
       adventure_id: adventure.id,
     });
+  } finally {
+    vi.restoreAllMocks();
+    await server.close();
+  }
+});
+
+it('waits ten minutes after a second incomplete review, then asks again on the next read', async () => {
+  const server = await startServer();
+  const { bxapi, adventureChecks, config } = server.server.ctx;
+  try {
+    const { client } = await createUser(server, 'Alice');
+    const start = config.clock.now();
+    const clock = vi.spyOn(config.clock, 'now').mockReturnValue(start);
+    omitUploadCount(server);
+    const get = bxapi.get.bind(bxapi);
+    let reviews = 0;
+    vi.spyOn(bxapi, 'get').mockImplementation(async (path, query) => {
+      if (!path.endsWith('/review')) return get(path, query);
+      const answer = await get<{ summary: Partial<ReviewSummary> }>(path, query);
+      if (++reviews === 1) delete answer.summary.needs_referee;
+      return answer;
+    });
+
+    const { adventure } = await client.addPlayableAdventure(marsh);
+    await adventureChecks.settled();
+    expect(reviews).toBe(1);
+    const read = async () => (await client.getPlayableAdventure(adventure.id)).check;
+    clock.mockReturnValue(start + 10 * 60_000 - 1);
+    expect(await read()).toBeNull();
+    await adventureChecks.settled();
+    expect(reviews).toBe(1);
+
+    clock.mockReturnValue(start + 10 * 60_000);
+    expect(await read()).toBeNull();
+    await adventureChecks.settled();
+    expect(reviews).toBe(2);
+    expect(await read()).toEqual({ verdict: 'some_gaps', needs_referee: 1 });
   } finally {
     vi.restoreAllMocks();
     await server.close();

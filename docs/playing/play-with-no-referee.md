@@ -41,9 +41,9 @@ The game checks whether a party can finish each adventure with no referee. You c
 
 | Badge | Where | Meaning |
 | --- | --- | --- |
-| **Unfinishable** | The adventure's card and page | No party can complete a quest that ends the adventure. |
-| **Not checked** | The adventure's card and page | The adventure is too large to tell whether a party can finish it. |
-| **Some gaps** | The adventure's page | Some things in the adventure need a referee. The page says how many, and the game goes on without them. |
+| **Unfinishable** | The adventure's card and page | The party has no way to win. For example, a quest can require a return to town when the party has no way home. |
+| **Not checked** | The adventure's card and page | The adventure is too large to check in full. If the check finds gaps, the page also shows how many things need a referee. |
+| **Some gaps** | The adventure's page | One or more things need a referee. The page shows how many. |
 
 ## The play screen
 

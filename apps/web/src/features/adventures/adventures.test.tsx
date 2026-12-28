@@ -102,11 +102,11 @@ describe('addProblem', () => {
     [{ code: 'content_invalid', reason: 'not_adventure' }, "This file isn't an adventure."],
     [
       { code: 'content_invalid', reason: 'problems', problem_count: 4 },
-      "This adventure can't be played / It has 4 problems. To see them, add the file at a table you referee.",
+      "Couldn't add the adventure / It has 4 problems. To see them, add the file at a table you referee.",
     ],
     [
       { code: 'content_invalid', reason: 'problems', problem_count: 1 },
-      "This adventure can't be played / It has 1 problem. To see it, add the file at a table you referee.",
+      "Couldn't add the adventure / It has 1 problem. To see it, add the file at a table you referee.",
     ],
     [{ code: 'content_invalid', reason: 'name_empty' }, "This adventure can't be added / It has no name."],
     [
@@ -225,6 +225,14 @@ describe('the size and the credit', () => {
     expect(about.getByRole('definition')).toHaveTextContent('The Grey Marsh');
   });
 
+  it('shows the home town without a Map row when the map has no name', async () => {
+    api.getPlayableAdventure.mockResolvedValue({ ...reeds, map_name: '', document_version: '3' });
+    renderAt(PAGE);
+    const about = within(await screen.findByRole('region', { name: 'About' }));
+    expect(about.getByRole('term')).toHaveTextContent('Version');
+    expect(screen.getByRole('heading', { name: reeds.town.name })).toBeVisible();
+  });
+
   it('leave out what the file lacks', async () => {
     api.getPlayableAdventure.mockResolvedValue({ ...reeds, size: null, document_version: '3' });
     renderAt(PAGE);
@@ -273,8 +281,9 @@ describe('the check of an adventure', () => {
     ])('shows the verdict and any gap count for %o and leaves Play on', async (check, badge, reason) => {
       api.getPlayableAdventure.mockResolvedValue({ ...reeds, map_name, check });
       renderAt(PAGE);
-      expect(await screen.findByText(badge)).toBeInTheDocument();
+      const label = await screen.findByText(badge);
       if (reason) expect(screen.getByText(reason)).toBeInTheDocument();
+      else expect(label.parentElement).toHaveTextContent(/^Unfinishable$/);
       expect(screen.queryByText(/No party can complete|The game goes on/)).toBeNull();
       expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled();
     });

@@ -330,7 +330,8 @@ export function AdventurePicker({
             const recommendation = partyRecommendation(adventure.info);
             // The radio is named by the adventure's name and its badges, and described by the rest of the card.
             const cardId = `${cardIds}-${index}`;
-            const mapped = Boolean(adventure.map_name?.trim());
+            const mapped = adventure.map_name !== null;
+            const showMapBadge = Boolean(adventure.map_name?.trim());
             const { town, dungeons } = adventure.info;
             const townShown = mapped && town.name.trim() !== '';
             const dungeonsShown = mapped && dungeons.length > 0;
@@ -363,7 +364,7 @@ export function AdventurePicker({
                   aria-labelledby={[
                     `${cardId}-name`,
                     `${cardId}-source`,
-                    ...(mapped ? [`${cardId}-map`] : []),
+                    ...(showMapBadge ? [`${cardId}-map`] : []),
                     ...(adventure.unread === true ? [`${cardId}-unread`] : []),
                   ].join(' ')}
                   aria-describedby={describedBy.length > 0 ? describedBy.join(' ') : undefined}
@@ -386,7 +387,7 @@ export function AdventurePicker({
                       >
                         {SOURCE_LABEL[adventure.source]}
                       </Badge>
-                      {mapped && <Badge id={`${cardId}-map`}>Map</Badge>}
+                      {showMapBadge && <Badge id={`${cardId}-map`}>Map</Badge>}
                       {adventure.unread === true && (
                         <Badge id={`${cardId}-unread`} tone="referee">
                           Unread
@@ -416,7 +417,9 @@ export function AdventurePicker({
                       <span id={`${cardId}-town`} className={styles.hooks}>
                         <span className={styles.hooksTitle}>{town.name}</span>
                         {town.description.trim() && (
-                          <span className={styles.adventureDescription}>{town.description}</span>
+                          <span className={cx(styles.adventureDescription, !selected && styles.clamp)}>
+                            {town.description}
+                          </span>
                         )}
                       </span>
                     )}
@@ -504,7 +507,7 @@ export function AdventurePicker({
       {upload.kind === 'refused' && (
         <Banner
           tone="warning"
-          title="This file isn't a valid adventure"
+          title="Couldn't add the adventure"
           onDismiss={() => setUpload({ kind: 'idle' })}
         >
           {unknownBadge(upload.unknown)}

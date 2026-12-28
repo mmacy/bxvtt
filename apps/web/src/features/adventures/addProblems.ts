@@ -48,7 +48,7 @@ export function addProblem(error: unknown, file: string): AdventureProblem {
     if (code === 'content_invalid' && reason === 'not_adventure') return NOT_ADVENTURE;
     if (code === 'content_invalid' && reason === 'problems')
       return {
-        title: "This adventure can't be played",
+        title: "Couldn't add the adventure",
         text: `It has ${count} ${count === 1 ? 'problem' : 'problems'}. To see ${count === 1 ? 'it' : 'them'}, add the file at a table you referee.`,
       };
     if (code === 'content_invalid') {
