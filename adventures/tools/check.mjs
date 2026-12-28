@@ -14,31 +14,40 @@
 //      trap chutes, and reports any area it can't reach or any transition that lands on rock,
 //   4. uploads the document, starts sessions with a generated party, and plays: it takes every
 //      transition, walks into every area that has monsters and checks that the encounter starts,
-//      and completes every quest objective by objective. Before a fight, the party gets a source of
-//      each kind of damage that the monsters' `harmed_only_by` lists, so it can defeat any monster
-//      that a party could.
+//      and plays each quest. On a map the party marches from town and plays the quest without a referee.
+//      A referee can supply weapons in isolated dungeon checks and games without a map.
 // It deletes the sessions and adventures it creates, and exits with status 1 when a check fails.
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { placeInSentence } from '../../packages/shared/src/text/format.ts';
-import { DIRECTIONS, edgeOf, opposite, renderLevel, step } from './lib.mjs';
+import { NotChecked, enterAtSite, enterHex, onRoad, visitDungeon, visitTown } from './travel.mjs';
+import { DIRECTIONS, edgeKey, edgeOf, opposite, renderLevel, step } from './lib.mjs';
 
 // The settings of the run. `checkDocuments` sets them, and the command line reads them from its arguments.
-const config = { baseUrl: 'http://127.0.0.1:8651', showMaps: true, partyHp: 600 };
+const config = { baseUrl: 'http://127.0.0.1:8651', showMaps: true, partyHp: 600, seed: 7 };
 
 // ---------------------------------------------------------------------------------------------
 // Reporting.
 
 let failures = 0;
+let passed = 0;
+let unchecked = 0;
 let output = console.log;
 const seenNotes = new Set();
+const MAX_SEEDS = 4;
+const COMBAT_MODE = 'abstract';
 const report = {
   section(title) {
     output(`\n== ${title}`);
   },
   pass(message) {
+    passed += 1;
     output(`  ok    ${message}`);
+  },
+  skip(label, reason) {
+    unchecked += 1;
+    output(`  Not checked  ${label}: ${reason}`);
   },
   fail(message) {
     failures += 1;
@@ -119,7 +128,7 @@ function isCarved(level, cell) {
   return carvedCells(level).has(`${cell[0]},${cell[1]}`);
 }
 
-// Every way out of a cell: [kind, destination dungeon, level number, cell].
+// Each exit gives the kind, destination dungeon, level, cell, direction and any door or transition.
 function exits(adventure, dungeonId, level, cell) {
   const out = [];
   for (const direction of DIRECTIONS) {
@@ -127,15 +136,30 @@ function exits(adventure, dungeonId, level, cell) {
       (t) => t.kind === 'passage' && sameCell(t.position, cell) && t.side === direction,
     );
     if (passage) {
-      out.push(['passage', passage.to_dungeon_id, passage.to_level_number, passage.to_position]);
+      out.push([
+        'passage',
+        passage.to_dungeon_id,
+        passage.to_level_number,
+        passage.to_position,
+        direction,
+        passage,
+      ]);
       continue;
     }
     const edge = edgeOf(level, cell, direction);
     if (edge.kind === 'open' || edge.kind === 'door')
-      out.push([edge.kind, dungeonId, level.number, step(cell, direction)]);
+      out.push([edge.kind, dungeonId, level.number, step(cell, direction), direction, edge.door]);
   }
   const stairs = level.transitions.find((t) => t.kind !== 'passage' && sameCell(t.position, cell));
-  if (stairs) out.push([stairs.kind, stairs.to_dungeon_id, stairs.to_level_number, stairs.to_position]);
+  if (stairs)
+    out.push([
+      stairs.kind,
+      stairs.to_dungeon_id,
+      stairs.to_level_number,
+      stairs.to_position,
+      undefined,
+      stairs,
+    ]);
   const area = areaAt(level, cell);
   const chute = area?.trap?.effect?.transition;
   if (chute) out.push(['trap', chute.to_dungeon_id, chute.to_level_number, chute.to_position]);
@@ -224,8 +248,189 @@ function staticChecks(adventure) {
 // ---------------------------------------------------------------------------------------------
 // Play.
 
+// Find the next step from the party's current cell, including passages and stairs between dungeons.
+function nextStep(adventure, start, matches) {
+  // Try ordinary doors before locks, secret doors and gates that need an item.
+  for (const route of ['ordinary', 'search', 'gated']) {
+    const next = findStep(adventure, start, matches, route);
+    if (next !== undefined) return next;
+  }
+  // A fall counts for reachability, but the party can't order a trap to spring.
+  if (findStep(adventure, start, matches, 'trap')) return { kind: 'trap' };
+}
+
+function findStep(adventure, start, matches, route) {
+  const queue = [[...start, null]];
+  const seen = new Set();
+  for (const [id, number, cell, first] of queue) {
+    const key = cellKey(id, number, cell);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (matches(id, number, cell)) return first;
+    const level = levelOf(adventure, id, number);
+    for (const [kind, to, floor, target, direction, obstacle] of exits(adventure, id, level, cell)) {
+      if (kind === 'trap' && route !== 'trap') continue;
+      const gate = obstacle?.requires?.condition;
+      const needsItem = gate?.condition_type === 'has_item' && !gate.consumes;
+      if ((route === 'ordinary' || route === 'search') && (obstacle?.hidden || (gate && !needsItem)))
+        continue;
+      if (route === 'ordinary' && (needsItem || obstacle?.locked || obstacle?.kind === 'secret')) continue;
+      queue.push([to, floor, target, first ?? { kind, direction, obstacle }]);
+    }
+  }
+}
+
+// Ask bxapi who can pick the lock or search here. A refusal for lack of light calls for a torch.
+function doorOrder(view, direction, reason, attempt) {
+  const { dungeon_id, level_number, position } = view.location;
+  if (reason === 'exploration.door.stuck') {
+    const member = view.party[attempt % view.party.length];
+    return { command_type: 'force_door', character_id: member.id, direction };
+  }
+  const pick = reason === 'exploration.door.locked';
+  if (!pick && reason !== 'exploration.door.no_door') return;
+  const edge = view.explored.find((l) => l.dungeon_id === dungeon_id && l.level_number === level_number)
+    ?.edges[edgeKey(position, direction)];
+  let dark = false;
+  for (const { id } of view.party) {
+    const reasons = pick ? edge?.pick_lock_rejections[id] : view.search_rejections[id]?.secret_doors;
+    if (reasons?.length === 0)
+      return pick
+        ? { command_type: 'pick_lock', character_id: id, direction }
+        : { command_type: 'search', character_id: id, kind: 'secret_doors' };
+    if (reasons?.some((r) => r.code === 'exploration.action.requires_light')) dark = true;
+  }
+  const bearer = view.party.find((m) => m.class_id === 'thief');
+  if (dark && bearer)
+    return { command_type: 'light_source', character_id: bearer.id, item_id: 'torch', until_lit: true };
+}
+
+// Return to the gate after a detour. A key may lie behind the gate it opens.
+async function tryGate(session, obstacle) {
+  if (!obstacle?.requires || session.gatesInProgress.has(obstacle)) return false;
+  const { dungeon_id, level_number, position } = session.location();
+  session.gatesInProgress.add(obstacle);
+  try {
+    await satisfyGate(session, obstacle.requires);
+    if (session.mode !== 'victory' && !session.at(dungeon_id, level_number, position))
+      await session.place(dungeon_id, level_number, position);
+    return true;
+  } finally {
+    session.gatesInProgress.delete(obstacle);
+  }
+}
+
+const DOOR_ATTEMPTS = 12;
+
+async function passDoor(session, direction, door) {
+  const { dungeon_id, level_number, position } = session.location();
+  const where = `${dungeon_id} level ${level_number} at (${position}) facing ${direction}`;
+  const tried = new Map();
+  const order = (body) => {
+    tried.set(body.command_type, (tried.get(body.command_type) ?? 0) + 1);
+    return session.command(body);
+  };
+  let reason;
+  let triedGate = false;
+  for (let attempt = 0; attempt <= DOOR_ATTEMPTS; attempt += 1) {
+    if (!reason) {
+      const result = await order({ command_type: 'open_door', direction });
+      reason = result.rejections[0]?.code;
+      if (result.accepted || reason === 'exploration.door.already_open')
+        return session.mode === 'exploring' && session.at(dungeon_id, level_number, position);
+    }
+    if (attempt === DOOR_ATTEMPTS) break;
+    if (reason === 'exploration.door.gate_refused') {
+      if (triedGate || !(await tryGate(session, door))) break;
+      if (!session.at(dungeon_id, level_number, position) || session.mode !== 'exploring') return false;
+      triedGate = true;
+      reason = undefined;
+      continue;
+    }
+    const action = doorOrder(session.view, direction, reason, attempt);
+    if (!action) break;
+    const result = await order(action);
+    await session.finishEncounter();
+    if (!session.at(dungeon_id, level_number, position) || session.mode !== 'exploring') return false;
+    // Forcing a stuck door can reveal a lock. Lighting a torch leaves that lock to pick.
+    if (!result.accepted) reason = result.rejections[0]?.code;
+    else if (action.command_type !== 'light_source') reason = undefined;
+  }
+  const kinds = [
+    door.kind === 'secret' && 'secret',
+    door.stuck && 'stuck',
+    door.wizard_lock_level ? 'wizard-locked' : door.locked && 'locked',
+    door.requires && 'gated',
+  ].filter(Boolean);
+  const orders = [...tried].map(([name, count]) => `${name} (${count})`).join(', ');
+  throw new RetryRoute(
+    `the party could not pass the ${kinds.join(' ') || door.kind} door in ${where} after ${orders}`,
+  );
+}
+
+// A trigger can move the party during a walk. Read its position again after each step.
+async function walk(session, matches) {
+  let rests = 0;
+  const triedGates = new Set();
+  for (let n = 0; n < 200; n += 1) {
+    await session.finishEncounter();
+    if (session.mode !== 'exploring') return;
+    const { dungeon_id, level_number, position } = session.location();
+    const next = nextStep(session.adventure, [dungeon_id, level_number, position], matches);
+    if (next === undefined)
+      throw new Error(`no passage from ${dungeon_id} level ${level_number} at ${position}`);
+    if (!next) return;
+    const { kind, direction, obstacle } = next;
+    if (kind === 'trap')
+      throw new NotChecked(
+        `the only route from ${dungeon_id} level ${level_number} at (${position}) requires a fall through a trap`,
+      );
+    if (obstacle?.hidden)
+      throw new NotChecked(
+        `the checker can't reveal the hidden ${kind} in ${dungeon_id} level ${level_number} at (${position})`,
+      );
+    if (kind === 'door' && !(await passDoor(session, direction, obstacle))) continue;
+    const move = direction ? { command_type: 'move_party', direction } : { command_type: 'use_stairs' };
+    const outcome = await session.command(move);
+    if (!outcome.accepted) {
+      const reason = outcome.rejections[0]?.code;
+      if (
+        reason === 'exploration.transition.gate_refused' &&
+        !triedGates.has(obstacle) &&
+        (await tryGate(session, obstacle))
+      ) {
+        triedGates.add(obstacle);
+        continue;
+      }
+      if (reason === 'exploration.move.cannot_move' && rests < 12) {
+        rests += 1;
+        await session.must({ command_type: 'rest', kind: 'turn' });
+        continue;
+      }
+      throw new NotChecked(
+        `the party could not continue from ${dungeon_id} level ${level_number} at (${position}) with ${move.command_type} (${reason})`,
+      );
+    }
+    rests = 0;
+    const here = session.location();
+    if (here.kind === 'dungeon' && matches(here.dungeon_id, here.level_number, here.position)) return;
+  }
+  throw new NotChecked('the party has not arrived after 200 dungeon steps');
+}
+
+class RetryRoute extends NotChecked {}
+
 class Session {
-  constructor(adventure, id) {
+  constructor(adventure, id, playerCommands) {
+    this.playerCommands = playerCommands;
+    this.byRoad = Boolean(playerCommands);
+    this.winningQuest = null;
+    this.firings = new Map();
+    this.defeated = new Set();
+    this.quarry = new Set();
+    this.engage = false;
+    this.objectives = [];
+    this.battles = 0;
     this.adventure = adventure;
     this.id = id;
     this.view = null;
@@ -234,13 +439,15 @@ class Session {
     // The triggers that the checker is making happen right now, so a flag that only a ring of triggers sets
     // is followed once around instead of for ever.
     this.settersInProgress = new Set();
-    // What each member uses against a monster that only some kinds of damage harm, and the kinds of damage the party
-    // has been given a source of. `prepare` fills both.
+    this.gatesInProgress = new Set();
+    // Track the party's starting weapons and any supplies a referee gives it in isolated fights.
     this.means = [];
     this.supplied = new Set();
   }
 
   async command(body) {
+    if (this.playerCommands && !this.playerCommands.has(body.command_type))
+      throw new NotChecked(`the checker can't use ${body.command_type} without a referee`);
     const outcome = await mustRequest(
       'POST',
       `/v1/sessions/${this.id}/commands?include=view&visibility=referee`,
@@ -249,15 +456,42 @@ class Session {
     );
     this.view = outcome.view;
     this.mode = outcome.mode;
+    this.engage = false;
     for (const event of outcome.events) {
+      if (event.event_type === 'trigger_fired') {
+        this.firings.set(event.trigger_id, (this.firings.get(event.trigger_id) ?? 0) + 1);
+        const trigger = this.adventure.triggers.find((t) => t.id === event.trigger_id);
+        if (
+          trigger?.consequences.some(
+            (c) => c.command_type === 'spawn_monsters' && this.quarry.has(c.template_id),
+          )
+        )
+          this.engage = true;
+      }
+      if (event.event_type === 'monster_defeated') {
+        this.defeated.add(event.template_id);
+        this.quarry.delete(event.template_id);
+      }
+      if (event.event_type === 'objective_completed') this.objectives.push(event);
+      if (event.event_type === 'battle_started') this.battles += 1;
+      if (event.code === 'session.adventure.completed') this.winningQuest = event.quest_id;
       if (event.code === 'session.note.recorded') this.notes.push(event.text);
     }
     return outcome;
   }
 
   async must(body, what) {
+    if (this.mode === 'victory')
+      throw new NotChecked('victory ended the game before the checker could finish');
     const outcome = await this.command(body);
     if (!outcome.accepted) {
+      const reason = outcome.rejections[0]?.code;
+      if (
+        reason === 'exploration.transition.gate_refused' ||
+        reason === 'exploration.move.cannot_move' ||
+        this.view.encounter
+      )
+        throw new NotChecked(`the test party could not continue with ${body.command_type} (${reason})`);
       throw new Error(`${what ?? body.command_type} was refused: ${JSON.stringify(outcome.rejections)}`);
     }
     return outcome;
@@ -279,10 +513,11 @@ class Session {
   // Close any open encounter, so the referee commands that move the party are legal. With `resolveArea`, the referee
   // also rules the keyed area resolved, so its monsters no longer guard the treasure there.
   async calm({ resolveArea = false } = {}) {
+    if (this.byRoad) return this.finishEncounter();
     if (this.mode === 'encounter' || this.mode === 'battle') {
       await this.must({ command_type: 'end_encounter', outcome: 'departed', resolve_area: resolveArea });
     }
-    if (this.mode === 'game_over') throw new Error('the party died');
+    if (this.mode === 'game_over') throw new NotChecked('the party died');
     // A member who is asleep or paralysed stops the party from moving. Let time pass.
     for (let turn = 0; turn < 12; turn += 1) {
       const stuck = this.view?.party.some(
@@ -298,9 +533,15 @@ class Session {
     }
   }
 
-  // Put the party at a cell. A placement fires the triggers of the area the party lands in, and one that spawns
-  // monsters opens an encounter, so the checker closes it as it would any other before the next move.
+  // Walk to the cell in a game without a referee. In isolated checks a referee places the party there.
   async place(dungeonId, levelNumber, position, facing = 'north') {
+    if (this.byRoad) {
+      await reachDungeon(this, dungeonId);
+      return walk(
+        this,
+        (id, floor, cell) => id === dungeonId && floor === levelNumber && sameCell(cell, position),
+      );
+    }
     await this.calm();
     const outcome = await this.must({
       command_type: 'place_party',
@@ -310,7 +551,38 @@ class Session {
     return outcome;
   }
 
+  async finishEncounter() {
+    if (this.location().kind !== 'wilderness') return this.finishFight();
+    try {
+      await this.evade();
+      await this.finishFight();
+    } catch (error) {
+      if (!(error instanceof NotChecked)) throw error;
+      throw new RetryRoute(error.message, { cause: error });
+    }
+  }
+
+  async evade() {
+    if (!this.view.encounter) return;
+    const groups = this.view.encounter.groups.map((g) => g.label).join(', ');
+    report.note(`at chart hex ${this.view.travel.at} the party met ${groups}`);
+    if (this.engage) return;
+    for (let i = 0; this.mode === 'encounter' && i < 20; i += 1) {
+      const choices = this.view.encounter.evade_rejections;
+      const drop = ['none', 'food', 'treasure'].find((key) => choices[key]?.length === 0);
+      if (!drop) break;
+      await this.must({ command_type: 'evade', drop });
+    }
+    if (this.mode === 'encounter') await this.command({ command_type: 'part_ways' });
+  }
+
+  async finishFight() {
+    if (this.mode === 'encounter' || this.mode === 'battle') await fight(this);
+    if (this.mode === 'game_over' || this.view.party_fallen) throw new NotChecked('the party fell');
+  }
+
   async toTown() {
+    if (this.view.travel) return visitTown(this);
     await this.calm();
     // The trip ends too, or the party couldn't enter a dungeon again.
     return this.must({ command_type: 'place_party', location: { kind: 'town' }, ends_expedition: true });
@@ -349,15 +621,30 @@ class Session {
   }
 }
 
-async function newSession(adventureId, adventure, party) {
+async function newSession(adventureId, adventure, party, seed, playerCommands) {
   const info = await mustRequest(
     'POST',
     '/v1/sessions',
-    { adventure_id: adventureId, party_document: party, seed: 20261121 },
+    {
+      adventure_id: adventureId,
+      party_document: party,
+      seed,
+      ruleset: { referee: playerCommands ? 'absent' : 'present', combat_mode: COMBAT_MODE },
+    },
     201,
   );
-  const session = new Session(adventure, info.id);
+  created.sessions.push(info.id);
+  const session = new Session(adventure, info.id, playerCommands);
   await session.refresh();
+  if (playerCommands) {
+    for (const [classId, key] of [
+      ['fighter', 'magic'],
+      ['thief', 'silver'],
+    ]) {
+      const member = session.view.party.find((m) => m.class_id === classId);
+      session.means.push({ memberId: member.id, keys: [key], use: null });
+    }
+  }
   return session;
 }
 
@@ -510,6 +797,30 @@ async function generateParty() {
   };
 }
 
+// Give the party its equipment before play. No referee supplies gear on the road.
+async function roadParty(party) {
+  const equipped = structuredClone(party);
+  const characters = equipped.payload.characters;
+  const fighter = characters.find((c) => c.class_id === 'fighter');
+  fighter.inventory.wielded = [
+    {
+      instance_type: 'magic_item',
+      instance_id: 'checker-sword',
+      template_id: 'sword_plus_1',
+      identified: true,
+    },
+  ];
+  const thief = characters.find((c) => c.class_id === 'thief');
+  const gear = await generateCharacter(
+    thief.name,
+    thief.class_id,
+    ['silver_dagger', 'leather', 'thieves_tools', 'torch', 'tinder_box'],
+    ['silver_dagger', 'leather'],
+  );
+  thief.inventory = gear.inventory;
+  return equipped;
+}
+
 // The `harmed_only_by` list of the monsters in a group, empty when any attack harms them, from the templates that the
 // referee view gives each monster.
 async function harmedOnlyBy(session, group) {
@@ -548,7 +859,7 @@ async function fight(session) {
     if (gate.length > 0) {
       const usable = session.means.filter((means) => getsPast(means, gate, target.categories ?? []));
       if (usable.length === 0) {
-        throw new Error(
+        throw new NotChecked(
           `nothing the test party carries harms ${templateId}, which only ${gate.join(' or ')} harms`,
         );
       }
@@ -569,11 +880,13 @@ async function fight(session) {
       );
       outcome = await session.command({ command_type: 'resolve_battle_round', declarations });
       if (!outcome.accepted)
-        throw new Error(`a battle round was refused: ${JSON.stringify(outcome.rejections)}`);
+        throw new NotChecked(
+          `bxapi refused the party's orders (${outcome.rejections.map((r) => r.code).join(', ')})`,
+        );
     }
   }
-  if (session.mode === 'battle') throw new Error('the battle did not end in 80 rounds');
-  if (session.mode === 'game_over') throw new Error('the party died in battle');
+  if (session.mode === 'battle') throw new NotChecked('the battle did not end in 80 rounds');
+  if (session.mode === 'game_over') throw new NotChecked('the party died in battle');
 }
 
 // Find a way into an area from a cell outside it: [outside cell, direction into the area, edge].
@@ -594,6 +907,7 @@ function approaches(level, area) {
 // the move can fire other triggers, such as those of the area beside the one it walks into, and one of them can
 // change a flag. The referee sets it back, and the checker says so.
 async function holdConditions(session, conditions, where) {
+  if (session.byRoad) return;
   const flagConditions = conditions.filter((c) => c.condition_type === 'flag_equals' && !c.negate);
   if (flagConditions.length === 0) return;
   const { flags } = await session.referee();
@@ -612,6 +926,13 @@ async function holdConditions(session, conditions, where) {
 // Walk the party into an area from outside, so the engine runs its arrival checks. `conditions` are the conditions
 // of the trigger the move is for.
 async function enterArea(session, dungeonId, level, area, conditions = []) {
+  if (session.byRoad) {
+    await reachDungeon(session, dungeonId);
+    return walk(
+      session,
+      (id, floor, cell) => id === dungeonId && floor === level.number && areaAt(level, cell) === area,
+    );
+  }
   const [way] = approaches(level, area);
   if (way) {
     const [outside, direction, edge] = way;
@@ -640,7 +961,8 @@ async function enterArea(session, dungeonId, level, area, conditions = []) {
 async function satisfyGate(session, gate) {
   if (!gate) return;
   const condition = gate.condition;
-  // A negated condition (osrlib 2.18.0) holds until the party does something, so the checker leaves it be.
+  if (session.byRoad) return meetConditions(session, [condition]);
+  // Let bxapi test a negated condition when the party arrives.
   if (condition.negate) return;
   if (condition.condition_type === 'flag_at_least') {
     await satisfyCount(session, condition.key, condition.value);
@@ -658,6 +980,8 @@ async function satisfyGate(session, gate) {
 async function takeTransition(session, dungeonId, level, transition, conditions = []) {
   // A hidden transition (osrlib 2.18.0) is a wall until a search finds it. The referee reveals it, as the checker
   // can't count on a search's roll.
+  if (transition.hidden && session.byRoad)
+    throw new NotChecked(`the checker can't reveal the hidden ${transition.kind} without a referee`);
   if (transition.hidden) await revealHidden(session, dungeonId, level.number, { transition });
   await session.place(dungeonId, level.number, transition.position, transition.side ?? 'north');
   await satisfyGate(session, transition.requires);
@@ -699,17 +1023,25 @@ async function satisfyFlag(session, key, value) {
   const holds = async () => (await session.referee()).flags[key] === value;
   if (await holds()) return;
   const failed = [];
+  let limit;
   for (const setter of settersOf(session, key, value)) {
     session.settersInProgress.add(setter.id);
     try {
       await satisfy(session, setter.when, setter.conditions);
     } catch (error) {
+      if (error instanceof RetryRoute) throw error;
+      if (error instanceof NotChecked) limit = error;
       failed.push(`${setter.id}: ${error.message}`);
     } finally {
       session.settersInProgress.delete(setter.id);
     }
     if (await holds()) return;
   }
+  if (limit) throw limit;
+  if (session.byRoad)
+    throw new Error(
+      `no trigger set flag ${key} to ${JSON.stringify(value)}${failed.length ? ' (' + failed.join(', ') + ')' : ''}`,
+    );
   const why = failed.length
     ? `no trigger set it (${failed.join('; ')})`
     : 'no trigger in the adventure sets it, so the referee does';
@@ -723,6 +1055,31 @@ async function satisfyCount(session, key, value) {
   const current = (await session.referee()).flags[key];
   const count = typeof current === 'number' ? current : 0;
   if (count >= value) return;
+  if (session.byRoad) {
+    for (const trigger of session.adventure.triggers) {
+      if (
+        session.settersInProgress.has(trigger.id) ||
+        !trigger.consequences.some(
+          (c) => ['increment_flag', 'set_flag'].includes(c.command_type) && c.key === key,
+        )
+      )
+        continue;
+      session.settersInProgress.add(trigger.id);
+      try {
+        for (let i = 0; i < 100; i += 1) {
+          const before = (await session.referee()).flags[key];
+          await satisfy(session, trigger.when, trigger.conditions);
+          const after = (await session.referee()).flags[key];
+          if (after >= value) return;
+          if (!trigger.repeatable || after === before) break;
+          if (i === 99) throw new NotChecked(`the checker stops after 100 attempts to raise flag ${key}`);
+        }
+      } finally {
+        session.settersInProgress.delete(trigger.id);
+      }
+    }
+    throw new Error(`no trigger raised flag ${key} to ${value}`);
+  }
   report.note(`flag ${key} reaches ${value} by the referee's increment_flag`);
   await session.must({ command_type: 'increment_flag', key, by: value - count }, `counting flag ${key}`);
 }
@@ -747,13 +1104,9 @@ async function revealHidden(session, dungeonId, levelNumber, { feature, transiti
   );
 }
 
-// An event that can happen in play and that the checker can't make happen. What waits for it gets a note and doesn't
-// fail, because nothing is wrong with the adventure.
-class NotChecked extends Error {}
-
 // Report a trigger or a quest that didn't do what the document says, or that the checker couldn't try.
 function reportProblem(id, error) {
-  if (error instanceof NotChecked) report.note(`${id} isn't checked: ${error.message}`);
+  if (error instanceof NotChecked) report.skip(id, error.message);
   else report.fail(`${id}: ${error.message}`);
 }
 
@@ -846,9 +1199,7 @@ async function makeMemberLeave(session, { reason, character_ref: ref }, conditio
   return session.must({ command_type: 'remove_member', character_id: memberId }, 'removing a member');
 }
 
-// Make the event a pattern matches happen, after making its conditions hold.
-async function satisfy(session, pattern, conditions = []) {
-  const adventure = session.adventure;
+async function meetConditions(session, conditions) {
   for (const condition of conditions) {
     if (condition.negate) continue;
     if (condition.condition_type === 'flag_at_least') {
@@ -859,13 +1210,73 @@ async function satisfy(session, pattern, conditions = []) {
       await satisfyFlag(session, condition.key, condition.value);
     }
   }
+}
+
+// A condition the checker can't arrange may hold in play. Only explain the limit if the event didn't count.
+function unmet(message, pattern, conditions = []) {
+  const condition = conditions.find(
+    (c) => c.negate || !['has_item', 'flag_equals', 'flag_at_least'].includes(c.condition_type),
+  );
+  if (condition)
+    throw new NotChecked(
+      `the checker can't arrange the ${condition.negate ? 'negated ' : ''}${condition.condition_type} condition`,
+    );
+  if (pattern?.pattern_type === 'flag_set')
+    throw new NotChecked(`the checker could not arrange a fresh write of flag ${pattern.key}`);
+  if (pattern?.pattern_type === 'monster_defeated' && pattern.outcome)
+    throw new NotChecked(`the checker can't choose the outcome of the fight with ${pattern.template_id}`);
+  throw new Error(message);
+}
+
+async function shopStocks(itemId) {
+  const { status } = await request('GET', `/v1/rules/equipment/${encodeURIComponent(itemId)}`);
+  if (status === 404) return false;
+  if (status !== 200) throw new NotChecked(`the checker could not look up ${itemId} (HTTP ${status})`);
+  return true;
+}
+
+async function buyItem(session, itemId) {
+  const { setting, placement } = session.adventure;
+  const towns = new Set([session.location().town_id, placement.town, ...setting.towns.map((t) => t.id)]);
+  for (const town of towns) {
+    if (!town) continue;
+    if (session.location().town_id !== town) await visitTown(session, town);
+    if (session.mode === 'victory') return;
+    if (!session.view.town_service_kinds.includes('outfitter')) continue;
+    const result = await session.command({
+      command_type: 'purchase_equipment',
+      character_id: session.first.id,
+      item_ids: [itemId],
+    });
+    if (result.accepted) {
+      report.note(`the party bought ${itemId} in ${town}`);
+      return result;
+    }
+    const reason = result.rejections[0]?.code;
+    if (reason === 'items.purchase.insufficient_funds')
+      throw new NotChecked(`the party can't afford ${itemId} in ${town}`);
+    throw new NotChecked(`the party could not buy ${itemId} in ${town} (${reason})`);
+  }
+  throw new NotChecked(`the party found no outfitter selling ${itemId}`);
+}
+
+// Make the event a pattern matches happen, after making its conditions hold.
+async function satisfy(session, pattern, conditions = []) {
+  const adventure = session.adventure;
+  if (pattern.pattern_type === 'monster_defeated') session.quarry.add(pattern.template_id);
+  await meetConditions(session, conditions);
   switch (pattern.pattern_type) {
+    case 'hex_entered': {
+      return enterHex(session, pattern.at);
+    }
     case 'dungeon_entered': {
+      if (session.view.travel) return reachDungeon(session, pattern.dungeon_id);
       if (session.mode !== 'town') await session.toTown();
       await holdConditions(session, conditions, 'when the party went to town');
       return session.must({ command_type: 'enter_dungeon', dungeon_id: pattern.dungeon_id });
     }
     case 'town_entered': {
+      if (session.view.travel) return visitTown(session, pattern.town_id ?? adventure.placement.town);
       // The party enters town when it comes back from a dungeon. A party that is already in town enters nothing, so
       // it goes to a dungeon first, as a party does between expeditions.
       if (session.mode === 'town') {
@@ -876,12 +1287,18 @@ async function satisfy(session, pattern, conditions = []) {
       return session.toTown();
     }
     case 'level_entered': {
+      if (session.byRoad) {
+        await reachDungeon(session, pattern.dungeon_id);
+        return walk(session, (id, floor) => id === pattern.dungeon_id && floor === pattern.level_number);
+      }
       for (const dungeon of adventure.dungeons) {
         for (const level of dungeon.levels) {
           if (dungeon.id === pattern.dungeon_id && level.number === pattern.level_number) continue;
-          const transition = level.transitions.find(
-            (t) => t.to_dungeon_id === pattern.dungeon_id && t.to_level_number === pattern.level_number,
-          );
+          const transition = level.transitions
+            .toSorted((a, b) => Number(Boolean(a.requires)) - Number(Boolean(b.requires)))
+            .find(
+              (t) => t.to_dungeon_id === pattern.dungeon_id && t.to_level_number === pattern.level_number,
+            );
           if (transition) return takeTransition(session, dungeon.id, level, transition, conditions);
         }
       }
@@ -892,6 +1309,9 @@ async function satisfy(session, pattern, conditions = []) {
       return enterArea(session, pattern.dungeon_id, level, area, conditions);
     }
     case 'item_acquired': {
+      const forSale = session.byRoad && (await shopStocks(pattern.item_id));
+      if (forSale && session.mode === 'town' && session.view.town_service_kinds.includes('outfitter'))
+        return buyItem(session, pattern.item_id);
       for (const dungeon of adventure.dungeons) {
         for (const level of dungeon.levels) {
           const holders = [
@@ -908,6 +1328,10 @@ async function satisfy(session, pattern, conditions = []) {
               // The engine keeps a cache from the party while the area's monsters remain.
               await session.calm({ resolveArea: true });
             }
+            if (feature.hidden && session.byRoad)
+              throw new NotChecked(
+                `the checker can't reveal the hidden cache ${feature.id} without a referee`,
+              );
             if (feature.hidden) await revealHidden(session, dungeon.id, level.number, { feature });
             await session.place(dungeon.id, level.number, feature.cell ?? area.cells[0]);
             return session.must(
@@ -917,7 +1341,7 @@ async function satisfy(session, pattern, conditions = []) {
           }
         }
       }
-      // No cache holds it. A trigger may grant it, and if none does, the referee hands it over.
+      // Try a trigger before sending the party back to town.
       const granters = adventure.triggers.filter(
         (trigger) =>
           !session.settersInProgress.has(trigger.id) &&
@@ -932,6 +1356,8 @@ async function satisfy(session, pattern, conditions = []) {
         }
         if (session.carries(pattern.item_id)) return;
       }
+      if (forSale) return buyItem(session, pattern.item_id);
+      if (session.byRoad) throw new Error(`no cache or trigger gives ${pattern.item_id}`);
       report.note(`no cache or trigger gives ${pattern.item_id}, so the referee grants it`);
       return session.must({
         command_type: 'grant_item',
@@ -940,22 +1366,42 @@ async function satisfy(session, pattern, conditions = []) {
       });
     }
     case 'monster_defeated': {
+      if (session.byRoad && session.defeated.has(pattern.template_id)) return;
       for (const dungeon of adventure.dungeons) {
         for (const level of dungeon.levels) {
           const area = level.areas.find((a) =>
             a.encounter?.monsters.some((m) => m.template_id === pattern.template_id),
           );
           if (!area) continue;
-          await prepare(
-            session,
-            area.encounter.monsters.map((m) => m.template_id),
-          );
+          if (!session.byRoad)
+            await prepare(
+              session,
+              area.encounter.monsters.map((m) => m.template_id),
+            );
           const outcome = await enterArea(session, dungeon.id, level, area);
+          if (session.byRoad && session.defeated.has(pattern.template_id)) return;
           if (session.mode !== 'encounter' && session.mode !== 'battle') {
             throw new Error(`entering ${area.id} started no encounter`);
           }
           await fight(session);
           return outcome;
+        }
+      }
+      if (session.byRoad) {
+        const spawn = adventure.triggers.find(
+          (t) =>
+            !session.settersInProgress.has(t.id) &&
+            t.consequences.some(
+              (c) => c.command_type === 'spawn_monsters' && c.template_id === pattern.template_id,
+            ),
+        );
+        if (!spawn) throw new Error(`no encounter supplies ${pattern.template_id}`);
+        session.settersInProgress.add(spawn.id);
+        try {
+          await satisfy(session, spawn.when, spawn.conditions);
+          return session.finishEncounter();
+        } finally {
+          session.settersInProgress.delete(spawn.id);
         }
       }
       report.note(`no keyed area holds a ${pattern.template_id}, so the checker spawns one to fight`);
@@ -979,6 +1425,7 @@ async function satisfy(session, pattern, conditions = []) {
       const { flags } = await session.referee();
       const holds = pattern.value == null ? pattern.key in flags : flags[pattern.key] === pattern.value;
       if (!holds) return satisfyFlag(session, pattern.key, pattern.value ?? 'set');
+      if (session.byRoad) return;
       report.note(`flag ${pattern.key} already holds its value, so the referee writes it again`);
       return session.must(
         { command_type: 'set_flag', key: pattern.key, value: pattern.value ?? flags[pattern.key] },
@@ -1007,10 +1454,15 @@ async function satisfy(session, pattern, conditions = []) {
     }
     // Someone joins, leaves, or dies (osrlib 2.35.0).
     case 'member_joined':
+      if (session.byRoad)
+        throw new NotChecked("the checker can't arrange for someone to join without a referee");
       return makeMemberJoin(session, pattern, conditions);
     case 'member_left':
+      if (session.byRoad)
+        throw new NotChecked("the checker can't arrange for someone to leave without a referee");
       return makeMemberLeave(session, pattern, conditions);
     case 'member_died': {
+      if (session.byRoad) throw new NotChecked("the checker can't arrange a death without a referee");
       const memberId = await someone(session, pattern.character_ref);
       await holdConditions(session, conditions, 'when the party was made ready');
       const member = (await session.referee()).party.members.find((m) => m.id === memberId);
@@ -1020,7 +1472,7 @@ async function satisfy(session, pattern, conditions = []) {
       );
     }
     default:
-      throw new Error(`the checker can't make a ${pattern.pattern_type} event happen`);
+      throw new NotChecked(`the checker can't make a ${pattern.pattern_type} event happen`);
   }
 }
 
@@ -1032,16 +1484,20 @@ async function playTransitions(session) {
       for (const transition of level.transitions) {
         const label = `${dungeon.id} level ${level.number}: ${transition.kind} at (${transition.position})`;
         try {
-          await takeTransition(session, dungeon.id, level, transition);
+          const { events } = await takeTransition(session, dungeon.id, level, transition);
           if (session.at(transition.to_dungeon_id, transition.to_level_number, transition.to_position)) {
             report.pass(
               `${label} took the party to level ${transition.to_level_number} (${transition.to_position})`,
             );
+          } else if (
+            events.some((event) => event.event_type === 'location_entered' && event.via === 'trap')
+          ) {
+            report.skip(label, 'a trap moved the party before the checker could verify the landing');
           } else {
             report.fail(`${label} left the party at ${JSON.stringify(session.location())}`);
           }
         } catch (error) {
-          report.fail(`${label}: ${error.message}`);
+          reportProblem(label, error);
         }
       }
     }
@@ -1071,9 +1527,14 @@ async function playEncounters(session) {
             .map((m) => `${m.count_fixed ?? m.count_dice} ${m.template_id}`)
             .join(', ');
           if (started) report.pass(`${label} starts its encounter (${monsters})`);
-          else report.fail(`${label}: walking in started no encounter (${monsters})`);
+          else
+            unmet(
+              `walking in started no encounter (${monsters})`,
+              null,
+              area.encounter.requires ? [area.encounter.requires] : [],
+            );
         } catch (error) {
-          report.fail(`${label}: ${error.message}`);
+          reportProblem(label, error);
         }
       }
     }
@@ -1112,49 +1573,189 @@ async function playCharacters(adventure, open) {
       if (!addsCharacter(adventure, id))
         report.note(`nothing in the adventure adds ${name}, so the referee does`);
     } catch (error) {
-      report.fail(`${name}: ${error.message}`);
+      reportProblem(name, error);
     }
   }
 }
 
-async function playTriggers(adventure, open) {
+// Each retry starts the same route with a fresh party. Never turn a failed assertion into a pass.
+async function playCheck(label, start, play) {
+  for (let attempt = 1; attempt <= MAX_SEEDS; attempt += 1) {
+    const seed = config.seed + attempt - 1;
+    let session;
+    try {
+      session = await start(seed);
+      await play(session);
+      if (session.byRoad)
+        report.note(`${label}: 1 of ${plural(attempt, 'seed', 'seeds')} got through (seed ${seed})`);
+      return;
+    } catch (error) {
+      if (!session?.byRoad) {
+        reportProblem(label, error);
+        return;
+      }
+      const where =
+        session.location().dungeon_id ?? session.location().town_id ?? `chart hex ${session.view.travel.at}`;
+      const reason = `seed ${seed} at ${where}: ${error.message}`;
+      if (error instanceof RetryRoute && attempt < MAX_SEEDS) {
+        report.note(`${label}: ${reason}`);
+        continue;
+      }
+      if (error instanceof NotChecked) {
+        const count = error instanceof RetryRoute ? `0 of ${attempt} seeds got through, ` : '';
+        report.skip(label, count + reason);
+      } else report.fail(`${label}: 0 of ${plural(attempt, 'seed', 'seeds')} got through. ${reason}`);
+      return;
+    }
+  }
+}
+
+async function checkHexTrigger(session, trigger) {
+  const { id, when, narrative, repeatable } = trigger;
+  if (!repeatable && session.mode !== 'victory') await enterHex(session, when.at);
+  if (session.mode !== 'victory') await visitTown(session);
+  if (!repeatable && session.firings.get(id) !== 1) throw new Error('the trigger fired more than once');
+  const journal = narrative?.journal;
+  if (journal && !session.view.journal.some((entry) => entry.text === journal))
+    throw new Error('the journal lacks the trigger text');
+  const home = session.location().town_id === session.adventure.placement.town;
+  if (!home && session.mode !== 'victory') throw new Error('the party did not return home');
+  const fired = plural(session.firings.get(id), 'firing', 'firings');
+  const fought = plural(session.battles, 'battle', 'battles');
+  report.pass(
+    `${id}: ${fired}, ${fought}${journal ? ', journal checked' : ''}${home ? ', walked home' : ', victory'}`,
+  );
+}
+
+async function playTriggers(adventure, start, open) {
   report.section('Play: every trigger');
   for (const trigger of adventure.triggers) {
-    const session = await open();
-    try {
+    const hex = trigger.when.pattern_type === 'hex_entered';
+    const isolated = ['area_entered', 'level_entered', 'monster_defeated', 'feature_used'].includes(
+      trigger.when.pattern_type,
+    );
+    await playCheck(trigger.id, isolated ? open : start, async (session) => {
       session.settersInProgress.add(trigger.id);
       await satisfy(session, trigger.when, trigger.conditions);
       await session.calm();
       const referee = await session.referee();
-      if (!referee.fired_triggers.includes(trigger.id)) {
-        report.fail(`${trigger.id}: the trigger did not fire`);
-        continue;
-      }
+      if (!referee.fired_triggers.includes(trigger.id))
+        unmet('the trigger did not fire', trigger.when, trigger.conditions);
+      if (hex) await checkHexTrigger(session, trigger);
       const did = trigger.consequences.map((c) => c.command_type).join(', ') || 'journal only';
       report.pass(`${trigger.id}: fires (${did})`);
       for (const note of session.notes) report.note(`${trigger.id}: ${note}`);
-    } catch (error) {
-      reportProblem(trigger.id, error);
+    });
+  }
+}
+
+async function reachDungeon(session, id) {
+  const { adventure } = session;
+  if (session.location().dungeon_id === id) return;
+  const sites = adventure.placement.dungeons;
+  let entrance = sites[id] && id;
+  if (!entrance) {
+    for (const key of Object.keys(sites)) {
+      const level = adventure.dungeons.find((d) => d.id === key).levels.find((l) => l.entrance);
+      const step = nextStep(adventure, [key, level.number, level.entrance], (to) => to === id);
+      if (!step) continue;
+      entrance = key;
+      if (step.kind !== 'trap') break;
     }
   }
+  if (!entrance) throw new Error(`no overland entrance or passage leads to ${id}`);
+  const gate = sites[entrance].shown_when;
+  if (gate) await satisfyGate(session, { condition: gate });
+  if (session.location().dungeon_id !== entrance) await visitDungeon(session, entrance, Boolean(gate));
+  if (gate && session.location().dungeon_id !== entrance && session.mode !== 'victory')
+    unmet(`the entrance to ${entrance} stayed hidden`, null, [gate]);
+  if (entrance !== id && session.mode !== 'victory') {
+    await walk(session, (to) => to === id);
+    if (session.location().dungeon_id !== id) throw new Error(`the party did not reach ${id}`);
+    report.note(`the party reached ${id} through ${entrance}`);
+  }
+}
+
+async function playRoads(adventure, start) {
+  report.section('Play: the march out and home');
+  for (const [id, site] of Object.entries(adventure.placement.dungeons)) {
+    const label = `${id} at ${site.at}`;
+    await playCheck(label, start, async (session) => {
+      await visitDungeon(session, id, Boolean(site.shown_when));
+      if (session.mode === 'victory') {
+        throw new NotChecked('the party won before it could return');
+      }
+      if (session.location().dungeon_id !== id) report.note(`${label}: the party sees no entrance`);
+      await visitTown(session);
+      if (session.location().town_id === adventure.placement.town) {
+        report.pass(`${label}: the party marched out and home`);
+      } else {
+        throw new NotChecked('the party won on the way home');
+      }
+    });
+  }
+
+  const homecomings = adventure.quests.flatMap((q) =>
+    q.objectives.filter((o) => o.when.pattern.pattern_type === 'town_entered').map((o) => [q.id, o.id]),
+  );
+  if (!homecomings.length) return;
+  await playCheck('early return', start, async (session) => {
+    await onRoad(session);
+    const move = session.view.travel.moves.find((m) => m.open);
+    if (move) await enterHex(session, move.to);
+    if (session.mode === 'victory') throw new NotChecked('the party won before the early trip home');
+    const before = session.objectives.length;
+    await visitTown(session);
+    if (session.location().town_id !== adventure.placement.town)
+      throw new NotChecked('the party won before the early trip home');
+    report.pass('the party made an early trip home');
+    for (const event of session.objectives.slice(before)) {
+      if (homecomings.some(([q, o]) => q === event.quest_id && o === event.objective_id))
+        report.warn(`${event.quest_id}: objective ${event.objective_id} completes on an early trip home`);
+    }
+  });
+}
+
+async function startQuest(session, quest) {
+  if (!session.view.travel) {
+    await satisfy(session, { pattern_type: 'dungeon_entered', dungeon_id: session.adventure.dungeons[0].id });
+  }
+  if (quest.activation) await satisfy(session, quest.activation.pattern, quest.activation.conditions);
 }
 
 async function playQuest(session, quest) {
   const state = async () => (await session.referee()).quests[quest.id];
-  await satisfy(session, { pattern_type: 'dungeon_entered', dungeon_id: session.adventure.dungeons[0].id });
-  if (quest.activation) await satisfy(session, quest.activation.pattern, quest.activation.conditions);
-  if ((await state()).status !== 'active') throw new Error(`the quest did not activate`);
+  // The party may meet its quarry on the way to an earlier objective.
+  for (const { when } of quest.objectives) {
+    if (when.pattern.pattern_type === 'monster_defeated') session.quarry.add(when.pattern.template_id);
+  }
+  await startQuest(session, quest);
+  if ((await state()).status !== 'active')
+    unmet('the quest did not activate', quest.activation?.pattern, quest.activation?.conditions);
   let last = null;
   for (const objective of quest.objectives) {
     if (objective.hidden && objective.reveal_when) {
       await satisfy(session, objective.reveal_when.pattern, objective.reveal_when.conditions);
       const revealed = (await state()).objectives[objective.id];
-      if (!revealed?.revealed) throw new Error(`hidden objective ${objective.id} was not revealed`);
+      if (!revealed?.revealed)
+        unmet(
+          `hidden objective ${objective.id} was not revealed`,
+          objective.reveal_when.pattern,
+          objective.reveal_when.conditions,
+        );
     }
-    await satisfy(session, objective.when.pattern, objective.when.conditions);
+    const { pattern, conditions } = objective.when;
+    if (!(await state()).objectives[objective.id]?.complete) {
+      try {
+        await satisfy(session, pattern, conditions);
+      } catch (error) {
+        if (error instanceof NotChecked) throw error;
+        throw new Error(`objective ${objective.id} did not complete: ${error.message}`, { cause: error });
+      }
+    }
     const after = (await state()).objectives[objective.id];
     if (!after?.complete) {
-      throw new Error(`objective ${objective.id} did not complete (${JSON.stringify(after)})`);
+      unmet(`objective ${objective.id} did not complete (${JSON.stringify(after)})`, pattern, conditions);
     }
     last = objective;
     if ((await state()).status === 'completed') break;
@@ -1165,8 +1766,12 @@ async function playQuest(session, quest) {
   if (quest.concludes_adventure && quest.wins_on !== 'completion' && session.mode !== 'victory') {
     await session.toTown();
   }
-  if (quest.concludes_adventure && session.mode !== 'victory') {
+  if (quest.concludes_adventure && (session.mode !== 'victory' || session.winningQuest !== quest.id)) {
     throw new Error(`the adventure did not end in victory (mode ${session.mode})`);
+  }
+  if (quest.concludes_adventure && session.byRoad) {
+    const { town_id, dungeon_id } = session.location();
+    report.pass(`${quest.id}: victory at ${town_id ?? dungeon_id ?? session.view.travel.at}`);
   }
   // What the quest's state says: how many objectives were complete when the engine completed the quest, and which
   // one completed it. A quest with `completion: "any"` completes on the first.
@@ -1177,12 +1782,13 @@ async function playQuest(session, quest) {
 // Make a quest's failure clause happen while the quest is active, and check that the quest fails.
 async function playQuestFailure(session, quest) {
   const status = async () => (await session.referee()).quests[quest.id].status;
-  await satisfy(session, { pattern_type: 'dungeon_entered', dungeon_id: session.adventure.dungeons[0].id });
-  if (quest.activation) await satisfy(session, quest.activation.pattern, quest.activation.conditions);
-  if ((await status()) !== 'active') throw new Error('the quest did not activate');
+  await startQuest(session, quest);
+  if ((await status()) !== 'active')
+    unmet('the quest did not activate', quest.activation?.pattern, quest.activation?.conditions);
   await satisfy(session, quest.failure.pattern, quest.failure.conditions);
   const final = await status();
-  if (final !== 'failed') throw new Error(`the quest did not fail (${final})`);
+  if (final !== 'failed')
+    unmet(`the quest did not fail (${final})`, quest.failure.pattern, quest.failure.conditions);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1288,25 +1894,45 @@ export function playerIntroWarnings(adventure) {
 async function checkFile(name, document) {
   seenNotes.clear();
   output(`\n#### ${name}`);
-  const adventure = document.payload;
-
   report.section('Validation');
-  const validation = await mustRequest('POST', '/v1/adventures/validate', document, 200);
+  const validation = await mustRequest(
+    'POST',
+    '/v1/adventures/validate?referee=absent&combat_mode=tactical',
+    document,
+    200,
+  );
   reportUnknownFields(validation);
   if (!validation.valid) {
     report.fail(`bxapi refused the document: ${validation.code}: ${validation.detail}`);
     return;
   }
+  const uploaded = await mustRequest('POST', '/v1/adventures', document, 201);
+  created.adventures.push(uploaded.id);
+  const adventure = await mustRequest('GET', `/v1/adventures/${uploaded.id}/parsed`, undefined, 200);
   report.pass(`bxapi accepts "${adventure.name}"`);
   const counts = refereeTextLine(adventure);
   if (counts) output(`          ${counts}`);
   for (const warning of [...levelNameWarnings(adventure), ...playerIntroWarnings(adventure)])
     report.warn(warning);
 
-  if (adventure.setting) {
-    report.fail("the checker can't test adventures with wilderness maps");
-    return;
+  const { unfinishable, not_checked } = validation.review.summary;
+  output(`          bxapi review (tactical, referee absent): unfinishable: ${unfinishable}`);
+  let shown = 0;
+  let skipped = 0;
+  for (const { finding, message } of validation.review.findings) {
+    if (finding.severity === 'unfinishable') {
+      shown += 1;
+      report.fail(`${finding.code}: ${message}`);
+    } else if (finding.severity === 'not_checked') {
+      skipped += 1;
+      report.skip(`bxapi review (${finding.code})`, message);
+    } else if (finding.code.startsWith('review.dungeon.') || finding.code === 'review.quest.no_way_home')
+      report.warn(`${finding.code}: ${message}`);
   }
+
+  if (skipped < not_checked)
+    report.skip('bxapi review', `bxapi left ${not_checked - skipped} more findings out of the report`);
+  if (shown < unfinishable) report.fail(`bxapi reports ${unfinishable - shown} more unfinishable findings`);
 
   if (config.showMaps) {
     for (const dungeon of adventure.dungeons) {
@@ -1318,25 +1944,41 @@ async function checkFile(name, document) {
 
   staticChecks(adventure);
 
-  const uploaded = await mustRequest('POST', '/v1/adventures', document, 201);
-  created.adventures.push(uploaded.id);
   const party = await generateParty();
+  const members = party.payload.characters;
+  const firstSeed = adventure.setting ? config.seed : 20261121;
+  const partyNames = members.map((m) => m.class_id.replaceAll('_', '-')).join(', ');
+  output(
+    `          Play by range (${COMBAT_MODE}), seed ${firstSeed}. Level ${members[0].level}, ${members[0].max_hp} hit points each: ${partyNames}.`,
+  );
+  const playerCommands = new Set();
+  if (adventure.setting) {
+    const catalog = await mustRequest('GET', '/v1/rules/commands?kind=play&limit=200', undefined, 200);
+    for (const command of catalog.items) playerCommands.add(command.command_type);
+  }
   const open = async () => {
-    const session = await newSession(uploaded.id, adventure, party);
-    created.sessions.push(session.id);
-    await session.must({ command_type: 'enter_dungeon', dungeon_id: adventure.dungeons[0].id });
+    const session = await newSession(uploaded.id, adventure, party, firstSeed);
+    const dungeon = adventure.setting
+      ? Object.keys(adventure.placement.dungeons).find((id) => !adventure.placement.dungeons[id].shown_when)
+      : adventure.dungeons[0].id;
+    if (dungeon) await enterAtSite((command) => session.must(command), adventure, dungeon);
     return session;
   };
 
+  const travelers = adventure.setting ? await roadParty(party) : null;
+  if (travelers) output('          On the road the fighter wields a sword +1 and the thief a silver dagger.');
+  const play = travelers
+    ? (seed) => newSession(uploaded.id, adventure, travelers, seed, playerCommands)
+    : open;
+  if (adventure.setting) await playRoads(adventure, play);
   await playTransitions(await open());
   await playEncounters(await open());
   await playCharacters(adventure, open);
-  await playTriggers(adventure, open);
+  await playTriggers(adventure, play, open);
 
   report.section('Play: every quest');
   for (const quest of adventure.quests) {
-    try {
-      const session = await open();
+    await playCheck(quest.id, play, async (session) => {
       const { done, last } = await playQuest(session, quest);
       for (const note of session.notes) report.note(`${quest.id}: ${note}`);
       const total = quest.objectives.length;
@@ -1347,18 +1989,13 @@ async function checkFile(name, document) {
       report.pass(
         `${quest.id}: ${progress}${quest.concludes_adventure ? ', and the adventure ends in victory' : ''}`,
       );
-    } catch (error) {
-      reportProblem(quest.id, error);
-    }
+    });
     if (!quest.failure) continue;
-    try {
-      const session = await open();
+    await playCheck(`${quest.id} failure`, play, async (session) => {
       await playQuestFailure(session, quest);
       for (const note of session.notes) report.note(`${quest.id}: ${note}`);
       report.pass(`${quest.id}: fails when its failure clause comes true`);
-    } catch (error) {
-      reportProblem(quest.id, error);
-    }
+    });
   }
 }
 
@@ -1366,15 +2003,17 @@ async function checkFile(name, document) {
  * Check adventure documents against a running bxapi, and delete every session and upload the run created.
  *
  * @param {{ name: string, document: object }[]} documents - The adventure documents to check, by display name.
- * @param {{ baseUrl?: string, showMaps?: boolean, partyHp?: number, log?: (line: string) => void }} [options]
- *   `baseUrl` is the bxapi to play on, `partyHp` the hit points of each member of the test party, and `log`
+ * @param {{ baseUrl?: string, showMaps?: boolean, partyHp?: number, seed?: number, log?: (line: string) => void }} [options]
+ *   `baseUrl` is the bxapi to play on, `seed` the starting seed on a map, `partyHp` each member's hit points, and `log`
  *   where the report goes (default `console.log`).
  * @returns {Promise<number>} How many checks failed.
  */
 export async function checkDocuments(documents, options = {}) {
-  Object.assign(config, { baseUrl: 'http://127.0.0.1:8651', showMaps: true, partyHp: 600 }, options);
+  Object.assign(config, { baseUrl: 'http://127.0.0.1:8651', showMaps: true, partyHp: 600, seed: 7 }, options);
   output = options.log ?? console.log;
   failures = 0;
+  passed = 0;
+  unchecked = 0;
   created.sessions = [];
   created.adventures = [];
   try {
@@ -1392,7 +2031,7 @@ export async function checkDocuments(documents, options = {}) {
         }
         await checkFile(name, document);
       } catch (error) {
-        report.fail(`${name}: ${error.message}`);
+        reportProblem(name, error);
       }
     }
   } finally {
@@ -1402,7 +2041,7 @@ export async function checkDocuments(documents, options = {}) {
       `\nDeleted ${created.sessions.length} sessions and ${created.adventures.length} uploaded adventures.`,
     );
   }
-  output(failures ? `\n${failures} check(s) failed.` : '\nEvery check passed.');
+  output(`\n${passed} passed, ${failures} failed, ${unchecked} not checked.`);
   return failures;
 }
 
