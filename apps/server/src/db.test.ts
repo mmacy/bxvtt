@@ -9,8 +9,24 @@ import { hashToken } from './ids';
 import { SignIns } from './sign-ins';
 import { SYSTEM_CLOCK } from './util';
 
+const UNDO_VERSION_28 = `
+  DROP TRIGGER transfer_party_seats;
+  DROP TRIGGER clear_party_seats;
+  DROP TABLE campaign_seats;
+  DROP TABLE games_from_saves;
+  ALTER TABLE campaigns DROP COLUMN lost;
+  ALTER TABLE campaigns DROP COLUMN read_json;
+  ALTER TABLE campaign_visits DROP COLUMN stuck;
+  ALTER TABLE campaign_adventures DROP COLUMN reserved_by;
+  ALTER TABLE campaign_adventures DROP COLUMN published;
+  ALTER TABLE personal_adventures DROP COLUMN placement_fields;
+  ALTER TABLE saves DROP COLUMN lobby_return;
+  DROP INDEX annotations_by_level;
+  ALTER TABLE annotations DROP COLUMN adventure_id;
+  CREATE INDEX annotations_by_level ON annotations(table_id, dungeon_id, level_number, seq);`;
+
 /** Takes a new database back to layout version 25, before anyone waited in town. */
-const UNDO_VERSION_26 = `
+const UNDO_VERSION_26 = `${UNDO_VERSION_28}
   DROP TABLE campaign_adventures;
   DROP TABLE campaign_visits;
   DROP TABLE campaigns;
@@ -162,6 +178,29 @@ describe('the database layout', () => {
 
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it('files the pins of a version 27 table under its adventure', () => {
+    new Database(dir).close();
+    const raw = new DatabaseSync(join(dir, 'bxvtt.db'));
+    raw.exec(`${UNDO_VERSION_28}
+      INSERT INTO users(id,name,color,token_hash,created_at) VALUES('u','Ben','blue','token','today');
+      INSERT INTO tables(id,name,invite_code,created_by,created_at,party_control,auto_resolve,autosave,adventure_id)
+        VALUES('t','Barrow','invite','u','today','anyone',0,1,'builtin-barrow');
+      INSERT INTO annotations VALUES('pin','t','dungeon',1,'pin','u','everyone','{"id":"pin","text":"Gate"}','today',1);
+      PRAGMA user_version=27;`);
+    raw.close();
+    const db = new Database(dir);
+    try {
+      expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
+      expect(
+        db.all(
+          "SELECT id,adventure_id,data_json->>'adventure_id' AS file,data_json->>'text' AS text FROM annotations",
+        ),
+      ).toEqual([{ id: 'pin', adventure_id: 'builtin-barrow', file: 'builtin-barrow', text: 'Gate' }]);
+    } finally {
+      db.close();
+    }
   });
 
   it('upgrades a version 1 database and keeps its rows', () => {
