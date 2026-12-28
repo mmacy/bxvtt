@@ -180,6 +180,8 @@ export class BxvttClient {
   private token: string | null;
   /** The number of the game that this client last heard of, by table ID. */
   private readonly gameNumbers = new Map<string, number>();
+  /** The number that {@link BxvttClient.orderIn} gives the order it sends now. */
+  private chosenGame: number | undefined;
 
   /**
    * @param options - The server address, the user token, and an optional `fetch` implementation.
@@ -208,8 +210,8 @@ export class BxvttClient {
   /**
    * Records the game that a table plays, so that the user's next orders name it. The client calls it with every game
    * state in a response. A {@link TableConnection} that has this client as its `client` option calls it with every state
-   * that arrives on the WebSocket. Without one, the first order after a restore is refused with `revision_conflict`, and
-   * you must call {@link BxvttClient.getGame} before the next.
+   * that arrives on the WebSocket. Without one, the first order after someone else restores a save or starts
+   * another game is refused with `revision_conflict`, and you must call {@link BxvttClient.getGame} before the next.
    *
    * @param game - The game state.
    */
@@ -217,14 +219,48 @@ export class BxvttClient {
     if (game.game_number !== undefined) this.gameNumbers.set(game.table_id, game.game_number);
   }
 
+  /**
+   * Forgets the game that this client last heard of when a table has moved on from it, so that the next order doesn't name a
+   * game that is over. The client calls it with every table in a response, and a {@link TableConnection} with every table
+   * that arrives on the WebSocket.
+   *
+   * @param table - The table.
+   */
+  noteTable({ id, game_number }: Pick<TableDetail, 'id' | 'game_number'>): void {
+    const heard = this.gameNumbers.get(id);
+    if (heard !== undefined && game_number !== undefined && game_number > heard) this.gameNumbers.delete(id);
+  }
+
+  /**
+   * Sends an order for the game that its person chose it in, or for the lobby that they started or restored a game from.
+   * Without it, an order names the newest game that the client has heard of, which can be one that a restored save has just
+   * put in the place of the game on the screen.
+   *
+   * @param gameNumber - The `game_number` of the game on the screen, or of the table in its lobby, or `undefined` for the
+   *   newest game.
+   * @param send - Calls the order's method before it returns. A method called later names the newest game.
+   * @returns What `send` returns.
+   */
+  orderIn<T>(gameNumber: number | undefined, send: () => T): T {
+    const before = this.chosenGame;
+    this.chosenGame = gameNumber;
+    try {
+      return send();
+    } finally {
+      this.chosenGame = before;
+    }
+  }
+
   /** The part of an order that names the game it's for, or nothing before the client has heard of the game. */
   private orderFor(tableId: string): { game_number?: number } {
-    const number = this.gameNumbers.get(tableId);
+    const number = this.chosenGame ?? this.gameNumbers.get(tableId);
     return number === undefined ? {} : { game_number: number };
   }
 
   /** Records the game state in a response. A response can arrive after a newer state, so an older game is ignored. */
   private noteResponse(value: unknown): void {
+    if (typeof value === 'object' && value !== null && 'id' in value && 'phase' in value)
+      this.noteTable(value as TableDetail);
     for (const state of [value, (value as { game?: unknown } | null)?.game]) {
       if (typeof state !== 'object' || state === null || !('table_id' in state) || !('game_number' in state))
         continue;
@@ -1221,7 +1257,8 @@ export class BxvttClient {
    * @param body - The adventure, and an optional name and seed. The game plays by the table's stored ruleset.
    */
   startGame(tableId: string, body: StartGameRequest): Promise<GameState> {
-    return this.request('POST', `/api/tables/${enc(tableId)}/game`, { body });
+    const chosen = this.chosenGame === undefined ? {} : { game_number: this.chosenGame };
+    return this.request('POST', `/api/tables/${enc(tableId)}/game`, { body: { ...chosen, ...body } });
   }
 
   /**
@@ -1237,9 +1274,11 @@ export class BxvttClient {
    * Ends the game and returns the table to its lobby. The saves stay. Referee only.
    *
    * @param tableId - The table ID.
+   * @throws BxvttProblemError `revision_conflict` when a restored save has taken the game's place.
    */
   async endGame(tableId: string): Promise<void> {
-    await this.request('DELETE', `/api/tables/${enc(tableId)}/game`);
+    await this.request('DELETE', `/api/tables/${enc(tableId)}/game`, { query: this.orderFor(tableId) });
+    this.gameNumbers.delete(tableId);
   }
 
   /**
@@ -1636,7 +1675,9 @@ export class BxvttClient {
    * @param saveId - The save ID.
    */
   restoreSave(tableId: string, saveId: string): Promise<GameState> {
-    return this.request('POST', `/api/tables/${enc(tableId)}/saves/${enc(saveId)}/restore`);
+    return this.request('POST', `/api/tables/${enc(tableId)}/saves/${enc(saveId)}/restore`, {
+      query: this.orderFor(tableId),
+    });
   }
 
   /**
@@ -1647,7 +1688,9 @@ export class BxvttClient {
    * @returns The restored `game`, or the open `question`.
    */
   askToRestore(tableId: string, saveId: string): Promise<RestoreAnswer> {
-    return this.request('POST', `/api/tables/${enc(tableId)}/saves/${enc(saveId)}/restore`);
+    return this.request('POST', `/api/tables/${enc(tableId)}/saves/${enc(saveId)}/restore`, {
+      query: this.orderFor(tableId),
+    });
   }
 
   /**

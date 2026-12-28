@@ -21,6 +21,7 @@ export function BookDrawer({ open, onClose, children, onCloseAutoFocus }: BookDr
   const phone = useMediaQuery('(max-width: 639px)');
   return (
     <Drawer
+      stays
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose();

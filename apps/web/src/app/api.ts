@@ -24,8 +24,42 @@ export function listenForProblems(listener: ProblemListener): void {
   problemListener = listener;
 }
 
-/** The shared {@link BxvttClient}. It sends the stored user token with every request. */
-export function getApi(): BxvttClient {
+/** The methods that act on the game a table plays. Only `giveOrder` in `orders.ts` calls them. */
+type OrderMethod =
+  | 'addGameMember'
+  | 'answerOrder'
+  | 'askOrder'
+  | 'askToRestore'
+  | 'chooseGuard'
+  | 'clearDeclaration'
+  | 'clearTacticalDeclaration'
+  | 'declare'
+  | 'declareTactical'
+  | 'endGame'
+  | 'holdForAway'
+  | 'openTacticalRound'
+  | 'orderIn'
+  | 'removeGameMember'
+  | 'resolveRound'
+  | 'restoreSave'
+  | 'sendCommand'
+  | 'setSeat'
+  | 'startGame';
+
+/** The client's order methods. */
+export type OrderApi = Pick<BxvttClient, OrderMethod>;
+
+/**
+ * The shared {@link BxvttClient}, without the methods that give an order. Give an order through `useSendCommand`,
+ * `useSendDeclaration`, or `useGiveOrder`, which drop it when the table plays another game by the time it would go. The
+ * client sends the stored user token with every request.
+ */
+export function getApi(): Omit<BxvttClient, OrderMethod> {
+  return client;
+}
+
+/** The order methods of the shared client, for `giveOrder` alone. */
+export function getOrderApi(): OrderApi {
   return client;
 }
 

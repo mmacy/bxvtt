@@ -3,12 +3,12 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { SaveInfo, SessionInfo } from '@bxvtt/shared/bxapi';
 import type { DoorMark, GameState, PlayerView, SaveEntry, User } from '@bxvtt/shared/protocol';
-import { CreateSaveRequest, LIMITS, RenameSaveRequest } from '@bxvtt/shared/protocol';
+import { CreateSaveRequest, LIMITS, OrderQuery, RenameSaveRequest } from '@bxvtt/shared/protocol';
 import { BxapiProblem, REFUSED_DOCUMENT, callBxapi, callBxapiWithDocument } from '../bxapi';
 import type { Context } from '../context';
 import type { Row } from '../db';
 import { json, num, str, strOrNull } from '../db';
-import { ApiError, notFound, parseBody } from '../errors';
+import { ApiError, notFound, parseBody, parseQuery } from '../errors';
 import type { GameRecord } from '../tables';
 import { personName } from './authority';
 import { dungeonNames } from './labels';
@@ -453,9 +453,14 @@ export class SaveService {
    * @param tableId - The table ID.
    * @param user - The person who restores it. The answer is the game state for their role.
    * @param saveId - The save ID.
+   * @param madeFor - The number of the game, or of the lobby, that the person chose the save in, if the request said.
+   * @throws ApiError `revision_conflict` when the table has moved on since.
    */
-  async restore(tableId: string, user: User, saveId: string): Promise<GameState> {
-    return this.game.locked(tableId, () => this.restoreLocked(tableId, user, saveId));
+  async restore(tableId: string, user: User, saveId: string, madeFor?: number): Promise<GameState> {
+    return this.game.lockedOrder(tableId, user.id, madeFor, () => {
+      this.game.checkNumber(tableId, madeFor);
+      return this.restoreLocked(tableId, user, saveId);
+    });
   }
 
   /**
@@ -671,10 +676,12 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     if (ctx.tables.isRefereed(tableId)) {
       ctx.tables.requireReferee(tableId, user);
-      return reply.status(201).send(await saves.restore(tableId, user, saveId));
+      const { game_number } = parseQuery(OrderQuery, request);
+      return reply.status(201).send(await saves.restore(tableId, user, saveId, game_number));
     }
     ctx.tables.requireMember(tableId, user);
-    const answer = await ctx.game.restores.ask(tableId, user, saveId, request.signInId);
+    const { game_number } = parseQuery(OrderQuery, request);
+    const answer = await ctx.game.restores.ask(tableId, user, saveId, request.signInId, game_number);
     return reply.status(answer.game === null ? 202 : 201).send(answer);
   });
 

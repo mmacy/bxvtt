@@ -1,5 +1,7 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { useStore } from 'zustand';
+import { ChoiceScope } from '@/ui';
+import { useMapBus } from '../mapBus';
 import type { TableState, TableStore } from './store';
 
 const TableStoreContext = createContext<TableStore | null>(null);
@@ -7,9 +9,18 @@ const TableStoreContext = createContext<TableStore | null>(null);
 /**
  * Makes a table store available to the hooks below it. `TablePage` renders it around the lobby and the play
  * screen. Tests render it through `renderWithTable`.
+ *
+ * When a restored save puts another game in the place of the table's, every open choice closes: the kit's dialogs,
+ * popovers, and menus, and a pick on the map. The person chooses again on what that game shows.
  */
 export function TableProvider({ store, children }: { store: TableStore; children: ReactNode }) {
-  return <TableStoreContext.Provider value={store}>{children}</TableStoreContext.Provider>;
+  const session = useStore(store, (s) => s.game?.session_id ?? null);
+  useEffect(() => () => useMapBus.getState().cancelPick(), [session]);
+  return (
+    <TableStoreContext.Provider value={store}>
+      <ChoiceScope value={session}>{children}</ChoiceScope>
+    </TableStoreContext.Provider>
+  );
 }
 
 /** The table store of the surrounding {@link TableProvider}. Throws outside one. */

@@ -5,8 +5,8 @@
  * referee at restoring a save to play on. Placing a fallen party somewhere is how play goes on, so the panel doesn't ask.
  */
 import { commandInfo } from '@bxvtt/shared/text';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useGame, useGameMode, useTableUi, type GameCommand } from '@/app';
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { useGameMode, useTableUi, type GameCommand } from '@/app';
 import { ConfirmDialog, LinkButton } from '@/ui';
 import styles from './referee.module.css';
 
@@ -59,15 +59,11 @@ export function EndedGuardProvider({ children }: { children: ReactNode }) {
     [ended],
   );
 
-  const settle = useCallback((ok: boolean) => {
+  const settle = (ok: boolean) => {
     resolver.current?.(ok);
     resolver.current = null;
     setAsking(null);
-  }, []);
-
-  // A question about one game isn't answered in another, such as after a restored save, so its command isn't sent.
-  const session = useGame()?.session_id;
-  useEffect(() => () => settle(false), [session, settle]);
+  };
 
   return (
     <GuardContext.Provider value={confirm}>

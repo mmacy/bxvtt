@@ -29,10 +29,11 @@ import {
 } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from '@/ui';
-import { describeProblem, getApi, hasOwnScreen, underTitle, type ProblemMessage } from './api';
+import { describeProblem, getApi, hasOwnScreen, underTitle, type OrderApi, type ProblemMessage } from './api';
 import { actedFirstText } from './friendActs';
 import { toParamMap } from './params';
 import { canSendCommand, partyFullReason, type Permission, type PermissionContext } from './permissions';
+import { OrderDropped, giveOrder, stillPlays, useChosenGame, type ChosenGame } from './orders';
 import { useTableStore, useTableStoreApi } from './table/context';
 import { usePermissionContext } from './table/hooks';
 import { announceNotice, dropHeldNotice, dropNoticeOfRefusal, GAME_CHANGED } from './table/session';
@@ -221,8 +222,6 @@ const PLACE_FIELDS = ['direction', 'x', 'y', 'feature_id'] as const;
 
 /** What the player saw when they chose an action, to tell whether it still fits when it would send. */
 interface Situation {
-  /** Which of the table's games it was. A restore of a save starts another. */
-  gameNumber: number | null;
   mode: string | null;
   /** The party's cell, or `null` in town. */
   cell: string | null;
@@ -246,7 +245,6 @@ function situationOf(store: TableStore, commandType: string): Situation {
   const game = store.getState().game;
   const location = game?.view.location;
   return {
-    gameNumber: game?.game_number ?? null,
     mode: game?.mode ?? null,
     cell:
       location?.kind === 'dungeon'
@@ -277,7 +275,6 @@ const MODE_CHANGES: Record<string, string> = {
  * @param ctx - The text context of the game state now, which names the groups of an encounter that began.
  */
 function staleReason(command: GameCommand, then: Situation, now: Situation, ctx: TextContext): string | null {
-  if (now.gameNumber !== then.gameNumber) return 'the situation changed';
   if (now.mode !== then.mode) {
     if (now.mode === 'encounter') return `${encounterAudience(ctx).text} appeared`;
     return MODE_CHANGES[now.mode ?? ''] ?? 'the situation changed';
@@ -291,12 +288,17 @@ function staleReason(command: GameCommand, then: Situation, now: Situation, ctx:
   return null;
 }
 
+/** Why an order for another game of the table wasn't sent. */
+const REPLACED = 'the situation changed';
+
 function droppedMessage(command: GameCommand, reason: string): string {
   return `Couldn't ${commandInfo(command.command_type).phrase} because ${reason}.`;
 }
 
 interface Waiting {
   key: string;
+  /** The game that the person chose it in. */
+  chosenIn: ChosenGame;
   command: GameCommand;
   display: RefusalDisplay;
   walk: WalkStep | undefined;
@@ -341,8 +343,8 @@ function commandKey(command: GameCommand): string {
 }
 
 /** Gives the order that a friend asked for. */
-async function agreeToOrder(tableId: string, questionId: string): Promise<CommandResult> {
-  const { result } = await getApi().answerOrder(tableId, questionId, 'agree');
+async function agreeToOrder(api: OrderApi, tableId: string, questionId: string): Promise<CommandResult> {
+  const { result } = await api.answerOrder(tableId, questionId, 'agree');
   if (result === null) throw new Error('The answer has no result.');
   return result;
 }
@@ -377,6 +379,7 @@ async function answerWithin<T>(request: Promise<T>, limitMs: number | undefined)
 function transmit(
   store: TableStore,
   lane: Lane,
+  chosenIn: ChosenGame,
   key: string,
   command: GameCommand,
   display: RefusalDisplay,
@@ -399,12 +402,13 @@ function transmit(
   const run = async (): Promise<SendResult> => {
     store.setState({ pendingCommand: command.command_type });
     try {
-      const request =
+      const request = giveOrder(store, chosenIn, (api) =>
         questionId !== undefined
-          ? agreeToOrder(state.tableId, questionId)
+          ? agreeToOrder(api, state.tableId, questionId)
           : walk === undefined
-            ? getApi().sendCommand(state.tableId, command, game.revision)
-            : getApi().sendCommand(state.tableId, command, game.revision, walk);
+            ? api.sendCommand(state.tableId, command, game.revision)
+            : api.sendCommand(state.tableId, command, game.revision, walk),
+      );
       const result = await answerWithin(request, timeLimitMs);
       store.getState().receiveGame(result.game);
       if (!result.accepted) {
@@ -424,6 +428,11 @@ function transmit(
       dropHeldNotice();
       return { status: 'accepted', result };
     } catch (error) {
+      if (error instanceof OrderDropped) {
+        const message = droppedMessage(command, REPLACED);
+        if (display === 'toast') toast.info(message, { id: 'command-dropped' });
+        return { status: 'skipped', reason: 'stale', message };
+      }
       if (isProblem(error, 'walk_stopped')) {
         await refreshGame(store);
         const { stopped_by, acted_first } = error.problem;
@@ -497,12 +506,14 @@ function pump(store: TableStore, lane: Lane): void {
       message = droppedMessage(head.command, 'the action before it took too long');
       reason = 'expired';
     } else if (lane.inFlight === null) {
-      const stale = staleReason(
-        head.command,
-        head.situation,
-        situationOf(store, head.command.command_type),
-        store.getState().baseTextContext,
-      );
+      const stale = stillPlays(store, head.chosenIn)
+        ? staleReason(
+            head.command,
+            head.situation,
+            situationOf(store, head.command.command_type),
+            store.getState().baseTextContext,
+          )
+        : REPLACED;
       if (stale !== null) message = droppedMessage(head.command, stale);
     }
     if (message !== null) {
@@ -526,6 +537,7 @@ function pump(store: TableStore, lane: Lane): void {
     const sent = transmit(
       store,
       lane,
+      head.chosenIn,
       head.key,
       head.command,
       head.display,
@@ -557,6 +569,9 @@ function pump(store: TableStore, lane: Lane): void {
  * - A repeatable input (`{ repeatable: true }`), such as a held movement key, is dropped without a word while
  *   another command is in flight, while actions wait, or while the client paces commands.
  *
+ * `send` belongs to the game on the screen when the component rendered. Once a restored save puts another game in its
+ * place, everything that this `send` still has to do is dropped, the rest of a batch and each retry included.
+ *
  * `pendingType` names the action the player asked for most recently that hasn't finished: a waiting action,
  * or the command in flight. So `loading={pendingType === 'rest'}` shows a spinner on Rest while it waits.
  *
@@ -582,6 +597,7 @@ export function useSendCommand(): {
   pendingTypes: readonly string[];
 } {
   const store = useTableStoreApi();
+  const chosenIn = useChosenGame();
   const inFlightType = useTableStore((s) => s.pendingCommand);
   const queued = useTableStore((s) => s.queuedCommands);
   const ctxRef = useLatest<TextContext>(useTextContext());
@@ -612,6 +628,7 @@ export function useSendCommand(): {
         return transmit(
           store,
           lane,
+          chosenIn,
           commandKey(command),
           command,
           display,
@@ -628,7 +645,19 @@ export function useSendCommand(): {
       const twin = lane.queue.find((waiting) => waiting.key === key);
       if (twin) return twin.promise;
       if (!busy && takeSendSlot(store))
-        return transmit(store, lane, key, command, display, ctxRef, walk, questionId, after, timeLimitMs);
+        return transmit(
+          store,
+          lane,
+          chosenIn,
+          key,
+          command,
+          display,
+          ctxRef,
+          walk,
+          questionId,
+          after,
+          timeLimitMs,
+        );
       if (lane.queue.length >= MAX_QUEUED_COMMANDS) {
         const message = 'Several actions are still on their way.';
         if (display === 'toast') toast.info(message, { id: 'command-queue-full' });
@@ -640,6 +669,7 @@ export function useSendCommand(): {
       });
       lane.queue.push({
         key,
+        chosenIn,
         command,
         display,
         walk,
@@ -655,7 +685,7 @@ export function useSendCommand(): {
       pump(store, lane);
       return promise;
     },
-    [store, ctxRef],
+    [store, chosenIn, ctxRef],
   );
 
   const pendingTypes = useMemo(
@@ -675,14 +705,15 @@ export function useSendCommand(): {
  * walk, which would take the party away from what the question is about.
  *
  * @param store - The open table.
+ * @param chosenIn - The game that the person chose the order in.
  * @param order - The order, for a member whom the friend plays.
  */
-export async function askFriend(store: TableStore, order: AskedOrder): Promise<void> {
+export async function askFriend(store: TableStore, chosenIn: ChosenGame, order: AskedOrder): Promise<void> {
   const { tableId, game, endWalk } = store.getState();
   if (game === null) return;
   endWalk();
   try {
-    await getApi().askOrder(tableId, order, game.revision);
+    await giveOrder(store, chosenIn, (api) => api.askOrder(tableId, order, game.revision));
   } catch (error) {
     if (isProblem(error, 'revision_conflict')) {
       await refreshGame(store);
@@ -771,24 +802,28 @@ export function useSendDeclaration(): {
   pending: boolean;
 } {
   const store = useTableStoreApi();
+  const chosenIn = useChosenGame();
   const pending = useTableStore((s) => s.pendingDeclaration);
   const ctxRef = useLatest<TextContext>(useTextContext());
 
   const run = useCallback(
     async <T>(
-      work: (tableId: string) => Promise<T>,
+      work: (api: OrderApi, tableId: string) => Promise<T>,
     ): Promise<{ ok: true; value: T } | { ok: false; error: unknown } | null> => {
       if (store.getState().pendingDeclaration) return null;
       store.setState({ pendingDeclaration: true });
       try {
-        return { ok: true, value: await work(store.getState().tableId) };
+        return {
+          ok: true,
+          value: await giveOrder(store, chosenIn, (api) => work(api, store.getState().tableId)),
+        };
       } catch (error) {
         return { ok: false, error };
       } finally {
         store.setState({ pendingDeclaration: false });
       }
     },
-    [store],
+    [store, chosenIn],
   );
 
   /**
@@ -805,7 +840,7 @@ export function useSendDeclaration(): {
 
   const save = useCallback(
     async (
-      work: (tableId: string) => Promise<DeclarationsState>,
+      work: (api: OrderApi, tableId: string) => Promise<DeclarationsState>,
       options: SendOptions,
     ): Promise<DeclarationResult> => {
       const before = store.getState().declarations;
@@ -823,21 +858,21 @@ export function useSendDeclaration(): {
     (memberId: string, declaration: DeclarationBody, options: SendOptions = {}) => {
       // The choice is for the round this user sees, so the server refuses it once another round is open.
       const round = store.getState().declarations?.round ?? undefined;
-      return save((tableId) => getApi().declare(tableId, memberId, declaration, round), options);
+      return save((api, tableId) => api.declare(tableId, memberId, declaration, round), options);
     },
     [save, store],
   );
 
   const clear = useCallback(
     (memberId: string, options: SendOptions = {}) =>
-      save((tableId) => getApi().clearDeclaration(tableId, memberId), options),
+      save((api, tableId) => api.clearDeclaration(tableId, memberId), options),
     [save],
   );
 
   const holdForAway = useCallback(
     (options: SendOptions = {}) => {
       const round = store.getState().declarations?.round ?? undefined;
-      return save((tableId) => getApi().holdForAway(tableId, round), options);
+      return save((api, tableId) => api.holdForAway(tableId, round), options);
     },
     [save, store],
   );
@@ -846,7 +881,7 @@ export function useSendDeclaration(): {
     async (options: SendOptions & { fillWithHold?: boolean } = {}): Promise<ResolveResult> => {
       const display = options.display ?? 'toast';
       const before = store.getState().declarations;
-      const outcome = await run((tableId) => getApi().resolveRound(tableId, options.fillWithHold ?? false));
+      const outcome = await run((api, tableId) => api.resolveRound(tableId, options.fillWithHold ?? false));
       if (outcome === null)
         return { status: 'skipped', reason: 'busy', message: 'The round is already resolving.' };
       if (!outcome.ok) return errorResult(outcome.error, display, store);

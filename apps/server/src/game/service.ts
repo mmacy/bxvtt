@@ -349,6 +349,9 @@ export class GameService {
    * Runs a person's order as {@link GameService.locked} does, and refuses one that was made for another game than the
    * table's. A restore of a save starts the revision at 0 again, so the revision alone can't tell the two games apart.
    *
+   * In the lobby, `fn` runs whatever number the order has. An order that can act there, such as a restore, checks it with
+   * {@link GameService.checkNumber}, and any other finds no game.
+   *
    * An order with no number runs in whatever game a refereed table has. In a game with no referee, it is for the session
    * that was on when it arrived, so the server refuses it when a restore ran while it waited.
    *
@@ -383,6 +386,19 @@ export class GameService {
       }
       return fn();
     });
+  }
+
+  /**
+   * Refuses an order that was made for another game, or another stay in the lobby, than the table's. The caller holds the
+   * table's lock. {@link GameService.lockedOrder} does this for an order in a game.
+   *
+   * @param tableId - The table ID.
+   * @param madeFor - The number that the order was made for, if it said.
+   * @throws ApiError `revision_conflict` when the table's number is another one.
+   */
+  checkNumber(tableId: string, madeFor: number | undefined): void {
+    if (madeFor === undefined || madeFor === this.ctx.tables.gameNumber(tableId)) return;
+    throw new ApiError('revision_conflict', this.changedFirst(tableId));
   }
 
   /**
@@ -1055,6 +1071,8 @@ export class GameService {
   async start(tableId: string, user: User, request: StartGameRequest): Promise<GameState> {
     return this.locked(tableId, async () => {
       this.ctx.tables.requireLobby(tableId);
+      // The lobby that the person started from may have given way to a game, which has ended by now.
+      this.checkNumber(tableId, request.game_number);
       const refereed = this.ctx.tables.isRefereed(tableId);
       if (!refereed) {
         // A person who chooses the seed can play the same game twice and know what comes.
@@ -1261,9 +1279,11 @@ export class GameService {
    *
    * @param tableId - The table ID.
    * @param user - The referee.
+   * @param madeFor - The number of the game that the referee ended, if the request said.
+   * @throws ApiError `revision_conflict` when the table has another game by now.
    */
-  async end(tableId: string, user: User): Promise<void> {
-    await this.locked(tableId, async () => {
+  async end(tableId: string, user: User, madeFor?: number): Promise<void> {
+    await this.lockedOrder(tableId, user.id, madeFor, async () => {
       const game = this.ctx.tables.game(tableId);
       if (game === null) throw new ApiError('no_game', 'No game is in progress at this table.');
       this.ctx.tables.setGame(tableId, null);
@@ -1312,7 +1332,6 @@ export class GameService {
         sessionId: session.id,
         record: { ...record, mode: session.mode, ended: session.ended, started_at: now() },
       });
-      this.ctx.tables.renumberGame(tableId);
       this.ctx.db.run(
         'INSERT INTO table_sessions (table_id, session_id, restored_from, created_at, campaign_id, run) VALUES (?, ?, ?, ?, ?, ?)',
         tableId,

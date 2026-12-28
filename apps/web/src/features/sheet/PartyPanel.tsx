@@ -32,6 +32,7 @@ import {
   useCanSend,
   useShownGame,
   useCompany,
+  useForgetWithGame,
   useGameMode,
   useLegalCommand,
   usePartyLight,
@@ -156,6 +157,10 @@ export function PartyPanel() {
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  useForgetWithGame(() => {
+    setDragging(null);
+    setDropIndex(null);
+  });
 
   // The dialogs outlive the markers that open them, which go once the choice is made.
   const [dialog, setDialog] = useState<{ kind: 'promote' | 'class'; memberId: string; open: boolean } | null>(

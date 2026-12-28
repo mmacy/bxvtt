@@ -131,7 +131,7 @@ export function InviteDialog() {
   const setOpen = useTableUi((s) => s.setInviteOpen);
   if (table?.kind !== 'no_referee') return null;
   return (
-    <Dialog open={open} onOpenChange={setOpen} title="Invite friends" size="sm">
+    <Dialog stays open={open} onOpenChange={setOpen} title="Invite friends" size="sm">
       <Invite table={table} />
     </Dialog>
   );

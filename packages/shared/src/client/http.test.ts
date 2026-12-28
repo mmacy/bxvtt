@@ -128,4 +128,44 @@ describe('the game that an order names', () => {
     ]);
     expect(sent[4]?.url).toMatch(/character-0001\?game_number=4$/);
   });
+
+  it('is the one that the person chose in, when the caller says so, for that order alone', async () => {
+    const { client, sent } = recording(null, null);
+    client.noteGame(state(4));
+    await client.orderIn(3, () => client.sendCommand('tbl_1', rest));
+    await client.sendCommand('tbl_1', rest);
+    expect(sent.map(({ body }) => body)).toEqual([
+      { command: rest, game_number: 3 },
+      { command: rest, game_number: 4 },
+    ]);
+  });
+
+  it('is on a request that ends, restores, or starts a game', async () => {
+    const { client, sent } = recording(null, null, null, null, null);
+    client.noteGame(state(4));
+    await client.restoreSave('tbl_1', 'sav_1');
+    await client.askToRestore('tbl_1', 'sav_1');
+    await client.endGame('tbl_1');
+    // The game is over, so the client has none to name, and a start names the lobby that the caller says.
+    await client.restoreSave('tbl_1', 'sav_1');
+    await client.orderIn(5, () => client.startGame('tbl_1', { adventure_id: 'adv_1' }));
+    expect(sent.map(({ url }) => url.replace(/^.*tbl_1/, ''))).toEqual([
+      '/saves/sav_1/restore?game_number=4',
+      '/saves/sav_1/restore?game_number=4',
+      '/game?game_number=4',
+      '/saves/sav_1/restore',
+      '/game',
+    ]);
+    expect(sent[4]?.body).toEqual({ adventure_id: 'adv_1', game_number: 5 });
+  });
+
+  it('is missing once the table has moved on from the last state', async () => {
+    const { client, sent } = recording(null, { id: 'tbl_1', phase: 'lobby', game_number: 5 }, null);
+    client.noteGame(state(4));
+    client.noteTable({ id: 'tbl_1', game_number: 4 });
+    await client.sendCommand('tbl_1', rest);
+    await client.getTable('tbl_1');
+    await client.sendCommand('tbl_1', rest);
+    expect([sent[0]?.body, sent[2]?.body]).toEqual([{ command: rest, game_number: 4 }, { command: rest }]);
+  });
 });
