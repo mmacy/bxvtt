@@ -60,6 +60,44 @@ describe('Dialog', () => {
   });
 });
 
+describe('Dialog initial focus', () => {
+  function SetOut() {
+    const [open, setOpen] = useState(false);
+    const button = useRef<HTMLButtonElement>(null);
+    return (
+      <>
+        <Button onClick={() => setOpen(true)}>Outfitter</Button>
+        <Dialog
+          open={open}
+          onOpenChange={setOpen}
+          title="Set out?"
+          initialFocus={button}
+          footer={
+            <Button ref={button} disabled>
+              Set out
+            </Button>
+          }
+        />
+      </>
+    );
+  }
+
+  it('goes to the window when the element that should have it is disabled', async () => {
+    const user = userEvent.setup();
+    render(<SetOut />);
+    const opener = screen.getByRole('button', { name: 'Outfitter' });
+    await user.click(opener);
+    const dialog = screen.getByRole('dialog', { name: 'Set out?' });
+    expect(dialog).toHaveFocus();
+    for (const shift of [true, false]) {
+      await user.tab({ shift });
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+});
+
 describe('Dialog outside clicks', () => {
   function Wizard({ dismissOnOutsideClick }: { dismissOnOutsideClick?: boolean }) {
     const [open, setOpen] = useState(true);

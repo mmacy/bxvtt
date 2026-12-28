@@ -7,9 +7,10 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttClient } from '@bxvtt/shared/client';
 import { AdventureDocument } from '@bxvtt/shared/protocol';
+import { BxapiUnreachable } from '../src/bxapi';
 import type { TestServer, TestUser } from './helpers';
 import {
   BXAPI_URL,
@@ -215,6 +216,22 @@ describe("the dungeon list of a table's game", () => {
     await setOutForTheHall(tableId);
   });
 
+  it('fails while bxapi is away, and not with an empty list, and answers once bxapi is back', async () => {
+    const { tableId, id, save } = await playedTable(withoutMap());
+    await referee.client.restoreSave(tableId, save);
+    const away = vi
+      .spyOn(server.server.ctx.bxapi, 'request')
+      .mockRejectedValue(new BxapiUnreachable('No answer.', false));
+    try {
+      await expect(alice.client.listAdventures(tableId)).rejects.toMatchObject({
+        problem: { code: 'bxapi_unavailable' },
+      });
+    } finally {
+      away.mockRestore();
+    }
+    expect(await dungeonNames(alice.client, tableId, id)).toEqual(ALL);
+  });
+
   it('names only the dungeons on the chart when the adventure with the map is gone', async () => {
     const { tableId, id, save } = await playedTable(marsh);
     await loseInBxapi(tableId, id);
@@ -312,6 +329,45 @@ describe("the dungeon list of a table's game", () => {
     expect(adventure_id).toBeNull();
     expect((await alice.client.listAdventures(tableId)).items).toHaveLength(1);
     expect(await dungeonNames(alice.client, tableId, '')).toEqual(['The Barrow']);
+  });
+
+  describe('in an older save with an ID that bxapi now reserves for another adventure', () => {
+    /** Imports a save, restores it after another game, and returns the table. */
+    const restoreImported = async (document: string) => {
+      const { tableId } = await playedTable(otherAdventure());
+      await referee.client.restoreSave(tableId, await importSave(server, referee, tableId, document));
+      return tableId;
+    };
+
+    it('says where the party can go', async () => {
+      const old = await readFile(new URL('./fixtures/barrow-0.11.save.json', import.meta.url), 'utf8');
+      const document = old.replaceAll('"shrine"', '"@mines/shrine"');
+      expect(document).not.toBe(old);
+      const tableId = await restoreImported(document);
+      await referee.client.sendCommand(tableId, {
+        command_type: 'place_party',
+        location: { kind: 'town' },
+        ends_expedition: true,
+      });
+      const save = await referee.client.createSave(tableId);
+      await referee.client.endGame(tableId);
+      await playAnother(tableId);
+      await referee.client.restoreSave(tableId, save.id);
+      expect(await dungeonNames(alice.client, tableId, '')).toEqual(['The Barrow']);
+      expect(await dungeonNames(referee.client, tableId, '')).toEqual(['The Barrow']);
+      const command = { command_type: 'enter_dungeon', dungeon_id: 'barrow' } as const;
+      expect((await referee.client.sendCommand(tableId, command)).rejections).toEqual([]);
+    });
+
+    it('still names only the dungeons on the chart when the adventure has a map', async () => {
+      const { save } = await playedTable(marsh);
+      const saved = await fetch(`${BXAPI_URL}/v1/saves/${save}/document`);
+      const document = (await saved.text()).replaceAll('"vault"', '"@mines/vault"');
+      expect(document).toContain('"@mines/vault"');
+      const tableId = await restoreImported(document);
+      expect(await dungeonNames(alice.client, tableId, '')).toEqual(CHARTED);
+      expect(await dungeonNames(referee.client, tableId, '')).toEqual(CHARTED);
+    });
   });
 
   it("names only the dungeons on the chart in a game with no referee, of the person's own adventure", async () => {

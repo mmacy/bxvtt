@@ -1,3 +1,6 @@
+// A limit of the checker leaves the result open.
+export class NotChecked extends Error {}
+
 // Isolated room checks start at the entrance. Only the separate march checks the road.
 export async function enterAtSite(send, adventure, dungeon_id) {
   if (adventure.setting) {
@@ -33,7 +36,7 @@ async function march(session, destination, arrived) {
     await session.finishEncounter();
     const travel = session.view.travel;
     if (session.mode === 'victory' || arrived(travel, events)) return;
-    if (order === 200) throw new Error('the party has not arrived after 200 orders');
+    if (order === 200) throw new NotChecked('the party has not arrived after 200 orders');
     if (session.mode !== 'traveling') {
       await onRoad(session);
       events = [];

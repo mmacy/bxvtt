@@ -118,7 +118,8 @@ describe('check.mjs on a valid adventure', () => {
       'unharmable-monster',
       fixtures.guardedMonster(await template('ogre'), ['holy']),
     );
-    expect(failures).toBeGreaterThan(0);
+    expect(failures).toBe(0);
+    expect(report).toContain('Not checked  guardian_falls');
     expect(report).toContain('nothing the test party carries harms warded_ogre, which only holy harms');
   });
 
@@ -227,7 +228,7 @@ describe('check.mjs on triggers about members', () => {
       'someone_dies',
     ])
       expect(report).toContain(`${id}: fires`);
-    expect(report).toContain("someone_quits isn't checked: a retainer quits only when a loyalty check fails");
+    expect(report).toContain('Not checked  someone_quits: a retainer quits only when a loyalty check fails');
     expect(failures).toBe(0);
   });
 
@@ -258,8 +259,8 @@ describe('check.mjs on a document with unknown fields', () => {
 describe('check.mjs settings', () => {
   it('uses the hit points it is given for the test party', async () => {
     const { failures, report } = await check('ogre-hall', fixtures.ogreHall(), { partyHp: 1 });
-    expect(failures).toBeGreaterThan(0);
-    expect(report).toContain('the party died');
+    expect(failures).toBe(0);
+    expect(report).toMatch(/Not checked .*the party died/);
   });
 
   it('notes a document stamped with another osrlib version', async () => {
@@ -497,8 +498,9 @@ describe('the route without a referee', () => {
       ]),
     ];
     const { failures, report } = await check('dragons', file, { partyHp: 1 });
-    expect(failures, report).toBeGreaterThan(0);
-    expect(report).toContain('0 of 4 seeds got through. seed 10 at chart hex 0301');
+    expect(failures, report).toBe(0);
+    expect(report).toContain('Not checked  find_crypt: 0 of 4 seeds got through, seed 10 at chart hex 0301');
+    expect(report).toMatch(/\d+ passed, 0 failed, 3 not checked\.$/);
     expect(report).not.toContain('Every check passed');
   });
 
@@ -669,5 +671,165 @@ describe('the route without a referee', () => {
     expect(report).toContain('at chart hex 0401 the party met bandit, wolf');
     expect(report).toContain('gibbet_watch: 1 firing, 1 battle, journal checked, walked home');
     expect(report).toContain('victory at oak');
+  });
+});
+
+function mappedBell() {
+  const file = JSON.parse(readFileSync(new URL('../the-drowned-bell.json', import.meta.url), 'utf8'));
+  file.schema_version = 7;
+  const { payload } = file;
+  delete payload.town.travel_turns;
+  const town = structuredClone(payload.town);
+  delete town.features;
+  if (town.retainers) delete town.retainers.candidates;
+  payload.setting = {
+    id: 'moor',
+    name: 'Moor',
+    dawn_hour: payload.dawn_hour ?? 6,
+    dusk_hour: payload.dusk_hour ?? 18,
+    region: {
+      rows: ['SSSS'],
+      legend: { S: 'settled' },
+      routes: [{ kind: 'road', name: 'Road', path: ['0101', '0201', '0301', '0401'] }],
+    },
+    towns: [{ id: 'home', at: '0101', town }],
+  };
+  payload.placement = { town: 'home', dungeons: { priory: { at: '0401' } } };
+  return file;
+}
+
+describe('the party on a mapped quest', () => {
+  it('plays the Drowned Bell on a four-hex road', { timeout: 300_000 }, async () => {
+    const { failures, report } = await check('Bell', mappedBell());
+    expect(failures, report).toBe(0);
+    expect(report).toContain('Not checked  pilgrim_freed');
+    expect(report).toContain('Not checked  pilgrim_dies');
+    expect(report).toContain('Not checked  pilgrim_home');
+    expect(report).not.toContain('join_party needs a referee');
+    expect(report).toMatch(/\d+ passed, 0 failed, 3 not checked\.$/);
+    expect(report).toContain('red_thumbs: all 2 objectives complete');
+    expect(report).toContain('saints_hand: all 3 objectives complete');
+    expect(report).toContain('silence_the_bell: all 4 objectives complete');
+  });
+});
+
+function doorCrypt(door) {
+  const file = fixtures.mappedCrypt('completion');
+  const { edges } = file.payload.dungeons[0].levels[0];
+  delete edges['3,2:west'];
+  edges['3,1:west'] = { kind: 'door', door: { kind: 'normal', ...door } };
+  return file;
+}
+
+describe('obstacles on the way to the hall', () => {
+  it.each([{ stuck: true }, { locked: true }, { kind: 'secret' }])(
+    'gets through %o without a referee',
+    async (door) => {
+      const { failures, report } = await check('door', doorCrypt(door));
+      expect(failures, report).toBe(0);
+      expect(report).toContain('find_crypt: victory at crypt');
+      if (door.kind === 'secret') {
+        expect(report).toMatch(/seed 7 .*secret door .*crypt level 1 at \(2,1\) facing east .*search/);
+        expect(report).toContain('1 of 2 seeds got through (seed 8)');
+      }
+    },
+  );
+
+  it('reports where the party stopped after four tries at a gated door', async () => {
+    const file = doorCrypt({ requires: { condition: { condition_type: 'party_coin', value_cp: 500000 } } });
+    const { failures, report } = await check('gate', file);
+    expect(failures, report).toBe(0);
+    expect(report).toMatch(
+      /Not checked {2}find_crypt: 0 of 4 seeds got through.*gated door in crypt level 1 at \(2,1\) facing east after open_door/,
+    );
+    expect(report).not.toContain('find_crypt: victory');
+  });
+
+  it.each(['attacks', 'hostile', 'uncertain', undefined])(
+    'fights the ogre at 0301 with stance %s',
+    async (stance) => {
+      const file = fixtures.mappedCrypt('completion');
+      const template_id = 'ogre';
+      file.payload.triggers = [
+        hexTrigger('ogre', '0301', [
+          { command_type: 'spawn_monsters', template_id, count_fixed: 1, distance_feet: 120, stance },
+        ]),
+      ];
+      file.payload.quests[0].objectives[0].when.pattern = { pattern_type: 'monster_defeated', template_id };
+      const { failures, report } = await check('ogre', file);
+      expect(failures, report).toBe(0);
+      expect(report).toContain('find_crypt: victory at 0301');
+      if (stance !== 'attacks') expect(report).toContain('ogre: 1 firing, 0 battles');
+    },
+  );
+
+  it.each([
+    ['wight', null],
+    ['werewolf', 'silver'],
+    ['wight', 'magic'],
+  ])('defeats a %s in the hall with %s', async (template_id, only) => {
+    const file = fixtures.mappedCrypt('completion');
+    file.payload.triggers = [];
+    if (only) {
+      const monster = await template(template_id);
+      monster.defenses.harmed_only_by = [only];
+      template_id = monster.id = 'guardian';
+      file.payload.monsters = [monster];
+    }
+    const hall = file.payload.dungeons[0].levels[0].areas.find((a) => a.id === 'hall');
+    hall.encounter = { monsters: [{ template_id, count_fixed: 1 }] };
+    file.payload.quests[0].objectives[0].when.pattern = { pattern_type: 'monster_defeated', template_id };
+    const { failures, report } = await check('guardian', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('sword +1');
+    expect(report).toContain('silver dagger');
+    expect(report).toContain('find_crypt: victory at crypt');
+  });
+});
+
+describe('checks the party cannot finish', () => {
+  it('keeps unsupported events separate from an unfinishable quest', async () => {
+    const file = fixtures.mappedCrypt('completion');
+    file.payload.triggers = [
+      { ...hexTrigger('dusk', '0201'), when: { pattern_type: 'dawn_dusk', moment: 'dusk' } },
+      { ...hexTrigger('leave', '0201'), when: { pattern_type: 'member_left' } },
+    ];
+    file.payload.quests[0].objectives[0].when.conditions = [flagEquals('never', true)];
+    const { failures, report } = await check('mixed', file);
+    expect(failures, report).toBe(2);
+    expect(report).toContain('Not checked  dusk');
+    expect(report).toContain('Not checked  leave');
+    expect(report).toContain('FAIL  find_crypt');
+    expect(report).toMatch(/\d+ passed, 2 failed, 2 not checked\.$/);
+  });
+
+  it('reports a condition the checker cannot arrange when play never meets it', async () => {
+    const file = fixtures.mappedCrypt('completion');
+    file.payload.triggers[0].conditions = [{ condition_type: 'party_coin', value_cp: 500000 }];
+    const { failures, report } = await check('coins', file);
+    expect(failures, report).toBe(0);
+    expect(report).toMatch(/Not checked {2}pass_mill: .*party_coin/);
+    expect(report).toContain('find_crypt: victory at crypt');
+  });
+
+  it('counts a concluding quest once when the checker cannot arrange a death', async () => {
+    const file = fixtures.mappedCrypt('completion');
+    file.payload.quests[0].objectives[0].when.pattern = { pattern_type: 'member_died' };
+    const { failures, report } = await check('death', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('Not checked  find_crypt');
+    expect(report).not.toContain('find_crypt: 1 of');
+    expect(report).not.toContain('ok    find_crypt');
+    expect(report).toMatch(/\d+ passed, 0 failed, 1 not checked\.$/);
+  });
+
+  it('reports a victory that ends the game before the hall encounter can start', async () => {
+    const file = fixtures.mappedCrypt('completion');
+    const hall = file.payload.dungeons[0].levels[0].areas.find((a) => a.id === 'hall');
+    hall.encounter = { monsters: [{ template_id: 'goblin', count_fixed: 2 }] };
+    const { failures, report } = await check('goblins', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('Not checked  crypt level 1: hall');
+    expect(report).toContain('find_crypt: victory at crypt');
   });
 });
