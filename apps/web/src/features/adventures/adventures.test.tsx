@@ -217,6 +217,14 @@ describe('the size and the credit', () => {
     expect(about.getByText(/Keep this notice\.\s+Copy the rest\./)).toBeInTheDocument();
   });
 
+  it('shows the map even when an included adventure has no credits', async () => {
+    api.getPlayableAdventure.mockResolvedValue({ ...reeds, map_name: 'The Grey Marsh' });
+    renderAt(PAGE);
+    const about = within(await screen.findByRole('region', { name: 'About' }));
+    expect(about.getByRole('term')).toHaveTextContent('Map');
+    expect(about.getByRole('definition')).toHaveTextContent('The Grey Marsh');
+  });
+
   it('leave out what the file lacks', async () => {
     api.getPlayableAdventure.mockResolvedValue({ ...reeds, size: null, document_version: '3' });
     renderAt(PAGE);
@@ -255,7 +263,7 @@ describe('the size and the credit', () => {
 
 describe('the check of an adventure', () => {
   const gaps = 'need a referee. The game goes on without them.';
-  const large = 'This adventure is too large to tell whether a party can finish it.';
+  const large = 'The adventure is too large to check in full.';
   it.each<[AdventureCheck, string, string]>([
     [{ verdict: 'unfinishable' }, 'Unfinishable', 'No party can complete a quest that ends this adventure.'],
     [{ verdict: 'not_checked', needs_referee: 0 }, 'Not checked', large],
@@ -271,6 +279,19 @@ describe('the check of an adventure', () => {
     renderAt(PAGE);
     expect(await screen.findByText(badge)).toBeInTheDocument();
     expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled();
+  });
+
+  it.each<[AdventureCheck, string, string]>([
+    [{ verdict: 'unfinishable' }, 'Unfinishable', ''],
+    [{ verdict: 'not_checked', needs_referee: 2 }, 'Not checked', `${large} 2 things need a referee.`],
+    [{ verdict: 'some_gaps', needs_referee: 1 }, 'Some gaps', '1 thing needs a referee.'],
+  ])('gives no cause or assurance for a map with %o', async (check, badge, reason) => {
+    api.getPlayableAdventure.mockResolvedValue({ ...reeds, map_name: 'The Grey Marsh', check });
+    renderAt(PAGE);
+    expect(await screen.findByText(badge)).toBeInTheDocument();
+    if (reason) expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText(/No party can complete|The game goes on/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled();
   });
 

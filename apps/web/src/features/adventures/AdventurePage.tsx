@@ -205,7 +205,7 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
           Adventures
         </RouterLink>
         {adventure.description.trim() !== '' && <p className={styles.lede}>{adventure.description}</p>}
-        {adventure.check !== null && <Check check={adventure.check} />}
+        {adventure.check !== null && <Check check={adventure.check} mapped={adventure.map_name != null} />}
         {adventure.wins_on_return && (
           <p>
             This adventure has a quest that ends the game only when the party is home with no expedition under
@@ -240,7 +240,7 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
             <GameRows games={games} onGone={reload} />
           </section>
         )}
-        <About adventure={adventure} />
+        <About adventure={adventure} mapName={adventure.map_name} />
       </div>
       {hostKeyDialog}
     </div>

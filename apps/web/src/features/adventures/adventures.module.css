@@ -160,6 +160,11 @@
   font-size: var(--text-sm);
 }
 
+.map dt,
+.map dd {
+  display: inline;
+}
+
 .about dt {
   color: var(--color-text-muted);
 }
