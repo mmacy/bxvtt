@@ -7,7 +7,16 @@ import type { Command, RestoreQuestion, RestoreQuestionEnd, SaveEntry } from '@b
 import { LIMITS } from '@bxvtt/shared/protocol';
 import { BxapiProblem, BxapiUnreachable } from '../src/bxapi';
 import type { TestServer, TestUser } from './helpers';
-import { addNewCharacter, createCharacter, createTable, createUser, startServer, waitFor } from './helpers';
+import {
+  addNewCharacter,
+  createCharacter,
+  createTable,
+  createUser,
+  startServer,
+  waitFor,
+  commandFor,
+  hearing,
+} from './helpers';
 import { clock, pass, Tab, tabs } from './tabs';
 
 const BARROW = 'builtin-barrow';
@@ -102,7 +111,13 @@ const waiting = (tab: Tab): string[] | undefined =>
 /** Does what only the engine's referee commands do, which no person in the game can. */
 const force = async (id: string, command: Command): Promise<void> => {
   const user = await alice.client.me();
-  const result = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_force');
+  const result = await server.server.ctx.game.command(
+    id,
+    user,
+    'referee',
+    commandFor(server, id, command),
+    'req_force',
+  );
   expect(result.rejections).toEqual([]);
 };
 
@@ -296,7 +311,11 @@ describe('a question to the others', () => {
     const game = await begin();
     const { secret } = await bob.client.createReturnLink();
     const { token } = await new BxvttClient({ baseUrl: server.url }).signInWithReturnLink(secret);
-    const elsewhere: TestUser = { ...bob, token, client: new BxvttClient({ baseUrl: server.url, token }) };
+    const elsewhere: TestUser = {
+      ...bob,
+      token,
+      client: hearing(server, new BxvttClient({ baseUrl: server.url, token })),
+    };
     const second = await Tab.open(server, elsewhere, game.id);
     const question = await ask(alice, game);
     expect(question.waiting).toEqual([bob.id, cass.id]);
@@ -390,7 +409,8 @@ describe('a question to the others', () => {
     await first.close({ keepInBxapi: true });
 
     const second = await startServer({ dataDir });
-    const clientOf = ({ token }: TestUser) => new BxvttClient({ baseUrl: second.url, token });
+    const clientOf = ({ token }: TestUser) =>
+      hearing(second, new BxvttClient({ baseUrl: second.url, token }));
     expect(await outcome(clientOf(ben).answerRestore(table.id, question.id, 'agree'))).toMatch(/^not_found:/);
     expect((await clientOf(ana).getGame(table.id)).mode).toBe('exploring');
     // Everyone counts as here for a while after a restart, so Ben is asked.
@@ -509,11 +529,17 @@ describe('an order that waits while the game is restored', () => {
     let release = (): void => undefined;
     const held = ctx.game.locked(game.id, () => new Promise<void>((resolve) => (release = resolve)));
     const user = await alice.client.me();
-    const restore = ctx.game.restores.ask(game.id, user, game.save.id);
+    const restore = ctx.game.restores.ask(game.id, user, game.save.id, null, ctx.tables.gameNumber(game.id));
     const command: Command = { command_type: 'enter_dungeon', dungeon_id: 'barrow' };
     const order = outcome(
       ctx.game
-        .command(game.id, user, 'player', { command, expected_revision: 0 }, 'req_order')
+        .command(
+          game.id,
+          user,
+          'player',
+          { ...commandFor(server, game.id, command), expected_revision: 0 },
+          'req_order',
+        )
         .catch((error) => {
           throw new BxvttProblemError({ code: error.code, detail: error.message } as never);
         }),
@@ -833,7 +859,13 @@ describe('who plays whom after a restore', () => {
     const lose = async () => {
       const command = { command_type: 'remove_member', character_id: ODO };
       const user = await alice.client.me();
-      const gone = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_lose');
+      const gone = await server.server.ctx.game.command(
+        id,
+        user,
+        'referee',
+        commandFor(server, id, command),
+        'req_lose',
+      );
       expect(gone.rejections).toEqual([]);
       await alice.client.removeFromRoster(id, entry.id);
     };

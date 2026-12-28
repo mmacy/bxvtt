@@ -128,7 +128,7 @@ function openSession(tableId: string, token: string): Entry {
     transport: {
       sendPing: (ping) => connection.sendPing(ping),
       sendActivity: (activity, takeOverFrom) => connection.sendActivity(activity, takeOverFrom),
-      stopWalk: (userId) => connection.stopWalk(userId),
+      stopWalk: (userId, walkId) => connection.stopWalk(userId, walkId),
       resync: () => {
         const now = Date.now();
         if (now - lastResync < RESYNC_INTERVAL_MS) return;
@@ -136,7 +136,7 @@ function openSession(tableId: string, token: string): Entry {
         connection.resync();
       },
       reconnect: () => connection.connect(),
-      walkOver: () => connection.sendActivity(null),
+      walkOver: (walkId) => connection.endWalk(walkId),
     },
   });
   const pingTimers = new Set<ReturnType<typeof setTimeout>>();

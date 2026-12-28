@@ -39,6 +39,7 @@ interface OpenQuestion {
   askedAt: number;
   /** The game and the {@link situationOf} that the question is about. */
   sessionId: string;
+  gameNumber: number;
   situation: string;
 }
 
@@ -139,6 +140,7 @@ export class OrderQuestions {
         command,
         askedAt: this.ctx.config.clock.now(),
         sessionId: live.sessionId,
+        gameNumber: live.number,
         situation: situationOf(live.view),
       };
       this.open.set(tableId, [...this.of(tableId), question]);
@@ -182,12 +184,12 @@ export class OrderQuestions {
       this.end(tableId, question, answer === 'refuse' ? 'refused' : 'withdrawn');
       return null;
     }
-    const { command } = question;
+    const { command, gameNumber } = question;
     const result = await this.ctx.game.command(
       tableId,
       user,
       role,
-      { command },
+      { command, game_number: gameNumber },
       requestId,
       signInId,
       questionId,

@@ -95,7 +95,18 @@ export function toValidationIssues(issues: z.core.$ZodIssue[]): ValidationIssue[
 }
 
 /**
- * Parses a value with a zod schema, throwing a `validation_error` problem when it doesn't match.
+ * Builds the refusal of a request that changes, starts, ends, or replaces a game and doesn't say which one. A page from
+ * before an upgrade sends such a request, and its text for `bad_request` tells the person to reload the page.
+ */
+export function missingGameNumber(): ApiError {
+  return new ApiError('bad_request', "The request doesn't say which game it's for. Send `game_number`.", {
+    errors: [{ path: ['game_number'], message: 'Required' }],
+  });
+}
+
+/**
+ * Parses a value with a zod schema, throwing a `validation_error` problem when it doesn't match. It throws
+ * {@link missingGameNumber} instead when the schema needs a `game_number` and the value has none.
  *
  * @param schema - The schema.
  * @param value - The request body or query.
@@ -104,6 +115,9 @@ export function toValidationIssues(issues: z.core.$ZodIssue[]): ValidationIssue[
 export function parseWith<T extends z.ZodType>(schema: T, value: unknown, what = 'request body'): z.infer<T> {
   const result = schema.safeParse(value);
   if (!result.success) {
+    const unnumbered = result.error.issues.some(({ path }) => path.length === 1 && path[0] === 'game_number');
+    if (unnumbered && (value as { game_number?: unknown }).game_number === undefined)
+      throw missingGameNumber();
     throw new ApiError('validation_error', `The ${what} contains invalid values.`, {
       errors: toValidationIssues(result.error.issues),
     });

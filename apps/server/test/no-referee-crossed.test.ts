@@ -6,7 +6,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { Command, GameState, Rejection } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
-import { createFromRoll, createTable, createUser, startGamesAsBefore, startServer } from './helpers';
+import {
+  createFromRoll,
+  createTable,
+  createUser,
+  startGamesAsBefore,
+  startServer,
+  commandFor,
+} from './helpers';
 
 const BARROW = 'builtin-barrow';
 /** Alice's fighter. */
@@ -70,7 +77,13 @@ const begin = async (seed = 1): Promise<GameState> => {
 /** Does what only the engine's referee commands do, which no person in the game can. */
 const force = async (id: string, command: Command): Promise<GameState> => {
   const user = await alice.client.me();
-  const result = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_force');
+  const result = await server.server.ctx.game.command(
+    id,
+    user,
+    'referee',
+    commandFor(server, id, command),
+    'req_force',
+  );
   expect(result.rejections).toEqual([]);
   return alice.client.getGame(id);
 };

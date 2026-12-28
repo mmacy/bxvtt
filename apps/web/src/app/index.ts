@@ -122,7 +122,7 @@ export { resetMyCharacters, useMyCharacters, useStoredCharacter } from './charac
 export { resetTableDefaults, useTableDefaults } from './tableDefaults';
 export type { TableDefaultsState } from './tableDefaults';
 export { useMapBus } from './mapBus';
-export { useForgetWithGame, useGiveOrder } from './orders';
+export { useForgetWithGame, useGiveOrder, useUpdateTable } from './orders';
 export type {
   CellPick,
   EdgePick,
