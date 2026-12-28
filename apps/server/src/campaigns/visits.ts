@@ -39,15 +39,26 @@ interface Plan {
 type Visit = Act<Plan>;
 const busy = () => new ApiError('campaign_busy', BUSY.campaign);
 
-/** A return to the lobby can leave another party's open visit in an autosave. */
-export function discardAutosaves(ctx: Context, table: string) {
-  const removed = ctx.db.all(
-    `DELETE FROM saves WHERE table_id=? AND autosave=1 AND
-     (campaign_id IS NULL OR (campaign_id,run)=(SELECT campaign_id,run FROM tables WHERE id=?))
-     RETURNING id`,
-    table,
-    table,
-  );
+/** A return to the lobby can leave another party's only save at this table. */
+export function discardAutosaves(
+  ctx: Context,
+  table: string,
+  source: { sessions: string[] } | { campaign: string; run: number },
+) {
+  const removed =
+    'sessions' in source
+      ? ctx.db.all(
+          `DELETE FROM saves WHERE table_id=? AND autosave=1 AND campaign_id IS NULL
+           AND session_id IN (SELECT value FROM json_each(?)) RETURNING id`,
+          table,
+          JSON.stringify(source.sessions),
+        )
+      : ctx.db.all(
+          'DELETE FROM saves WHERE table_id=? AND autosave=1 AND campaign_id=? AND run=? RETURNING id',
+          table,
+          source.campaign,
+          source.run,
+        );
   const time = now(ctx.config.clock.now());
   for (const row of removed)
     ctx.db.run(
@@ -61,7 +72,6 @@ export function leaveGame(ctx: Context, table: string) {
   const { tables, db } = ctx;
   for (const name of ['declarations', 'tactical_declarations', 'previous_declarations'])
     db.run('DELETE FROM ' + name + ' WHERE table_id=?', table);
-  discardAutosaves(ctx, table);
   db.run(
     'UPDATE tables SET run=NULL,next_table_id=NULL,adventure_id=CASE WHEN refereed=0 THEN NULL ELSE adventure_id END WHERE id=?',
     table,
@@ -203,6 +213,7 @@ async function closeVisit(act: Visit, closing: Call, retry: boolean) {
         },
         act.notices,
       );
+    discardAutosaves(ctx, table, { campaign, run: last.number });
     leaveGame(ctx, table);
     act.write(6, closing, last);
     if (s.destination) {

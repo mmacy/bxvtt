@@ -2454,6 +2454,47 @@ it("keeps the first party's last save when the next party goes on", async () => 
   await restoreParty(saved);
 });
 
+it("restores the first party's autosave when only the second party goes on", async () => {
+  await refereeGame(next);
+  const entered = await ben.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'priory' });
+  expect(entered.accepted).toBe(true);
+  await ben.client.endGame(id);
+  const saves = (await ben.client.listSaves(id)).items;
+  expect(saves).toMatchObject([{ autosave: true }]);
+  const [save] = saves;
+  if (!save) throw Error('Missing save of the priory');
+
+  const [wren] = (await ben.client.getTable(id)).roster;
+  if (!wren) throw Error('Missing Wren');
+  await cy.client.removeFromRoster(id, wren.id);
+  await cy.client.addToRoster(id, (await createCharacter(cy, 'Pim')).id);
+  await ben.client.startGame(id, { adventure_id: barrow, seed: 5 });
+  await stop();
+  const saveIds = async () => (await ben.client.listSaves(id)).items.map((s) => s.id);
+  expect(await saveIds()).toEqual([save.id]);
+
+  for (const endVisit of [stop, undo]) {
+    await visitFile(start);
+    await ben.client.getGame(id);
+    expect(
+      (await ben.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'bridge' })).accepted,
+    ).toBe(true);
+    expect((await ben.client.sendCommand(id, { command_type: 'travel_to_town' })).accepted).toBe(true);
+    expect(await saveIds()).toHaveLength(3);
+    await endVisit();
+    expect(await saveIds()).toEqual([save.id]);
+  }
+
+  const { game_number } = await campaign();
+  expect((await rawOrder('DELETE', '/campaign', { game_number })).statusCode).toBe(200);
+  await sweep();
+  await ben.client.getTable(id);
+  await ben.client.restoreSave(id, save.id);
+  const restored = await ben.client.getGame(id);
+  expect(restored.view.party).toEqual(entered.game.view.party);
+  expect(restored.view.location).toEqual(entered.game.view.location);
+});
+
 it("warns when deleting the other party's last save during a visit", async () => {
   await refereeGame();
   await stop();

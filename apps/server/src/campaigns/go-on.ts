@@ -349,6 +349,7 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
         );
       } else if (last || campaign.run_count !== 0) throw changed();
 
+      discardAutosaves(ctx, table, { sessions: tables.game(table)?.record.sessions ?? [sessionId] });
       storeAdventure(
         ctx,
         campaign.id,
@@ -537,7 +538,6 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
       );
       for (const name of ['declarations', 'tactical_declarations', 'previous_declarations'])
         db.run('DELETE FROM ' + name + ' WHERE table_id=?', table);
-      discardAutosaves(ctx, table);
       db.run("UPDATE acts SET made_json=json_remove(made_json,'$.campaign','$.session') WHERE id=?", id);
       finish(ctx, id, 'done');
       return true;
