@@ -172,7 +172,12 @@ export class TableQuestions {
             ctx.tables.game(table)?.record.adventure_name ??
             '',
           status: record.status === 'pending' ? 'pending' : 'failed',
-          cause: record.cause ? BUSY.campaign : null,
+          cause:
+            record.cause === 'no_reply'
+              ? 'No answer came back.'
+              : record.cause
+                ? 'The result is unknown.'
+                : null,
           may_retry: record.status === 'failed' && canRetry,
         }
       : null;
@@ -221,18 +226,17 @@ export class TableQuestions {
     if (reason !== 'lapsed') await this.rebuild(table, this.ctx.game.held(table));
     this.push(table, { ended: { id: q.id, reason, detail }, q });
   }
-  private pending(user: string, asker: string, restore = false) {
+  private pending(user: string, asker: string, q?: Open) {
     const who = user === asker ? 'You' : personName(this.ctx, asker);
-    const q = this.open.get(table);
-    const action = restore
+    const action = !q
       ? 'restore a save'
-      : q?.kind === 'visit'
+      : q.kind === 'visit'
         ? q.choice.starts_over || q.choice.status === 'new'
           ? 'begin an adventure'
           : 'resume an adventure'
-        : q?.kind === 'undo'
+        : q.kind === 'undo'
           ? 'undo this visit'
-          : q?.kind === 'carry_on'
+          : q.kind === 'carry_on'
             ? 'carry on'
             : 'go on';
     return new ApiError('question_pending', who ? `${who} already asked to ${action}.` : BUSY.campaign);
@@ -240,7 +244,7 @@ export class TableQuestions {
   requireFree(table: string, user: string) {
     requireIdle(this.ctx, table);
     const q = this.open.get(table);
-    if (q) throw this.pending(user, q.user);
+    if (q) throw this.pending(user, q.user, q);
   }
   partyLost(table: string) {
     const q = this.open.get(table);
@@ -413,7 +417,7 @@ export class TableQuestions {
     requireIdle(ctx, table);
     const prior = this.open.get(table);
     const restore = ctx.game.restores.question(table);
-    if (restore) throw this.pending(user, restore.user_id, true);
+    if (restore) throw this.pending(user, restore.user_id);
     if (
       prior &&
       (prior.user !== user ||
@@ -421,7 +425,7 @@ export class TableQuestions {
         prior.body.adventure !== body.adventure ||
         prior.kind !== kind)
     )
-      throw this.pending(user, prior.user);
+      throw this.pending(user, prior.user, prior);
     if (ctx.tables.gameNumber(table) !== body.game_number) throw changed();
     const live =
       kind === 'visit' || kind === 'undo'
