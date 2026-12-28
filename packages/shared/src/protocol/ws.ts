@@ -1,3 +1,4 @@
+import { CampaignMessage, CampaignState } from './campaigns';
 import { z } from 'zod';
 import {
   ActivitiesMessage,
@@ -187,6 +188,7 @@ export type Presence = z.infer<typeof Presence>;
  * `notes.referee` is `null` for a player.
  */
 export const SnapshotMessage = z.object({
+  campaign: CampaignState.optional(),
   type: z.literal('snapshot'),
   user: User,
   role: Role,
@@ -375,5 +377,11 @@ export const ServerMessage = z.discriminatedUnion('type', [
 ]);
 /** Every message the server sends. */
 export type ServerMessage = z.infer<typeof ServerMessage>;
+/** The server can also send campaign updates when the campaign routes are on. */
+export const CampaignServerMessage = z.discriminatedUnion('type', [
+  ...ServerMessage.options,
+  CampaignMessage,
+]);
+export type CampaignServerMessage = z.infer<typeof CampaignServerMessage>;
 /** A server message of one type. */
 export type ServerMessageOf<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>;

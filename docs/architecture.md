@@ -600,7 +600,7 @@ The `personal_adventures` table, which database layout version 17 adds, has a ro
 The person who adds an adventure might play it, so the server sends them only what a player may read before play:
 
 - **An adventure:** a `PlayableAdventure`, which the server builds by copying named fields from `AdventureInfo`. It has the adventure's size, its credit, its licence, and whether it is won only in town. It never contains the dungeons, a count of levels or rooms, or any text for the referee.
-- **A refused file:** a reason and the number of problems. `bxapi`'s own message names rooms and creatures, so the server drops it. To read the full list, an author checks the file at a table they referee. The server itself refuses a name that is empty or longer than 80 characters, a description, a hook, or a town's name or description longer than 10,000 characters, and more than 20 hooks. It names the first of these causes and its limit.
+- **A refused file:** a reason and the number of problems. `bxapi`'s own message names rooms and creatures, so the server drops it. When `bxapi` finds problems, the browser shows the file name and includes the count only for more than one problem. The server itself refuses a name that is empty or longer than 80 characters, a description, a hook, or a town's name or description longer than 10,000 characters, and more than 20 hooks. It names the first of these causes and its limit.
 - **A rolled dungeon:** the same fields as any other adventure. `bxapi` answers a roll with the document and what the dice put in each room. The server sends the document back to `bxapi` to store and drops the rest, so nobody can read the dungeon's stocking later.
 
 `bxapi` reviews whether an adventure can be played to its end with no referee. `apps/server/src/adventure-checks.ts` stores the four counts of each review in the `adventure_checks` table, which database layout version 25 adds, and drops the findings, because they name rooms and creatures. A browser gets a verdict and at most one of the counts. Nobody waits for a review:
@@ -634,6 +634,30 @@ A game's start hour never changes, so the server can read it into a record that 
 - **A game the server can't load:** A snapshot of a table in play needs its `bxapi` session. When the server can't build one, it sends an `error` frame and closes the socket. The code says whether the cause ends by itself (`bxapi_unavailable`, `bxapi` is unreachable, and the client reconnects with backoff) or never does (`game_missing`, `bxapi` no longer has the session, and the client stops and offers the member a way to leave, delete, or try again). With no connection, nothing tells that page about a restored save or a return to the lobby, so it asks for the table every five seconds and connects again when the game isn't missing. The server records the second case in the table's game summary (`missing`), so the table list shows it without opening the table, and the leave, delete, and end-game routes work without the session. In a game with no referee, a missing session closes no socket: the snapshot has `game: null`, so the members stay connected and can agree to restore a save. A game with no referee that `bxapi` has but can't read works the same way, with the code `game_unreadable` and the mark `unreadable`.
 
 See [HTTP API, WebSocket, and SDK](reference/http-and-websocket.md) for the complete endpoint and message tables.
+
+## Going on to another adventure
+
+`CAMPAIGNS_ENABLED` in `apps/server/src/campaigns/switch.ts` is off. The three routes below answer 404. Table details and socket snapshots omit `campaign`. Starting a game makes no campaign, even with the switch on.
+
+With the switch on, a table with no referee can take its party into another adventure. Each request includes the protocol version. Each route takes the table lock and returns the caller's table detail. All paths below follow `/api/tables/:tableId`.
+
+| Method | Path | Who can act |
+| --- | --- | --- |
+| POST | `/campaign/go-on` | A person here who plays a living party member, or anyone here if nobody here plays one |
+| POST | `/questions/:questionId/answers` | The asker can withdraw. Each other person here can agree or refuse. |
+| POST | `/acts/:actId/retry` | Only a failed act can run again. The first visit has no step after its commit, so it never leaves a failed act. |
+
+The server builds `CampaignState` for each reader in the table detail, the snapshot and subsequent `campaign` messages. A question and a restore cannot wait for answers at the same time. A change to the file or the losses clears every agreement. The server checks who is here again when it settles the question. Only the owner gets a private listing. The others who have a say see its title and the owner's name until the party goes there.
+
+The server compares the game's map with each destination's map before it asks for agreement. It hashes the settings that `bxapi` returns in the referee view and the parsed adventure. If both maps match or both games lack a map, the server asks `bxapi` to keep the adventure. The copy becomes the first closed visit. The party keeps its progress and can leave on the road. Otherwise the server asks for the party alone, with the destination's map if it has one. A party on the road can't choose that destination.
+
+The server records the campaign ID before reading a kept adventure's map from the campaign document. It stores the hash in the game record for that session. If `bxapi` refuses to keep the adventure because of the game's history or map, the server records the cause for that session and asks for fresh agreement before taking the party alone. A restore starts a new session.
+
+The server shares the wait after a refused sample upload across tables by file hash. For a missing adventure it uses the adventure ID. It waits for the time in `Retry-After` or one minute if the header is absent. A changed file or a direct request to go there skips the wait.
+
+Database layout 27 gives each stretch of membership a `members.membership_id`. The server records the agreement, the game and the calls in `acts`. A unique index permits one pending or failed act per table. The server saves the game and restores a copy. It sends the departure and conversion to that copy, adds the destination, opens the visit and reads the new game. A single transaction checks the old game number, session, campaign and membership before it commits the new game, seats, feed and completed act. It records the party in `campaigns`, the visit in `campaign_visits` and both listings in `campaign_adventures`. The table, sessions and saves have columns for the campaign and visit. Tables and saves also have `apart_from` for a game that descends from a closed visit.
+
+A refusal or a lost answer ends the act with the old game intact. On startup the server cancels any unfinished first visit. The same transaction that ends the act records what the janitor must remove in `leftovers`. The janitor keeps the source of a map until it knows which campaign the conversion made. After a lost conversion reply, it reads `promoted_to` on the copy. Only a copy with no promotion needs another conversion. If the original request succeeded in the meantime, `relation: "promoted"` identifies the campaign. The janitor confirms deletion of the copy before it deletes an unused campaign. It skips sessions that a table still plays.
 
 ## Game lifecycle
 

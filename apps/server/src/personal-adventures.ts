@@ -13,6 +13,7 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import { AdventureDocument, LIMITS, RollPlayableRequest } from '@bxvtt/shared/protocol';
+import { adventureFileProblem } from '@bxvtt/shared/text';
 import { sampleKey } from './adventure-checks';
 import { INFO_VERSION, infoOf, infoToStore, mapNameOf, storedInfo, storedMapName } from './adventures';
 import { BxapiProblem, REFUSED_DOCUMENT, toApiError } from './bxapi';
@@ -75,7 +76,7 @@ const REFRESH_WAIT_MS = 10_000;
  * @param own - When the person added it, how many fields of the file the game ignores, and whether the party wins only once
  *   it's back in town.
  */
-function playable(
+export function playable(
   info: AdventureInfo,
   id: string,
   source: PlayableSource,
@@ -117,13 +118,17 @@ function playable(
 }
 
 /** An adventure as a list has it, without its licence, and with a verdict only where its card has a badge. */
-function listed({ license_notice: _licence, check, ...adventure }: PlayableAdventure): ListedAdventure {
+export function listed({
+  license_notice: _licence,
+  check,
+  ...adventure
+}: PlayableAdventure): ListedAdventure {
   const verdict = check?.verdict ?? null;
   return { ...adventure, check: verdict === 'some_gaps' ? null : verdict };
 }
 
 /** What the file of a person's own adventure says about it. */
-function fromRow(row: Row): DescribedAdventure {
+export function fromRow(row: Row): DescribedAdventure {
   const source = str(row, 'source') as PlayableSource;
   return playable(storedInfo(row), str(row, 'id'), source, storedMapName(row), {
     addedAt: str(row, 'added_at'),
@@ -140,11 +145,7 @@ function fromRow(row: Row): DescribedAdventure {
 function refusedFile(reason: 'not_adventure' | 'problems', count = 0): ApiError {
   if (reason === 'not_adventure')
     return new ApiError('content_invalid', "This file isn't an adventure.", { reason });
-  return new ApiError(
-    'content_invalid',
-    `This adventure can't be played. It has ${countOf(count, 'problem')}. To see ${count === 1 ? 'it' : 'them'}, add the file at a table you referee.`,
-    { reason, problem_count: count },
-  );
+  return new ApiError('content_invalid', adventureFileProblem(count), { reason, problem_count: count });
 }
 
 /** The refusal of a file for one of its texts, with the server's limit for that text. */
@@ -466,6 +467,7 @@ export class PersonalAdventures {
       }
       notFound('adventure', adventureId);
     }
+    this.ctx.campaigns?.filesChanged(user.id);
     await this.purge();
   }
 
@@ -482,7 +484,10 @@ export class PersonalAdventures {
       const unused = db
         .all(
           `SELECT id FROM personal_adventures p WHERE p.removed_at IS NOT NULL
-             AND NOT EXISTS (SELECT 1 FROM tables t WHERE t.adventure_id = p.id AND t.id IS NOT ?)`,
+             AND NOT EXISTS (SELECT 1 FROM tables t WHERE t.adventure_id = p.id AND t.id IS NOT ?)
+             AND NOT EXISTS (SELECT 1 FROM acts WHERE adventure_id = p.id AND status IN ('pending','failed'))
+             AND NOT EXISTS (SELECT 1 FROM campaign_adventures WHERE adventure_id = p.id)
+             AND NOT EXISTS (SELECT 1 FROM leftovers WHERE map_adventure_id = p.id)`,
           leaving,
         )
         .map((row) => str(row, 'id'));
@@ -607,8 +612,9 @@ export class PersonalAdventures {
   private async readEnding(id: string): Promise<boolean> {
     const { bxapi, db, log } = this.ctx;
     try {
-      const { quests } = await bxapi.get<Adventure>(`/v1/adventures/${encodeURIComponent(id)}/parsed`);
-      const wins = quests.some((quest) => quest.concludes_adventure && quest.wins_on === 'return');
+      const parsed = await bxapi.get<Adventure>(`/v1/adventures/${encodeURIComponent(id)}/parsed`);
+      this.ctx.campaigns?.maps.remember(id, parsed);
+      const wins = parsed.quests.some((quest) => quest.concludes_adventure && quest.wins_on === 'return');
       db.run('UPDATE personal_adventures SET wins_on_return = ? WHERE id = ?', wins ? 1 : 0, id);
       return true;
     } catch (error) {
@@ -726,6 +732,7 @@ export class PersonalAdventures {
     if (stored.review) this.ctx.adventureChecks.keep(id, stored.review.combat_mode, stored.review.summary);
     const adventure = this.owned(user.id, id);
     if (adventure === null) notFound('adventure', id);
+    this.ctx.campaigns?.filesChanged(user.id);
     return adventure;
   }
 }

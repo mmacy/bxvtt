@@ -18,6 +18,7 @@ export const CHANGED_BEFORE = 'The game changed before you acted.';
 
 /** What bxapi's `session_busy` says at a table, and in a game with no referee. */
 export const BUSY = {
+  campaign: 'The game is busy with another action.',
   table: 'The table is busy with another action. Wait a moment.',
   game: 'The game is busy with another action. Wait a moment.',
 } as const;
@@ -30,6 +31,8 @@ export const BUSY = {
  */
 function sentenceInGame({ code, extras, message }: ApiError, ownAdventures: boolean): string {
   if (message === BUSY.table) return BUSY.game;
+  if (code === 'bxapi_storage_full' && extras.act === 'go_on')
+    return 'The game service needs more storage. Ask the server host to raise its storage limit.';
   if (code === 'bxapi_storage_full') return STORAGE_FULL;
   if (code === 'not_found') {
     const { resource } = extras;
