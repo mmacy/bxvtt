@@ -58,7 +58,8 @@ describe('a game on a map', () => {
     const away = vi.spyOn(bxapi, 'request').mockRejectedValue(new BxapiUnreachable('No answer.', false));
     try {
       expect(await names(referee, lobbyId)).toEqual([]);
-      await expect(names(alice, tableId)).rejects.toMatchObject({ problem: { code: 'bxapi_unavailable' } });
+      // The game's own chart is in the view that the server holds.
+      expect(await names(alice, tableId)).toEqual(['The Long Hall']);
     } finally {
       away.mockRestore();
     }
