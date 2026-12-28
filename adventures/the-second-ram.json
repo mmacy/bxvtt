@@ -134,7 +134,7 @@
           "id": "jennet_crake",
           "kind": "custom",
           "description": "Jennet Crake sits outside the Fleece with a sack of wool between her knees.",
-          "referee_notes": "Jennet found the cart ruts under the oaks.",
+          "referee_notes": "Jennet found the cart ruts under the oaks and followed them to the wool house.",
           "cell": null,
           "item_ids": [],
           "magic_item_ids": [],
@@ -219,7 +219,7 @@
           ]
         }
       ],
-      "referee_notes": "The wool merchants of the staple run Staddon. They want the bridge open as badly as Wethercote does, but they have offered no reward for it.\n\nNobody here heals, and nobody buys gems or jewellery. The nearest shrine and the nearest buyer are in Wethercote.\n\nJennet Crake drove the Kingsway for forty years. She describes the smugglers' route and hiding place to anyone who asks.",
+      "referee_notes": "The wool merchants of the staple run Staddon. They want the bridge open as badly as Wethercote does, but they have offered no reward for it.\n\nNobody here heals, and nobody buys gems or jewellery. The nearest shrine and the nearest buyer are in Wethercote.\n\nJennet Crake drove the Kingsway for forty years.",
       "retainers": {
         "applicants_dice": "1d4-1",
         "search_fee_gp": 1,
@@ -741,7 +741,7 @@
                 "id": "jennet_crake",
                 "kind": "custom",
                 "description": "Jennet Crake, an old carter, sits on the shaft of her cart outside the Fleece and watches the west gate.",
-                "referee_notes": "",
+                "referee_notes": "Jennet describes the smugglers' route and hiding place to anyone who asks.",
                 "cell": null,
                 "item_ids": [],
                 "magic_item_ids": [],
@@ -773,7 +773,7 @@
                 }
               }
             ],
-            "referee_notes": "The wool merchants of the staple run Staddon. They want the bridge open as badly as Wethercote does, but they have offered no reward for it.\n\nNobody here heals, and nobody buys gems or jewellery. The nearest shrine and the nearest buyer are in Wethercote.\n\nJennet Crake drove the Kingsway for forty years. She describes the smugglers' route and hiding place to anyone who asks.",
+            "referee_notes": "The wool merchants of the staple run Staddon. They want the bridge open as badly as Wethercote does, but they have offered no reward for it.\n\nNobody here heals, and nobody buys gems or jewellery. The nearest shrine and the nearest buyer are in Wethercote.\n\nJennet Crake drove the Kingsway for forty years.",
             "retainers": {
               "applicants_dice": "1d4-1",
               "search_fee_gp": 1,
@@ -2640,7 +2640,7 @@
           "completion": "",
           "failure": "",
           "journal": "The handle slips into a notch. Iron scrapes on iron beyond the scales. The east door is free.",
-          "guidance": "The last link catches in the notch.",
+          "guidance": "The handle catches in the notch.",
           "speaker": ""
         }
       },

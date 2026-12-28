@@ -676,7 +676,10 @@ describe('The Second Ram with four first-level characters and no referee', () =>
         });
         return events.find((event) => event.event_type === 'feature_used').narrative;
       };
-      expect(await ask('Ask Jennet')).toMatch(/Jennet Crake.*Aske's Wood.*ogres.*gong/);
+      const jennet = RAM.payload.town.features.find((f) => f.id === 'jennet_crake');
+      expect(RAM.payload.town.referee_notes).not.toContain("the smugglers' route");
+      expect(jennet.referee_notes).toContain('followed them to the wool house');
+      expect(await ask('Ask Jennet')).toMatch(/Jennet Crake.*Aske's Wood.*wool house.*ogres.*gong/);
       expect(await ask('Ask Bess')).toMatch(/Gibbet.*Bess Rudd.*south/);
       await office(game, ['northwest', 'southwest', 'south']);
       await game.walk('south');

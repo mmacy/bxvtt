@@ -413,7 +413,7 @@ const payload = {
         id: 'jennet_crake',
         kind: 'custom',
         description: 'Jennet Crake sits outside the Fleece with a sack of wool between her knees.',
-        referee_notes: 'Jennet found the cart ruts under the oaks.',
+        referee_notes: 'Jennet found the cart ruts under the oaks and followed them to the wool house.',
         use: featureUse({
           id: 'ask_wool',
           label: 'Ask Jennet',
@@ -493,7 +493,7 @@ const payload = {
       fired: 'The bar lifts clear of the press door.',
       journal:
         'The handle slips into a notch. Iron scrapes on iron beyond the scales. The east door is free.',
-      guidance: 'The last link catches in the notch.',
+      guidance: 'The handle catches in the notch.',
     }),
     trigger('marks_copied', "The carters' marks", used('board'), [setFlag(marks)], {
       fired: 'The party knows the waymarks on both sides of the bridge.',

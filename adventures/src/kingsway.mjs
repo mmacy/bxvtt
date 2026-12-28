@@ -184,6 +184,7 @@ export const STADDON = {
       kind: 'custom',
       description:
         'Jennet Crake, an old carter, sits on the shaft of her cart outside the Fleece and watches the west gate.',
+      referee_notes: "Jennet describes the smugglers' route and hiding place to anyone who asks.",
       use: featureUse({
         id: 'ask_bridge',
         label: 'Ask Jennet Crake about the bridge',
@@ -197,7 +198,7 @@ export const STADDON = {
   referee_notes: prose(
     'The wool merchants of the staple run Staddon. They want the bridge open as badly as Wethercote does, but they have offered no reward for it.',
     'Nobody here heals, and nobody buys gems or jewellery. The nearest shrine and the nearest buyer are in Wethercote.',
-    "Jennet Crake drove the Kingsway for forty years. She describes the smugglers' route and hiding place to anyone who asks.",
+    'Jennet Crake drove the Kingsway for forty years.',
   ),
   retainers: retainers({ applicants_dice: '1d4-1', search_fee_gp: 1 }),
 };
