@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { reduceHistory } from './history';
-import { readPlace, writePlace } from './place';
+import { placeKey, readPlace, writePlace } from './place';
 
 describe('the stored place', () => {
   beforeEach(() => localStorage.clear());
@@ -53,5 +53,14 @@ describe('reduceHistory', () => {
     expect(reduceHistory(start, { type: 'go', place: { page: 'overview' } })).toBe(start);
     expect(reduceHistory(start, { type: 'back' })).toBe(start);
     expect(reduceHistory(start, { type: 'forward' })).toBe(start);
+  });
+
+  it('keeps the places of two restored games with no adventure ID apart, whatever their titles', () => {
+    const game = { adventure_id: null, adventure_name: 'Across the Marsh' };
+    const first = placeKey({ ...game, session_id: 'ses_1' }) ?? '';
+    writePlace('user-1', 'table-1', { adventure: first, page: 'town', scroll: 0 });
+    expect(readPlace('user-1', 'table-1', first)?.page).toBe('town');
+    expect(readPlace('user-1', 'table-1', placeKey({ ...game, session_id: 'ses_2' }) ?? '')).toBeNull();
+    expect(placeKey({ ...game, adventure_id: 'adv_1', session_id: 'ses_2' })).toBe('adv_1');
   });
 });

@@ -3,6 +3,7 @@
  * it was read. The module reopens there, after a reload too. The place belongs to one adventure, so a game of another
  * adventure, or a new upload of the same one, opens at the overview.
  */
+import type { GameState } from '@bxvtt/shared/protocol';
 import { scopedStorage } from '@/app';
 
 const storage = scopedStorage('adventureModule');
@@ -26,11 +27,21 @@ function isStoredPlace(value: unknown): value is StoredPlace {
 }
 
 /**
+ * What names a game's adventure for {@link readPlace}. A restored game can have no adventure ID, and then it's the game's
+ * session. The title isn't enough, because two adventures can share one.
+ *
+ * @param game - The game, or `null` before it loads.
+ */
+export function placeKey(game: Pick<GameState, 'adventure_id' | 'session_id'> | null): string | null {
+  return game === null ? null : (game.adventure_id ?? game.session_id);
+}
+
+/**
  * The place the referee left the module at this table, or `null` when there is none for this adventure.
  *
  * @param userId - The signed-in user, so two people who share a browser keep their own places.
  * @param tableId - The table.
- * @param adventure - What names the game's adventure, such as its ID.
+ * @param adventure - What names the game's adventure, from {@link placeKey}.
  */
 export function readPlace(userId: string, tableId: string, adventure: string): StoredPlace | null {
   const stored = storage.read(`place.${userId}.${tableId}`);
