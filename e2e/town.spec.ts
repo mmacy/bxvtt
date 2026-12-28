@@ -181,6 +181,23 @@ test.describe('town', () => {
     expect(await purses()).toEqual([flarg - 3, tinks + 3]);
   });
 
+  test("the whole cart column stays on a referee's phone, beside the rail", async ({ crew }) => {
+    const ruth = await crew.person('Ruth', { viewport: { width: 390, height: 844 } });
+    const table = await townTable(ruth, await crew.person('Sam'), await crew.person('Alice'));
+    const { page } = ruth;
+    await openTable(page, table.path);
+    await visit(page, PLACE.outfitter);
+    const goods = page.getByRole('table', { name: 'Equipment for sale' });
+    await goods.getByRole('button', { name: /^Add Torches/ }).press('Enter');
+    const more = goods.getByRole('button', { name: 'Add one lot of torches' });
+    await expect(more).toBeFocused();
+    await expect(more).toBeInViewport({ ratio: 1 });
+    /** How far the table reaches past the box that scrolls it. */
+    const hidden = () =>
+      goods.evaluate(({ parentElement: box }) => (box ? box.scrollWidth - box.clientWidth : -1));
+    expect(await hidden()).toBe(0);
+  });
+
   test('a purchase the party can’t afford is unavailable with the reason', async ({ crew }) => {
     const ruth = await crew.person('Ruth');
     const sam = await crew.person('Sam');

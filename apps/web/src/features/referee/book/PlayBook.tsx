@@ -144,7 +144,7 @@ export default function PlayBook() {
   const adventureKey = useTableStore((s) => placeKey(s.game));
   const gameName = useTableStore((s) => s.game?.adventure_name ?? '');
   const open = useAdventureBook((s) => s.open && s.screen === 'play');
-  const place = useAdventureBook((s) => s.place);
+  const requested = useAdventureBook((s) => s.place);
   const focus = useAdventureBook((s) => s.focus);
   const request = useAdventureBook((s) => s.request);
   const close = useAdventureBook((s) => s.close);
@@ -163,16 +163,26 @@ export default function PlayBook() {
   }, [offered, open, close]);
 
   // Where this visit starts: the place asked for, or where the referee left the module, or the overview.
-  // The stored place is read once per visit, when the module opens.
-  const [visit, setVisit] = useState<{ request: number; stored: StoredPlace | null } | null>(null);
-  if (open && visit?.request !== request) {
+  // The stored place is read when the module opens, and again when the table restores a game of another adventure while
+  // the module is open. The place asked for was in the last adventure, so it doesn't count in the new one.
+  const [visit, setVisit] = useState<{
+    request: number;
+    adventureKey: string | null;
+    asked: AdventureBookPlace | null;
+    stored: StoredPlace | null;
+  } | null>(null);
+  const asksAgain = visit?.request !== request;
+  if (open && (asksAgain || (adventureKey !== null && visit.adventureKey !== adventureKey))) {
     setVisit({
       request,
+      adventureKey,
+      asked: asksAgain || visit.adventureKey === null ? requested : null,
       stored: adventureKey === null || userId === null ? null : readPlace(userId, tableId, adventureKey),
     });
   } else if (!open && visit !== null) {
     setVisit(null);
   }
+  const place = visit?.asked ?? null;
   const stored = visit?.stored ?? null;
   const storedPage = stored !== null && book !== null && findPage(book, stored.page) !== null ? stored : null;
   const start: AdventureBookPlace =
