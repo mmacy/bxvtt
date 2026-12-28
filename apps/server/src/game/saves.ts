@@ -153,8 +153,8 @@ export function saveTitle(save: { label: string | null; autosave: boolean }): st
 
 /**
  * The table's saves. Any member can save. A referee restores a save, or the people in a game with no referee do
- * (see `RestoreQuestions`), which creates a new bxapi session and moves the table to it. Autosaves keep only the newest
- * {@link LIMITS.autosaves}.
+ * (see `RestoreQuestions`), which creates a new bxapi session and moves the table to it. The server applies
+ * {@link LIMITS.autosaves} separately to each open visit.
  */
 export class SaveService {
   /**
@@ -408,8 +408,16 @@ export class SaveService {
   private async pruneAutosaves(tableId: string, keepSaveId: string | null): Promise<void> {
     // The people are deciding about this one.
     const askedFor = this.game.restores.savedFor(tableId);
+    // An autosave can be the only way back to a visit while another party plays at the table.
     const old = this.ctx.db.all(
-      'SELECT id FROM saves s WHERE table_id = ? AND autosave = 1 AND NOT EXISTS(SELECT 1 FROM tables t WHERE t.id=s.table_id AND t.campaign_id IS NOT NULL AND (s.campaign_id IS NOT t.campaign_id OR s.run IS NOT t.run)) ORDER BY seq DESC LIMIT -1 OFFSET ?',
+      `SELECT s.id FROM saves s JOIN tables t ON t.id=s.table_id
+       WHERE s.table_id=? AND s.autosave=1 AND (
+         (s.campaign_id, s.run) = (t.campaign_id, t.run)
+         OR (t.campaign_id IS NULL AND NOT EXISTS (
+           SELECT 1 FROM campaign_visits v
+           WHERE v.campaign_id=s.campaign_id AND v.run=s.run AND v.outcome IS NULL
+         ))
+       ) ORDER BY s.seq DESC LIMIT -1 OFFSET ?`,
       tableId,
       LIMITS.autosaves,
     );
