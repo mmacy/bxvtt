@@ -108,26 +108,26 @@ describe('addProblem', () => {
       { code: 'content_invalid', reason: 'problems', problem_count: 1 },
       "Couldn't add the adventure / It has 1 problem. To see it, add the file at a table you referee.",
     ],
-    [{ code: 'content_invalid', reason: 'name_empty' }, "This adventure can't be added / It has no name."],
+    [{ code: 'content_invalid', reason: 'name_empty' }, "Couldn't add the adventure / It has no name."],
     [
       { code: 'content_invalid', reason: 'name_too_long', limit: 80 },
-      "This adventure can't be added / Its name is longer than 80 characters.",
+      "Couldn't add the adventure / Its name is longer than 80 characters.",
     ],
     [
       { code: 'content_invalid', reason: 'description_too_long', limit: 10_000 },
-      "This adventure can't be added / Its description is longer than 10,000 characters.",
+      "Couldn't add the adventure / Its description is longer than 10,000 characters.",
     ],
     [
       { code: 'content_invalid', reason: 'too_many_hooks', limit: 20 },
-      "This adventure can't be added / It has more than 20 lines under Why go.",
+      "Couldn't add the adventure / It has more than 20 lines under Why go.",
     ],
     [
       { code: 'content_invalid', reason: 'hook_too_long', limit: 10_000 },
-      "This adventure can't be added / A line under Why go is longer than 10,000 characters.",
+      "Couldn't add the adventure / A line under Why go is longer than 10,000 characters.",
     ],
     [
       { code: 'content_invalid', reason: 'town_too_long', limit: 10_000 },
-      "This adventure can't be added / Its town's name or description is longer than 10,000 characters.",
+      "Couldn't add the adventure / Its town's name or description is longer than 10,000 characters.",
     ],
     [
       { code: 'version_unsupported' },

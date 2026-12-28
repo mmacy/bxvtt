@@ -88,6 +88,13 @@
   min-width: 0;
 }
 
+.text .shelfTitle,
+.lede,
+.block p,
+.hooks li {
+  overflow-wrap: anywhere;
+}
+
 .back {
   display: inline-flex;
   align-items: center;

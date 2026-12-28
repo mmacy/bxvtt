@@ -62,6 +62,13 @@ test('long names wrap and the town description expands on selection at 390px', a
   expect(await lines()).toBeGreaterThan(2);
   expect(await description.evaluate((node) => node.clientHeight === node.scrollHeight)).toBe(true);
   await expectNoOverflow(page);
+
+  home.town.description = 'W'.repeat(46);
+  await page.goto('/');
+  await chooseFile(page, 'Add an adventure', file);
+  await expect(page.getByRole('heading', { name: home.town.name, exact: true })).toBeVisible();
+  await expect(page.getByText(home.town.description, { exact: true })).toBeVisible();
+  await expectNoOverflow(page);
 });
 
 for (const viewport of [
