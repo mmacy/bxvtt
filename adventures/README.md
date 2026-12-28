@@ -36,9 +36,11 @@ The checker asks bxapi to validate each file. It fails on unknown fields and pri
 
 For a wilderness adventure, put the map in `payload.setting`. Set `payload.placement.town` to the home town's ID and give each overland entrance an address in `payload.placement.dungeons`. Pass the whole adventure to the checker. The `--no-maps` option hides the drawings of dungeon levels. The party still marches.
 
-The checker reports bxapi's map findings and sends a party from the home town to each placed dungeon and back. It follows the moves on the players' chart and camps when the day runs out. A conditional entrance can stay hidden. Read the notes to see which entrances the party saw.
+The checker prints bxapi's `unfinishable` count and fails on each such finding. For each placed dungeon, the party marches out and home. A note identifies an entrance the party couldn't see on that trip. The checker plays each mapped quest separately and tries the adventure's triggers to reveal hidden entrances and meet the conditions for victory. A concluding quest that the party can't finish fails the check.
 
-The checker tests dungeon routes, transitions, encounters, characters, triggers and quests separately. Its five level 8 characters start with 600 hit points each. It gives them special weapons as needed and reports any flag or item the referee has to supply. It also tests each quest's failure clause.
+The report names the seed, combat mode and party. The checker plays one route per seed and fights by range. It doesn't test combat on a grid. If a fight on the road stops the party, the checker tries the next seed, up to four seeds in all. The result covers the route, triggers and ending. It doesn't predict how often a party survives.
+
+The five level 8 characters start with 600 hit points each. The checker uses referee commands for isolated dungeon checks and games without a map. In a game with no referee the party has to earn its flags and items. The checker also tests each quest's failure clause.
 
 Set `wins_on` on the quest that concludes the adventure. With `"completion"`, the party wins when it completes the quest. With `"return"` (the default in schema 7), the party also has to end the expedition at home. The checker waits for bxapi to declare victory in both cases.
 

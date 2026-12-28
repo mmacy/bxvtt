@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   checkDocuments,
@@ -7,7 +8,7 @@ import {
   refereeTextLine,
 } from './check.mjs';
 import * as fixtures from './fixtures.mjs';
-import { envelope, faction, fetchEngineVersion, npc, section, setEngineVersion } from './lib.mjs';
+import { envelope, faction, flagEquals, fetchEngineVersion, npc, section, setEngineVersion } from './lib.mjs';
 
 const baseUrl = process.env.BXAPI_URL ?? 'http://127.0.0.1:8651';
 
@@ -390,7 +391,8 @@ describe('check.mjs on a map', () => {
     const file = fixtures.mappedCrypt('completion', true);
     file.payload.triggers.pop();
     const { failures, report } = await check('missing flag', file);
-    expect(failures, report).toBe(1);
+    expect(failures, report).toBe(2);
+    expect(report).toContain('FAIL  review.quest.objective_never_completes');
     expect(report).toContain('objective report_home did not complete');
   });
 
@@ -410,9 +412,10 @@ describe('check.mjs on a map', () => {
     const file = fixtures.mappedCrypt('return');
     delete file.payload.placement.dungeons;
     const { failures, report } = await check('unplaced', file);
-    expect(failures, report).toBe(0);
+    expect(failures, report).toBeGreaterThan(0);
     expect(report).toContain('review.dungeon.not_placed');
-    expect(report).toContain("find_crypt isn't checked");
+    expect(report).toContain('FAIL  find_crypt');
+    expect(report).toContain('no overland entrance or passage leads to crypt');
     expect(report).not.toContain('victory');
   });
 
@@ -426,5 +429,245 @@ describe('check.mjs on a map', () => {
     const { failures, report } = await check('mill', file);
     expect(failures, report).toBe(0);
     expect(report).toContain('the adventure ends in victory');
+  });
+});
+
+function terrainMap(terrain, size, quiet = false) {
+  const file = fixtures.mappedCrypt('completion');
+  const { setting, placement } = file.payload;
+  const rows = Array(size).fill('T'.repeat(size));
+  setting.region = { rows, legend: { T: terrain }, charted: [] };
+  if (quiet) {
+    const hexes = rows.flatMap((r, y) => [...r].map((_, x) => `0${x + 1}0${y + 1}`));
+    setting.region.zones = [{ id: 'quiet', hexes, chance_in_six: 0 }];
+  }
+  setting.towns = [{ id: 'oak', at: '0103', town: { name: 'Oakhaven' } }];
+  placement.dungeons.crypt.at = `0${size}03`;
+  file.payload.triggers = [];
+  return file;
+}
+
+const hexTrigger = (id, at, consequences = []) => ({
+  id,
+  when: { pattern_type: 'hex_entered', at },
+  conditions: [],
+  repeatable: false,
+  consequences,
+  narrative: { journal: `The party reaches ${id}.` },
+});
+
+function withWitness() {
+  const file = fixtures.mappedCrypt('completion', true);
+  file.payload.setting.region.rows.push('SSSSS');
+  file.payload.triggers.push(
+    hexTrigger('witness', '0302', [{ command_type: 'set_flag', key: 'witness', value: 'met' }]),
+  );
+  return file;
+}
+
+describe('the route without a referee', () => {
+  it('evades a wereboar on the forest table and reports the seed, mode and party', async () => {
+    const { failures, report } = await check('forest', terrainMap('forest', 5));
+    expect(failures, report).toBe(0);
+    expect(report).toContain('at chart hex 0303 the party met wereboar');
+    expect(report).toContain('Play by range (abstract), seed 7');
+    expect(report).toContain('Level 8, 600 hit points each: fighter, cleric, thief, dwarf, magic-user');
+    expect(report).toContain('victory at crypt');
+  });
+
+  it('tries the next seed after a wandering group kills the party', async () => {
+    const { failures, report } = await check('forest', terrainMap('forest', 5), { seed: 9, partyHp: 1 });
+    expect(failures, report).toBe(0);
+    expect(report).toContain('seed 9 at chart hex 0102');
+    expect(report).toContain('1 of 3 seeds got through (seed 11)');
+    expect(report).toContain('1 of 2 seeds got through (seed 10)');
+  });
+
+  it('reports the last chart position when the party falls on every seed', async () => {
+    const file = fixtures.mappedCrypt('completion');
+    file.payload.triggers = [
+      hexTrigger('dragons', '0301', [
+        {
+          command_type: 'spawn_monsters',
+          template_id: 'red_dragon',
+          count_fixed: 6,
+          distance_feet: 60,
+          stance: 'attacks',
+        },
+      ]),
+    ];
+    const { failures, report } = await check('dragons', file, { partyHp: 1 });
+    expect(failures, report).toBeGreaterThan(0);
+    expect(report).toContain('0 of 4 seeds got through. seed 10 at chart hex 0301');
+    expect(report).not.toContain('Every check passed');
+  });
+
+  it.each(['area_entered', 'town_entered'])(
+    'fails the only objective on %s when nobody sets its flag',
+    async (pattern) => {
+      const file = fixtures.mappedCrypt('completion');
+      const { when } = file.payload.quests[0].objectives[0];
+      if (pattern === 'town_entered') when.pattern = { pattern_type: pattern };
+      when.conditions = [flagEquals('never', 'set')];
+      const { failures, report } = await check('no flag', file);
+      expect(failures, report).toBeGreaterThan(0);
+      expect(report).toContain('unfinishable: 1');
+      expect(report).toContain('FAIL  review.quest.objective_never_completes');
+      expect(report).toContain('no trigger set flag never');
+      expect(report).not.toContain('victory');
+    },
+  );
+
+  it('does not grant the missing rope', async () => {
+    const file = fixtures.mappedCrypt('completion');
+    file.payload.quests[0].objectives[0].when.pattern = { pattern_type: 'item_acquired', item_id: 'rope' };
+    const { failures, report } = await check('rope', file);
+    expect(failures, report).toBeGreaterThan(0);
+    expect(report).toContain('no cache or trigger gives rope');
+    expect(report).not.toContain('the referee grants');
+  });
+
+  it('goes off the road for the witness before returning to town', async () => {
+    const file = withWitness();
+    file.payload.quests[0].objectives[1].when.conditions.push(flagEquals('witness', 'met'));
+    const { failures, report } = await check('witness', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('victory at oak');
+    expect(report).not.toContain('completes on an early trip home');
+  });
+
+  it.each([2, 4, 11])('finds the entrance after losing the way in the mountains on seed %i', async (seed) => {
+    const file = terrainMap('mountains', 6, true);
+    const { failures, report } = await check('mountains', file, { seed });
+    expect(failures, report).toBe(0);
+    expect(report).toContain(`1 of 1 seed got through (seed ${seed})`);
+    expect(report).toContain('victory at crypt');
+  });
+
+  it('continues from the crypt when the road trigger takes the party there', async () => {
+    const file = fixtures.mappedCrypt('completion');
+    file.payload.triggers.push(
+      hexTrigger('captured', '0301', [
+        {
+          command_type: 'place_party',
+          location: {
+            kind: 'dungeon',
+            dungeon_id: 'crypt',
+            level_number: 1,
+            position: [1, 1],
+            facing: 'east',
+          },
+        },
+      ]),
+    );
+    const { failures, report } = await check('captured', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('captured: fires');
+    expect(report).toContain('victory at crypt');
+  });
+
+  it('crosses the home hex again for a messenger', async () => {
+    const file = fixtures.mappedCrypt('completion');
+    file.payload.quests = [];
+    file.payload.triggers = [hexTrigger('messenger', '0101')];
+    const { failures, report } = await check('messenger', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('messenger: fires');
+  });
+
+  it('plays the concluding quest through an entrance revealed off the road', async () => {
+    const file = withWitness();
+    file.payload.placement.dungeons.crypt.shown_when = flagEquals('witness', 'met');
+    const { failures, report } = await check('hidden', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('crypt at 0501: the party sees no entrance');
+    expect(report).toContain('victory at oak');
+  });
+
+  it('fails when nothing reveals the only entrance to the concluding quest', async () => {
+    const file = fixtures.mappedCrypt('completion');
+    file.payload.placement.dungeons.crypt.shown_when = flagEquals('never', 'x');
+    const { failures, report } = await check('hidden', file);
+    expect(failures, report).toBeGreaterThan(0);
+    expect(report).toContain('FAIL  find_crypt');
+    expect(report).toContain('no trigger set flag never');
+  });
+
+  it('takes the stairs into an unplaced dungeon and returns home', async () => {
+    const file = fixtures.mappedCrypt('return');
+    const [crypt] = file.payload.dungeons;
+    const deep = structuredClone(crypt);
+    deep.id = 'deep';
+    deep.name = 'The Deep';
+    const stairs = {
+      kind: 'stairs_down',
+      position: [4, 1],
+      side: null,
+      to_dungeon_id: 'deep',
+      to_level_number: 1,
+      to_position: [1, 1],
+      to_facing: 'east',
+    };
+    crypt.levels[0].transitions = [stairs];
+    deep.levels[0].transitions = [
+      { ...stairs, kind: 'stairs_up', to_dungeon_id: 'crypt', position: [1, 1], to_position: [4, 1] },
+    ];
+    file.payload.dungeons.push(deep);
+    file.payload.quests[0].objectives[0].when.pattern.dungeon_id = 'deep';
+    const { failures, report } = await check('deep', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('reached deep through crypt');
+    expect(report).toContain('victory at oak');
+  });
+
+  it('warns when going home before the crypt completes the homecoming', async () => {
+    const file = fixtures.mappedCrypt('completion', true);
+    file.payload.quests[0].objectives[1].when.conditions = [];
+    const { failures, report } = await check('early', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('warn  find_crypt: objective report_home completes on an early trip home');
+  });
+
+  it('plays the wilderness example in the author guide', async () => {
+    const guide = readFileSync(
+      new URL('../../docs/adventures/authoring-and-checking.md', import.meta.url),
+      'utf8',
+    );
+    const example = JSON.parse(
+      guide.split('### Put an adventure on a wilderness map')[1].split('```json')[1].split('```')[0],
+    );
+    const file = fixtures.mappedCrypt('completion');
+    Object.assign(file.payload, { setting: example.setting, placement: example.placement, triggers: [] });
+    const { failures, report } = await check('example', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('marched out and home');
+    expect(report).toContain('victory at crypt');
+  });
+
+  it('fights both groups at the Gibbet, crosses again and brings the journal home', async () => {
+    const file = fixtures.mappedCrypt('return');
+    file.payload.triggers.push(
+      hexTrigger('gibbet_watch', '0401', [
+        {
+          command_type: 'spawn_monsters',
+          template_id: 'bandit',
+          count_fixed: 3,
+          distance_feet: 300,
+          stance: 'attacks',
+        },
+        {
+          command_type: 'spawn_monsters',
+          template_id: 'normal_wolf',
+          count_fixed: 2,
+          distance_feet: 520,
+          stance: 'attacks',
+        },
+      ]),
+    );
+    const { failures, report } = await check('gibbet', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('at chart hex 0401 the party met bandit, wolf');
+    expect(report).toContain('gibbet_watch: 1 firing, 1 battle, journal checked, walked home');
+    expect(report).toContain('victory at oak');
   });
 });
