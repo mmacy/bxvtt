@@ -289,25 +289,38 @@ An absence that began because the player gave no input has a random name, which 
 
 #### How the server decides that a player is idle
 
-The *limit* is the time a player may give no input: 1 minute or 2, as the table says. It counts from the player's last input or from the moment the game began to wait for them, whichever is later. A friend's order can't be undone, so the server never decides from an old report. It asks each page first.
+The *limit* is the time a player may give no input: 1 minute or 2, as the table says. It counts from the player's last input or from the moment the game began to wait for them, whichever is later. A friend's order can't be undone, so the server never decides from an old report. It asks each page before it decides, and gives the pages 30 seconds at most.
 
-**What the server knows.** Each page tells the server how long ago its player's last input was, or that there was none since its last report. It does so every 20 seconds, when the browser hides it, and at once with the first input after such a report. A page that reloads passes on the time of the last input and its own ID. These reports only tell the server when the limit has passed.
+**What the server knows.** Each page reports its player's last input: an ID that the page made for the input, and how long ago the input was. A page reports in these four cases:
 
-**What it asks.** When the limit passes, the server sends an `idle_check` with an ID to every connected page of the player, and to any page that connects during the check. A page answers at once with a heartbeat that has the ID in `check`. A report that doesn't name the check never settles a page, because it can be older. An answer or a report with an input inside the limit cancels the check. Each wait of the game has its own check, so one wait doesn't make another longer. The server also drops the check when the game stops waiting for the player.
+- In its opening request, the `auth` message that starts each connection. The server reads this report before it decides anything about the player.
+- Every 20 seconds, and when the browser hides the page. The report says so if there was no input since the last one on this connection.
+- At once with the first input after an opening request, one of those reports, or an answer.
+- In its answer to the server's question.
 
-**When it decides.** The player is away when each of their pages has settled:
+The server dates an input when it reads the report: that moment, less the age in the report. A slow connection therefore dates an input later, by the time the report took. The server counts each ID once. A page sends the same input again when it reconnects or reloads, and the server ignores the repeat.
 
-- A connected page settles when it answers that it had no input. A page that doesn't answer settles when it has been silent for as long as the limit, and for at least 10 seconds after the check began (`ANSWER_MS`). The browser froze such a page in the background.
+**What it asks.** The server begins a *check* when it finds that the limit has passed, which is within a second. It sends an `idle_check` with an ID to every connected page of the player, and to any page that connects during the check. A page answers at once with a heartbeat that has the ID in `check`. The next opening request of a page that lost its connection answers too, because it names the last check that the page received. A report that doesn't name the check never settles a page, because it can be older. Each wait of the game has its own check, so one wait doesn't make another longer. The server drops the check when the game stops waiting for the player.
+
+**When the check ends.** The check ends at the moment the last page settles, and at its deadline if some page hasn't settled by then. A timer ends it, so the server doesn't wait for its next look at the game.
+
+- A connected page settles when it answers. A page that doesn't answer settles when it has been silent for as long as the limit, and for at least 10 seconds after the check began (`ANSWER_MS`). The browser froze such a page in the background.
 - A page that lost its connection may have had input that it couldn't report. It settles 30 seconds after the server last heard from it (`GONE_MS`), or when the page that replaces it reports. The replacement has the same ID and connected after the loss. If two pages used one ID at the same time, the server can't tell which one came back, so neither replaces the other.
+- The deadline is 30 seconds after the server began the check (`CHECK_MAX_MS`), whatever the pages do. No connection, reload, or answer moves it.
 
-**The two bounds.**
+**Which inputs count.** An input counts if the server reads it, in a heartbeat or in an opening request, before the check ends. What decides is when the server reads it, not when the player gave it or when the page sent it. An order counts as an input at the moment that the server reads the order.
 
-- A player who had input inside the limit on a connected page isn't marked away while that page can answer.
-- A player with no input is away at most 30 seconds after the check began (`CHECK_MAX_MS`), whatever their pages do. That includes pages that connect and never report, pages that drop in turn, and reloads. The check begins within a second of the limit.
+| What the server reads | What happens |
+| --- | --- |
+| Before the check ends, a new input inside the limit | The player stays present. The server drops the check, and the limit counts from this input. |
+| Before the check ends, a new input that is already older than the limit | If the limit for this input passed after the check began, the server asks again, because the answers can be from before that. The deadline is then 30 seconds after the limit for this input passed. Otherwise the check goes on. |
+| Before the check ends, an input that it has counted, or no input | The check goes on, with the same deadline. |
+| At the moment the check ends or later, any input from before the page heard of the absence | The player is away and stays away. |
+| Any input after the page heard of the absence | The player is back. The report names the absence in `ends_absence`. |
 
-An input that a page has after its answer goes to the server at once. If the server decides while that report is on its way, the player is away until their next input.
+So a player with no input is away 31 seconds after the limit at the latest: one second to begin the check, and 30 for the check. A player whose input reaches the server before the deadline isn't away, unless every page had settled before that. That leaves one gap: an input that a page has after its answer goes to the server at once, but the last page can settle while the report is on its way. The player is then away until their next input.
 
-If all of a player's pages lose their connections, their browser is gone, and the second row of the table applies. The server pings each socket every 10 seconds to detect a lost connection even if the socket stays open. A page ignores an input time in the future, which it finds after someone corrects the computer's clock.
+If all of a player's pages lose their connections, their browser is gone after 30 seconds, and the second row of the table under [People who are away](#people-who-are-away) applies. The server pings each socket every 10 seconds to detect a lost connection even if the socket stays open. A page ignores an input time in the future, which it finds after someone corrects the computer's clock.
 
 #### What the game waits for
 
@@ -613,7 +626,7 @@ A game's start hour never changes, so the server can read it into a record that 
 `packages/shared/src/protocol` defines every HTTP payload and WebSocket message as a zod schema, and `@bxvtt/shared/client` wraps them in `BxvttClient` and `TableConnection`.
 
 - **HTTP (`/api`)** handles request-response mutations and queries, returning RFC 9457 `application/problem+json` documents with stable `code` strings on errors. Commands include `expected_revision`, the `game_number` that [each start, end, and restore changes](#restoring-by-agreement), and an `Idempotency-Key` so concurrent clicks cannot apply against stale state; the losing request receives `409 revision_conflict` and a `table_changed` notice.
-- **WebSocket (`/ws`)** delivers live state pushes and lightweight signals. After opening a socket, the client authenticates with an `auth` frame (`token`, `table_id`, and optional `feed_after`) and receives a complete role-filtered `snapshot`. Subsequent state frames (`presence`, `table`, `game`, `declarations`, `tactical`, `annotations`, `notes`, and `rejoin_requests`) replace their respective slice wholesale, `feed` frames append one new `FeedEntry` by `seq`, and signal frames (`ping`, `notice`, `heartbeat`, `error`, and `removed`) report ephemeral events, allowing automatic recovery on reconnect or `resync`.
+- **WebSocket (`/ws`)** delivers live state pushes and lightweight signals. After opening a socket, the client authenticates with an `auth` frame (`token`, `table_id`, and optional `feed_after` and `report`) and receives a complete role-filtered `snapshot`. Subsequent state frames (`presence`, `table`, `game`, `declarations`, `tactical`, `annotations`, `notes`, and `rejoin_requests`) replace their respective slice wholesale, `feed` frames append one new `FeedEntry` by `seq`, and signal frames (`ping`, `notice`, `heartbeat`, `error`, and `removed`) report ephemeral events, allowing automatic recovery on reconnect or `resync`.
 - **A game the server can't load:** A snapshot of a table in play needs its `bxapi` session. When the server can't build one, it sends an `error` frame and closes the socket. The code says whether the cause ends by itself (`bxapi_unavailable`, `bxapi` is unreachable, and the client reconnects with backoff) or never does (`game_missing`, `bxapi` no longer has the session, and the client stops and offers the member a way to leave, delete, or try again). The server records the second case in the table's game summary (`missing`), so the table list shows it without opening the table, and the leave, delete, and end-game routes work without the session. In a game with no referee, a missing session closes no socket: the snapshot has `game: null`, so the members stay connected and can agree to restore a save. A game with no referee that `bxapi` has but can't read works the same way, with the code `game_unreadable` and the mark `unreadable`.
 
 See [HTTP API, WebSocket, and SDK](reference/http-and-websocket.md) for the complete endpoint and message tables.

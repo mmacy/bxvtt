@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import { z } from 'zod';
-import type { Presence, Seat } from '@bxvtt/shared/protocol';
+import type { PageReport, Presence, Seat } from '@bxvtt/shared/protocol';
 import {
   asPhase,
   membersDue,
@@ -38,6 +38,8 @@ export const LONG_WAIT_MS = 5 * 60_000;
 export const LINE_GAP_MS = 2 * 60_000;
 /** How often the server looks for people who have become away. */
 const SWEEP_MS = 1000;
+/** How many of a person's inputs the server knows again. A page only ever repeats its last one. */
+const INPUTS_KEPT = 100;
 /** What the server knows of one page that a person has open or had open a moment ago. */
 interface KnownPage {
   /** The ID that the page gave itself, or `null` before its first report and for a client that has none. */
@@ -57,8 +59,10 @@ interface KnownPage {
 /** The question to a person's pages whether they did something, for one wait of the game for them. */
 interface IdleCheck {
   id: string;
-  /** When the server began to ask. */
+  /** When the check began, or when the limit passed for an older input that the server first heard of during the check. */
   at: number;
+  /** How long the person may do nothing in this wait. */
+  limit: number;
   asked: Set<KnownPage>;
   answered: Set<KnownPage>;
   /** The last pass of `compute` in which the game still waited. */
@@ -71,6 +75,8 @@ interface Person {
   heardAt: number;
   /** When the person last did something, as far as their browsers reported. */
   inputAt: number;
+  /** The IDs of the last inputs that the server counted, so it doesn't count and date one again after a reload. */
+  counted: Set<string>;
   /** The person's pages, by connection. One that lost its connection stays while the person may have used it unheard. */
   pages: Map<WebSocket, KnownPage>;
   /** When the person chose to step away, or `null`. */
@@ -117,6 +123,8 @@ interface GamePeople {
   partyWait: { key: string; since: number } | null;
   /** What the members were last sent. */
   sent: string;
+  /** Stops the timer for the moment at which the next check ends. */
+  stopTimer: () => void;
 }
 
 /** The members whom the open round waits for. */
@@ -203,30 +211,36 @@ export class AwayService {
   /** Stops looking for people who have become away. */
   close(): void {
     this.stopSweep();
+    for (const game of this.games.values()) game.stopTimer();
   }
 
   /**
    * Notes that a person opened a connection. Their browser's return ends an absence that began when it went. It doesn't end
-   * one that began because they did nothing, since a browser connects again by itself.
+   * one that began because they did nothing, since a browser connects again by itself. Call {@link update} when the server
+   * can send to the connection.
    *
    * @param tableId - The table.
    * @param userId - The person.
    * @param socket - The connection.
+   * @param report - What the page knows of its person's input, or `undefined` when it hasn't said.
    */
-  connected(tableId: string, userId: string, socket: WebSocket): void {
+  connected(tableId: string, userId: string, socket: WebSocket, report?: PageReport): void {
     const person = this.person(tableId, userId);
     if (person === null) return;
+    this.endChecks(tableId, person);
     const now = this.now();
     if (this.gone(person) && person.idle === null) person.inputAt = now;
     person.heardAt = now;
-    person.pages.set(socket, {
+    const page: KnownPage = {
       page: null,
       at: now,
       heardAt: now,
       connected: true,
-      lostBefore: [...person.pages.values()].filter((page) => !page.connected),
+      lostBefore: [...person.pages.values()].filter((each) => !each.connected),
       shared: false,
-    });
+    };
+    person.pages.set(socket, page);
+    if (report !== undefined) this.read(person, page, report);
   }
 
   /**
@@ -250,6 +264,7 @@ export class AwayService {
       if (answered) page.heardAt = now;
     }
     this.forgetGonePages(person);
+    this.setTimer(tableId);
   }
 
   /**
@@ -273,39 +288,42 @@ export class AwayService {
    * @param tableId - The table.
    * @param userId - The person.
    * @param socket - The tab's connection.
-   * @param idleMs - The time since the last input in the tab, or `null` when it has had none since its last report. A
-   *   browser that doesn't say counts as one in use. It decides only whether a person who is here has become idle.
-   * @param endsAbsence - The name of the absence that an input in the tab ended. An idle person is back when it names the
-   *   absence they have now, and with nothing else that a heartbeat says.
-   * @param pageId - The page's ID, which it keeps when it connects again and passes on when it loads again.
-   * @param check - The check that the page answers.
+   * @param report - What the page says, such as in a heartbeat.
    */
-  reported(
-    tableId: string,
-    userId: string,
-    socket: WebSocket,
-    idleMs: number | null = 0,
-    endsAbsence?: string,
-    pageId: string | null = null,
-    check: string | null = null,
-  ): void {
+  reported(tableId: string, userId: string, socket: WebSocket, report: Partial<PageReport>): void {
     const person = this.person(tableId, userId);
     if (person === null) return;
+    this.endChecks(tableId, person);
+    this.read(person, person.pages.get(socket), report);
+    this.update(tableId);
+  }
+
+  /**
+   * Takes in what a page reports. A page that leaves `idle_ms` out counts as one in use. An idle person is back only when
+   * the report names the absence they have now.
+   */
+  private read(
+    person: Person,
+    page: KnownPage | undefined,
+    { idle_ms: idleMs = 0, input, ends_absence: endsAbsence, page: pageId, check }: Partial<PageReport>,
+  ): void {
     const now = this.now();
     person.heardAt = now;
-    const page = person.pages.get(socket);
     if (page !== undefined) {
       page.at = page.heardAt = now;
       for (const each of person.checks.values()) if (each.id === check) each.answered.add(page);
-      if (pageId !== null && page.page !== pageId) this.identify(person, page, pageId);
+      if (pageId !== undefined && page.page !== pageId) this.identify(person, page, pageId);
     }
     if (person.idle !== null && person.idle.name === endsAbsence) {
       person.idle = null;
       person.inputAt = now;
     }
+    // The time of an input includes the time that its report took. A second report can take longer than the first.
+    if (idleMs === null || (input !== undefined && person.counted.has(input))) return;
+    if (input !== undefined) person.counted.add(input);
+    for (const old of [...person.counted].slice(0, -INPUTS_KEPT)) person.counted.delete(old);
     // A page can report an input after another page reported a later one.
-    if (idleMs !== null) person.inputAt = Math.max(person.inputAt, now - idleMs);
-    this.update(tableId);
+    person.inputAt = Math.max(person.inputAt, now - idleMs);
   }
 
   /**
@@ -320,6 +338,7 @@ export class AwayService {
   ordered(tableId: string, userId: string): void {
     const person = this.person(tableId, userId);
     if (person === null) return;
+    this.endChecks(tableId, person);
     person.heardAt = person.inputAt = this.now();
   }
 
@@ -491,6 +510,7 @@ export class AwayService {
    * @param tableId - The table.
    */
   forgetTable(tableId: string): void {
+    this.games.get(tableId)?.stopTimer();
     this.games.delete(tableId);
   }
 
@@ -526,13 +546,52 @@ export class AwayService {
 
   /** Looks at every game that has someone to tell. */
   private sweep(): void {
-    for (const tableId of this.ctx.hub.tables()) {
-      try {
-        this.update(tableId);
-      } catch (error) {
-        this.ctx.log.error({ err: error, table: tableId }, 'could not work out who is away');
-      }
+    for (const tableId of this.ctx.hub.tables()) this.look(tableId);
+  }
+
+  private look(tableId: string): void {
+    try {
+      this.update(tableId);
+    } catch (error) {
+      this.ctx.log.error({ err: error, table: tableId }, 'could not work out who is away');
     }
+  }
+
+  /**
+   * When a check ends without another word from the person's pages: when the last page settles, and at the deadline if that
+   * is earlier.
+   */
+  private endOf(person: Person, { at, limit, answered }: IdleCheck): number {
+    const settles = [...person.pages.values()].map((page) => {
+      if (!page.connected) return page.heardAt + GONE_MS;
+      return answered.has(page) ? at : Math.max(page.at + limit, at + ANSWER_MS);
+    });
+    const deadline = at + CHECK_MAX_MS;
+    return settles.length === 0 ? deadline : Math.min(deadline, Math.max(...settles));
+  }
+
+  /**
+   * Ends the person's checks whose time is over, before the server reads anything that would change them. A timer can be
+   * late, and an input that arrives after the end doesn't count.
+   */
+  private endChecks(tableId: string, person: Person): void {
+    if ([...person.checks.values()].some((check) => this.endOf(person, check) <= this.now()))
+      this.update(tableId);
+  }
+
+  /** Looks at the game again at the moment that its next check ends. */
+  private setTimer(tableId: string): void {
+    const game = this.games.get(tableId);
+    if (game === undefined) return;
+    game.stopTimer();
+    game.stopTimer = () => undefined;
+    const now = this.now();
+    const ends = [...game.people.values()]
+      .flatMap((person) => [...person.checks.values()].map((check) => this.endOf(person, check)))
+      .filter((end) => end > now);
+    // A timer can run a moment early. The game then sets the next one.
+    if (ends.length > 0)
+      game.stopTimer = this.ctx.config.clock.after(Math.min(...ends) - now, () => this.look(tableId));
   }
 
   private members(tableId: string): { id: string; joinedAt: number }[] {
@@ -551,6 +610,7 @@ export class AwayService {
         turns: new Map(),
         partyWait: null,
         sent: '',
+        stopTimer: () => undefined,
       };
       this.games.set(tableId, game);
     }
@@ -572,6 +632,7 @@ export class AwayService {
     const person: Person = {
       heardAt: from,
       inputAt: from,
+      counted: new Set(),
       pages: new Map(),
       steppedAt: null,
       idle: null,
@@ -621,25 +682,26 @@ export class AwayService {
     const now = this.now();
     const wait = `${since}/${limit}`;
     let check = person.checks.get(wait);
-    // Answers from before the limit passed say nothing of what came after them.
-    if (check === undefined || check.at < Math.max(person.inputAt, since) + limit)
-      check = { id: newId('chk'), at: now, asked: new Set(), answered: new Set(), pass: this.pass };
+    const passed = Math.max(person.inputAt, since) + limit;
+    // Answers from before the limit passed say nothing of what came after them. The time that the server has already waited
+    // since then counts, so news of old inputs doesn't put the end off again and again.
+    if (check === undefined || check.at < passed) {
+      const at = check === undefined ? now : passed;
+      check = { id: newId('chk'), at, limit, asked: new Set(), answered: new Set(), pass: this.pass };
+    }
     check.pass = this.pass;
     person.checks.set(wait, check);
     this.forgetGonePages(person);
-    const { id, at, asked, answered } = check;
+    const { id, asked, answered } = check;
     for (const [socket, page] of person.pages)
       if (
         page.connected &&
         !asked.has(page) &&
+        !answered.has(page) &&
         this.ctx.hub.sendTo(socket, tableId, { type: 'idle_check', id })
       )
         asked.add(page);
-    if (now - at >= CHECK_MAX_MS) return true;
-    const pages = [...person.pages.values()];
-    const isSettled = (page: KnownPage) =>
-      page.connected && (answered.has(page) || (now - page.at >= limit && now - at >= ANSWER_MS));
-    return pages.length > 0 && pages.every(isSettled);
+    return this.endOf(person, check) <= now;
   }
 
   /** Forgets the pages that lost their connection so long ago that the server waits for them no more. */
@@ -679,6 +741,7 @@ export class AwayService {
       ];
       person.awaySince = since.length === 0 ? null : (person.awaySince ?? Math.min(...since));
     }
+    this.setTimer(tableId);
     return game;
   }
 

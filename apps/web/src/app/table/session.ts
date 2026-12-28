@@ -5,7 +5,8 @@
  * Components don't call this module. `TablePage` opens the session with `useTableSession`, and features read the
  * store through the hooks in `app/table/hooks.ts`.
  */
-import { BxvttProblemError, newPageId, TableConnection } from '@bxvtt/shared/client';
+import { BxvttProblemError, newInput, newPageId, TableConnection } from '@bxvtt/shared/client';
+import type { PageInput } from '@bxvtt/shared/client';
 import { useEffect, useSyncExternalStore } from 'react';
 import { isPageCovered, toast } from '@/ui';
 import { useActionLine } from '../actionLine';
@@ -122,28 +123,30 @@ export function announceNotice(
 /** The events that show that a person is using the page. A screen reader can send a click and nothing before it. */
 const INPUT_EVENTS = ['pointermove', 'pointerdown', 'click', 'keydown', 'wheel', 'touchstart'] as const;
 
-/** Where a page leaves the time of its last input, and its ID, for the page that replaces it in the tab. */
+/** Where a page leaves its last input, and its ID, for the page that replaces it in the tab. */
 const inputStore = scopedStorage('input', 'session');
 const storedPage = inputStore.read('page');
 /** This page's ID, which the page before it in the tab had too. */
 const pageId = typeof storedPage === 'string' && /^[0-9a-f]{32}$/.test(storedPage) ? storedPage : newPageId();
 // A copy of the tab copies the store, and it is another page.
 inputStore.remove('page');
-const storedInput = inputStore.read('at');
-/** When the person last did something in this tab, on any screen, or `null` when they haven't. */
-let lastInputAt = typeof storedInput === 'number' ? storedInput : null;
+const storedAt = inputStore.read('at');
+const storedInput = inputStore.read('input');
+/** What the person last did in this tab, on any screen, or `null` when they haven't done anything. */
+let lastInput: PageInput | null =
+  typeof storedAt === 'number' && typeof storedInput === 'string' ? { id: storedInput, at: storedAt } : null;
 
-/** `lastInputAt`, unless it is in the future because someone set the computer's clock back since. */
-function knownInputAt(): number | null {
-  if (lastInputAt !== null && lastInputAt > Date.now()) lastInputAt = null;
-  return lastInputAt;
+/** `lastInput`, unless it is in the future because someone set the computer's clock back since. */
+function knownInput(): PageInput | null {
+  if (lastInput !== null && lastInput.at > Date.now()) lastInput = null;
+  return lastInput;
 }
 
 // A game with no referee tells who is away by how long ago each person did something.
 if (typeof window !== 'undefined') {
   const noteInput = () => {
-    lastInputAt = Date.now();
-    for (const { session } of sessions.values()) session.connection.noteInput();
+    lastInput = newInput();
+    for (const { session } of sessions.values()) session.connection.noteInput(lastInput);
   };
   for (const event of INPUT_EVENTS)
     window.addEventListener(event, noteInput, { passive: true, capture: true });
@@ -153,7 +156,9 @@ if (typeof window !== 'undefined') {
     for (const { session } of sessions.values()) session.connection.report();
   });
   window.addEventListener('pagehide', () => {
-    inputStore.write('at', knownInputAt());
+    const input = knownInput();
+    inputStore.write('at', input?.at ?? null);
+    inputStore.write('input', input?.id ?? null);
     inputStore.write('page', pageId);
   });
   // The browser shows a page again that it had kept, so no other page takes its place.
@@ -236,7 +241,7 @@ function openSession(tableId: string, token: string): Entry {
       }
     }
   });
-  connection.trackInput(knownInputAt());
+  connection.trackInput(knownInput());
   connection.connect();
 
   const session: TableSession = { tableId, store, connection };

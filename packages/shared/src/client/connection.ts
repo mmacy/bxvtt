@@ -1,4 +1,11 @@
-import type { ClientMessage, MapPing, ServerMessage, ServerMessageOf, ReportedActivity } from '../protocol';
+import type {
+  ClientMessage,
+  MapPing,
+  PageReport,
+  ReportedActivity,
+  ServerMessage,
+  ServerMessageOf,
+} from '../protocol';
 import { PROTOCOL_VERSION, WS_CLOSE_CODES, WS_PATH } from '../protocol';
 import type { BxvttClient } from './http';
 import { pageLocation } from './http';
@@ -58,6 +65,17 @@ export function newPageId(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/** Something that a person did on a page, such as a key they pressed. */
+export interface PageInput {
+  /** An ID that no other input has. The server counts an input once, however often a page reports it. */
+  id: string;
+  /** When it happened, in milliseconds since 1970. */
+  at: number;
+}
+
+/** An input that happens now. */
+export const newInput = (): PageInput => ({ id: newPageId(), at: Date.now() });
+
 /**
  * A live connection to one table over the bxvtt WebSocket. It authenticates with the first message, delivers
  * typed server messages to handlers, sends heartbeats, and reconnects with exponential backoff after a drop. On
@@ -89,9 +107,9 @@ export class TableConnection {
   private userId: string | null = null;
   /** Whether the heartbeats say how long ago the person did something. */
   private tracksInput = false;
-  /** When the person last did something in this tab, or `null` when they haven't. */
-  private lastInputAt: number | null = null;
-  /** Whether the server hasn't heard of the last input on this connection. */
+  /** What the person last did in this tab, or `null` when they haven't done anything. */
+  private lastInput: PageInput | null = null;
+  /** Whether the page hasn't told the server of the last input on this connection. */
   private inputUnsent = false;
   /** The name of the absence that lasts until the person does something, or `null` while there is none. */
   private absence: string | null = null;
@@ -99,6 +117,10 @@ export class TableConnection {
   private absenceEnded = false;
   /** Whether an input since the last heartbeat of the timer has sent a heartbeat of its own. */
   private inputSent = false;
+  /** Whether the socket has sent its opening request, so the server reads what comes after it. */
+  private isIntroduced = false;
+  /** The last question of the server whether the person did something, or `null` before one. */
+  private lastCheck: string | null = null;
 
   /**
    * @param options - The server URL, the token, the table, and timing options.
@@ -265,22 +287,25 @@ export class TableConnection {
    * {@link connect}, and then {@link noteInput} for each input. To open, load, or focus a page isn't an input, because a
    * browser does each of them by itself too.
    *
-   * @param lastInputAt - When the person last did something in the tab before this page connected, in milliseconds since
-   *   1970, such as on the page that this one replaced in a reload. The old page may not have told the server.
+   * @param lastInput - What the person last did in the tab before this page connected, such as on the page that this one
+   *   replaced in a reload. The old page may not have told the server. If it has, the input's ID says so.
    */
-  trackInput(lastInputAt: number | null = null): void {
+  trackInput(lastInput: PageInput | null = null): void {
     this.tracksInput = true;
-    this.lastInputAt = lastInputAt;
+    this.lastInput = lastInput;
     this.inputUnsent = true;
   }
 
   /**
    * Notes that the person moved the pointer, pressed a key, or touched the page. The connection tells the server at once of
-   * the first input after each heartbeat of its timer or answer to the server, and of an input that ends an absence.
+   * the first input after each heartbeat of its timer, answer to the server, or opening request, and of an input that ends an
+   * absence. While the page has no connection, the next opening request tells the server.
+   *
+   * @param input - The input, when the page also keeps it for the page that replaces it in a reload.
    */
-  noteInput(): void {
+  noteInput(input: PageInput = newInput()): void {
     this.tracksInput = true;
-    this.lastInputAt = Date.now();
+    this.lastInput = input;
     this.inputUnsent = true;
     const endsAbsence = this.absence !== null && !this.absenceEnded;
     if (endsAbsence) this.absenceEnded = true;
@@ -312,6 +337,7 @@ export class TableConnection {
     this.setStatus(this.attempt === 0 ? 'connecting' : 'reconnecting');
     const socket = new this.options.WebSocket(this.options.url);
     this.socket = socket;
+    this.isIntroduced = false;
     socket.addEventListener('open', () => {
       if (this.socket !== socket) return;
       this.setStatus('authenticating');
@@ -321,8 +347,10 @@ export class TableConnection {
         token: this.options.token,
         table_id: this.options.tableId,
         ...(this.lastFeedSeqValue === null ? {} : { feed_after: this.lastFeedSeqValue }),
+        ...(this.tracksInput ? { report: this.openingReport() } : {}),
       };
       socket.send(JSON.stringify(auth));
+      this.isIntroduced = true;
       this.awaitingAnswer = true;
       this.startHeartbeat();
     });
@@ -366,7 +394,6 @@ export class TableConnection {
   }
 
   private handleMessage(message: ServerMessage): void {
-    const opens = message.type === 'snapshot' && this.status !== 'open';
     if (message.type === 'snapshot' || message.type === 'table')
       this.options.client?.noteTable?.(message.table);
     if ((message.type === 'snapshot' || message.type === 'game') && message.game !== null)
@@ -389,12 +416,10 @@ export class TableConnection {
       if (this.lastFeedSeqValue !== null && message.entry.seq <= this.lastFeedSeqValue) return;
       this.lastFeedSeqValue = message.entry.seq;
     }
-    if (opens) {
-      // The old connection can have lost what the page sent last.
-      this.inputUnsent = true;
-      this.report();
+    if (message.type === 'idle_check') {
+      this.lastCheck = message.id;
+      this.sendHeartbeat(message.id);
     }
-    if (message.type === 'idle_check') this.sendHeartbeat(message.id);
     for (const handler of this.handlers.get(message.type) ?? []) handler(message);
     for (const handler of this.anyHandlers) handler(message);
   }
@@ -403,27 +428,47 @@ export class TableConnection {
     if (this.socket !== null && this.status === 'open') this.socket.send(JSON.stringify(message));
   }
 
+  /** Sends a heartbeat. An input can come before the snapshot, so it needs no open connection, only an opening request. */
   private sendHeartbeat(check?: string): void {
-    if (this.status !== 'open') return;
+    if (this.socket === null || !this.isIntroduced) return;
     this.awaitingAnswer = true;
     this.inputSent = false;
-    this.send({
+    const heartbeat: ClientMessage = {
       type: 'heartbeat',
       page: this.options.pageId,
-      ...(this.tracksInput ? { idle_ms: this.idleMs() } : {}),
-      ...(this.absence !== null && this.absenceEnded ? { ends_absence: this.absence } : {}),
+      ...(this.tracksInput ? this.unsentInput() : {}),
+      ...this.endedAbsence(),
       ...(check === undefined ? {} : { check }),
-    });
-    this.inputUnsent = false;
+    };
+    this.socket.send(JSON.stringify(heartbeat));
   }
 
-  /** How long ago the person last did something, or `null` when that is no news to the server or nobody can tell. */
-  private idleMs(): number | null {
-    if (this.lastInputAt === null || !this.inputUnsent) return null;
-    const idle = Date.now() - this.lastInputAt;
+  /** What the opening request says: all that the page knows, because the last connection can have lost any of it. */
+  private openingReport(): PageReport {
+    this.inputUnsent = true;
+    this.inputSent = false;
+    return {
+      page: this.options.pageId,
+      ...this.unsentInput(),
+      ...this.endedAbsence(),
+      ...(this.lastCheck === null ? {} : { check: this.lastCheck }),
+    };
+  }
+
+  private endedAbsence(): { ends_absence?: string } {
+    return this.absence !== null && this.absenceEnded ? { ends_absence: this.absence } : {};
+  }
+
+  /** The last input and how long ago it was, or `null` when that is no news to the server or nobody can tell. */
+  private unsentInput(): Pick<PageReport, 'idle_ms' | 'input'> {
+    const input = this.inputUnsent ? this.lastInput : null;
+    this.inputUnsent = false;
+    if (input === null) return { idle_ms: null };
+    const idle = Date.now() - input.at;
+    if (idle >= 0) return { idle_ms: idle, input: input.id };
     // Someone set the computer's clock back since. The server keeps what it knew before.
-    if (idle < 0) this.lastInputAt = null;
-    return idle < 0 ? null : idle;
+    this.lastInput = null;
+    return { idle_ms: null };
   }
 
   private startHeartbeat(): void {

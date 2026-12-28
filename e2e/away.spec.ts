@@ -290,23 +290,23 @@ test("an idle player's second tab in the background and a reload leave the order
 
   // Everything that the second tab says takes 3.5 seconds.
   const second = await ben.page.context().newPage();
-  let heartbeats = 0;
+  let reports = 0;
   await second.routeWebSocket(/\/ws$/, (socket) => {
     const upstream = socket.connectToServer();
     socket.onMessage((message) => {
       setTimeout(() => {
         upstream.send(message);
-        if (String(message).includes('"heartbeat"')) heartbeats += 1;
+        if (String(message).includes('"idle_ms"')) reports += 1;
       }, 3500);
     });
   });
   await openGame(second, tableId);
   await ben.page.bringToFront();
-  await expect.poll(() => heartbeats, { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => reports, { timeout: 15_000 }).toBe(1);
   await stillAnas();
   // Ben's tabs share one clock.
   await server.pass(25 * SECOND, people, [ana, cy]);
-  await expect.poll(() => heartbeats, { timeout: 15_000 }).toBeGreaterThan(1);
+  await expect.poll(() => reports, { timeout: 15_000 }).toBeGreaterThan(1);
   await stillAnas();
   await expect(end(second, bens)).toHaveCount(0);
 
@@ -404,6 +404,97 @@ for (const width of [1440, 390])
     await expect(end(ben.page, bens)).toBeEnabled();
     expect(await revision()).toBe(before);
   });
+
+/** Puts the test between a page and the server. Frames of the page for which `goes` is false wait for `send`. */
+async function holdFrames(page: Page, goes: (frame: string) => boolean) {
+  const held: (() => void)[] = [];
+  let cut = async () => {};
+  await page.routeWebSocket(/\/ws$/, (socket) => {
+    const upstream = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (goes(String(message))) upstream.send(message);
+      else held.push(() => upstream.send(message));
+    });
+    cut = async () => {
+      held.length = 0;
+      await upstream.close();
+      await socket.close();
+    };
+  });
+  return {
+    held,
+    send: () => {
+      for (const send of held.splice(0)) send();
+    },
+    /** Drops the connection and the frames that wait. */
+    cut: () => cut(),
+  };
+}
+
+test('a player whose connection lost their last key keeps their turn when the page connects again before the check ends', async ({
+  crew,
+}) => {
+  test.slow();
+  const { ana, ben, cy, people, tableId, bens, revision } = await gridBattleOnBensTurn(crew);
+  const before = await revision();
+  let isSlow = false;
+  const wire = await holdFrames(ben.page, (frame) => !isSlow || frame.includes('"auth"'));
+  await ben.page.reload();
+  await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+  const second = await ben.page.context().newPage();
+  await openGame(second, tableId);
+  await ben.page.bringToFront();
+  await server.pass(50 * SECOND, people, [ana, cy]);
+
+  isSlow = true;
+  await ben.page.keyboard.press('Shift');
+  expect(wire.held.length).toBeGreaterThan(0);
+  // The server asks both pages. The answer of the page with the key waits behind the key, and both are lost.
+  await server.pass(15 * SECOND, people, [ana, cy]);
+  await wire.cut();
+  await expect(end(ben.page, bens)).toHaveCount(0);
+  await server.pass(10 * SECOND, people, [ana, cy]);
+  await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+  // The check's 30 seconds end while everything after the opening request waits.
+  await server.pass(20 * SECOND, people, [ana, cy]);
+  await expect(button(ana.page, /^(Give orders|Take over)$/)).toHaveCount(0);
+  await expect(story(ana).getByText(/^Ben is (away|back)/)).toHaveCount(0);
+  isSlow = false;
+  wire.send();
+  await expect(end(ben.page, bens)).toBeEnabled();
+  expect(await revision()).toBe(before);
+});
+
+test('a slow page that loads again and repeats an old key gives its player no second check', async ({
+  crew,
+}) => {
+  test.slow();
+  const { ana, ben, cy, people, tableId, bens } = await gridBattleOnBensTurn(crew);
+  let isSlow = false;
+  const wire = await holdFrames(ben.page, () => !isSlow);
+  await ben.page.reload();
+  await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+  await ben.page.keyboard.press('Shift');
+  // One page is quiet, and the browser freezes the other.
+  await openGame(await ben.page.context().newPage(), tableId);
+  const frozen = await ben.page.context().newPage();
+  let isFrozen = false;
+  await holdFrames(frozen, () => !isFrozen);
+  await openGame(frozen, tableId);
+  await ben.page.bringToFront();
+  await server.pass(50 * SECOND, people, [ana, cy]);
+  isFrozen = isSlow = true;
+  await ben.page.reload();
+  await expect.poll(() => wire.held.length).toBe(1);
+  // The check begins, and then the server reads how long ago the key was when the page loaded.
+  await server.pass(30 * SECOND, people, [ana, cy]);
+  await expect(button(ana.page, 'Give orders')).toHaveCount(0);
+  isSlow = false;
+  wire.send();
+  await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+  await server.pass(20 * SECOND, people, [ana, cy]);
+  await expect(button(ana.page, 'Give orders')).toBeVisible();
+});
 
 test('a player with two pages open is away a minute after their last input on either, and not before', async ({
   crew,

@@ -16,6 +16,7 @@ const SECOND = 1000;
 export class HandClock implements Clock {
   private time = Date.now();
   private readonly works = new Set<{ ms: number; next: number; work: () => void }>();
+  private readonly timers = new Set<{ at: number; work: () => void }>();
 
   now = (): number => this.time;
 
@@ -25,13 +26,33 @@ export class HandClock implements Clock {
     return () => this.works.delete(entry);
   };
 
+  after = (ms: number, work: () => void): (() => void) => {
+    const timer = { at: this.time + ms, work };
+    this.timers.add(timer);
+    return () => this.timers.delete(timer);
+  };
+
+  /** When the next timer runs. */
+  get nextTimer(): number {
+    return Math.min(...[...this.timers].map(({ at }) => at));
+  }
+
+  /** Runs the timers that are due. */
+  runTimers(): void {
+    for (const timer of this.timers) {
+      if (timer.at > this.time || !this.timers.delete(timer)) continue;
+      timer.work();
+    }
+  }
+
   /** Moves the time without running the repeated work. */
   move(ms: number): void {
     this.time += ms;
   }
 
-  /** Runs the repeated work that is due, once each. */
+  /** Runs the timers and the repeated work that are due, once each. */
   run(): void {
+    this.runTimers();
     for (const entry of this.works) {
       if (entry.next > this.time) continue;
       entry.next = this.time + entry.ms;

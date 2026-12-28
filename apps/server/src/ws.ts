@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { RawData, WebSocket } from 'ws';
-import type { ServerMessage, ServerMessageOf, User } from '@bxvtt/shared/protocol';
+import type { AuthMessage, ServerMessage, ServerMessageOf, User } from '@bxvtt/shared/protocol';
 import { ClientMessage, LIMITS, WS_CLOSE_CODES, WS_PATH } from '@bxvtt/shared/protocol';
 import { actingTooFast } from './activities';
 import { levelAnnotations } from './annotations';
@@ -195,7 +195,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
       more: Omit<ServerMessageOf<'error'>, 'type' | 'code' | 'detail'> = {},
     ) => send({ type: 'error', code, detail, ...more });
 
-    const authenticate = async (token: string, tableId: string, feedAfter: number | undefined) => {
+    const authenticate = async ({ token, table_id: tableId, feed_after: feedAfter, report }: AuthMessage) => {
       let signedIn: ReturnType<typeof ctx.auth.authenticate>;
       try {
         signedIn = ctx.auth.authenticate(token, request.clientIp);
@@ -240,10 +240,13 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
       }
       user = found;
       signInId = signedIn.signInId;
-      // Before the hub tells the others, so they hear that the person is back.
-      ctx.away.connected(tableId, found.id, socket);
+      // Before the hub tells the others, so they hear that the person is back, and before the server decides anything about
+      // the person, so what the last connection lost still counts.
+      ctx.away.connected(tableId, found.id, socket, report);
       const added = ctx.hub.add(socket, tableId, found.id, signedIn.signInId);
       connection = added;
+      // The report can end an absence while the person has another page open. A check asks the new page.
+      ctx.away.update(tableId);
       // Signing this browser out closes the connection, as if the token were wrong.
       forgetConnection = ctx.signIns.connected(signedIn.signInId, (endedBy) => {
         if (endedBy === 'signed_out' || endedBy === 'limit') {
@@ -323,7 +326,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
         }
         clearTimeout(authTimer);
         settle();
-        void authenticate(message.token, message.table_id, message.feed_after);
+        void authenticate(message);
         return;
       }
       const current = connection;
@@ -336,15 +339,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           return;
         case 'heartbeat':
           if (signInId !== null) ctx.signIns.used(signInId);
-          ctx.away.reported(
-            current.tableId,
-            current.userId,
-            socket,
-            message.idle_ms,
-            message.ends_absence,
-            message.page,
-            message.check,
-          );
+          ctx.away.reported(current.tableId, current.userId, socket, message);
           send({ type: 'heartbeat', server_time: now() });
           return;
         case 'resync': {
