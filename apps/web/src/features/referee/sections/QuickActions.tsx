@@ -2,6 +2,7 @@
  * Quick actions: the referee commands a referee reaches for during play, each as a small form with pickers.
  * Where a purpose-built form adds nothing, the action reuses the schema-driven `CommandForm`.
  */
+import { HexField, hexError, TownField } from '../wilderness/Placement';
 import { directionLabel, formatFeet, type TimeUnitName } from '@bxvtt/shared/text';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useLegalCommands, useParty, usePlayerView, useRefereePerson, type GameCommand } from '@/app';
@@ -249,10 +250,15 @@ function DistanceField({
   /** What the form spawns, in the plural: `monsters` or `adventurers`. */
   what: 'monsters' | 'adventurers';
 }) {
+  const outdoors = usePlayerView()?.location.kind === 'wilderness';
   return (
     <Field
       label="Distance in feet"
-      hint={`The ${what} start closer when the room or the party's line of sight is shorter.`}
+      hint={
+        outdoors
+          ? undefined
+          : `The ${what} start closer when the room or the party's line of sight is shorter.`
+      }
       error={error}
     >
       <div className={styles.rowActions}>
@@ -282,15 +288,18 @@ export function SpawnMonstersForm({
   data,
   initialMonster = null,
   initialCount = 1,
+  initialDice,
 }: {
   data: RefereeData;
   initialMonster?: string | null;
   initialCount?: number;
+  initialDice?: string;
 }) {
+  const outdoors = data.place?.kind === 'wilderness';
   const [monster, setMonster] = useState<string | null>(initialMonster);
-  const [mode, setMode] = useState<'fixed' | 'dice'>('fixed');
+  const [mode, setMode] = useState<'fixed' | 'dice'>(initialDice ? 'dice' : 'fixed');
   const [fixed, setFixed] = useState<number | null>(initialCount);
-  const [dice, setDice] = useState('1d6');
+  const [dice, setDice] = useState(initialDice ?? '1d6');
   const [distance, setDistance] = useState<number | null>(30);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const full = useFullMonsters();
@@ -305,6 +314,7 @@ export function SpawnMonstersForm({
   const chooseMonster = (id: string | null) => {
     setMonster(id);
     forget();
+    if (outdoors) return;
     const appearing = dungeonNumberAppearing(full?.find((m) => m.id === id));
     if (appearing && /d/i.test(appearing)) {
       setMode('dice');
@@ -313,7 +323,7 @@ export function SpawnMonstersForm({
   };
   const submit = () => {
     const next: Record<string, string> = {};
-    if (!monster) next.monster = 'Choose a monster.';
+    if (!monster) next.monster = outdoors ? 'No monster chosen.' : 'Choose a monster.';
     if (mode === 'fixed' && (fixed === null || fixed < 1)) next.count = 'Enter 1 or more.';
     if (mode === 'dice' && dice.trim() === '') next.count = EMPTY_COUNT;
     if (distance === null || distance < 0) next.distance = 'Enter 0 or more.';
@@ -365,9 +375,9 @@ export function SpawnMonstersForm({
           disabledReason={reason}
           onClick={submit}
         >
-          Spawn
+          {outdoors ? 'Add monsters' : 'Spawn'}
         </Button>
-        {available && (
+        {available && !outdoors && (
           <span className={styles.secondary}>Joins the active encounter, or starts a new one.</span>
         )}
       </div>
@@ -479,7 +489,9 @@ function pickedPlace(
 
 /** Moves the party to town, to an area of the key, or to a cell picked on the map. */
 function PlacePartyForm({ data }: { data: RefereeData }) {
-  const [where, setWhere] = useState<'area' | 'cell' | 'town'>('area');
+  const [where, setWhere] = useState<'area' | 'cell' | 'town' | 'hex'>('area');
+  const [hex, setHex] = useState('');
+  const [town, setTown] = useState('');
   const [area, setArea] = useState<string | null>(null);
   const [cell, setCell] = useState<{ dungeon_id: string; level_number: number; x: number; y: number } | null>(
     null,
@@ -513,10 +525,16 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
   }
   const submit = async () => {
     setPlaced(null);
+    if (where === 'hex') {
+      const problem = hexError(hex);
+      if (problem) return setError(problem);
+      await run({ command_type: 'place_party', location: { kind: 'wilderness' }, hex });
+      return;
+    }
     if (where === 'town') {
       const ok = await run({
         command_type: 'place_party',
-        location: { kind: 'town' },
+        location: { kind: 'town', ...(town ? { town_id: town } : {}) },
         ...(canEnd && ends ? { ends_expedition: true } : {}),
       });
       if (ok) setEnds(false);
@@ -562,6 +580,7 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
         value={where}
         onValueChange={(next) => {
           setWhere(next as typeof where);
+          setError(null);
           setEnds(false);
           setPlaced(null);
           clear();
@@ -570,6 +589,7 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
           { value: 'area', label: 'Area' },
           { value: 'cell', label: 'Cell' },
           { value: 'town', label: 'Town' },
+          ...(data.adventure?.setting ? [{ value: 'hex', label: 'Hex' }] : []),
         ]}
       />
       {where === 'area' && (
@@ -601,10 +621,22 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
           {error && !cell && <p className={styles.secondaryLine}>{error}</p>}
         </div>
       )}
+      {where === 'hex' && (
+        <HexField
+          value={hex}
+          error={error ?? undefined}
+          onChange={(at) => {
+            setError(null);
+            clear();
+            setHex(at);
+          }}
+        />
+      )}
+      {where === 'town' && <TownField adventure={data.adventure} value={town} onChange={setTown} />}
       {where === 'town' && canEnd && (
         <Checkbox label="End the expedition" checked={ends} onCheckedChange={setEnds} />
       )}
-      {where !== 'town' && (
+      {(where === 'area' || where === 'cell') && (
         <Field label="Facing">
           <Select
             options={FACINGS.map((f) => ({ value: f, label: directionLabel(f) }))}
@@ -625,7 +657,7 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
           Place party
         </Button>
       </div>
-      {where !== 'town' && (
+      {(where === 'area' || where === 'cell') && (
         <p className={styles.secondaryLine}>
           The room's triggers fire and its quests start, finish, or fail as if the party walked in. Its
           monsters and trap wait until the party moves inside the room.
@@ -822,7 +854,7 @@ export function QuickActions({ data }: { data: RefereeData }) {
         },
         {
           value: 'spawn',
-          label: 'Spawn monsters',
+          label: data.place?.kind === 'wilderness' ? 'Add monsters' : 'Spawn monsters',
           icon: 'skull',
           commands: ['spawn_monsters'],
           render: () => <SpawnMonstersForm data={data} />,
@@ -974,6 +1006,9 @@ export function QuickActions({ data }: { data: RefereeData }) {
 
   return (
     <div className={styles.section}>
+      {inEncounter && data.place?.kind === 'wilderness' && data.state?.ruleset.combat_mode === 'tactical' && (
+        <Battlefield data={data} available={legalSet.has('set_battlefield')} />
+      )}
       {!inEncounter && people}
       {groups.map((group, index) => (
         <Fragment key={group.title}>
@@ -1023,5 +1058,39 @@ export function QuickActions({ data }: { data: RefereeData }) {
         </Fragment>
       ))}
     </div>
+  );
+}
+
+function Battlefield({ data, available }: { data: RefereeData; available: boolean }) {
+  const stored = data.state?.encounter?.supplied_field;
+  const [open, setOpen] = useState(false);
+  const { reason } = useCommandReason('set_battlefield');
+  return (
+    <section aria-label="Battlefield" className={styles.form}>
+      <div className={styles.rowHead}>
+        <SectionLabel level={3}>Battlefield</SectionLabel>
+        <span>
+          {stored ? `${stored.battlefield.width} by ${stored.battlefield.height} squares` : 'Open ground'}
+        </span>
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-label="Set the battlefield"
+          aria-expanded={open}
+          disabled={!available}
+          disabledReason={reason}
+          onClick={() => setOpen(!open)}
+        >
+          Set
+        </Button>
+      </div>
+      {open && (
+        <CommandForm
+          commandType="set_battlefield"
+          initial={stored ?? undefined}
+          onAccepted={() => setOpen(false)}
+        />
+      )}
+    </section>
   );
 }

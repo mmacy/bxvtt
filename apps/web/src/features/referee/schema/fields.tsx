@@ -24,6 +24,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { HexField, TownField } from '../wilderness/Placement';
 import { useMagicItemCatalog, useMyCharacters, useStoredCharacter } from '@/app';
 import {
   Button,
@@ -107,7 +108,21 @@ function str(value: unknown): string | null {
 }
 
 /** Label and help for a field, with the tables the text layer keeps for nested fields. */
-function textFor(commandType: string, parentName: string | null, name: string): FieldText {
+const FIELD_HINTS: Record<string, string> = {
+  width: 'Squares from west to east',
+  height: 'Squares from north to south',
+  origin: 'Column and row',
+  blocked: 'Nobody can enter or see through these squares.',
+  walls: 'Walls block movement and sight.',
+  exits: 'Only these edges lead out.',
+  party_anchor: 'The party forms up around this square.',
+  monster_anchor: 'The monsters gather around this square.',
+};
+
+function textFor(env: FormEnv, parentName: string | null, name: string): FieldText {
+  const { commandType } = env;
+  if (commandType === 'set_battlefield' && env.data.place?.kind === 'wilderness' && FIELD_HINTS[name])
+    return { ...commandFieldText(commandType, name, parentName), help: FIELD_HINTS[name] };
   if (parentName === '__abilities') return { label: abilityLabel(name), help: '' };
   if (parentName?.startsWith('__tuple:')) return { label: parentName.slice('__tuple:'.length), help: '' };
   if (parentName === 'coins' && COIN_FIELD_TEXT[name]) return COIN_FIELD_TEXT[name];
@@ -221,7 +236,7 @@ function Labelled({
   hint?: string;
 }) {
   const env = useEnv();
-  const text = textFor(env.commandType, props.parentName, props.field.name);
+  const text = textFor(env, props.parentName, props.field.name);
   const refusal = env.refused?.[props.path];
   const error = refusal ?? (env.showErrors ? env.errors[props.path] : undefined);
   return (
@@ -565,7 +580,7 @@ function EnumSelect({
 
 function BooleanEditor(props: FieldEditorProps) {
   const env = useEnv();
-  const text = textFor(env.commandType, props.parentName, props.field.name);
+  const text = textFor(env, props.parentName, props.field.name);
   return (
     <Switch
       label={text.label}
@@ -580,7 +595,7 @@ function NullableEditor(props: FieldEditorProps & { node: Extract<FieldNode, { k
   const env = useEnv();
   const { node, value, onChange } = props;
   const inner = node.inner;
-  const text = textFor(env.commandType, props.parentName, props.field.name);
+  const text = textFor(env, props.parentName, props.field.name);
   const invalid = env.showErrors && env.errors[props.path] !== undefined;
   // A yes-or-no that may stay unset reads as three choices: leave it, yes, or no.
   if (inner.kind === 'boolean') {
@@ -649,7 +664,7 @@ function Group({
   help?: string;
 }) {
   const env = useEnv();
-  const catalog = textFor(env.commandType, props.parentName, props.field.name);
+  const catalog = textFor(env, props.parentName, props.field.name);
   const text = help === undefined ? catalog : { ...catalog, help };
   const error = env.showErrors ? env.errors[props.path] : undefined;
   return (
@@ -673,7 +688,7 @@ function Group({
 /** An optional nested value starts folded behind an "add" button, so a long form stays short. */
 function AddOptional({ props, node }: { props: FieldEditorProps; node: FieldNode }) {
   const env = useEnv();
-  const text = textFor(env.commandType, props.parentName, props.field.name);
+  const text = textFor(env, props.parentName, props.field.name);
   return (
     <div className={styles.addOptional}>
       <Button
@@ -692,7 +707,7 @@ function AddOptional({ props, node }: { props: FieldEditorProps; node: FieldNode
 
 function RemoveOptional({ props }: { props: FieldEditorProps }) {
   const env = useEnv();
-  const text = textFor(env.commandType, props.parentName, props.field.name);
+  const text = textFor(env, props.parentName, props.field.name);
   if (props.field.required) return null;
   return (
     <IconButton
@@ -754,7 +769,7 @@ function MapEditor(props: FieldEditorProps & { node: Extract<FieldNode, { kind: 
 function ArrayEditor(props: FieldEditorProps & { node: Extract<FieldNode, { kind: 'array' }> }) {
   const { node, value } = props;
   const env = useEnv();
-  const text = textFor(env.commandType, props.parentName, props.field.name);
+  const text = textFor(env, props.parentName, props.field.name);
   const items = Array.isArray(value) ? value : [];
   if (!props.field.required && value === undefined) return <AddOptional props={props} node={node} />;
   const singular = text.label.replace(/s$/, '').toLowerCase();
@@ -876,7 +891,7 @@ function variantLabel(node: FieldNode): string {
 function UnionEditor(props: FieldEditorProps & { node: Extract<FieldNode, { kind: 'union' }> }) {
   const { node, value, onChange, below, ...inherited } = props;
   const env = useEnv();
-  const text = textFor(env.commandType, props.parentName, props.field.name);
+  const text = textFor(env, props.parentName, props.field.name);
   const index = unionVariantIndex(node, value);
   const variant = node.variants[index] ?? node.variants[0];
   const labels = node.variants.map(variantLabel);
@@ -1040,7 +1055,7 @@ function TakeCoinsEditor(props: FieldEditorProps) {
 function LocationEditor(props: FieldEditorProps) {
   const env = useEnv();
   const values = isRecord(props.value) ? props.value : { kind: 'town' };
-  const kind = values.kind === 'dungeon' ? 'dungeon' : 'town';
+  const kind = values.kind === 'dungeon' || values.kind === 'wilderness' ? values.kind : 'town';
   const adventure = env.data.adventure;
   const position = Array.isArray(values.position) ? values.position : [];
   const set = (patch: Values) => props.onChange({ ...values, ...patch });
@@ -1052,27 +1067,49 @@ function LocationEditor(props: FieldEditorProps) {
         aria-label="Place"
         value={kind}
         onValueChange={(next) =>
-          props.onChange(
-            next === 'town'
-              ? { kind: 'town' }
-              : {
-                  kind: 'dungeon',
-                  dungeon_id: adventure?.dungeons[0]?.id,
-                  level_number: 1,
-                  position: [undefined, undefined],
-                  facing: 'north',
-                },
-          )
+          props.onParentChange({
+            hex: undefined,
+            ends_expedition: undefined,
+            location:
+              next !== 'dungeon'
+                ? { kind: next }
+                : {
+                    kind: 'dungeon',
+                    dungeon_id: adventure?.dungeons[0]?.id,
+                    level_number: 1,
+                    position: [undefined, undefined],
+                    facing: 'north',
+                  },
+          })
         }
         options={[
           {
             value: 'town',
-            label: env.data.ctx.townName ? `Town: ${env.data.ctx.townName}` : 'Town',
+            label: adventure?.setting
+              ? 'Town'
+              : env.data.ctx.townName
+                ? `Town: ${env.data.ctx.townName}`
+                : 'Town',
             icon: 'town',
           },
           { value: 'dungeon', label: 'Dungeon cell', icon: 'map' },
+          ...(adventure?.setting ? [{ value: 'wilderness', label: 'Hex' }] : []),
         ]}
       />
+      {kind === 'town' && (
+        <TownField
+          adventure={adventure}
+          value={str(values.town_id) ?? ''}
+          onChange={(town_id) => set({ town_id })}
+        />
+      )}
+      {kind === 'wilderness' && (
+        <HexField
+          value={str(props.parent.hex) ?? ''}
+          error={env.showErrors ? env.errors.hex : undefined}
+          onChange={(hex) => props.onParentChange({ hex })}
+        />
+      )}
       {kind === 'dungeon' && (
         <div className={styles.fields}>
           <div className={styles.pickRow}>

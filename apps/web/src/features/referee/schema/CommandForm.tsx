@@ -3,6 +3,7 @@
  * reuse it wherever a purpose-built form would add nothing, and the command console renders it for every
  * command bxapi offers, including commands added after this client was written.
  */
+import { hexError } from '../wilderness/Placement';
 import { commandInfo } from '@bxvtt/shared/text';
 import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useCommandSchema, useParty } from '@/app';
@@ -84,6 +85,13 @@ function eitherOrErrors(
   fields: readonly FieldSpec[],
   values: Record<string, FormValue>,
 ): FormErrors {
+  if (
+    commandType === 'place_party' &&
+    (values.location as { kind?: string } | undefined)?.kind === 'wilderness'
+  ) {
+    const error = hexError(values.hex);
+    return error ? { hex: error } : {};
+  }
   if (commandType !== 'remove_coins' || values.coins !== undefined || values.value_cp !== undefined)
     return {};
   return { value_cp: rangeSentence(integerLimits(fields.find((field) => field.name === 'value_cp'))) };
@@ -189,8 +197,12 @@ export function SchemaForm({
     const set = new Set<string>([...(hide ?? []), ...Object.keys(fixed ?? {})]);
     // `source` is a note about who issued the command, which the referee's forms don't ask for.
     if (!showSource) set.add('source');
+    if (commandType === 'place_party') {
+      set.add('hex');
+      if ((values.location as { kind?: string } | undefined)?.kind !== 'town') set.add('ends_expedition');
+    }
     return set;
-  }, [hide, fixed, showSource]);
+  }, [hide, fixed, showSource, commandType, values.location]);
 
   // What bxapi says is wrong with the dice shows on their field. The outcome says it for a field the form doesn't show.
   const diceErrors = outcome?.status === 'error' ? outcome.diceErrors : undefined;
