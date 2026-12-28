@@ -271,6 +271,14 @@ describe('a full party', () => {
     expect(partyFullReason({ ...full('referee').game, max_party_size: null })).toBeNull();
   });
 
+  it('counts a companion who joins when the encounter ends, except for their own join', () => {
+    const ruth = full('referee', 1);
+    if (ruth.game.referee === null) throw new Error('No referee view.');
+    ruth.game.referee.held_commands = [{ command_type: 'join_party', character_ref: 'clerk' } as never];
+    expect(partyFullReason(ruth.game)).toBe('The party is full.');
+    expect(partyFullReason(ruth.game, 'clerk')).toBeNull();
+  });
+
   it('stops a referee from adding a member, after the reasons that come first', () => {
     const ruth = full('referee');
     for (const type of ['add_member', 'join_party', 'rejoin'])

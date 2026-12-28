@@ -7,7 +7,7 @@ import {
   type Problem,
   type User,
 } from '@bxvtt/shared/protocol';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -228,6 +228,18 @@ describe('the size and the credit', () => {
     renderAt(PAGE);
     expect(await screen.findByText('A small adventure')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'About' })).toBeNull();
+  });
+
+  it('say when an added adventure is won only at home, and nothing when it is won on the spot', async () => {
+    const line = /ends the game only when the party is home/;
+    api.getPlayableAdventure.mockResolvedValue({ ...reeds, source: 'added', wins_on_return: true });
+    renderAt(PAGE);
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    cleanup();
+    api.getPlayableAdventure.mockResolvedValue({ ...reeds, source: 'added' });
+    renderAt(PAGE);
+    expect(await screen.findByText('A small adventure')).toBeInTheDocument();
+    expect(screen.queryByText(line)).toBeNull();
   });
 
   it('are on the card too', async () => {
