@@ -12,18 +12,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+**Back up both databases together before you update.** From 0.30.0, bxvtt still uses layout 28 and bxapi 0.28.0 still uses layout 6. Neither file needs conversion. [Going on](hosting/campaigns.md#what-going-on-costs-the-host) can take room for an extra save and session while the party leaves.
+
 ### Added
 
-- **Campaigns with a referee (switched off).** The referee can take the party on to another adventure, show adventures to the players and assign seats in the lobby. **Return to lobby** saves the visit and brings back the roster. **New party** ends the campaign and keeps the saves. The story marks where each visit begins.
-- **Later adventures (switched off).** With the campaign screens on, you can leave an adventure and choose the next one later. Everyone present can vote to resume an adventure, carry on with characters who waited in town or undo a visit the game can't load or close. A save from an earlier visit starts a separate game.
-- **Going on with the party (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`).** The campaign screens stay switched off. With them on, a table with no referee can choose another adventure after a win or during play. Everyone present sees what the party gives up and decides whether to go on. The party can read the journal of its previous adventure.
+- **[Go on with this party](playing/going-on.md) (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`).** Choose **Go on** after a win or **Leave adventure** in the **Game menu** during play. Everyone present sees what the party gives up and decides together. You can suggest an adventure you added. Your friends see who added it.
+- **[Between adventures](playing/going-on.md#choose-later) (`@bxvtt/web`, `@bxvtt/server`).** After the first change, choose **Adventures** to read an earlier journal, resume an adventure or leave and choose later. On a shared map the party can continue on the same hex. Home and invitations show where the party is.
+- **[Carry on](playing/going-on.md#carry-on-after-a-fall) (`@bxvtt/web`, `@bxvtt/server`).** If the party falls, characters who waited in town can take over. Choose who goes on and check who leaves for good. **Start again** gathers a new party for the adventure where you fell.
+- **[Saves](playing/going-on.md#which-saves-bring-the-party-back) (`@bxvtt/web`, `@bxvtt/server`).** Restore a save from this visit. With no referee, **New game** opens an earlier save in a separate game. If a visit won't load or close, the group can agree to **Undo visit**.
+- **[Referee's lobby](refereeing/between-adventures.md) (`@bxvtt/web`, `@bxvtt/server`).** Show adventures to players, assign characters and change rules between adventures. **Return to lobby** saves an open visit and brings back the roster. **New party** gives up the party's progress across adventures and leaves its saves.
+- **[Campaigns and visits](reference/http-and-websocket.md#campaigns-and-visits) (`@bxvtt/server`, `@bxvtt/shared`).** Table details and snapshots include `campaign`. The server sends each member a `campaign` frame when their choices change. Between adventures, `phase` is `between` and `card.adventure_id` is `null` for a game with no referee.
 
 ### Fixed
 
-- **Fleeing through a door (`@bxvtt/shared`).** The story reports when the door closes without saying the party crossed it. The players' guide explains how pursuers can catch the party before the spike goes in.
-- **Adventure rumours (`@bxvtt/web`).** Friends can read **Why go** on the invitation. During play with no referee, **Game menu** includes **Adventure page** for adventures you can open from Home.
+- **Fleeing through a door (`@bxvtt/shared`).** The story reports when the door closes. Pursuers can catch the party before anyone drives in the spike.
+- **Adventure rumours (`@bxvtt/web`).** Friends can read **Why go** on the invitation. During play with no referee, **Game menu** includes **Adventure page** for adventures you can open from **Home**.
 - **Hex map (`@bxvtt/web`).** When you open a hex on a phone, the terrain appears once. Select its name to read the rules.
-- **Tactical board test (`@bxvtt/web`).** The test moves a goblin into view instantly and checks that the button at the edge of the board disappears. It no longer depends on two clocks that can disagree in CI.
+- **Tactical board test (`@bxvtt/web`).** The test moves a goblin into view immediately and checks that the button at the edge of the board disappears. It no longer depends on two clocks agreeing in CI.
 
 ## [0.30.0] - 2026-12-28
 

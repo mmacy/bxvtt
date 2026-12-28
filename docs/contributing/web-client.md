@@ -13,7 +13,7 @@ The browser uses `@bxvtt/shared/text` for the story and the reasons an order fai
 - **`src/map` (`@/map`):** Standalone HTML canvas dungeon renderer, minimap, themes, and keyboard cursor.
 - **`src/hexmap` (`@/hexmap`)** draws the [wilderness map](../architecture.md#web-client-layout) and handles its cursor, controls and layers.
 - **`src/app` (`@/app`):** Router, `BxvttClient` + `TableConnection` wiring, Zustand table stores, permission helpers, command queue, and shortcut/palette registries.
-- **`src/features` (`@/features/*`):** Screen modules (`home`, `games`, `adventures`, `party`, `friends`, `saves`, `lobby`, `table`, `wizard`, `sheet`, `town`, `explore`, `travel`, `rest`, `combat`, `feed`, `journal`, `compendium`, and `referee`).
+- **`src/features` (`@/features/*`):** Screen modules (`home`, `games`, `adventures`, `campaign`, `party`, `friends`, `saves`, `lobby`, `table`, `wizard`, `sheet`, `town`, `explore`, `travel`, `rest`, `combat`, `feed`, `journal`, `compendium`, and `referee`).
 
 ## Design system and UI kit (`apps/web/src/ui`)
 

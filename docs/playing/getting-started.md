@@ -99,7 +99,9 @@ Each character you create joins the **Party** list when the wizard closes. If ad
 
 ## Wait in the lobby
 
-Before play starts, everyone gathers in the lobby. The screenshot shows the referee's view. A player sees **Party**, **Table settings**, and **People at the table**, and has no start or invite panels and no **Change settings** button.
+If the party has already played an adventure, you may join [between adventures](../refereeing/between-adventures.md). Select a name under **Party** to read the sheet. **Adventures** lists the titles the referee shows and those the party has played. The referee can assign you a character here. You can [offer a new character](table-and-town.md#bring-in-or-retire-a-character) during play.
+
+When you gather a new party, everyone starts in the lobby. The screenshot shows the referee's view. A player sees **Party**, **Table settings**, and **People at the table**, and has no start or invite panels and no **Change settings** button.
 
 ![The table lobby as the referee sees it, with four party members in marching order, the Table settings panel under them, which lists Running the table, Creating characters, and Rules of play, including Battles, Turns on the grid, Back-stab in melee, and Retainers and companions, the Map badge beside The Toll at Crookback Bridge, and the start game, people, and invite panels beside them](../images/lobby.webp)
 

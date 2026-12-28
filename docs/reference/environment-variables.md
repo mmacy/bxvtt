@@ -18,7 +18,7 @@ Relative filesystem paths configured through environment variables resolve again
 | `BXVTT_DATA_DIR` | `.data` | Directory storing `bxvtt.db` (created with mode `0700`). |
 | `BXAPI_URL` | `http://127.0.0.1:8640` | Base URL of `bxapi` (`npm run dev` sets `http://127.0.0.1:8651` when unset). |
 | `BXAPI_KEY` | unset | `bxapi` bearer API key with the `referee` role. Leave unset when `bxapi` runs with `BXAPI_ALLOW_ANONYMOUS=true`. |
-| `BXVTT_HOST_KEY` | unset | Secret required to create a table or start a game with no referee (`POST /api/tables`), to start a finished game again, to add or roll an adventure of one's own, and to check or add an adventure file at a table (`npm run share` generates a 24-character base64url key when unset). |
+| `BXVTT_HOST_KEY` | unset | Secret required to create a table or start a game with no referee (`POST /api/tables`), to start a finished game again, to start a separate game from a save, to add or roll an adventure of one's own, and to check or add an adventure file at a table (`npm run share` generates a 24-character base64url key when unset). |
 | `BXVTT_PUBLIC_ORIGINS` | unset | Comma-separated origins (such as `https://table.example.com`) permitted in WebSocket `Origin` headers (`npm run share` appends the quick-tunnel URL). |
 | `BXVTT_TRUSTED_PROXY` | unset | Which header has a visitor's IP address when a proxy on the same machine forwards requests: `cloudflare` (`CF-Connecting-IP`) or `x-forwarded-for` (the last `X-Forwarded-For` entry). Any other value stops the server at startup. When unset, the server ignores both headers, and everyone behind a proxy shares one address for the [rate limits](../hosting/security.md) (`npm run share` always sets `cloudflare`). |
 | `BXVTT_WEB_DIST` | `apps/web/dist` | Directory of the built web client; static serving activates when `index.html` exists there. |
@@ -104,6 +104,6 @@ Defined in `packages/shared/src/protocol/common.ts` (`LIMITS`) and `apps/server/
 | Tables per user (created and still refereed by that user) / characters per user | 50 tables / 200 characters, without [ready-made ones](http-and-websocket.md#ready-made-parties) |
 | Roster entries (`rosterPlaces`) / uploaded adventures per table | 20 roster entries / 20 uploaded adventures |
 | Adventures of their own per user | 20 |
-| Saves per table | 100 manual saves + 10 newest autosaves |
+| Saves | 100 manual saves per table, or per current visit after the party goes on. The game also keeps the 10 newest autosaves. Saves from **Return to lobby** don't count towards either limit. |
 | Annotations | 20,000 per table / 2,000 per dungeon level |
 | Rules proxy memory cache | 32 MiB (up to 2,000 entries, revalidated every 5 minutes) |

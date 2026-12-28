@@ -68,7 +68,7 @@ A plundered burial mound outside town contains an idol that the local temple wan
 
 ## Add an adventure to play with no referee
 
-On **Home**, select **Add an adventure** for an `osrlib` JSON file or **Roll a dungeon** to make one with dice. Only you see it on **Home**. [Invite friends to play](../playing/play-with-no-referee.md#add-an-adventure-of-your-own) or play alone.
+On **Home**, select **Add an adventure** for an `osrlib` JSON file or **Roll a dungeon** to make one with dice. Only you see it on **Home**. You can [offer it to a party](shared-adventures.md#who-can-choose-an-adventure) that goes on from another adventure. [Invite friends to play](../playing/play-with-no-referee.md#add-an-adventure-of-your-own) or play alone.
 
 Before you play, you can read about the home town and look under **About** for the map's name. You discover the dungeons in play.
 
@@ -87,10 +87,10 @@ To remove an uploaded adventure from the table's picker, select the trash icon o
 
 ## Offer custom adventures to everyone on a server
 
-Every `*.json` file placed in the server's `adventures/` directory appears on the home page, and as a `Sample` adventure in every table's lobby:
+Only offer [adventures you trust](../hosting/campaigns.md#choose-adventures-for-the-server). Files you add to `adventures/` appear on **Home** and as **Sample** adventures in the lobby. A party that already has a copy can still resume it after you update the file.
 
 1. Validate your file first (see [Author and validate adventures](authoring-and-checking.md#validate-and-play-test-with-checkmjs)), then copy it into `adventures/` (for example, `adventures/sunken-vault.json`).
 2. Reload the home page or the lobby in your browser. You do not need to restart bxvtt, because the server reads `adventures/` whenever a page asks for the list.
 3. Select your adventure under **Adventures** on the home page, or in the lobby's **Adventure** panel.
 
-The first time someone starts a game with a sample file, bxvtt uploads it to `bxapi` and caches the upload by content hash. If you later edit and rebuild the JSON file, the next new game automatically uploads the updated version. If a JSON file in `adventures/` fails `bxapi` validation, the server leaves it out of both lists and logs a warning with `content_invalid` and the reason. Set `BXVTT_ADVENTURES_DIR` before starting the server if you store shared adventures in another directory.
+bxvtt can upload a sample to bxapi when it checks which adventures fit a party or when a game starts. It reuses the upload until the file changes. If the file fails validation, bxvtt omits it from the lists and logs a warning with `content_invalid` and the reason. Set `BXVTT_ADVENTURES_DIR` before you start bxvtt to use another directory.

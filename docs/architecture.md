@@ -28,7 +28,7 @@ The bxvtt server treats every incoming request as untrusted:
 - Every API route except `GET /api/health`, `GET /api/rules/*`, `GET /api/catalogs/{catalog}`, `GET /api/adventures`, `GET /api/adventures/{id}`, `POST /api/users`, the unauthenticated rejoin endpoints, and the two endpoints that open a [return link](#sign-ins-and-return-links) requires a bearer token, and non-members receive HTTP 404 on table routes.
 - Invite codes contain 100 bits of entropy, and IP-based token buckets rate-limit user creation, invite attempts, rejoin requests, return link attempts, and host-key checks.
 - At a refereed table, only referees receive the invite code. The server builds each table description for the recipient's current role, so a player's responses and WebSocket messages leave out `invite_code`. A player still knows the code they joined with, so this keeps from players only a code that a referee replaced after they joined. In a [game with no referee](#games-with-no-referee), every member who has a name receives the code.
-- Setting `BXVTT_HOST_KEY` restricts creating a table, starting a finished game again, adding or rolling an adventure of one's own, and checking or adding an adventure file at a table to callers who supply that key (`npm run share` sets one automatically), while players join existing tables with an invite code alone.
+- Setting `BXVTT_HOST_KEY` restricts creating a table, starting a finished game again, starting a separate game from a save, adding or rolling an adventure of one's own, and checking or adding an adventure file at a table to callers who supply that key (`npm run share` sets one automatically), while players join existing tables with an invite code alone.
 - WebSocket handshakes validate `Origin`, enforce a 10-second authentication window, cap frame sizes, and pair with a strict Content Security Policy on client pages.
 
 See [Security and trust model](hosting/security.md) for the complete guarantee matrix and [Environment variables and limits](reference/environment-variables.md) for server settings.
@@ -37,6 +37,8 @@ See [Security and trust model](hosting/security.md) for the complete guarantee m
 
 - **User:** A person at one or more tables, represented by a display name and color. Each browser where the user is signed in has a 256-bit bearer token in `localStorage`, and the server stores the token's SHA-256 hash. See [Sign-ins and return links](#sign-ins-and-return-links).
 - **Table:** One group's shared space, with a name, invite code, member list, lobby roster, saved games, and at most one active `bxapi` session.
+- **Lasting party.** A table gets a lasting party when it goes on from its first game or carries on after a fall. One bxapi campaign records the party, clock, waiting characters, map and progress across adventures. bxvtt links the table to that campaign and records who plays each character.
+- **Visit.** One stay in an adventure, called a run in bxapi. A campaign has at most one open visit. Winning or losing can end the session without closing the visit. A restore can replace the session within that visit.
 - **Kind of table:** `refereed` or `no_referee`, chosen when someone creates the table and never changed. A `no_referee` table is a game that nobody referees. See [Games with no referee](#games-with-no-referee).
 - **Referee and player:** A member's role at a table. Creating a refereed table makes you its referee; referees can promote other members and can also control characters, enabling solo play.
 - **Roster:** In the lobby before a game starts, the ordered list of stored `bxapi` characters (`chr_` IDs) and their owners that will form the party.
@@ -124,7 +126,7 @@ A game that began on an earlier version of `bxapi` works the same way. At a tabl
 
 A character who stays in town waits in `bxapi`'s `PlayerView.away`. The server keeps their row in `seats` with `waits` set, a column that database layout version 26 adds, so it knows who gets the seat back. `GameState.waiting` lists these rows apart from `seats`, and nobody acts for the party through them. A save records them, and a restore puts them back. A retainer or a companion who waits has no row. A character whom a fallen party leaves doesn't wait, and the server deletes their row.
 
-Two commands of `bxapi` have limits of bxvtt's. The server refuses `carry_on` from everyone, because it belongs to a campaign, and it refuses `leave_adventure` until the party has fallen. Then anyone who is here sends it in a game with no referee, and only a referee at a table with one. `GameState.commands` lists neither while the server refuses it.
+A plain command can't bypass the [choice of adventure](#going-on-to-another-adventure). The server refuses `carry_on` on the command route. It accepts `resume_adventure` only in `returning` mode. It accepts a direct `leave_adventure` only for a fallen party. Anyone present can then end the game with no referee. At a refereed table only a referee can do so.
 
 `end_expedition` is an ordinary command of the party, except that it needs `expected_revision`. The server always compares it, because a purchase or a character who stays in town changes what the expedition pays.
 
@@ -218,7 +220,7 @@ On a referee's browser, the **Referee lens** (`Shift+L`) switches rendering to t
 
 ## Games with no referee
 
-`POST /api/tables` with `kind: "no_referee"` and an `adventure_id` creates a game that nobody referees. The adventure is one of the server's own, a `bxapi` built-in or a sample, or one that [belongs to the person](#adventures-that-belong-to-a-person) who creates the game. The game has the adventure's name and plays only that adventure. The person who creates it is a player. The host key applies as it does to a refereed table, and the game counts toward its creator's limit on tables while they are a member.
+`POST /api/tables` with `kind: "no_referee"` and an `adventure_id` creates a game that nobody referees. The adventure is one of the server's own, a `bxapi` built-in or a sample, or one that [belongs to the person](#adventures-that-belong-to-a-person) who creates the game. The game takes the first adventure's name. It keeps that name as the party [goes on to other adventures](#going-on-to-another-adventure). The person who creates it is a player. The host key applies as it does to a refereed table, and the game counts toward its creator's limit on tables while they are a member.
 
 Nobody in such a game ever receives referee data. `bxapi` answers the server as it answers a referee, so the server alone keeps that data back, in two layers.
 
@@ -278,8 +280,23 @@ Other requests follow these rules:
 - **Deleting a character:** the person who made a stored character can't delete it while another person plays it in the game.
 - **Sheets:** any member may read the stored character behind each roster entry with `GET /api/characters/{character_id}`.
 - **Saves:** any member saves. The user who made a save renames or deletes it, and any member may once that user has left. Any member may also rename or delete an autosave, because `created_by` is `null`.
-- **Restoring a save:** any member may ask, and the others who are present decide. See [Restoring by agreement](#restoring-by-agreement).
+- **Restoring a save.** Any member here can ask to restore a save of the current visit. During play the others present decide. See [Restoring by agreement](#restoring-by-agreement).
 - **Referee routes:** every other route for a referee refuses the members with `referee_required`, including the one that downloads a save's document.
+
+The server checks who may ask in `campaigns/offers.ts`. With no referee, the people here are those connected and not away. A player who gives a living party member's orders through their seat can ask. Waiting characters and temporary orders for an absent friend's character don't count. The check excludes the dead but counts a character turned to stone, even for a request to carry on. If nobody here qualifies, anyone here can ask. Between adventures the server reads the party's seats. For a missing game it uses the last recorded party and seats.
+
+| Choice | With no referee | With a referee |
+| --- | --- | --- |
+| Go on, begin or resume | One eligible member asks and everyone else here agrees. | The referee decides. |
+| Carry on | Members choose from the characters who waited in town and agree on the same selection. | The referee chooses. |
+| Undo a visit | Members agree when the game is missing or unreadable or the visit is stuck. | The referee can undo an open visit. |
+| Choose a map | The first destination determines the map. Carrying on normally preserves the original map. | Going on normally preserves the original map. |
+| Add, place or publish an adventure | The server adds and publishes the agreed adventure with its supplied placement. | The referee can add or publish an adventure. The HTTP interface also accepts placement before the first visit. |
+| Choose a seed | The server refuses a seed unless the host sets `BXVTT_ALLOW_GAME_SEEDS`. | A referee can supply a seed. |
+| Change the rules after play begins | Nobody can change them. | Between visits the referee can change the rules except `xp_award_timing` and `deprivation_penalties`. |
+| Move a campaign, attach a session or replay a save | No table member has these controls. | The [host uses bxapi](hosting/campaigns.md). |
+
+bxvtt uses its referee key for the calls that bxapi reserves for referees, including choosing the map and adding adventures. In a game with no referee these calls follow the group's choice. A player can't supply a placement or publish an adventure independently. Everyone trusts the author of a chosen adventure because its conditions can test the party's position and possessions.
 
 No sentence that a member reads mentions a referee, a caller, a seat, a lobby, or a table. Code that knows the table picks the sentence with `ctx.tables.words`. `wordedFor` in `apps/server/src/game-words.ts` replaces the rest, such as `bxapi`'s "busy" answer, when the server sends a refusal about a game to someone in it, and it adds `no_referee: true` for clients. `apps/server/test/no-referee-sentences.test.ts` asks every table route for something it refuses and checks each answer. The shared test client checks every other refusal that a server test gets.
 
@@ -445,7 +462,9 @@ Trading places in a battle and taking goods from a friend's helpless character h
 
 ### Restoring by agreement
 
-Any member of a game with no referee may ask to restore a save. If nobody else is present, the server restores it at once. Otherwise the server opens a question to the others who are present, and play continues while they answer. `RestoreQuestions` in `apps/server/src/game/restores.ts` implements the questions, and each game has at most one open.
+A save belongs to one visit once the party goes on. Only a save of the open visit can restore that party. The server matches campaign ID and run number, so a second restore still works after the session ID changes. Closing or undoing the visit removes its autosaves. In a game with no referee, a member can start a separate game from an earlier save without changing the original table.
+
+Any member present in a game with no referee may ask to restore an eligible save. If nobody else is present, the server restores it at once. Otherwise the server opens a question to the others who are present, and play continues while they answer. `RestoreQuestions` in `apps/server/src/game/restores.ts` implements the questions, and each game has at most one open.
 
 The server restores the save when everyone it asked who is still present has agreed, and the asker or someone who agreed is present. A person who becomes away or leaves the game drops off the list, and one who comes back while the question is open is on it again. The game waits for each person who hasn't answered, so a person who does nothing for 2 minutes after the question opens becomes away. If a battle round or the party was already waiting for an idle person, that wait can make them away sooner, and others can then give their orders, but the person keeps their say in the question for the full 2 minutes.
 
@@ -459,6 +478,8 @@ A question ends without a restore in these cases:
 - The server restarts, because it keeps questions in memory.
 
 `restoreNeedsAgreement` in `apps/server/src/game/authority.ts` holds the one exception: in a `finished` game, any member restores a save at once.
+
+Going on, starting or resuming a visit, carrying on and undoing a visit use `CampaignQuestion`. A restore and a campaign question can't both be open. Campaign questions need agreement even after a win or a fall. The server checks who is here at the time of the decision, including new arrivals. A refusal, withdrawal, five minutes without agreement or loss of the asker's eligibility ends the question. If the file or what the party gives up changes, the server clears the answers and asks for confirmation again.
 
 The server restores in this order, under the table's lock:
 
@@ -566,13 +587,14 @@ A ready-made character belongs to its game. Its row in `characters` has the game
 
 ### From gathering to finished
 
-A game's `phase` moves in one direction, except that restoring a save takes a finished game back into play:
+The table's `phase` depends on its current session and party.
 
-- **`lobby`:** the people gather a party.
-- **`playing`:** someone started the game. It never returns to `lobby`.
-- **`finished`:** the party won, lost, or left the adventure. `GameSummary.result` is `won`, `lost`, or `left`, and `finished_at` is the date.
+- **`lobby`.** The table gathers a party from the roster. A referee can return here during play or from the end screen.
+- **`playing`.** The table has a game in progress.
+- **`finished`.** A party with no referee won, lost or left the adventure. `GameSummary.result` is `won`, `lost` or `left`. The server records the date in `finished_at`.
+- **`between`.** The table has a campaign and no active session. The party can begin or resume an adventure. The roster stays closed.
 
-A refereed table is never `finished`.
+A refereed table stays in `playing` at the end screen. A table without a referee can move from `finished` back to `playing` by restoring or going on. Either kind of table can reach `between` after a visit or a fall.
 
 The game is won in the mode `victory` and lost in the mode `game_over`, and in no other way. In the mode `left` the party left the adventure, which is neither. While anybody stands, it goes on. A member stands who is neither dead nor turned to stone.
 
@@ -580,7 +602,7 @@ When no player character stands but a retainer or a companion does, `GameState.l
 
 ### What a list and an invite show
 
-Home lists games without reading any of them from `bxapi`. With each accepted command, and whenever it loads a session, the server stores the place, the clock, the party, and the result in the game's record in `tables.game_json`. `GET /api/tables` builds each game's `card` from that record. `members.last_played_at` is when the person last acted in the game, or was connected to it and not away while someone acted. What a stand-in does for them doesn't count.
+Home lists games without reading any of them from `bxapi`. With each accepted command, and whenever it loads a session, the server stores the place, the clock, the party, and the result in the game's record in `tables.game_json`. During a visit, `GET /api/tables` builds the game's `card` from that record. Between adventures it uses the stored party view and sets `card.adventure_id` to `null`. The invitation has no adventure then. Home groups a lasting party with active games even after a win. It moves to **Finished games** after a loss unless `carry_on` is `ready`. `members.last_played_at` is when the person last acted in the game, or was connected to it and not away while someone acted. What a stand-in does for them doesn't count.
 
 Anyone who has the invite code can read `game` in the answer of `POST /api/rejoin/lookup`: the adventure's fields that a player may read before play, the names of the people, the names and classes of the living party, the phase, and what the party is doing until the game ends. The server copies each field by name.
 
@@ -590,7 +612,7 @@ A person can create a profile with no name and play alone, and the profile's `na
 
 ### Starting again
 
-`POST /api/tables/{table_id}/again` makes a new game after a finished one, with the same adventure, rules, people, and size of a ready-made party, and an empty roster. Someone who is away is in the new game too. Any member may send the request, and becomes the starter of the new game. The finished game stays as it is, and `tables.next_table_id` refers to the new one. Every member of both games then receives `next_game` in the finished game's `table` message, so an open end screen can offer the new game. A second request from someone in the new game answers with that game until it's finished too. Someone who left the new game, or was removed from it, gets a game with nobody else in it, and `next_table_id` stays as it is, so nobody can put people into one game after another.
+`POST /api/tables/{table_id}/again` makes a new game after a finished one, with the same rules and people and an empty roster. It uses the adventure that just ended, including its name and recommended party size. Someone who is away is in the new game too. Any member may send the request, and becomes the starter of the new game. The finished game stays as it is, and `tables.next_table_id` refers to the new one. Every member of both games then receives `next_game` in the finished game's `table` message, so an open end screen can offer the new game. A second request from someone in the new game answers with that game until it's finished too. Someone who left the new game, or was removed from it, gets a game with nobody else in it, and `next_table_id` stays as it is, so nobody can put people into one game after another.
 
 The request takes the finished game's lock. While it runs, nobody can delete that game, so an adventure that its owner removed keeps its document until the new game refers to it.
 
@@ -641,8 +663,8 @@ A game's start hour never changes, so the server can read it into a record that 
 `packages/shared/src/protocol` defines every HTTP payload and WebSocket message as a zod schema, and `@bxvtt/shared/client` wraps them in `BxvttClient` and `TableConnection`.
 
 - **HTTP (`/api`)** returns RFC 9457 `application/problem+json` errors with stable `code` strings. [Each order](reference/http-and-websocket.md#an-order-names-its-game) needs `X-Bxvtt-Protocol: 1`. The `game_number` identifies the game or stay in the lobby. A command's `expected_revision` identifies the state within that game, and an `Idempotency-Key` identifies a retry.
-- **WebSocket (`/ws`)** delivers live state pushes and lightweight signals. After opening a socket, the client authenticates with an `auth` frame (`token`, `table_id`, and optional `feed_after` and `report`) and receives a complete role-filtered `snapshot`. Subsequent state frames (`presence`, `table`, `game`, `declarations`, `tactical`, `annotations`, `notes`, and `rejoin_requests`) replace their respective slice wholesale, `feed` frames append one new `FeedEntry` by `seq`, and signal frames (`ping`, `notice`, `heartbeat`, `error`, and `removed`) report ephemeral events, allowing automatic recovery on reconnect or `resync`.
-- **A game the server can't load:** A snapshot of a table in play needs its `bxapi` session. When the server can't build one, it sends an `error` frame and closes the socket. The code says whether the cause ends by itself (`bxapi_unavailable`, `bxapi` is unreachable, and the client reconnects with backoff) or never does (`game_missing`, `bxapi` no longer has the session, and the client stops and offers the member a way to leave, delete, or try again). With no connection, nothing tells that page about a restored save or a return to the lobby, so it asks for the table every five seconds and connects again when the game isn't missing. The server records the second case in the table's game summary (`missing`), so the table list shows it without opening the table, and the leave, delete, and end-game routes work without the session. In a game with no referee, a missing session closes no socket: the snapshot has `game: null`, so the members stay connected and can agree to restore a save. A game with no referee that `bxapi` has but can't read works the same way, with the code `game_unreadable` and the mark `unreadable`.
+- **WebSocket (`/ws`)** delivers live state pushes and lightweight signals. After opening a socket, the client authenticates with an `auth` frame (`token`, `table_id`, and optional `feed_after` and `report`) and receives a complete role-filtered `snapshot`. Subsequent state frames (`presence`, `table`, `campaign`, `game`, `declarations`, `tactical`, `annotations`, `notes`, and `rejoin_requests`) replace their respective slice wholesale, `feed` frames append one new `FeedEntry` by `seq`, and signal frames (`ping`, `notice`, `heartbeat`, `error`, and `removed`) report ephemeral events, allowing automatic recovery on reconnect or `resync`.
+- **A game the server can't load.** If bxapi is unreachable, the client reconnects with backoff. For a missing or unreadable session in a game with no referee or during a campaign visit, the server sends a snapshot with `game: null` and marks the game `missing` or `unreadable`. The connection stays open for a restore or undo. Outside a visit, a refereed table with a missing game gets `game_missing` and the socket closes. The client checks the table every five seconds for a restore or return to the lobby.
 
 Over WebSocket, the client sends `protocol: 1` with an `activity` about orders and with `stop_walk`. To stop or end [a walk](#what-people-see-of-each-other), it sends the `walk_id` from `activities`.
 
@@ -650,9 +672,7 @@ See [HTTP API, WebSocket, and SDK](reference/http-and-websocket.md) for the comp
 
 ## Going on to another adventure
 
-`CAMPAIGNS_ENABLED` in `apps/server/src/campaigns/switch.ts` is off. The campaign routes below answer 404. Table details and socket snapshots omit `campaign`. Starting a game makes no campaign, even with the switch on.
-
-With the switch on, the first departure or carrying on gives the table a lasting party. Between adventures the table has a campaign and no game. Its phase is `between`, and its roster stays closed. A referee can end a visit without choosing the next adventure. At a table with no referee the people here decide together.
+A start creates a bxapi session as before. The first **Go on** or **Carry on** gives the table a lasting party. With no referee the first **Go on** needs a destination. Later the party can stop between adventures. A referee always chooses the next adventure in the lobby. **Carry on** takes either kind of table to `between` with the selected characters.
 
 Each order carries the protocol version and the game number, even between adventures. The server checks the number under the table lock. All paths below follow `/api/tables/:tableId`.
 
@@ -661,17 +681,17 @@ Each order carries the protocol version and the game number, even between advent
 | POST | `/campaign/go-on` | The referee, or a player here who plays a living member. If nobody here plays one, anyone here may ask. |
 | POST | `/campaign/visits` | The referee or a player who may ask begins a visit between adventures. |
 | GET | `/campaign/carry-on` | A table member can read who can carry on after a fall. |
-| POST | `/campaign/carry-on/preview`, `/campaign/carry-on` | The referee or a player who may ask previews a selection and sends it with its version. |
+| POST | `/campaign/carry-on/preview`, `/campaign/carry-on` | The referee previews and confirms a selection. With no referee, any member can preview it. A member who may ask sends it with its version. |
 | POST | `/campaign/undo` | The referee may undo a visit. Players without a referee can ask if the game is missing or unreadable or the visit is stuck. |
 | GET | `/campaign/adventures/:adventure/journal` | Members can read the journal while the party is away from that adventure. |
-| PUT | `/campaign/adventures/:adventure` | The referee places or publishes an adventure. |
+| PUT | `/campaign/adventures/:adventure` | The referee adds, places or publishes an adventure. |
 | PUT | `/campaign/seats/:memberId` | The referee assigns a player or a player takes an empty seat between adventures. |
 | DELETE | `/campaign` | The referee returns to the roster between adventures. |
 | POST | `/saves/:saveId/new-game` | A member of a game with no referee starts a separate game from a save. |
 | POST | `/questions/:questionId/answers` | The asker can withdraw. Each other person here can agree or refuse. |
 | POST | `/acts/:actId/retry` | Only a failed act can run again. The first visit has no step after its commit, so it never leaves a failed act. |
 
-The server builds `CampaignState` for each reader in the table detail, the snapshot and subsequent `campaign` messages. A question and a restore cannot wait for answers at the same time. A change to the file or the losses clears every agreement. The server checks who is here again when it settles the question. Only the owner gets a private listing. The others who have a say see its title and the owner's name until the party goes there.
+The server builds `CampaignState` for each reader in the table detail, the snapshot and subsequent `campaign` messages. A question and a restore cannot wait for answers at the same time. A change to the file or the losses clears every agreement. The server checks who is here again when it settles the question. Only the owner gets a private listing. The other voters see the title and who added it. On the first departure the listing becomes public to the party at arrival. On later departures the server shares it as soon as bxapi confirms the addition, even if the party never arrives. Removing the original file doesn't remove the party's copy.
 
 The server compares the game's map with each destination's map before it asks for agreement. It hashes the settings that `bxapi` returns in the referee view and the parsed adventure. If both maps match or both games lack a map, the server asks `bxapi` to keep the adventure. The copy becomes the first closed visit. The party keeps its progress and can leave on the road. Otherwise the server asks for the party alone, with the destination's map if it has one. A party on the road can't choose that destination.
 
@@ -693,7 +713,7 @@ The server records each call before it sends it. A lost answer to a close, an un
 
 Restoring a visit replaces the game and keeps the visit number. Returning to the roster during a visit saves the game and leaves the visit open. The referee can restore that save to return to the visit. Between adventures the referee can start a new party even if `bxapi` is offline. The janitor finishes deleting the campaign when the service returns.
 
-`games_from_saves` ties a request to its new table. The new table has its own session and seats. A game from a closed visit can play while the original campaign exists. When that campaign goes, the server clears `apart_from` on the games and saves that came from it.
+`games_from_saves` ties a request to its new table. The new table has its own session and seats. A game from a closed visit can play but cannot go on or carry on while the original campaign exists. When that campaign goes, the server clears `apart_from` on the games and saves that came from it.
 
 ### Marks on a map
 
@@ -702,9 +722,11 @@ At every table, pins and drawings belong to an adventure, dungeon and level. Lay
 ## Game lifecycle
 
 1. **Home (`/` and `/join/:code`):** Users start a game with no referee from an adventure's page, go on with their games, create or join tables, or request to rejoin an existing table seat after a tunnel URL or browser change. The invite link of a game with no referee shows the game before anyone joins it. `/return` opens a return link: it takes the secret out of the address before it sends any request, keeps it in memory only, and asks for the link again after a reload.
-2. **Lobby:** Players roll or attach stored characters; the referee picks or uploads an adventure, adjusts the table settings, orders the roster, and starts a new `bxapi` session (or restores an existing save).
+2. **Lobby:** Players roll or attach stored characters. The referee picks or uploads an adventure, adjusts the table settings, orders the roster, and starts a new `bxapi` session (or restores an existing save).
 3. **Active session.** The play shell follows `game.mode`. With a wilderness map, `set_out` takes the party from `town` to `traveling`. Entering a dungeon switches to `exploring`. `partyMovesAbout` in `@bxvtt/shared/protocol` recognises these three modes. An `encounter`, `battle` or `tactical` fight can end on a hex, so the client checks that predicate before it offers travel or rest again. The end modes are `game_over`, `victory` and `left`.
-4. **Saves and lobby return:** Manual saves and automatic milestone saves (`autosave`) persist in `bxapi`. An autosave holds the game after the command that reached the milestone, except the one for a battle, which holds the game before the command. The server can't know that a command will open a battle, so while the party explores or travels, and as it enters a dungeon, it makes a save before each command and deletes it when no battle opened. The save's ID is in the `bxapi_garbage` table until then, so if the server stops before it deletes the save, the cleanup at the next start does. If that first save fails, the battle has no autosave. Each save also records the table's seats, so restoring a save creates a fresh `bxapi` session from that snapshot and puts the recorded seats back by member ID; ending a game returns the table to its lobby while retaining all saves.
+4. **Saves and lobby return:** Manual saves and automatic milestone saves (`autosave`) persist in `bxapi`. An autosave holds the game after the command that reached the milestone, except the one for a battle, which holds the game before the command. The server can't know that a command will open a battle, so while the party explores or travels, and as it enters a dungeon, it makes a save before each command and deletes it when no battle opened. The save's ID is in the `bxapi_garbage` table until then, so if the server stops before it deletes the save, the cleanup at the next start does. If that first save fails, the battle has no autosave. Each save also records the table's seats, so restoring a save creates a fresh `bxapi` session from that snapshot and puts the recorded seats back by member ID.
+5. **Going on.** A choice can open a question. After agreement or a referee's order, `campaign.act` records the work in progress. A pending or failed act blocks another change. The server commits the new game or the party between adventures and sends the result to everyone. [Later visits](#later-visits) describes recovery.
+6. **Return to the roster.** A referee who returns during a visit gets a save marked `lobby_return`. The open visit stays available through its saves. Before a party goes on, returning ends the game without making that save. **New party** between adventures gives up the campaign and leaves saves for separate games.
 
 ## Web client layout
 
@@ -714,7 +736,7 @@ apps/web/src/
   map/        HTML canvas dungeon renderer: tile cache, themes, lighting, annotations, ruler, keyboard cursor
   hexmap/     canvas hex map, cursor, controls and optional layers
   app/        router, API client, WebSocket store sync, permission hooks, command queue, shortcuts
-  features/   screen modules: home, games, adventures, lobby, party, table, wizard, sheet, town,
+  features/   screen modules: home, games, adventures, campaign, lobby, party, table, wizard, sheet, town,
               explore, travel, rest, combat, feed, journal, compendium, referee
               (combat/tactical: the battle on a grid, with its canvas board in board/)
 ```

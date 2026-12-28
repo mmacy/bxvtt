@@ -7,7 +7,7 @@ sidebar_position: 2
 
 # Run bxvtt in containers
 
-On Linux, systemd starts bxvtt and bxapi in two rootless Podman containers. By default, Podman checks for updates every hour. If you run bxvtt 0.29.0, [back up both databases before the update](#update-from-bxvtt-0290). If you run 0.28.0 or earlier, start with [the update to bxapi 0.28](#the-update-to-bxapi-028).
+On Linux, systemd starts bxvtt and bxapi in two rootless Podman containers. By default, Podman checks for updates every hour. Back up both databases before you update from [bxvtt 0.30.0](#update-from-bxvtt-0300) or [0.29.0](#update-from-bxvtt-0290). If you run 0.28.0 or earlier, start with [the update to bxapi 0.28](#the-update-to-bxapi-028).
 
 ## Requirements
 
@@ -98,15 +98,23 @@ To see what the next check would update without changing anything, run `podman a
 
    The `UPDATED` column has `true` for a container that Podman updated, `false` for one with no new image, `rolled back` for one that Podman restarted on its previous image, and `failed` when the previous image didn't start either or Podman couldn't get the new image. When you run `podman auto-update` yourself, it prints the same table in your terminal.
 
+## Update from bxvtt 0.30.0
+
+Both databases stay at their current layouts. Check [how much room a party needs to go on](campaigns.md#what-going-on-costs-the-host). Use your existing units.
+
+1. Follow steps 1 and 2 of [Before the update](#before-the-update) to stop updates and both services and copy both directories.
+2. Follow step 4 to pull both images and start the services.
+3. [Check the versions](#check-which-versions-run). Open your tables and check **Saves**. If you use hourly updates, run `systemctl --user start podman-auto-update.timer`.
+
 ## Update from bxvtt 0.29.0
 
-**Back up both databases together.** On its first start after 0.29.0, bxvtt 0.30.0 upgrades `bxvtt.db` in place from layout 26 through 27 to 28. It adds tables for campaigns and copies pins and drawings to each adventure the table, its current game or its saves identify. Campaigns stay off. Both releases use bxapi 0.28.0 and the same `bxapi-layout-6.db`. There is no bxapi conversion.
+**Back up both databases together.** On its first start after 0.29.0, bxvtt upgrades `bxvtt.db` in place from layout 26 through 27 to 28. It adds tables for campaigns and copies pins and drawings to each adventure the table, its current game or its saves identify. Both releases use bxapi 0.28.0 and the same `bxapi-layout-6.db`. There is no bxapi conversion.
 
 Each unit runs [the backup command](#data-and-backups) before it starts its container. It skips the copy if the last one is less than 10 minutes old. Podman can switch back to an older image after a failed health check, but it leaves the databases alone. **bxvtt 0.29.0 refuses the upgraded database.**
 
 1. Between games, follow steps 1 and 2 of [Before the update](#before-the-update). Stop the timer and both services, then copy `data` and `bxapi` together. Keep that copy outside the automatic backup directory.
 2. Follow step 4 to pull both images and start the services. You can use your existing units.
-3. [Check the versions](#check-which-versions-run). Look for bxvtt 0.30.0 and bxapi 0.28.0. Open your games and check your saves.
+3. [Check the versions](#check-which-versions-run). Check the bxvtt release you installed and look for bxapi 0.28.0. Open your games and check your saves.
 4. If you use hourly updates, run `systemctl --user start podman-auto-update.timer` to resume them.
 
 ### Go back to bxvtt 0.29.0
@@ -345,10 +353,12 @@ To see whether bxapi reached the limit, run `journalctl --user -u bxvtt-bxapi` a
 
 ## Data and backups
 
+Restore both databases from the same backup. A table can lose its party if the IDs in bxvtt refer to a campaign or visit missing from bxapi. [Move the whole service](campaigns.md#move-the-service-to-another-server) to preserve the links.
+
 | Path | Contents |
 | --- | --- |
 | `~/.local/share/bxvtt/data/bxvtt.db` | bxvtt's database: users, tables, the feed, notes, and map annotations. |
-| `~/.local/share/bxvtt/bxapi/bxapi-layout-6.db` | Characters, adventures, games and saves on bxapi 0.28.0. |
+| `~/.local/share/bxvtt/bxapi/bxapi-layout-6.db` | Characters, adventures, campaigns, games and saves on bxapi 0.28.0. |
 | `~/.local/share/bxvtt/bxapi/bxapi-layout-5.db` | The database from bxapi 0.25.1. Keep it for [rollback](#go-back-to-bxvtt-0280). |
 | `~/.local/share/bxvtt/bxapi/bxapi.db` | The database that bxapi 0.24.0 used, on a server that ran it. See [The update to bxapi 0.25](#the-update-to-bxapi-025). |
 | `~/.local/share/bxvtt/backups/` | Copies of both databases, one directory for each copy, named by its UTC time. |

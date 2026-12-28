@@ -6,7 +6,7 @@ sidebar_position: 1
 
 # Play alone or with friends
 
-You can play any adventure on the home page with no referee. The game keeps the rules, rolls the dice, and plays the monsters. You make the party and give its orders, and friends can join you before the adventure begins or while you play.
+You can play any adventure on the home page with no referee. The game keeps the rules, rolls the dice, and plays the monsters. You make the party and give its orders, and friends can join you before the adventure begins, while you play or [between adventures](going-on.md#choose-later).
 
 You need a current browser on a computer or a phone, and the address of a bxvtt server. To run a server on your own computer, follow [Quickstart](../getting-started/quickstart.md). To play at a table that somebody referees, read [Join a table and make a character](getting-started.md).
 
@@ -35,7 +35,7 @@ You need a current browser on a computer or a phone, and the address of a bxvtt 
 
 For a file you add, the adventure page marks quests that require a return after completion. Read the objectives too. A quest can include the homecoming itself.
 
-You can keep 20 adventures of your own. To remove one, open its page and select **Remove adventure** in its menu. Games you started from it go on.
+You can keep 20 adventures of your own. To remove one, open its page and select **Remove adventure** in its menu. Games you started from it go on. You can also [suggest it to friends](../adventures/shared-adventures.md#who-can-choose-an-adventure) when you choose the next adventure.
 
 ### What the badges mean
 
@@ -53,7 +53,7 @@ The room and the story are at the left, the map is in the middle, and the party 
 
 ![A game played alone: the Gatehouse stair and the story at the left, the torchlit map in the middle with the actions under it, and the party of four at the right](../images/play-alone.webp)
 
-The **Game menu** in the top bar has **Save game**, **Saves**, **Invite friends**, **Game rules**, **Rules reference**, **Keyboard shortcuts**, **Sound and motion**, **About**, **Home**, and **Delete game**. **Invite friends** opens the link to the game, with a button that copies it. With friends, the menu also has **Leave game**. **Home** leaves the game as it is, so you can come back to it.
+The **Game menu** in the top bar has **Save game**, **Saves**, **Invite friends**, **Game rules**, **Rules reference**, **Keyboard shortcuts**, **Sound and motion**, **About**, **Home**, and **Delete game**. **Invite friends** opens the link to the game, with a button that copies it. With friends, the menu also has **Leave game**. **Home** leaves the game as it is. To take this party elsewhere, choose [**Leave adventure** or **Adventures**](going-on.md#choose-the-next-adventure).
 
 When you play alone, the screen has no message box, no tools beside the map, and no name on the story's lines. Roll your own dice with **Roll dice** under **More** in the action bar.
 
@@ -77,7 +77,7 @@ Each roll takes a day in the game. The scores wait in town for the whole party: 
 
 Open the character's sheet, open the menu beside their name, and select **Leave in town**. The character waits in town with everything they carry, except items the adventure still needs. You can leave your own characters, and ones with no player. The menu states the reason when a character can't stay, such as the last player character standing. A character whom a fallen party leaves in town is gone for good.
 
-The **Party** tab lists each character under **Waiting in town** with their conditions when they left. In town, select **Bring back** beside your character's name. Anyone present can bring back a character with no player. If your friend steps away, their character still waits for them.
+The **Party** tab lists each character under **Waiting in town** with their conditions when they left. In town, select **Bring back** beside your character's name. Anyone present can bring back a character with no player. If your friend steps away, their character still waits for them. A character can [wait across adventures](going-on.md#bring-someone-back) and may be able to [carry on after a fall](going-on.md#carry-on-after-a-fall).
 
 ## End an expedition
 
@@ -87,10 +87,10 @@ If the town page says **Fallen**, a new recruit can't get you out of town. Until
 
 ## Join a friend's game
 
-1. Open the invite link that your friend sent you. The page shows the adventure with its size and credit, who plays, and where the party is.
+1. Open the invite link that your friend sent you. The invitation shows the current adventure and who plays. If it says **Between adventures**, you join the party while your friends choose where to go.
 2. Enter your name and select **Join**. If your browser already has your name, select **Join as** followed by your name.
 
-The invitation lists the adventure's rumours under **Why go**. If the adventure appears on your Home page, you can read them again during play. Open **Game menu** and select **Adventure page**.
+When the party has an adventure, the invitation lists its rumours under **Why go**. If the adventure appears on your Home page, you can read them again during play. Open **Game menu** and select **Adventure page**.
 
 If the game has begun and you have no character in the party, select **Add a character** in the **Party** tab while the party is in town. See [Add a character in town](#add-a-character-in-town). While the party is away from town, a friend can still give you one of theirs.
 
@@ -175,7 +175,11 @@ If the party falls in town, you can [try a rescue](#end-an-expedition). After a 
 
 ![The home page of a person who comes back: Your games with a game of The Drowned Bell, the place, the time, the party, and the Continue button, a Copy link button for the return link under it, and Open a link and Referee a table at the right](../images/home.webp)
 
-Your games are at the top of the home page when you come back, and **Continue** opens one. To delete a game that you started, or to leave one that a friend started, open the menu on its card. When you leave, your characters stay in the party, and a friend can play them.
+On **Home**, select **Continue** under **Your games**. The game keeps its name when you change adventures. Look below it for the adventure you're playing, or for **Between adventures**. **Fallen** means someone waiting in town can carry on.
+
+If your first adventure ended before you went on, look under **Finished games** and select **Open**. Once you've gone on or carried on, the game stays under **Your games** even after a win. A loss with nobody available to carry on goes under **Finished games**.
+
+Open the menu on a game's card to leave a friend's game or delete one you started. When you leave, your characters stay and a friend can play them. **Delete game** costs everyone the party, its progress in every adventure, the saves, messages and notes.
 
 To open your games in another browser, use a return link (see [Play from another browser](getting-started.md#play-from-another-browser)).
 
@@ -184,9 +188,9 @@ To open your games in another browser, use a return link (see [Play from another
 The game saves itself as you play, for example when the party enters a dungeon or meets monsters. To make a save of your own, select **Save game** in the **Game menu**.
 
 1. Open the **Game menu** and select **Saves**.
-2. Select **Restore** beside a save.
+2. Select **Restore** beside a save. If the list has headings, choose one under **this visit**. An [earlier save](going-on.md#which-saves-bring-the-party-back) starts a separate game.
 3. If you're the only one present or the game has ended, confirm with **Restore**. Otherwise, a card asks each friend who's there to **Agree** or **Keep playing**. You can take the question back with **Cancel**.
 
-Everyone still present must agree. If a friend chooses **Keep playing** or the question expires, play continues. The game saves the current moment before a restore unless the game has ended. When the save opens, the browser [closes choices about the old game](table-and-town.md).
+During play, everyone still present must agree. If a friend chooses **Keep playing** or the question expires, play continues. The game saves the current moment before a restore unless the game has ended. When the save opens, the browser [closes choices about the old game](table-and-town.md).
 
-If the game service has lost the game or can't read it, the page says so and has a **Restore a save** button. Friends agree there in the same way, but the game can't save the current moment first.
+If the game won't load, choose **Restore a save** when available. Friends agree as they do during play, but the game can't save the current moment. If you see **Saves** or **Undo visit**, [check what you can recover](going-on.md#if-you-cant-continue).

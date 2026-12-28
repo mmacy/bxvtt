@@ -10,6 +10,8 @@ In an adventure with a map, [set out from town](table-and-town.md#set-out) and m
 
 Everyone can choose a direction to see how long a march takes. [Whoever acts for the party](table-and-town.md#who-controls-what) gives the order to march.
 
+When you [change adventures on the same map](going-on.md#what-goes-with-you), you usually begin in the town or on the hex where you left off. An expedition can span two adventures. Return to the town where you left a character to bring them back.
+
 ## Read the map
 
 The map shows the country the party knows. In town, select **Map** beside **Set out**. Underground, open the **Map** menu on the dungeon map and choose the name of the country.
@@ -89,5 +91,7 @@ A member who carries too much to run keeps the whole party from running, and **F
 
 - On a town's hex, select **Enter town** or press `Shift+R`. Select **Set out** in town to return to the map.
 - Select **Enter** beside a dungeon's name. If the hex has one entrance, you can press `U`. To come out, go back to the dungeon's entrance and select **Leave dungeon**, or press `Shift+R`. If the party knows a route to the entrance on this level, **Walk to exit** (`Shift+R`) takes it there.
+
+A dungeon from another adventure can appear on the map without **Enter**. To go inside, resume that adventure. With no referee, choose **Adventures** in the **Game menu**.
 
 Leaving a dungeon puts you back on the map. To [end the expedition](table-and-town.md#come-home), enter a town. Check the quest before you choose which town. You may need to bring word home.

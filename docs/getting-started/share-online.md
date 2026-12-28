@@ -40,7 +40,7 @@ Before exposing a server publicly, review the protections and limits in [Securit
    - **To play with no referee:** Select an adventure, select **Play**, and gather the party (see [Play alone or with friends](../playing/play-with-no-referee.md)). To go on with a game you began earlier, select **Continue** on its card.
    - **To referee:** Select your table under **Tables you referee**. If you have none, select **Referee a table**, enter a **Table name**, and select **Create table**.
 
-   The page asks for the **Host key** printed in your terminal when you start a game, create a table, or add an adventure. You enter it once in each browser. A person who joins with a link never needs it.
+   The page asks for the **Host key** printed in your terminal when you start a game, create a table, or add an adventure. You enter it once in each browser. Joining by link and going on with the same party need no key. Starting a separate game from a save needs the key.
 
 6. Copy the invite link. In a game, select **Copy link** on the party page, or **Invite friends** in the **Game menu** during play. At a table, select **Copy** under **Invite players** in the lobby.
 7. The copied link has your local address, because you opened `http://127.0.0.1:8660`. Replace `http://127.0.0.1:8660` with your `https://*.trycloudflare.com` URL, keep `/join/...` unchanged, and send the result:
