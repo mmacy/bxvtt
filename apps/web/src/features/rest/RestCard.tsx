@@ -217,7 +217,9 @@ function RestChoice() {
             {preview.lifts !== null && <Row label="Lifts">{preview.lifts}</Row>}
             {preview.meals > 0 && <Row label="Meals">{preview.meals}</Row>}
             {preview.marchingDays !== null && (
-              <Row wide label="Marching days since rest">{preview.marchingDays}</Row>
+              <Row wide label="Marching days since rest">
+                {preview.marchingDays}
+              </Row>
             )}
           </dl>
           {preview.notes.map((note) => (
