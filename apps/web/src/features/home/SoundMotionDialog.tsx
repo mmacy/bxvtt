@@ -26,7 +26,7 @@ export function SoundMotionDialog({ open, onOpenChange }: SoundMotionDialogProps
   const motion = usePreferences((s) => s.motion);
   const setPreference = usePreferences((s) => s.set);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Sound and motion" size="sm">
+    <Dialog stays open={open} onOpenChange={onOpenChange} title="Sound and motion" size="sm">
       <div className={styles.body}>
         <Switch
           label="Play sounds"

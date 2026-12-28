@@ -2,10 +2,10 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
-import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
+import { fixtureSnapshot, restored, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { RefereePanel } from '../RefereePanel';
-import { commandResult, refereeApi, restored } from '../testing/helpers';
+import { commandResult, refereeApi } from '../testing/helpers';
 import { SectionAlone } from '../testing/SectionAlone';
 import { QuickActions } from './QuickActions';
 

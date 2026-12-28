@@ -12,7 +12,14 @@ import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { RosterEntry } from '@bxvtt/shared/protocol';
 import { describeRejectionsText } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useRef } from 'react';
-import { addMemberUnavailable, describeProblem, getApi, useTableStoreApi, useTextContext } from '@/app';
+import {
+  addMemberUnavailable,
+  describeProblem,
+  getApi,
+  useGiveOrder,
+  useTableStoreApi,
+  useTextContext,
+} from '@/app';
 
 /**
  * The characters that wait for the referee: offered by their owner, and neither in the party nor removed from it.
@@ -102,6 +109,7 @@ export interface JoinGame {
 /** Hooks the three requests up to the open table. */
 export function useJoinGame(): JoinGame {
   const store = useTableStoreApi();
+  const order = useGiveOrder();
   const ctx = useTextContext();
   const ctxRef = useRef(ctx);
   useEffect(() => {
@@ -156,7 +164,9 @@ export function useJoinGame(): JoinGame {
     async (target: AddTarget): Promise<AddOutcome> => {
       const state = store.getState();
       try {
-        const result = await getApi().addGameMember(state.tableId, target.character_id, state.game?.revision);
+        const result = await order((api) =>
+          api.addGameMember(state.tableId, target.character_id, state.game?.revision),
+        );
         store.getState().receiveGame(result.game);
         if (result.accepted) {
           const joined = result.events.find((event) => event.event_type === 'member_added');
@@ -185,14 +195,16 @@ export function useJoinGame(): JoinGame {
         };
       }
     },
-    [store, conflict],
+    [store, order, conflict],
   );
 
   const removeMember = useCallback(
     async (memberId: string, giveTo: string | null, onRemoved?: () => void): Promise<RemoveOutcome> => {
       const state = store.getState();
       try {
-        const result = await getApi().removeGameMember(state.tableId, memberId, giveTo, state.game?.revision);
+        const result = await order((api) =>
+          api.removeGameMember(state.tableId, memberId, giveTo, state.game?.revision),
+        );
         if (result.accepted) onRemoved?.();
         store.getState().receiveGame(result.game);
         if (result.accepted) return { status: 'removed' };
@@ -207,7 +219,7 @@ export function useJoinGame(): JoinGame {
         };
       }
     },
-    [store, conflict],
+    [store, order, conflict],
   );
 
   return { offer, remove, add, removeMember };

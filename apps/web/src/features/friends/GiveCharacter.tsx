@@ -2,7 +2,6 @@ import type { Member } from '@bxvtt/shared/protocol';
 import { describeRejectionsText, possessive } from '@bxvtt/shared/text';
 import { useState, type ReactNode } from 'react';
 import {
-  getApi,
   hasSteppedAway,
   useAlone,
   useApiAction,
@@ -10,6 +9,7 @@ import {
   useCompany,
   useGame,
   useGameMode,
+  useGiveOrder,
   useIsReferee,
   useMembers,
   useNoReferee,
@@ -69,9 +69,10 @@ export function GiveDialog({
 function useGive(): { ask: (character: Named, to: Friend) => void; dialog: ReactNode } {
   const tableId = useTableId();
   const { run } = useApiAction();
+  const order = useGiveOrder();
   const [gift, setGift] = useState<{ character: Named; to: Friend } | null>(null);
   const give = async (character: Named, to: Friend) => {
-    const { ok } = await run(() => getApi().setSeat(tableId, character.id, to.user_id), {
+    const { ok } = await run(() => order((api) => api.setSeat(tableId, character.id, to.user_id)), {
       errorTitle: `Couldn't give ${character.name} to ${to.name}`,
     });
     if (ok) focusRow(character.id);
@@ -105,11 +106,12 @@ function useTake(person: CompanyEntry): { take: () => void; busy: boolean } | nu
   const alone = useAlone();
   const away = hasSteppedAway(usePermissionContext());
   const { run, pending } = useApiAction();
+  const order = useGiveOrder();
   if (!noReferee || alone || away || me === null || !playable(person) || person.orderedBy !== null)
     return null;
   return {
     take: () =>
-      void run(() => getApi().setSeat(tableId, person.id, me)).then(({ ok }) => {
+      void run(() => order((api) => api.setSeat(tableId, person.id, me))).then(({ ok }) => {
         if (ok) focusRow(person.id);
       }),
     busy: pending,

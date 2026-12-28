@@ -2,6 +2,7 @@
 import type { AskedOrder, OrderQuestion } from '@bxvtt/shared/protocol';
 import { useCallback } from 'react';
 import { askFriend } from './commands';
+import { useChosenGame } from './orders';
 import { useTableStore, useTableStoreApi } from './table/context';
 
 /**
@@ -22,5 +23,6 @@ export function useOrderQuestions(): { toAnswer: OrderQuestion | null; asked: Or
 /** Asks a friend for an order to a member they play. `friendToAsk` says whom to ask. */
 export function useAskFriend(): (order: AskedOrder) => Promise<void> {
   const store = useTableStoreApi();
-  return useCallback((order: AskedOrder) => askFriend(store, order), [store]);
+  const chosenIn = useChosenGame();
+  return useCallback((order: AskedOrder) => askFriend(store, chosenIn, order), [store, chosenIn]);
 }

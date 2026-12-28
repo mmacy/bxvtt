@@ -23,6 +23,7 @@ import {
   useFeed,
   useGame,
   useGameMode,
+  useGiveOrder,
   useIsReferee,
   useNoReferee,
   useSendCommand,
@@ -246,6 +247,7 @@ function RefereeChoices() {
   const place = useCanSend('place_party');
   const { send, pendingType } = useSendCommand();
   const { run, pending } = useApiAction();
+  const order = useGiveOrder();
   const [ending, setEnding] = useState(false);
   return (
     <>
@@ -271,7 +273,7 @@ function RefereeChoices() {
         onOpenChange={setEnding}
         {...RETURN_TO_LOBBY_CONFIRM}
         onConfirm={async () => {
-          await run(() => getApi().endGame(tableId), { errorTitle: "Couldn't end the game" });
+          await run(() => order((api) => api.endGame(tableId)), { errorTitle: "Couldn't end the game" });
         }}
       />
     </>

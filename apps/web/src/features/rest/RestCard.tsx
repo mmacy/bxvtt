@@ -278,5 +278,5 @@ export function RestCard() {
         <SpellsAndGear />
       </StageCard>
     );
-  return card === 'rest' ? <RestChoice /> : null;
+  return card === 'rest' ? <RestChoice key={session} /> : null;
 }

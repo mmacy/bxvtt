@@ -28,7 +28,6 @@ import { describeRejections, memberName } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   describeProblem,
-  getApi,
   isDeserting,
   toParamMap,
   useConnectionStatus,
@@ -38,6 +37,7 @@ import {
   usePermissionContext,
   useRefereeLens,
   useRulesInPlay,
+  useGiveOrder,
   useSendCommand,
   useTableStore,
   useTableStoreApi,
@@ -486,6 +486,7 @@ export const DECLARATION_CHANGED = 'An action changed. Start the round again.';
 /** Stores and clears declarations, and starts the round. */
 export function useDeclareCommands(): DeclareCommands {
   const storeApi = useTableStoreApi();
+  const order = useGiveOrder();
   const pending = useTableStore((s) => s.pendingDeclaration);
   const ctx = useTextContext();
   // With `quiet`, a conflict says nothing here, because the server's notice already says that the game changed.
@@ -536,30 +537,38 @@ export function useDeclareCommands(): DeclareCommands {
       store: (memberId, declaration) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();
-          take(await getApi().declareTactical(tableId, memberId, declaration, before?.revision), before);
+          take(
+            await order((api) => api.declareTactical(tableId, memberId, declaration, before?.revision)),
+            before,
+          );
           return { status: 'done' };
         }, true),
       chooseGuard: (memberId, guard, shown) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();
-          take(await getApi().chooseGuard(tableId, memberId, guard, shown), before);
+          take(await order((api) => api.chooseGuard(tableId, memberId, guard, shown)), before);
           return { status: 'done' };
         }, true),
       clear: (memberId) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();
-          take(await getApi().clearTacticalDeclaration(tableId, memberId, before?.revision), before);
+          take(
+            await order((api) => api.clearTacticalDeclaration(tableId, memberId, before?.revision)),
+            before,
+          );
           return { status: 'done' };
         }, true),
       startRound: ({ byItself = false } = {}) =>
         failed(async () => {
           const state = storeApi.getState();
-          const result = await getApi().openTacticalRound(state.tableId, state.game?.revision, byItself);
+          const result = await order((api) =>
+            api.openTacticalRound(state.tableId, state.game?.revision, byItself),
+          );
           storeApi.getState().receiveGame(result.game);
           take(result.tactical, state.tactical);
           return { status: 'done' };
         }, byItself),
     }),
-    [pending, failed, storeApi, take],
+    [pending, failed, storeApi, take, order],
   );
 }

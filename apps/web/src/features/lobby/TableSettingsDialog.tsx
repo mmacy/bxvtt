@@ -305,6 +305,7 @@ export function TableSettingsDialog() {
   if (inGame ? begun : !referee) {
     return (
       <Dialog
+        stays
         open={open}
         onOpenChange={(next) => setOpen(next)}
         title={words.title}
@@ -317,6 +318,7 @@ export function TableSettingsDialog() {
   }
   return (
     <Dialog
+      stays
       open={open}
       onOpenChange={(next) => {
         setOpen(next);

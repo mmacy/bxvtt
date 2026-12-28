@@ -37,7 +37,7 @@ import { ConfirmHost } from './ConfirmHost';
 import { useResetFrame, useUndirectedTurn } from './frameHooks';
 import { useLensFraming } from './lensFraming';
 import { OrderStrip } from './OrderStrip';
-import { usePickState } from './pick';
+import { resetPickState, usePickState } from './pick';
 import { useCloseCard } from './openCard';
 import { PickKeys } from './PickKeys';
 import { PointerTip } from './PointerTip';
@@ -387,6 +387,8 @@ export function TacticalStage() {
     return () => {
       const reached = reachedEnd.current;
       setEnded(false);
+      // A pick, a menu, or a question on this board is about this battle alone.
+      resetPickState();
       // A battle that ended with no round to play leaves the board at once, and the summary follows it over the map.
       const mode = store.getState().game?.mode;
       if (!reached && !gameGaveWay(store, battleSession.current) && (mode === 'exploring' || mode === 'town'))
