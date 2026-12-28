@@ -1,0 +1,205 @@
+{
+  "chart": {
+    "setting_id": "greenwood",
+    "name": "The Greenwood",
+    "width": 9,
+    "height": 7,
+    "hexes": [
+      {
+        "at": "0503",
+        "terrain": "forest",
+        "routes": [],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0504",
+        "terrain": "settled",
+        "routes": [],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": "glade",
+        "town_name": "Gladewater"
+      },
+      {
+        "at": "0603",
+        "terrain": "forest",
+        "routes": [],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0703",
+        "terrain": "forest",
+        "routes": [],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0704",
+        "terrain": "forest",
+        "routes": [],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      }
+    ],
+    "sites": [
+      {
+        "adventure": "the-barrow-of-the-forgotten-king",
+        "dungeon_id": "barrow",
+        "name": "The Barrow",
+        "at": "0702"
+      }
+    ],
+    "piles": []
+  },
+  "at": "0503",
+  "crossed_percent": 0,
+  "landmarks": [],
+  "town_id": null,
+  "entrances": [],
+  "set_out_rejections": [
+    {
+      "code": "session.command.wrong_mode",
+      "params": {
+        "command": "set_out",
+        "mode": "traveling"
+      }
+    }
+  ],
+  "enter_town_rejections": [
+    {
+      "code": "travel.town.none_here",
+      "params": {}
+    }
+  ],
+  "leave_dungeon_rejections": [
+    {
+      "code": "session.command.wrong_mode",
+      "params": {
+        "command": "leave_dungeon",
+        "mode": "traveling"
+      }
+    }
+  ],
+  "rest_rejections": [],
+  "day": {
+    "marched_rounds": 1440,
+    "rounds_left": 1440,
+    "forced_rounds_left": 2880,
+    "can_force": false,
+    "days_since_rest": 6,
+    "rest_owed": true
+  },
+  "moves": [
+    {
+      "direction": "north",
+      "to": "0502",
+      "open": true,
+      "follows": null,
+      "rounds": 2160,
+      "arrives_today": false,
+      "arrives_today_forced": false,
+      "rejections": [],
+      "forced_rejections": [
+        {
+          "code": "travel.day.rest_owed",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "direction": "northeast",
+      "to": "0602",
+      "open": true,
+      "follows": null,
+      "rounds": 2160,
+      "arrives_today": false,
+      "arrives_today_forced": false,
+      "rejections": [],
+      "forced_rejections": [
+        {
+          "code": "travel.day.rest_owed",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "direction": "southeast",
+      "to": "0603",
+      "open": true,
+      "follows": null,
+      "rounds": 2160,
+      "arrives_today": false,
+      "arrives_today_forced": false,
+      "rejections": [],
+      "forced_rejections": [
+        {
+          "code": "travel.day.rest_owed",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "direction": "south",
+      "to": "0504",
+      "open": true,
+      "follows": null,
+      "rounds": 2160,
+      "arrives_today": false,
+      "arrives_today_forced": false,
+      "rejections": [],
+      "forced_rejections": [
+        {
+          "code": "travel.day.rest_owed",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "direction": "southwest",
+      "to": "0403",
+      "open": true,
+      "follows": null,
+      "rounds": 2160,
+      "arrives_today": false,
+      "arrives_today_forced": false,
+      "rejections": [],
+      "forced_rejections": [
+        {
+          "code": "travel.day.rest_owed",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "direction": "northwest",
+      "to": "0402",
+      "open": true,
+      "follows": null,
+      "rounds": 2160,
+      "arrives_today": false,
+      "arrives_today_forced": false,
+      "rejections": [],
+      "forced_rejections": [
+        {
+          "code": "travel.day.rest_owed",
+          "params": {}
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+.root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg-stage);
+  isolation: isolate;
+}
+
+/* The canvas draws its cursor as a focus ring around a hex, and its own ring says that the map has focus. */
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.root:has(.canvas:focus-visible)::after {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-raised);
+  box-shadow: inset 0 0 0 2px var(--color-focus);
+  pointer-events: none;
+  content: '';
+}
+
+/* What the menu and the popover open from, and the party's name: the hex itself, which the canvas can't give them. */
+.anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cluster {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  z-index: var(--z-raised);
+  display: grid;
+  gap: var(--space-0-5);
+  padding: var(--space-1);
+  border: var(--border-hair) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface-2) 88%, transparent);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: blur(6px);
+}
+
+.bar {
+  position: absolute;
+  top: calc(var(--space-3) + var(--hexmap-top, 0px));
+  right: var(--space-3);
+  z-index: var(--z-raised);
+  display: flex;
+  max-inline-size: calc(100% - 2 * var(--space-3));
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: var(--border-hair) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface-2) 88%, transparent);
+  box-shadow: var(--shadow-1);
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+}
+
+.name {
+  overflow: hidden;
+  min-inline-size: 0;
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+}
+
+.details {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 180px;
+}
+
+.details p {
+  margin: 0;
+}
+
+.close {
+  position: absolute;
+  top: var(--space-1-5);
+  right: var(--space-1-5);
+}
+
+/* The heading keeps clear of the close button. */
+.heading {
+  display: block;
+  padding-inline-end: var(--space-8);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.place {
+  font-weight: var(--weight-bold);
+}

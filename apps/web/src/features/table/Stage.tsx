@@ -40,6 +40,7 @@ import { PlaceNewsAnnouncer, ScenePanel } from '@/features/explore';
 import { AwayBar } from '@/features/friends';
 import { RestCard, useRestCardShown } from '@/features/rest';
 import { SetOutCard, TownStage, useFocusAcrossTown, useSquareOnArrival } from '@/features/town';
+import { DirectionKeys, HexStagePart, WayAnnouncer } from '@/features/travel';
 import { ConnectionBanner } from './ConnectionBanner';
 import { EndScreen } from './EndScreen';
 import { LastStanding, useLastStanding } from './LastStanding';
@@ -49,8 +50,10 @@ import { Moments, MomentsNews, useMomentsShown } from './Moments';
 import { RejoinPrompt, useQuestionShown } from './RejoinPrompt';
 import styles from './table.module.css';
 
-// The map and its renderer load as a part of their own, when the party first enters a dungeon.
+// Each map loads as a part of its own: the dungeon's when the party first enters one, and the country's for a game that
+// has one.
 const MapStage = MapStagePart;
+const HexStage = HexStagePart;
 
 /** The height of an element while it matters, in px, and 0 at other times. */
 function useHeight(ref: RefObject<HTMLElement | null>, matters: boolean): number {
@@ -172,7 +175,7 @@ function AftermathSlot({
 }
 
 /**
- * The stage: the town in town, the map in a dungeon in every mode, with the battle's overlays over it, and on a phone
+ * The stage: the town in town, the map in a dungeon and the map of the country outdoors in every mode, with the battle's overlays over it, and on a phone
  * the scene's and the encounter's, and the end screen after the game ends.
  *
  * Overlay slots: a card over the stage goes in the top slot with the prompts, the scene panel sits in the top corner on
@@ -228,6 +231,11 @@ export function Stage() {
   // Nothing under a board that fills the stage may take focus.
   const covered = !picking && ((mode === 'battle' && boardOpen) || summaryCovers);
   useFocusOnBattle(mode);
+  const hasMap = useTableStore((s) => s.game?.view.travel != null);
+  useEffect(() => {
+    // A part that fails here fails again where it renders, inside an error boundary.
+    if (hasMap) void HexStagePart.preload().catch(() => undefined);
+  }, [hasMap]);
   const holdJournal = useHoldJournal(
     (mode === 'battle' && boardOpen) || mode === 'tactical' || boardStays || aftermath !== null,
   );
@@ -244,25 +252,28 @@ export function Stage() {
       </div>
     );
   }
-  // The game has no screen for a party between a town and a dungeon, or for one on its way back to an adventure.
-  const onRoad = location?.kind === 'wilderness' || mode === 'returning';
-  const inTown = location?.kind !== 'dungeon' && !onRoad;
+  // The game has no screen for a party on its way back to an adventure.
+  const returning = mode === 'returning';
+  const outdoors = location?.kind === 'wilderness' && !returning;
+  const inTown = location?.kind !== 'dungeon' && !outdoors && !returning;
   // On a town page the cards are part of the page, and everywhere else they lie over the stage.
   const cardsInPage = inTown && mode !== 'tactical' && !boardStays;
   // Whether the place is news for the stage to read out. Beside the page column the panel draws nothing and only speaks.
-  const sceneOnStage = !inTown && !onRoad && mode === 'exploring' && !(phone && aftermath !== null);
+  const sceneOnStage =
+    !inTown && !outdoors && !returning && mode === 'exploring' && !(phone && aftermath !== null);
   return (
     <div className={styles.stageRoot}>
       <div className={styles.stageBase} inert={covered}>
         {mode === 'tactical' || boardStays ? (
           <TacticalStage key={session} />
-        ) : onRoad ? (
+        ) : returning ? (
           <div className={styles.roadStage}>
-            <EmptyState
-              icon="footprints"
-              title={sessionModeLabel(mode === 'returning' ? mode : 'traveling')}
-            />
+            <EmptyState icon="footprints" title={sessionModeLabel(mode)} />
           </div>
+        ) : outdoors ? (
+          <Suspense fallback={<LoadingScreen compact />}>
+            <HexStage />
+          </Suspense>
         ) : inTown ? (
           <TownStage key={session} />
         ) : (
@@ -278,7 +289,7 @@ export function Stage() {
           ref={top}
           className={cx(
             styles.overlayTop,
-            !inTown && !onRoad && styles.overlayBelowChrome,
+            !inTown && !returning && styles.overlayBelowChrome,
             ((momentsShown && !cardsInPage) || noticeOnTop) && styles.overlaySpan,
             noticeOnTop && styles.overlayNotice,
           )}
@@ -295,6 +306,8 @@ export function Stage() {
         </div>
         <MomentsNews holdJournal={holdJournal} />
         <PlaceNewsAnnouncer />
+        <WayAnnouncer />
+        <DirectionKeys />
         {/* The scene panel stays mounted until a restore, so it follows the party through the town and each fight
             and knows an arrival from a page load. Beside the page column it draws nothing and announces each new
             place. On a phone the fight's summary fills the stage, so the scene card shows after Close. */}

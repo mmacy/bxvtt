@@ -188,8 +188,10 @@ test.describe('performance', () => {
       totalScriptGzipKb,
       totalKb: assets.reduce((sum, asset) => sum + asset.kb, 0),
     });
-    // About 50 KB above the size in December 2026, which was 901 KB, so the test catches a large regression.
-    expect(totalScriptGzipKb, 'gzipped JavaScript, in KB').toBeLessThan(950);
+    // CI measured 926 KB on main in December 2026, 949 KB with the map of the country, and 960 KB with travel and
+    // encounters on it. The limit is about 50 KB above that, so the test catches a large regression. It's set again, to
+    // about 50 KB above the measured size, when the second part of the wilderness is whole.
+    expect(totalScriptGzipKb, 'gzipped JavaScript, in KB').toBeLessThan(1010);
   });
 
   test('a first visit to the home page downloads only the home page', async ({ crew }, testInfo) => {

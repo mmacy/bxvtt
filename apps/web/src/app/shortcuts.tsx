@@ -32,6 +32,11 @@ export interface ShortcutDefinition {
   /** Fires even while focus is in a text field. */
   allowInInputs?: boolean;
   /**
+   * Belongs to the page: the key does nothing while a dialog, a popover, or a menu is over it. The help dialog, which is
+   * one of them, still lists the shortcut.
+   */
+  onPage?: boolean;
+  /**
    * Leaves the shortcut out of the help dialog, for one of several keys that share one entry, such as the nine
    * number keys that select a character. Defaults to listed.
    */
@@ -176,6 +181,14 @@ function isTextTarget(target: EventTarget | null): boolean {
 }
 
 /**
+ * Whether a dialog, a popover, or a menu is over the page. Everything on this page that opens over it has one of these
+ * roles. The kit's own count has only the dialogs in the middle of the screen, and a popover beside a hex isn't one.
+ */
+export function somethingInFront(): boolean {
+  return document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
+}
+
+/**
  * Registers a keyboard shortcut while the component is mounted. `run` may change on every render.
  *
  * @param definition - The shortcut.
@@ -187,7 +200,7 @@ export function useShortcut(definition: ShortcutDefinition): void {
     runRef.current = definition.run;
     displayRef.current = definition.display;
   });
-  const { id, keys, label, group, enabled, allowInInputs, unlisted, listOnly, display } = definition;
+  const { id, keys, label, group, enabled, allowInInputs, onPage, unlisted, listOnly, display } = definition;
   const shown = display === undefined ? undefined : JSON.stringify(display);
   useEffect(() => {
     const entry: ShortcutDefinition = {
@@ -197,6 +210,7 @@ export function useShortcut(definition: ShortcutDefinition): void {
       group,
       enabled,
       allowInInputs,
+      onPage,
       unlisted,
       listOnly,
       display: displayRef.current,
@@ -210,7 +224,7 @@ export function useShortcut(definition: ShortcutDefinition): void {
         return { shortcuts: rest };
       });
     };
-  }, [id, keys, label, group, enabled, allowInInputs, unlisted, listOnly, shown]);
+  }, [id, keys, label, group, enabled, allowInInputs, onPage, unlisted, listOnly, shown]);
 }
 
 /**
@@ -293,6 +307,7 @@ export function ShortcutLayer() {
         if (shortcut.enabled === false || shortcut.listOnly === true) continue;
         if (typing && !shortcut.allowInInputs) continue;
         if (!matchesShortcut(shortcut.keys, event)) continue;
+        if (shortcut.onPage && somethingInFront()) continue;
         event.preventDefault();
         shortcut.run(event);
         return;
