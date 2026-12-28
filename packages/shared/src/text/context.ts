@@ -221,7 +221,10 @@ export interface TextContext {
    * differently in such a game. Absent at a refereed table.
    */
   noReferee?: boolean;
-  /** The name of the base town, when known. */
+  /**
+   * The name of the town where the party is, or the last one where it was, from the latest player view. For a feed entry,
+   * `extendContextWithEntryNames` replaces it with the one that the entry recorded.
+   */
   townName?: string;
   /**
    * Each adventure trigger's title, such as `Gashnak falls`, by trigger ID, from `triggerTitle`.
@@ -780,8 +783,9 @@ function readAdventure(ctx: TextContext, adventure: unknown): void {
     const name = asString(character.name);
     if (id && name) (ctx.cast ??= {})[id] = name;
   }
+  // On a map, the party's town is one of the map's, which only the player view names.
   const town = adventure.town;
-  if (isRecord(town) && asString(town.name)) ctx.townName = asString(town.name);
+  if (ctx.townName === undefined && isRecord(town) && asString(town.name)) ctx.townName = asString(town.name);
   for (const dungeon of asArray(adventure.dungeons)) {
     if (!isRecord(dungeon)) continue;
     const dungeonId = asString(dungeon.id);
@@ -1072,6 +1076,8 @@ export interface EntryNamesLike {
   levels?: Readonly<Record<string, string>>;
   /** The names of the towns where the party stood before and after the command, by the address of the hex. */
   towns?: Readonly<Record<string, string>>;
+  /** The town where the party was after the command, or the last one where it was. An older entry has none. */
+  town?: string;
   /** The stance of the encounter open after the command, such as `hostile`. An older entry has none. */
   stance?: string;
 }
@@ -1132,6 +1138,8 @@ export function extendContextWithEntryNames(
   // name is kept: it records that the level has none.
   if (names.levels !== undefined) next.levels = { ...next.levels, ...names.levels };
   if (names.towns !== undefined) next.hexTowns = { ...names.towns };
+  // The party can be in another town by now, or in another game.
+  if (names.town !== undefined && names.town.trim() !== '') next.townName = names.town;
   for (const [id, entry] of Object.entries(names.monsters ?? {})) {
     if (entry.label.trim() === '') continue;
     // The entry's label and table name replace the context's, and a real name the context has, such as a

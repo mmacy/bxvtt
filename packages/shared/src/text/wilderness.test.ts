@@ -5,6 +5,7 @@ import {
   describeGameEntry,
   describeRejection,
   emptyContext,
+  extendContextWithReferee,
   type GameEntryLike,
   type TextContext,
 } from './index';
@@ -81,6 +82,56 @@ describe('the hex that the party reaches', () => {
     expect(describeGameEntry({ command_type: 'travel', events, names: { towns: {} } }, ctx)[0]?.text).toBe(
       'The party reaches a forest.',
     );
+  });
+});
+
+describe('a line about a place where the party no longer is', () => {
+  const view = { party: [], town_name: 'Rushford' };
+  const readers: [string, TextContext][] = [
+    ['a player', contextFromPlayerView(view)],
+    // An adventure with a map has a town of its own that is on no hex.
+    [
+      'the referee',
+      extendContextWithReferee(contextFromPlayerView(view), { adventure: { town: { name: 'Anytown' } } }),
+    ],
+  ];
+  const leaves = (reason: string) => [
+    { event_type: 'member_removed', code: 'session.member.removed', name: 'Osric', reason },
+  ];
+
+  it.each(readers)('keeps the town where a character waits, for %s', (_, ctx) => {
+    expect(ctx.townName).toBe('Rushford');
+    const entry = { names: { town: 'Alder' }, waits_in_town: true };
+    expect(told(leaves('retired'), entry, ctx)).toEqual(['Osric waits in Alder.']);
+    expect(told(leaves('left_behind'), entry, ctx)).toEqual(['The party leaves Osric in Alder.']);
+  });
+
+  it("keeps each line's own town in a list of several commands", () => {
+    const events = [...leaves('retired'), ...leaves('retired')].map(event);
+    const recorded = [
+      { command: 1, waitsInTown: true, townName: 'Alder' },
+      { command: 2, waitsInTown: true, townName: 'Wethercote' },
+    ];
+    const lines = describeEvents(events, contextFromPlayerView(view), { recorded });
+    expect(lines.map(({ text }) => text)).toEqual(['Osric waits in Alder.', 'Osric waits in Wethercote.']);
+  });
+
+  it("keeps the room's name when the game is back at a moment before the party found the room", () => {
+    const room = (area_name: string) => [
+      {
+        event_type: 'location_entered',
+        code: 'exploration.location.entered',
+        location_kind: 'area',
+        location_id: 'area_7',
+        dungeon_id: 'hall',
+        level_number: 1,
+        display_name: '',
+        area_name,
+      },
+    ];
+    const says = (name: string) => told(room(name), { names: { dungeons: { hall: 'The Long Hall' } } })[0];
+    expect(says('Guard room')).toMatch(/^The party enters the guard room\./);
+    expect(says('4')).toMatch(/^The party enters Room 4\./);
   });
 });
 
