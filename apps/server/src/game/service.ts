@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { mapHash } from '../campaigns/maps';
 import { isDeepStrictEqual } from 'node:util';
 import type { CommandOutcome, RefereeView, SessionCommands, SessionInfo } from '@bxvtt/shared/bxapi';
 import type {
@@ -121,7 +122,8 @@ export interface LiveGame {
   view: PlayerView;
   /** The adventure and map that bxapi loaded for the game. */
   source?: Pick<SessionInfo, 'adventure_id' | 'campaign'> & {
-    setting: SessionParts['refereeView']['adventure']['setting'];
+    map: string | null;
+    towns: { key: string; name: string }[];
   };
   /** The legal commands for a referee, which include the play commands, at `legalRevision`. */
   legal: SessionCommands['commands'];
@@ -512,7 +514,12 @@ export class GameService {
             source: {
               adventure_id: info.adventure_id,
               campaign: info.campaign,
-              setting: refereeView.adventure.setting,
+              map: mapHash(refereeView.adventure),
+              towns:
+                refereeView.adventure.setting?.towns.map(({ id, town }) => ({
+                  key: refereeView.adventure.setting?.id + ':' + id,
+                  name: town.name,
+                })) ?? [],
             },
           }
         : {}),

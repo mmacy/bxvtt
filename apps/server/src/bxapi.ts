@@ -9,10 +9,16 @@ import { KeyedMutex } from './util';
 /** Only a visit limit needs a parameter from the referee's answer. */
 export function campaignReason(rejections: unknown) {
   if (!Array.isArray(rejections)) return NOT_OFFERED;
+  let loggedOnly = false;
   const safe = rejections.flatMap((value: unknown) => {
     if (!value || typeof value !== 'object' || !('code' in value) || typeof value.code !== 'string')
       return [];
     const { code } = value;
+    if (code === 'session.start.party_fallen' || code === 'session.hand_off.still_playing') {
+      loggedOnly = true;
+      return [];
+    }
+    if (code === 'campaign.run.mismatch' || code === 'campaign.adventure.unknown') return [];
     if (!Object.hasOwn(REJECTION_TEMPLATES, code)) return [];
     if (
       code === 'campaign.run.limit' &&
@@ -23,9 +29,10 @@ export function campaignReason(rejections: unknown) {
       typeof value.params.limit === 'number'
     )
       return [{ code, params: { limit: value.params.limit } }];
-    return [{ code }];
+    return code === 'campaign.run.limit' ? [] : [{ code }];
   });
-  return safe.length ? describeRejectionsText(safe) : NOT_OFFERED;
+  if (safe.length) return describeRejectionsText(safe);
+  return loggedOnly ? '' : NOT_OFFERED;
 }
 
 /** A problem document bxapi returned. */
@@ -311,10 +318,12 @@ export function toApiError(
 ): unknown {
   if (error instanceof ApiError) return error;
   if (error instanceof BxapiUnreachable) {
-    return new ApiError(
+    const problem = new ApiError(
       'bxapi_unavailable',
       "The server can't reach the game service. Ask the server host to check that it's running.",
     );
+    problem.cause = error;
+    return problem;
   }
   if (error instanceof BxapiProblem) {
     const {
@@ -350,7 +359,7 @@ export function toApiError(
         );
       }
       if (code === 'revision_conflict') return new ApiError(code, CHANGED_BEFORE);
-      if (code === 'campaign_busy') return new ApiError(code, BUSY.game);
+      if (code === 'campaign_busy') return new ApiError(code, BUSY.campaign);
       if (code === 'session_in_campaign' || code === 'campaign_unreadable')
         return new ApiError(code, NOT_OFFERED);
     }

@@ -216,7 +216,7 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
     try {
       parts = await ctx.game.readParts(session.id);
     } catch {
-      throw new ApiError('session_busy', BUSY.game);
+      throw new ApiError('campaign_busy', BUSY.campaign);
     }
     const { info, view } = parts;
     if (info.campaign?.id !== campaign.id || info.campaign.run !== opened.run || info.id !== session.id)
@@ -286,12 +286,7 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
         ended: info.ended,
         progress: gameProgress(info.mode, view, undefined, time()),
       };
-      db.run(
-        'UPDATE tables SET session_id=?,game_json=?,game_number=game_number+1 WHERE id=?',
-        info.id,
-        JSON.stringify(record),
-        table,
-      );
+      tables.setGame(table, { sessionId: info.id, record });
       tables.notePlayed(table, user);
       if (left) {
         const events = playerEvents(left.events, left.messages, ...partyTests(live.view));

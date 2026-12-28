@@ -497,8 +497,9 @@ function textInGame(problem: Problem): ProblemText | null {
   switch (code) {
     case 'question_pending':
     case 'campaign_refused':
-    case 'hand_off_refused':
       return problem.detail ? { title: problem.detail, detail: '' } : null;
+    case 'hand_off_refused':
+      return { title: problem.detail, detail: '' };
     // The server words the two that a person can cause, and says "That didn't work." for the rest.
     case 'referee_required':
       return problem.detail.startsWith(UNKNOWN_PROBLEM.title) ? null : wholeSentence(problem.detail);
@@ -679,7 +680,7 @@ export function underTitle(problem: ProblemMessage): string {
  */
 export function reportError(error: unknown, options: { title?: string } = {}): ProblemMessage {
   const message = describeProblem(error);
-  if (hasOwnScreen(message)) return message;
+  if (hasOwnScreen(message) || (message.code === 'hand_off_refused' && !message.title)) return message;
   // A refused document has its own sentence, and the title above it would only repeat it.
   const repeats = options.title === undefined || message.engineDetail !== undefined;
   toast.error(options.title ?? message.title, {

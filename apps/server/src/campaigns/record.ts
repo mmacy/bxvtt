@@ -35,7 +35,7 @@ export function unresolved(ctx: Context, table: string) {
   return ctx.db.get("SELECT * FROM acts WHERE table_id=? AND status IN ('pending','failed')", table);
 }
 export function requireIdle(ctx: Context, table: string) {
-  if (unresolved(ctx, table)) throw new ApiError('session_busy', BUSY.game);
+  if (unresolved(ctx, table)) throw new ApiError('campaign_busy', BUSY.campaign);
 }
 export function membership(ctx: Context, table: string, user: string) {
   const row = ctx.db.get('SELECT membership_id FROM members WHERE table_id=? AND user_id=?', table, user);
@@ -124,7 +124,7 @@ export async function perform<T>(ctx: Context, id: string, calls: Call[], c: Cal
       c.result = 'refused';
       c.code = error instanceof BxapiProblem ? error.code : 'unknown';
       save();
-      if (result === 'busy') throw new ApiError('session_busy', BUSY.game);
+      if (result === 'busy') throw new ApiError('campaign_busy', BUSY.campaign);
       throw error;
     }
   }

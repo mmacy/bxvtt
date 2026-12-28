@@ -1,4 +1,3 @@
-import { TableDetail } from '@bxvtt/shared/protocol';
 import { readFile } from 'node:fs/promises';
 import * as flags from '../src/campaigns/switch';
 import { vi, it, expect } from 'vitest';
@@ -28,10 +27,13 @@ it.each([
     for (const u of [ben, cy]) await u.client.addToRoster(id, (await createCharacter(u, u.name)).id);
     const log = recordBxapi(server);
     const tabs = [await connect(server, ben, id), await connect(server, cy, id)];
-    await ben.client.startGame(id, { adventure_id, seed: 5 });
+    const started = await ben.client.startGame(id, { adventure_id, seed: 5 });
+    expect(started.game_number).toBe(1);
     await ben.client.sendCommand(id, { command_type: 'seek_retainers' });
     const save = await ben.client.createSave(id, 'Town');
-    const { question } = await ben.client.askToRestore(id, save.id);
+    const { question } = await ben.client.orderIn(started.game_number, () =>
+      ben.client.askToRestore(id, save.id),
+    );
     if (!question) throw Error();
     await cy.client.answerRestore(id, question.id, 'agree');
     const { ctx } = server.server;
@@ -54,7 +56,8 @@ it.each([
     for (const p of previews) expect(p.body).toBe(JSON.stringify({ command_type: 'leave_adventure' }));
     expect(ctx.db.all('SELECT * FROM acts')).toEqual([]);
     expect(ctx.db.all('SELECT * FROM campaigns')).toEqual([]);
-    expect(!!detail.campaign).toBe(enabled);
+    expect(detail.game_number).toBe(2);
+    expect(detail.campaign?.game_number).toBe(enabled ? 2 : undefined);
     if (!enabled) {
       for (const path of ['campaign/go-on', 'questions/q/answers', 'acts/a/retry']) {
         const reply = await server.server.app.inject({
@@ -87,10 +90,7 @@ it.each([
     expect(trace.calls).toEqual(before.calls);
     if (!enabled) {
       // The recording predates the game number in table details.
-      if ('game_number' in TableDetail.shape) {
-        expect(detail).toHaveProperty('game_number', ctx.tables.gameNumber(id));
-        before.detail = [...before.detail.split(','), 'game_number'].sort().join(',');
-      }
+      before.detail = [...before.detail.split(','), 'game_number'].sort().join(',');
       expect(trace).toEqual(before);
     }
     expect(detail.phase).toBe('finished');

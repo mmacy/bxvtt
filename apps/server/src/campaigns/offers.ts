@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { Adventure, CampaignView, CommandPreview } from '@bxvtt/shared/bxapi';
+import type { AdventureMaps } from './maps';
+import type { CampaignView, CommandPreview } from '@bxvtt/shared/bxapi';
 import {
   orderedBy,
   type ListedAdventure,
@@ -7,7 +8,7 @@ import {
   type CampaignLoss,
   type CampaignState,
 } from '@bxvtt/shared/protocol';
-import { BxapiProblem, campaignReason } from '../bxapi';
+import { campaignReason } from '../bxapi';
 import { sampleKey } from '../adventure-checks';
 import { storedInfo } from '../adventures';
 import type { Context } from '../context';
@@ -39,10 +40,6 @@ function digest(value: unknown) {
     )
     .digest('hex');
 }
-export function mapHash(adventure: Pick<Adventure, 'setting'>) {
-  return adventure.setting == null ? null : digest(adventure.setting);
-}
-
 export function mayAsk(ctx: Context, table: string, live: LiveGame | null) {
   if (ctx.tables.isRefereed(table))
     return ctx.db
@@ -64,14 +61,13 @@ function conversionKeeps() {
   return { party: true, adventure: false, map: false };
 }
 async function waitingInTown(ctx: Context, live: LiveGame): Promise<CampaignLoss[]> {
-  const setting = live.source?.setting;
-  if (!setting || !live.view.away.length) return [];
+  const places = live.source?.towns;
+  if (!places?.length || !live.view.away.length) return [];
   const { away } = await ctx.game.refereeFor(live);
   const towns = new Map(away.map((m) => [m.character.id, m.town]));
-  return setting.towns.flatMap(({ id, town }) => {
-    const key = setting.id + ':' + id;
+  return places.flatMap(({ key, name }) => {
     const characters = live.view.away.filter((m) => towns.get(m.id) === key).map((m) => m.name);
-    return town.name && characters.length ? [{ code: 'waiting' as const, town: town.name, characters }] : [];
+    return name && characters.length ? [{ code: 'waiting' as const, town: name, characters }] : [];
   });
 }
 
@@ -119,10 +115,10 @@ export async function leave(ctx: Context, live: LiveGame) {
     '/v1/sessions/' + live.sessionId + '/commands/preview',
     { command_type: 'leave_adventure' },
   );
-  if (result.revision !== live.revision) throw new ApiError('session_busy', BUSY.game);
+  if (result.revision !== live.revision) throw new ApiError('campaign_busy', BUSY.campaign);
   const codes = result.rejections.map((r) => r.code);
   if (live.view.expedition_open) codes.push('session.start.expedition_open');
-  const reasons = [...new Set(codes)].map((code) => campaignReason([{ code }]));
+  const reasons = [...new Set(codes)].map((code) => campaignReason([{ code }])).filter(Boolean);
   previews.set(live, { revision: result.revision, reasons });
   return reasons;
 }
@@ -139,6 +135,7 @@ export class Offers {
   constructor(
     private readonly ctx: Context,
     private readonly table: string,
+    private readonly maps: AdventureMaps,
   ) {}
   file(id: string) {
     return this.files.get(id);
@@ -146,26 +143,16 @@ export class Offers {
   origin() {
     return this.current ? this.file(this.current) : undefined;
   }
-  private readonly maps = new Map<string, Pick<FileChoice, 'map' | 'placed'>>();
-  private async readMap(id: string, required: boolean, previous?: Offers) {
-    // A stored adventure has one document for the life of its ID.
-    const known = previous?.maps.get(id);
-    if (known) {
-      this.maps.set(id, known);
-      return known;
-    }
+  private async readMap(id: string, required: boolean) {
     try {
-      const doc = await this.ctx.bxapi.get<Adventure>('/v1/adventures/' + id + '/parsed');
-      const result = { map: mapHash(doc), placed: doc.placement != null };
-      this.maps.set(id, result);
-      return result;
+      return await this.maps.read(id);
     } catch (error) {
-      if (required && !(error instanceof BxapiProblem && error.status === 404)) throw error;
+      if (required) throw error;
       this.ctx.log.warn({ err: error, adventure: id }, 'could not read adventure');
       return null;
     }
   }
-  async read(live: LiveGame | null, destination?: string, previous?: Offers) {
+  async read(live: LiveGame | null, destination?: string) {
     const { table, ctx } = this;
     const row = ctx.tables.row(table);
     if (!row) return;
@@ -174,14 +161,18 @@ export class Offers {
     const link = strOrNull(row, 'apart_from') ?? live?.source?.campaign?.id;
     this.apart = !!link && !this.campaign && !!ctx.db.get('SELECT 1 FROM campaigns WHERE id=?', link);
     if (this.apart) return;
-    this.source = mapHash({ setting: live?.source?.setting });
+    this.source = live?.source?.map ?? null;
+    const originalId = live?.source?.adventure_id;
+    if (this.source && originalId) {
+      const original = await this.readMap(originalId, true);
+      if (original) this.source = original.map;
+    }
     const campaign = this.campaign;
     const map = campaign ? ctx.db.get('SELECT map_hash FROM campaigns WHERE id=?', campaign)?.map_hash : null;
     const needMaps = !!this.source || !!campaign;
     for (const {
       listing: { info, id },
       hash,
-      text,
     } of await ctx.adventures.serverListingsWithHashes()) {
       const listing = listed({ ...playable(info, id, 'included'), check: null });
       const stored = hash
@@ -191,12 +182,23 @@ export class Offers {
             hash,
           )
         : undefined;
-      const bxapiId = stored ? str(stored, 'adventure_id') : hash ? null : id;
-      const source = text ? (JSON.parse(text) as { payload: Adventure }).payload : undefined;
-      const map =
-        !source && (needMaps || id === destination)
-          ? await this.readMap(id, id === destination, previous)
-          : { map: source ? mapHash(source) : null, placed: source?.placement != null };
+      let bxapiId = stored ? str(stored, 'adventure_id') : hash ? null : id;
+      const required = id === destination;
+      let map: Pick<FileChoice, 'map' | 'placed'> | null = { map: null, placed: false };
+      if ((needMaps || required || (bxapiId && this.maps.has(bxapiId))) && id !== this.current) {
+        if (!bxapiId) {
+          try {
+            bxapiId = (await ctx.adventures.resolve(table, id)).bxapiId;
+          } catch (error) {
+            if (required) throw error;
+            ctx.log.warn({ err: error, adventure: id }, 'could not upload sample');
+            continue;
+          }
+          if (!ctx.db.get('SELECT 1 FROM samples WHERE content_hash=? AND adventure_id=?', hash, bxapiId))
+            continue;
+        }
+        map = await this.readMap(bxapiId, required);
+      }
       if (!map) continue;
       this.files.set(id, {
         listing,
@@ -217,8 +219,8 @@ export class Offers {
       const owner = strOrNull(r, 'owner_user_id');
       if (!owner && listing.id !== this.current) continue;
       const map =
-        (needMaps || listing.id === destination) && listing.id !== this.current
-          ? await this.readMap(listing.id, listing.id === destination, previous)
+        (needMaps || listing.id === destination || this.maps.has(listing.id)) && listing.id !== this.current
+          ? await this.readMap(listing.id, listing.id === destination)
           : { map: null, placed: false };
       if (!map) continue;
       this.files.set(listing.id, {
@@ -234,7 +236,6 @@ export class Offers {
         ...map,
       });
     }
-    const originalId = live?.source?.adventure_id;
     if (this.current?.startsWith('sample:') && originalId && originalId !== this.origin()?.bxapiId) {
       const original = ctx.db.get(
         'SELECT content_hash,info_json FROM samples WHERE adventure_id=?',
@@ -253,7 +254,6 @@ export class Offers {
     }
     const old = this.origin();
     if (old && live) {
-      if (this.source && old.bxapiId === live.source?.adventure_id && old.map) this.source = old.map;
       old.map = this.source;
       old.bxapiId = live.source?.adventure_id ?? old.bxapiId;
     }
@@ -303,7 +303,8 @@ export class Offers {
         lines,
         live?.view.party.map((m) => m.id),
         file?.listing.id,
-        file?.bxapiId,
+        // Uploading a sample gives the same file an ID between the offer and the request.
+        file?.listing.id.startsWith('sample:') ? null : file?.bxapiId,
         file?.hash,
         file?.listing.document_version,
         file?.listing.name,

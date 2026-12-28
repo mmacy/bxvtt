@@ -601,8 +601,9 @@ export class PersonalAdventures {
   private async readEnding(id: string): Promise<boolean> {
     const { bxapi, db, log } = this.ctx;
     try {
-      const { quests } = await bxapi.get<Adventure>(`/v1/adventures/${encodeURIComponent(id)}/parsed`);
-      const wins = quests.some((quest) => quest.concludes_adventure && quest.wins_on === 'return');
+      const parsed = await bxapi.get<Adventure>(`/v1/adventures/${encodeURIComponent(id)}/parsed`);
+      this.ctx.campaigns?.maps.remember(id, parsed);
+      const wins = parsed.quests.some((quest) => quest.concludes_adventure && quest.wins_on === 'return');
       db.run('UPDATE personal_adventures SET wins_on_return = ? WHERE id = ?', wins ? 1 : 0, id);
       return true;
     } catch (error) {
