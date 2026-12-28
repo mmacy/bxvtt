@@ -97,6 +97,8 @@ export async function createServer(config: Config): Promise<Server> {
     genReqId: () => `req_${randomBytes(16).toString('base64url')}`,
     return503OnClosing: true,
     forceCloseConnections: true,
+    // The longest ID in a path is a spell's from another adventure, which has its adventure's key in front.
+    routerOptions: { maxParamLength: 242 },
     // A URL that can't be decoded gets a problem document like every other error.
     frameworkErrors: (_error, _request, reply) => {
       // The framework types the reply with the route's generics, which no route has here.

@@ -215,6 +215,13 @@
   inset: 0;
 }
 
+/* The stage of a party that is in neither a town nor a dungeon. */
+.roadStage {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+
 .overlays {
   position: absolute;
   inset: 0;

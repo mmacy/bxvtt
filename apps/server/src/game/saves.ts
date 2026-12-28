@@ -103,9 +103,9 @@ export function autosaveLabel(
   let label: string | null = null;
   if (openedBattle(before, after, events)) {
     label = `Before the battle${where}`;
-  } else if (from.kind === 'town' && to.kind === 'dungeon') {
+  } else if (from.kind !== 'dungeon' && to.kind === 'dungeon') {
     label = `Entered ${nameInSentence(dungeon(to.dungeon_id))}`;
-  } else if (from.kind === 'dungeon' && to.kind === 'town') {
+  } else if (from.kind !== 'town' && to.kind === 'town') {
     label = `Returned to ${nameInSentence(after.town_name)}`;
   } else if (
     from.kind === 'dungeon' &&
@@ -113,7 +113,7 @@ export function autosaveLabel(
     (from.dungeon_id !== to.dungeon_id || from.level_number !== to.level_number)
   ) {
     label = `${dungeon(to.dungeon_id)}, level ${to.level_number ?? '?'}`;
-  } else if ((before.mode === 'exploring' || before.mode === 'town') && after.mode === 'encounter') {
+  } else if (['exploring', 'town', 'traveling'].includes(before.mode) && after.mode === 'encounter') {
     // An encounter isn't a battle yet: the party may talk, wait, or slip away.
     const groups = (after.encounter?.groups ?? []).filter((group) => group.count > 0);
     const met = joinList(

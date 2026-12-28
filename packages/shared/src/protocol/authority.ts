@@ -69,7 +69,7 @@ export const COMMAND_TIME_LIMIT_MS = 15_000;
  * The town commands that only a game with no referee has. At a table with a referee, the referee adds and removes members
  * with commands of their own, so the server refuses these from a player.
  */
-const NO_REFEREE_ONLY: ReadonlySet<string> = new Set([...RECRUIT_COMMANDS, 'leave_behind']);
+const NO_REFEREE_ONLY: ReadonlySet<string> = new Set([...RECRUIT_COMMANDS, 'leave_behind', 'rejoin']);
 
 /** The command that opens a tactical round, which goes through the tactical round route. */
 export const OPEN_TACTICAL_ROUND = 'declare_tactical_round';

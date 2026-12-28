@@ -739,7 +739,7 @@ describe('events', () => {
         event_type: 'game_over',
         code: 'session.game_over',
         visibility: 'player',
-        reason: 'the party has fallen',
+        cause: 'party_fallen',
       },
       'The party has fallen.',
       'danger',

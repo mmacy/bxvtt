@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { request } from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GameState, SpellTemplate, StoredCharacter } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
 import { BXAPI_URL, createTable, createUser, startServer } from './helpers';
@@ -133,6 +133,20 @@ describe('the spells of a session', () => {
       ...rest
     }: Record<string, unknown>) => rest;
     expect(strip(bodies[0] ?? {})).toEqual(strip(bodies[1] ?? {}));
+  });
+
+  it('asks bxapi for a spell that the party brought from another adventure, whose ID has a slash', async () => {
+    const id = `@mines/${'g'.repeat(200)}`;
+    const raw = vi.spyOn(server.server.ctx.bxapi, 'raw');
+    try {
+      const response = await getSpell(server, alice, tableId, id);
+      expect(await response.json()).toMatchObject({ code: 'not_found', resource: 'spell', id });
+      expect(raw.mock.calls.map(([, path]) => path)).toContainEqual(
+        expect.stringMatching(new RegExp(`/rules/spells/${encodeURIComponent(id)}$`)),
+      );
+    } finally {
+      raw.mockRestore();
+    }
   });
 
   it('refuses a spell ID of the wrong shape at the boundary', async () => {

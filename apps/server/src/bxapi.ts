@@ -420,7 +420,8 @@ const REFUSED_GAME: Record<PlayableSource, { reason: ProblemReason; detail: stri
 /**
  * Converts a bxapi failure on a route that loads a document, such as an adventure or a save. A `content_invalid`
  * from bxapi becomes a `content_invalid` whose `detail` is `sentence` and whose `engine_detail` is bxapi's own
- * message, so the browser never shows the engine's text as the main message. Any other failure converts as
+ * message, so the browser never shows the engine's text as the main message. It keeps bxapi's `rejections`, except in a
+ * game with no referee. Any other failure converts as
  * {@link toApiError} does.
  *
  * @param error - The error from a {@link BxapiClient} call.
@@ -442,7 +443,11 @@ export function toDocumentError(
       const { reason, detail } = REFUSED_GAME[gameSource];
       return new ApiError('content_invalid', detail, { reason });
     }
-    return new ApiError('content_invalid', sentence, { engine_detail: engineDetail(error.body.detail) });
+    const { rejections } = error.body;
+    return new ApiError('content_invalid', sentence, {
+      engine_detail: engineDetail(error.body.detail),
+      ...(Array.isArray(rejections) ? { rejections } : {}),
+    });
   }
   return toApiError(error, rest);
 }

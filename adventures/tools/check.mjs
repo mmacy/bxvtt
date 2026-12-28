@@ -312,7 +312,8 @@ class Session {
 
   async toTown() {
     await this.calm();
-    return this.must({ command_type: 'place_party', location: { kind: 'town' } });
+    // The trip ends too, or the party couldn't enter a dungeon again.
+    return this.must({ command_type: 'place_party', location: { kind: 'town' }, ends_expedition: true });
   }
 
   async openDoor(dungeonId, levelNumber, [x, y], direction) {
@@ -1160,6 +1161,10 @@ async function playQuest(session, quest) {
   }
   const final = await state();
   if (final.status !== 'completed') throw new Error(`the quest ended ${final.status}`);
+  // Without `wins_on: "completion"`, the party wins once it's back in town.
+  if (quest.concludes_adventure && quest.wins_on !== 'completion' && session.mode !== 'victory') {
+    await session.toTown();
+  }
   if (quest.concludes_adventure && session.mode !== 'victory') {
     throw new Error(`the adventure did not end in victory (mode ${session.mode})`);
   }
@@ -1297,6 +1302,11 @@ async function checkFile(name, document) {
   if (counts) output(`          ${counts}`);
   for (const warning of [...levelNameWarnings(adventure), ...playerIntroWarnings(adventure)])
     report.warn(warning);
+
+  if (adventure.setting) {
+    report.fail("the adventure has a map of the wilderness, and the checker can't travel on one");
+    return;
+  }
 
   if (config.showMaps) {
     for (const dungeon of adventure.dungeons) {

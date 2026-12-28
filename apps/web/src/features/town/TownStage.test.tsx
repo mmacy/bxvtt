@@ -449,6 +449,23 @@ describe('leaving town', () => {
     );
   });
 
+  it('ends a trip that is still open before the party sets out on another', async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    const game = snapshot.game;
+    if (!game) throw new Error('No game.');
+    game.view.expedition_open = true;
+    const { api, user } = setup(snapshot);
+    api.sendCommand.mockResolvedValue(accepted(game));
+    await user.click(await screen.findByRole('button', { name: 'Set out' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Set out' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(2));
+    expect(api.sendCommand.mock.calls.map(([, command]) => command.command_type)).toEqual([
+      'end_expedition',
+      'enter_dungeon',
+    ]);
+  });
+
   it('with the hunger rule on, says who goes hungry and that everyone goes thirsty, and the leave list names the rows', async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     const game = snapshot.game as GameState;

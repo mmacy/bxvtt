@@ -56,7 +56,11 @@ function situationOf({ mode, view }: Pick<LiveGame, 'mode' | 'view'>): Situation
   return {
     mode,
     place:
-      location.kind === 'dungeon' ? [location.dungeon_id, location.level_number, location.position] : null,
+      location.kind === 'dungeon'
+        ? [location.dungeon_id, location.level_number, location.position]
+        : location.kind === 'wilderness'
+          ? [view.travel?.at, view.travel?.crossed_percent]
+          : null,
     stance: encounter?.stance ?? null,
     chased: encounter?.pursuit_gap_feet != null,
     recruit: town_recruit?.ability_rolls ?? null,

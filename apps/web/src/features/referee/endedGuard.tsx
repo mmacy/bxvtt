@@ -1,5 +1,5 @@
 /**
- * Once the game is over (the party has fallen, or the adventure is won), bxapi still accepts most referee
+ * Once the game is over (the party has fallen, has won, or has left the adventure), bxapi still accepts most referee
  * commands, but a command that changes the story, such as completing the quest that ends the adventure, only
  * rewrites the record of a game that won't continue. The panel asks before it sends one, and points the
  * referee at restoring a save to play on.
@@ -19,14 +19,16 @@ export function changesEndedStory(commandType: string): boolean {
 }
 
 /** Whether the game is over, and how it ended. */
-export function useGameEnded(): 'fallen' | 'won' | null {
+export function useGameEnded(): 'fallen' | 'won' | 'left' | null {
   const mode = useGameMode();
   if (mode === 'game_over') return 'fallen';
   if (mode === 'victory') return 'won';
+  if (mode === 'left') return 'left';
   return null;
 }
 
-export function endedSentence(ended: 'fallen' | 'won'): string {
+export function endedSentence(ended: 'fallen' | 'won' | 'left'): string {
+  if (ended === 'left') return 'The party has left the adventure.';
   return ended === 'fallen' ? 'The party has fallen.' : 'The adventure is won.';
 }
 

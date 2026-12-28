@@ -203,7 +203,7 @@ export function useGame(): GameState | null {
   return useTableStore((s) => s.game);
 }
 
-/** The session mode: `town`, `exploring`, `encounter`, `battle`, `game_over`, or `victory`. `null` in the lobby. */
+/** The session mode, such as `town`, `exploring`, or `battle`. `null` in the lobby. */
 export function useGameMode(): string | null {
   return useTableStore((s) => s.game?.mode ?? null);
 }

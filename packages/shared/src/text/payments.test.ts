@@ -38,6 +38,28 @@ describe('what the party pays for together', () => {
     expect(line(['character-0002'], [10])?.detail).toBeUndefined();
   });
 
+  it('counts the units of a lot, which the event lists one by one', () => {
+    const [line] = describeEvents(
+      [
+        {
+          event_type: 'item_acquired',
+          code: 'items.purchase.bought',
+          visibility: 'player',
+          origin: 'purchase',
+          character_id: 'character-0001',
+          item_ids: Array.from({ length: 6 }, () => 'torch'),
+          item_quantities: { torch: 6 },
+          valuable_ids: [],
+          coins_gp_value: 0,
+          payers: ['character-0001'],
+          payments_gp: [1],
+        } as unknown as GameEvent,
+      ],
+      ctx,
+    );
+    expect(line?.text).toBe('Wren buys 6 torches.');
+  });
+
   it('refuses the party in town, and one person in the wizard', () => {
     const refusal = { code: 'items.purchase.insufficient_funds', params: { cost_gp: 10 } };
     for (const command of ['purchase_equipment', 'purchase_healing'])

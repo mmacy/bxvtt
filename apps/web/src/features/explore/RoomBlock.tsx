@@ -63,7 +63,7 @@ function usePlaceNow(): PlaceNow | null {
       inSentence: view.town_name,
       text: townText(view.town_description, view.town_services),
     };
-  if (things === null) return null;
+  if (view.location.kind !== 'dungeon' || things === null) return null;
   const { here } = things;
   const level = qualifiedLevelLabel(names, here);
   return {

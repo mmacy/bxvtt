@@ -158,12 +158,15 @@ export function shopRefusal(member: MemberView): string | null {
 
 /**
  * Whether the party can set out now, and why it can't: the viewer may not send the command, or bxapi would refuse it,
- * such as while the party hasn't settled up with its retainers.
+ * such as while the party hasn't settled up with its retainers. A trip that is still open doesn't stop the party, because
+ * the **Set out** dialog ends it.
  */
 export function useSetOut(): { allowed: boolean; reason: string | null } {
   const access = useLeaveAccess();
   const services = useTownServices();
-  const rejections = usePlayerView()?.town_enter_dungeon_rejections;
+  const rejections = usePlayerView()?.town_enter_dungeon_rejections?.filter(
+    (rejection) => rejection.code !== 'town.expedition.open',
+  );
   const firstReason = useFirstReason();
   if (!access.allowed) return { allowed: false, reason: access.explanation };
   if (!services.leave) return { allowed: false, reason: services.reasons.leave };

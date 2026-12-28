@@ -496,7 +496,8 @@ function PlacePartyForm({ data }: { data: RefereeData }) {
   } | null>(null);
   const submit = async () => {
     setPlaced(null);
-    if (where === 'town') return void run({ command_type: 'place_party', location: { kind: 'town' } });
+    if (where === 'town')
+      return void run({ command_type: 'place_party', location: { kind: 'town' }, ends_expedition: true });
     let target = cell;
     if (where === 'area') {
       // Two levels can each have an area with the same ID, so the whole choice finds the area.

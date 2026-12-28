@@ -34,6 +34,9 @@ const SESSION_MODES: Record<string, ModeInfo> = {
   tactical: { label: 'Battle' },
   game_over: { label: 'Game over' },
   victory: { label: 'Victory' },
+  returning: { label: 'Returning' },
+  traveling: { label: 'On the road' },
+  left: { label: 'Departed' },
 };
 
 export const SESSION_MODE_VALUES = Object.keys(SESSION_MODES);
@@ -45,13 +48,16 @@ export function sessionModeLabel(mode: string): string {
 
 /** The session modes in the order a game passes through them, for listing several modes. */
 export const SESSION_MODE_ORDER: readonly string[] = [
+  'returning',
   'town',
+  'traveling',
   'exploring',
   'encounter',
   'battle',
   'tactical',
   'game_over',
   'victory',
+  'left',
 ];
 
 interface ModePhrases {
@@ -69,6 +75,9 @@ const MODE_PHRASES: Record<string, ModePhrases> = {
   tactical: { when: 'during a battle on the grid', now: 'is in a battle on the grid' },
   game_over: { when: 'after the party has fallen', now: 'has fallen' },
   victory: { when: 'after the party has won the adventure', now: 'has won the adventure' },
+  returning: { when: 'on the return to an adventure', now: 'is returning to the adventure' },
+  traveling: { when: 'on the road', now: 'is on the road' },
+  left: { when: 'after the party has left the adventure', now: 'has left the adventure' },
 };
 
 /** When something happens in a session mode, as a phrase that ends a sentence: `while exploring`. */
@@ -83,6 +92,28 @@ export function sessionModeNow(mode: string): string {
   return Object.hasOwn(MODE_PHRASES, mode)
     ? (MODE_PHRASES[mode]?.now ?? `is in ${prettifyId(mode)} mode`)
     : `is in ${prettifyId(mode)} mode`;
+}
+
+// Terrain ---------------------------------------------------------------------------------------------------
+
+const TERRAIN: Record<string, string> = {
+  clear: 'open country',
+  grassland: 'grassland',
+  settled: 'settled land',
+  city: 'a city',
+  forest: 'a forest',
+  hills: 'hills',
+  barren: 'barren land',
+  desert: 'a desert',
+  jungle: 'a jungle',
+  swamp: 'a swamp',
+  mountains: 'mountains',
+  water: 'water',
+};
+
+/** The terrain of a hex as a phrase for the middle of a sentence: `a forest`. */
+export function terrainPhrase(terrain: string): string {
+  return Object.hasOwn(TERRAIN, terrain) ? (TERRAIN[terrain] ?? prettifyId(terrain)) : prettifyId(terrain);
 }
 
 // Conditions ------------------------------------------------------------------------------------------------

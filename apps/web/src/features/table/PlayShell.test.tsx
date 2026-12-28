@@ -50,6 +50,23 @@ describe('PlayShell', () => {
     expect(screen.getByRole('button', { name: 'Rules reference' })).toBeInTheDocument();
   });
 
+  it.each(['traveling', 'returning', 'encounter'] as const)(
+    'has a plain stage for a party on the road, in the mode %s',
+    (mode) => {
+      const snapshot = fixtureSnapshot('town', 'player');
+      if (snapshot.game === null) throw new Error('The fixture has no game.');
+      snapshot.game.mode = mode;
+      snapshot.game.view.mode = mode;
+      snapshot.game.view.location = { kind: 'wilderness' };
+      snapshot.game.view.dungeons = [];
+      renderWithTable(<PlayShell />, { snapshot });
+      const stage = screen.getByRole('main');
+      expect(within(stage).getByText(mode === 'returning' ? 'Returning' : 'On the road')).toBeInTheDocument();
+      expect(screen.queryByRole('toolbar', { name: 'Map tools' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Set out' })).not.toBeInTheDocument();
+    },
+  );
+
   it('shows an encounter in the page column, and a battle on the stage', () => {
     const { unmount } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('encounter', 'player') });
     expect(screen.getByRole('region', { name: 'Encounter' }).closest('aside, main')?.tagName).toBe('ASIDE');

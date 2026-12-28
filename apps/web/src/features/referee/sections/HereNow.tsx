@@ -210,6 +210,15 @@ export function HereNow({ data }: { data: RefereeData }) {
     );
   }
 
+  if (place.kind === 'wilderness') {
+    return (
+      <div className={styles.section}>
+        {encounter && <EncounterNow encounter={encounter} state={state} adventure={adventure} ctx={ctx} />}
+        <Companions data={data} />
+      </div>
+    );
+  }
+
   if (!here) {
     return <EmptyState icon="map" size="compact" title="Level not found in adventure key" />;
   }

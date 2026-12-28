@@ -292,8 +292,10 @@ export function playerViewFrom(
         light: 'dark',
       },
     ],
+    away: [],
+    expedition_open: false,
+    party_fallen: false,
     piles: {},
-    emptied_caches: [...state.emptied_caches],
     effects: lit
       ? [
           {
