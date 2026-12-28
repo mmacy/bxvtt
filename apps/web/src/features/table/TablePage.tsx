@@ -246,11 +246,11 @@ function TableScreen({ end }: { end: ReturnType<typeof useCampaignMessages> }) {
     );
   }
   // The people in a game with no referee stay connected when the game service loses it or can't read it.
-  if (inGame && table?.campaign && (hasGame || gameCantLoad(table) || table.phase === 'between')) {
+  if (inGame && table?.campaign && playing) {
     return (
       <Suspense fallback={<LoadingScreen />}>
         <CampaignGame end={end}>
-          {gameCantLoad(table) ? <GameLostPart table={table} /> : <PlayShell />}
+          {gameCantLoad(table) ? <GameLostPart table={table} /> : hasGame ? <PlayShell /> : <LoadingScreen />}
         </CampaignGame>
       </Suspense>
     );

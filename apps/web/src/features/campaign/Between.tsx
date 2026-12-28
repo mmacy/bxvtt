@@ -273,10 +273,11 @@ export function BetweenParty({ state }: { state: CampaignState }) {
             return (
               <li key={key}>
                 <Card padding="none" className={styles.row}>
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
                     className={styles.person}
                     aria-label={m.name}
+                    aria-describedby={`party-${key} hp-${key}`}
                     onClick={() => choose(m.id)}
                   >
                     <TokenPortrait
@@ -287,7 +288,7 @@ export function BetweenParty({ state }: { state: CampaignState }) {
                       state={dead ? 'dead' : 'normal'}
                       decorative
                     />
-                    <span className={styles.character}>
+                    <span id={`party-${key}`} className={styles.character}>
                       <strong>{m.name}</strong>
                       <span>
                         {memberClassName(m)} {m.level}
@@ -303,7 +304,7 @@ export function BetweenParty({ state }: { state: CampaignState }) {
                         <span aria-hidden>
                           {m.current_hp}/{m.max_hp}
                         </span>
-                        <span className="visually-hidden">
+                        <span id={`hp-${key}`} className="visually-hidden">
                           {m.current_hp} of {m.max_hp} hit points
                         </span>
                       </span>
@@ -311,7 +312,7 @@ export function BetweenParty({ state }: { state: CampaignState }) {
                     {m.kind === 'player_character' && (
                       <Badge>{owner ? (owner.user_id === me ? 'You' : owner.name) : 'No player'}</Badge>
                     )}
-                  </button>
+                  </Button>
                   {!plays && !owner && !dead && m.kind === 'player_character' && (
                     <DropdownMenu
                       align="end"

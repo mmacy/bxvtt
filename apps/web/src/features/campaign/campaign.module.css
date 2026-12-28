@@ -168,7 +168,12 @@
   font-size: var(--text-sm);
 }
 button.person {
-  cursor: pointer;
+  height: auto;
+  white-space: normal;
+  justify-content: flex-start;
+}
+button.person [data-button-label] {
+  display: contents;
 }
 button.person:focus-visible {
   outline-offset: calc(-1 * var(--space-1));

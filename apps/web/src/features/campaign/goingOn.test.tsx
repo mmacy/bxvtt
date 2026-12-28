@@ -4,6 +4,7 @@ import { act, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { saveGroups } from '@/features/saves/visitSaves';
 import { CampaignGame } from './CampaignGame';
 import { GoingOnQuestion } from './Question';
 import { adventuresPath } from './useCampaign';
@@ -210,4 +211,78 @@ it('shows a refused first departure once on its card and asks again with the new
   expect(screen.getByRole('dialog')).toHaveTextContent('The Bell starts over if the party returns.');
   expect(screen.queryByText(detail)).toBeNull();
   expect(post.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+});
+
+it('shows the party at entry before a player declines an undo', async () => {
+  const { user, post } = open(
+    {
+      ...state,
+      lasting: true,
+      question: {
+        ...question,
+        kind: 'undo',
+        added_by: null,
+        losses: [],
+        entry: { party: ['Wren', 'Pim'], clock_rounds: 0 },
+      },
+    },
+    false,
+  );
+  const card = within(screen.getByRole('group', { name: /Undo this visit to The Old Well/ }));
+  expect(card.getByText(/goes back to the start of the visit with Wren and Pim/)).toBeVisible();
+  post.mockResolvedValueOnce({});
+  await user.click(card.getByRole('button', { name: 'Cancel' }));
+  expect(post).toHaveBeenCalledWith('POST', expect.stringContaining('/questions/question/answers'), {
+    body: { version: 'v1', game_number: 7, answer: 'refuse' },
+  });
+});
+
+it('retries the failed attempt and clears the banner when the visit succeeds', async () => {
+  const { user, post, snapshot } = open(
+    {
+      ...state,
+      lasting: true,
+      act: {
+        id: 'act',
+        kind: 'visit',
+        attempt: 3,
+        title: well.listing.name,
+        asker: 'Cy',
+        cause: 'The result is unknown.',
+        status: 'failed',
+        may_retry: true,
+      },
+    },
+    false,
+  );
+  expect(screen.getByText('Visit to The Old Well')).toBeVisible();
+  post.mockResolvedValueOnce({ ...snapshot.table, campaign: { ...state, lasting: true } });
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(post).toHaveBeenCalledWith('POST', expect.stringContaining('/acts/act/retry'), {
+    body: { game_number: 7, attempt: 3 },
+  });
+  expect(screen.queryByText('The result is unknown.')).toBeNull();
+});
+
+it('keeps saves from a restored visit together and separates earlier visits to the same adventure', () => {
+  const older = {
+    id: 'older',
+    adventure_name: 'The Bell',
+    current: false,
+    session_id: 'one',
+    label: 'The ferry',
+    autosave: false,
+    mode: 'town',
+    clock: { rounds: 0, turns: 0, days: 0 },
+    created_by: null,
+    created_at: '2026-12-01T12:00:00Z',
+  };
+  const before = { ...older, id: 'before', current: true, session_id: 'two' };
+  const after = { ...before, id: 'after', session_id: 'three' };
+  const saves = [after, before, older];
+  expect(saveGroups(saves, true)).toEqual([
+    { title: 'The Bell, this visit', items: [after, before] },
+    { title: 'The Bell, earlier', items: [older] },
+  ]);
+  expect(saveGroups(saves, false)).toEqual([{ title: '', items: saves }]);
 });

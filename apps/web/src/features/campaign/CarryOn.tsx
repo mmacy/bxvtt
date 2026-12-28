@@ -6,6 +6,7 @@ import {
   getApi,
   underTitle,
   useGame,
+  useMembers,
   useTableId,
   useTableStoreApi,
   useTableUser,
@@ -33,7 +34,7 @@ function Selection({
   close: () => void;
 }) {
   const { preview, carry } = useCampaignOrder(state);
-  const store = useTableStoreApi();
+  const members = useMembers();
   const me = useTableUser()?.id;
   const [ids, select] = useState<string[]>([]);
   const [answer, show] = useState<CarryPreview>();
@@ -116,10 +117,7 @@ function Selection({
             {candidates.map(({ id, name }) => {
               const person = game.view.away.find((p) => p.id === id);
               const owner = waiting(game, id);
-              const player =
-                owner === me
-                  ? 'Yours'
-                  : store.getState().table?.members.find((m) => m.user_id === owner)?.name;
+              const player = owner === me ? 'Yours' : members.find((m) => m.user_id === owner)?.name;
               return (
                 <Checkbox
                   key={id}
