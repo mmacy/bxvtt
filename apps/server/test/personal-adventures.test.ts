@@ -199,10 +199,18 @@ describe('the adventures that belong to a person', () => {
     expect((await add('Won by nobody', 6, {})).wins_on_return).toBe(false);
 
     // A file from before the server kept the answer gets it from the hourly cleanup.
-    const { db, personalAdventures } = server.server.ctx;
+    const { bxapi, db, personalAdventures } = server.server.ctx;
     db.run('UPDATE personal_adventures SET wins_on_return = NULL WHERE id = ?', later.id);
     expect((await alice.client.getPlayableAdventure(later.id)).wins_on_return).toBe(false);
+    // An older bxapi would say nothing of it, so the server doesn't ask one.
+    const meta = await bxapi.get<object>('/v1/meta');
+    const older = vi
+      .spyOn(bxapi, 'get')
+      .mockResolvedValueOnce({ ...meta, api_version: '0.25.1', engine_version: '2.38.0' });
     await personalAdventures.refreshInfo();
+    expect(older).toHaveBeenCalledTimes(1);
+    older.mockRestore();
+    await personalAdventures.refreshInfo({ again: true });
     expect((await alice.client.getPlayableAdventure(later.id)).wins_on_return).toBe(true);
   });
 

@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Command, GameEntry, GameEvent } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, describeEvent, extendContextWithEvents } from '@bxvtt/shared/text';
+import { BxapiUnreachable } from '../src/bxapi';
 import type { TestServer, TestUser } from './helpers';
 import { createCharacter, createTable, createUser, startServer } from './helpers';
 
@@ -51,8 +52,8 @@ describe('a game on a map', () => {
          json_set(json_remove(info_json, '$.info_version'), '$.dungeons', json(?)) WHERE file_name = 'marsh.json'`,
       listed,
     );
-    const away = vi.spyOn(bxapi, 'get').mockRejectedValue(new TypeError('fetch failed'));
-    expect(await names()).toEqual([]);
+    const away = vi.spyOn(bxapi, 'request').mockRejectedValue(new BxapiUnreachable('No answer.', false));
+    await expect(names()).rejects.toMatchObject({ problem: { code: 'bxapi_unavailable' } });
     away.mockRestore();
     await personalAdventures.refreshInfo({ again: true });
     expect(await names()).toEqual(['The Long Hall']);
@@ -95,6 +96,26 @@ describe('a game on a map', () => {
     const context = extendContextWithEvents(contextFromPlayerView(view), events);
     for (const event of events)
       expect(describeEvent(event, context)?.text, event.code).not.toMatch(/undefined|_/);
+  });
+
+  it('labels the saves in a dungeon that the party found with its name', async () => {
+    const inVault = {
+      kind: 'dungeon',
+      dungeon_id: 'vault',
+      level_number: 1,
+      position: [0, 0],
+      facing: 'north',
+    } as const;
+    await referee.client.sendCommand(tableId, { command_type: 'place_party', location: inVault });
+    const { id } = await referee.client.createSave(tableId);
+    const labels = async () => (await referee.client.listSaves(tableId)).items.map(({ label }) => label);
+    expect(await labels()).toEqual(
+      expect.arrayContaining(['Autosave: Entered the Sunken Vault', 'In the Sunken Vault, level 1']),
+    );
+    await referee.client.restoreSave(tableId, id);
+    expect((await referee.client.createSave(tableId)).label).toBe('In the Sunken Vault, level 1');
+    // Alice's client has to know of the restored game before it sends a command to it.
+    await alice.client.getGame(tableId);
   });
 
   it('keeps a party that stands in the adventure, back in town and with its expedition over', async () => {

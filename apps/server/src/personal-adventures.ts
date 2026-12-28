@@ -20,6 +20,7 @@ import type { Context } from './context';
 import type { Row } from './db';
 import { json, num, str } from './db';
 import { ApiError, notFound, parseBody } from './errors';
+import { checkHealth, isBxapiCurrent } from './health';
 import { hostKeyHeader, requireHostKey } from './host-key';
 import { now } from './ids';
 import { KeyedMutex, countOf } from './util';
@@ -248,7 +249,7 @@ export class PersonalAdventures {
   private readonly unreadable = new Set<string>();
   /** The reading of older copies that is under way, which every caller shares. */
   private refreshing: Promise<void> | null = null;
-  /** When a reader may ask again after bxapi was away. */
+  /** When a reader may ask again after bxapi was away or too old. */
   private refreshAfter = 0;
   private includedList: { items: Promise<IncludedAdventure[]>; at: number } | null = null;
 
@@ -492,14 +493,14 @@ export class PersonalAdventures {
   /**
    * Reads bxapi's info again for each stored adventure whose copy has an older {@link INFO_VERSION}. The cleanup does so
    * at the start and every hour, and each reader of a table's adventures before it reads them, so nobody waits an hour
-   * for a list of dungeons. Until then {@link storedInfo} has none. An adventure that bxapi no longer has keeps its copy,
+   * for a list of dungeons. Until then {@link storedInfo} has none. An older bxapi would give the older info again, so the
+   * server checks bxapi's version before it reads anything. An adventure that bxapi no longer has keeps its copy,
    * and the log says so once while the server runs. It also reads how each file that a person added is won, where the
    * server doesn't know.
    *
-   * @param again - Whether to ask for the adventures that bxapi refused before, and at once after bxapi was away.
+   * @param again - Whether to ask for the adventures that bxapi refused before, and at once after bxapi was away or too old.
    */
   async refreshInfo({ again = false } = {}): Promise<void> {
-    if (this.ctx.engine.tooOld) return;
     if (!again && Date.now() < this.refreshAfter) return;
     this.refreshing ??= this.readInfoAgain(again).finally(() => {
       this.refreshing = null;
@@ -509,6 +510,15 @@ export class PersonalAdventures {
 
   private async readInfoAgain(again: boolean): Promise<void> {
     const { bxapi, db, log } = this.ctx;
+    let checked = false;
+    // Whether bxapi is there and has the fields that this asks for. An older one would leave them out for good.
+    const ready = async () => {
+      if (checked) return true;
+      const { bxapi: found } = await checkHealth(this.ctx);
+      checked = found.reachable && !found.outdated;
+      if (!checked) this.refreshAfter = Date.now() + REFRESH_WAIT_MS;
+      return checked;
+    };
     for (const [table, key] of [
       ['personal_adventures', 'id'],
       ['adventures', 'id'],
@@ -521,11 +531,12 @@ export class PersonalAdventures {
       for (const row of old) {
         const id = str(row, 'id');
         if (!again && this.unreadable.has(id)) continue;
+        if (!(await ready())) return;
         try {
           const info = await bxapi.get<AdventureInfo>(`/v1/adventures/${encodeURIComponent(id)}`);
           // The upload's answer also counted the fields that bxapi ignored, which the stored copy alone has.
           const merged = { ...json<StoredAdventure>(row, 'info_json'), ...info };
-          db.run(`UPDATE ${table} SET info_json = ? WHERE ${key} = ?`, infoToStore(merged), id);
+          db.run(`UPDATE ${table} SET info_json = ? WHERE ${key} = ?`, infoToStore(merged, true), id);
         } catch (error) {
           // The cleanup comes back every hour. An adventure that bxapi has lost gives the same answer each time.
           const answered = error instanceof BxapiProblem;
@@ -549,6 +560,7 @@ export class PersonalAdventures {
     for (const row of unknown) {
       const id = str(row, 'id');
       if (!again && this.unreadable.has(id)) continue;
+      if (!(await ready())) return;
       if (await this.readEnding(id)) continue;
       this.refreshAfter = Date.now() + REFRESH_WAIT_MS;
       return;
@@ -659,6 +671,7 @@ export class PersonalAdventures {
   ): Promise<PlayableAdventure> {
     const { unknown_fields: _paths, unknown_field_count, ...info } = infoOf(stored);
     const id = info.id ?? '';
+    const current = await isBxapiCurrent(this.ctx);
     try {
       this.ctx.db.run(
         `INSERT INTO personal_adventures (id, owner_user_id, source, content_hash, info_json, ignored_fields, added_at)
@@ -667,7 +680,7 @@ export class PersonalAdventures {
         user.id,
         source,
         hashOf(document),
-        infoToStore(info),
+        infoToStore(info, current),
         unknown_field_count ?? 0,
         now(),
       );
@@ -676,8 +689,9 @@ export class PersonalAdventures {
       await this.ctx.janitor.remove('adventure', id);
       throw error;
     }
-    // The page of an adventure that the person rolled says nothing of its end, which has no quest.
-    if (source === 'added') await this.readEnding(id);
+    // The page of an adventure that the person rolled says nothing of its end, which has no quest. The cleanup reads the
+    // ending later when bxapi is too old to know it.
+    if (source === 'added' && (await isBxapiCurrent(this.ctx))) await this.readEnding(id);
     if (stored.review) this.ctx.adventureChecks.keep(id, stored.review.combat_mode, stored.review.summary);
     const adventure = this.owned(user.id, id);
     if (adventure === null) notFound('adventure', id);

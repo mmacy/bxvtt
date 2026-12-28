@@ -26,7 +26,7 @@ bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxap
 - **Quests (`@bxvtt/web`).** A quest in the referee's **Quests** tab says who receives each reward, what it takes to win, and which rewards **Complete quest** leaves to the referee.
 - **Purchases (`@bxvtt/shared`).** `item_acquired` lists one ID for each unit bought. `describeEvent` reads `item_quantities` for the totals.
 - **Refused parties (`@bxvtt/server`, `@bxvtt/web`).** When the rules refuse to start a game with a party, you see each reason. A referee also sees each reason when the game service refuses an adventure or a save.
-- **Dungeons on a map (`@bxvtt/server`).** An adventure with a map names only the dungeons on the players' chart. The server reads the dungeon list of each stored adventure again after the upgrade, and lists no dungeons until it has.
+- **Dungeons on a map (`@bxvtt/server`).** An adventure with a map names only the dungeons on the players' chart. The server reads the dungeon list of each stored adventure again after the upgrade, and lists no dungeons until it has. When bxapi no longer has the adventure of a game, the server reads the list from the game's own copy.
 
 ### Added
 

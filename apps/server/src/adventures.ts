@@ -9,6 +9,7 @@ import type {
   FieldError,
   GeneratedAdventureResponse,
   InvalidAdventure,
+  Meta,
   ValidAdventure,
 } from '@bxvtt/shared/bxapi';
 import type {
@@ -35,12 +36,14 @@ import type { Context } from './context';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import { ApiError, notFound, parseBody } from './errors';
+import { isBxapiCurrent } from './health';
 import { hostKeyHeader, requireHostKey } from './host-key';
 import { now, secretsEqual } from './ids';
 import { finishUpload, JsonBody, sendJsonBody } from './web';
 import { countOf } from './util';
 import { buildStocking, defaultDungeonName, settingName } from './stocking';
 import { placeInSentence } from '@bxvtt/shared/text';
+import type { GameRecord } from './tables';
 
 /** The prefix of a sample adventure's ID in the adventure list. */
 const SAMPLE_PREFIX = 'sample:';
@@ -84,9 +87,15 @@ export function infoOf<T extends AdventureInfo & { review?: unknown; length?: un
  */
 export const INFO_VERSION = 1;
 
-/** The JSON of an adventure's info as a row stores it, with the version of the rules it follows. */
-export function infoToStore(info: AdventureInfo): string {
-  return JSON.stringify({ ...info, info_version: INFO_VERSION });
+/**
+ * The JSON of an adventure's info as a row stores it, with the version of the rules it follows.
+ *
+ * @param info - bxapi's info.
+ * @param current - Whether the bxapi that gave it is new enough for bxvtt. The info of an older one gets no version, so
+ *   {@link storedInfo} shows none of its dungeons and the server reads it again.
+ */
+export function infoToStore(info: AdventureInfo, current: boolean): string {
+  return JSON.stringify(current ? { ...info, info_version: INFO_VERSION } : info);
 }
 
 /**
@@ -97,6 +106,20 @@ export function storedInfo(row: Row): AdventureInfo {
   const { info_version, ...info } = json<AdventureInfo & { info_version?: number }>(row, 'info_json');
   return info_version === INFO_VERSION ? info : { ...info, dungeons: [] };
 }
+
+/** The listing of the adventure that a game plays: the one with its ID, or else the one with its name. */
+function playedListing(
+  listings: readonly AdventureListing[],
+  record: GameRecord,
+): AdventureListing | undefined {
+  return (
+    listings.find((listing) => listing.id === record.adventure_id) ??
+    listings.find((listing) => listing.info.name === record.adventure_name)
+  );
+}
+
+/** The codes of a game that the server can't read, however often it asks. */
+const UNREADABLE_GAME: ReadonlySet<string> = new Set(['bxapi_outdated', 'game_missing', 'game_unreadable']);
 
 /** The path parameters of an adventure route. */
 const AdventureParams = z.object({ tableId: z.string(), adventureId: z.string() });
@@ -469,6 +492,8 @@ export class AdventureCatalog {
   private readonly validated = new Map<string, Promise<AdventureInfo | null>>();
   private readonly documents = new Map<string, { entry: Promise<DocumentEntry>; at: number }>();
   private readonly counts = new Map<string, CountsEntry>();
+  /** bxapi's info about the adventure of each session whose table had no list of its dungeons, by session ID. */
+  private readonly sessionInfo = new Map<string, Promise<AdventureInfo>>();
 
   /**
    * @param ctx - The server's services.
@@ -557,7 +582,8 @@ export class AdventureCatalog {
     await this.ctx.personalAdventures.refreshInfo();
     const samples = await this.samples();
     const listings = await this.list(tableId, samples);
-    return Promise.all(listings.map((listing) => this.withCounts(tableId, listing, samples)));
+    const counted = await Promise.all(listings.map((listing) => this.withCounts(tableId, listing, samples)));
+    return this.withPlayed(tableId, counted);
   }
 
   /**
@@ -748,6 +774,67 @@ export class AdventureCatalog {
   }
 
   /**
+   * Adds the dungeons of the adventure being played to a table's listings when its own listing has none, or adds the
+   * listing when the table no longer has the adventure. bxapi can lose an adventure that a game still plays, and a save
+   * restores a game whose adventure is gone. The session has its own copy, and bxapi says which of its dungeons the
+   * players may know of.
+   */
+  private async withPlayed(tableId: string, listings: AdventureListing[]): Promise<AdventureListing[]> {
+    const game = this.ctx.tables.game(tableId);
+    if (game === null || game.record.ended) return listings;
+    const played = playedListing(listings, game.record);
+    if (played !== undefined && played.info.dungeons.length > 0) return listings;
+    const info = await this.infoFromSession(tableId, game.sessionId);
+    if (info === null) return listings;
+    if (played === undefined) {
+      const id = game.record.adventure_id ?? '';
+      return [...listings, { id, source: 'uploaded', info, uploaded_by: null, uploaded_at: null }];
+    }
+    return listings.map((listing) =>
+      listing === played ? { ...listing, info: { ...listing.info, dungeons: info.dungeons } } : listing,
+    );
+  }
+
+  /**
+   * bxapi's info about the adventure of a table's game, from the session's own copy. The copy never changes, so the
+   * server asks once per session.
+   *
+   * @returns The info, or `null` when the game can't be read.
+   */
+  private async infoFromSession(tableId: string, sessionId: string): Promise<AdventureInfo | null> {
+    const known = this.sessionInfo.get(sessionId);
+    if (known !== undefined) return known;
+    const read = this.readSessionInfo(tableId);
+    this.sessionInfo.set(sessionId, read);
+    if (this.sessionInfo.size > DOCUMENT_CACHE_SIZE) {
+      const oldest = this.sessionInfo.keys().next().value;
+      if (oldest !== undefined) this.sessionInfo.delete(oldest);
+    }
+    try {
+      return await read;
+    } catch (error) {
+      this.sessionInfo.delete(sessionId);
+      // The table says so itself, and its referee still needs the list.
+      if (error instanceof ApiError && UNREADABLE_GAME.has(error.code)) return null;
+      throw error;
+    }
+  }
+
+  private async readSessionInfo(tableId: string): Promise<AdventureInfo> {
+    const { body } = await this.ctx.game.adventureDocument(tableId);
+    const result = await callBxapi(async () => {
+      const { schema_version, engine_version } = await this.ctx.bxapi.get<Meta>('/v1/meta');
+      const envelope = JSON.stringify({ kind: 'adventure', schema_version, engine_version });
+      return this.ctx.bxapi.request<ValidAdventure | InvalidAdventure>('POST', '/v1/adventures/validate', {
+        rawBody: `${envelope.slice(0, -1)},"payload":${body}}`,
+      });
+    });
+    // bxapi loaded the session with this adventure in it, so a refusal is a fault in the server.
+    if (!result.valid) throw new Error(`bxapi refused the adventure of a session: ${result.detail}`);
+    return result.adventure;
+  }
+
+  /**
    * Lists the adventures a player at a table may read: none before a game starts, and the adventure being played
    * after, with only what the party's screens read from it, which is the adventure's name and each dungeon's ID and
    * name (the town lists the dungeons the party can set out for, and the level switcher names them). The
@@ -761,15 +848,20 @@ export class AdventureCatalog {
     const game = this.ctx.tables.game(tableId);
     if (game === null) return [];
     await this.ctx.personalAdventures.refreshInfo();
-    const { adventure_id: playedId, adventure_name: playedName } = game.record;
     const personal = this.ctx.personalAdventures.ofGame(tableId);
-    const listings: Pick<AdventureListing, 'id' | 'source' | 'info'>[] =
+    const listings: AdventureListing[] =
       personal === null
         ? await this.list(tableId)
-        : [{ id: personal.id ?? '', source: 'uploaded', info: personal }];
-    const played =
-      listings.find((listing) => listing.id === playedId) ??
-      listings.find((listing) => listing.info.name === playedName);
+        : [
+            {
+              id: personal.id ?? '',
+              source: 'uploaded',
+              info: personal,
+              uploaded_by: null,
+              uploaded_at: null,
+            },
+          ];
+    const played = playedListing(await this.withPlayed(tableId, listings), game.record);
     if (played === undefined) return [];
     const { info } = played;
     return [
@@ -833,7 +925,7 @@ export class AdventureCatalog {
         sample.fileName,
         sample.hash,
         info.id ?? '',
-        infoToStore(info),
+        infoToStore(info, await isBxapiCurrent(this.ctx)),
         now(),
       );
       this.ctx.log.info(
@@ -915,7 +1007,7 @@ export class AdventureCatalog {
       () => this.ctx.bxapi.post<AdventureInfo>('/v1/adventures', document),
       REFUSED_DOCUMENT.adventureFile,
     );
-    const listing = this.store(tableId, user, info, null);
+    const listing = await this.store(tableId, user, info, null);
     // bxapi accepted the document, so its counts are the ones the listing would read back from bxapi.
     const counts = countRefereeText(member(document, 'payload'));
     if (counts === null) return this.withCounts(tableId, listing);
@@ -939,18 +1031,19 @@ export class AdventureCatalog {
    *
    * @param rolled - The stocking and whether the dungeon is unread, or `null` for an uploaded document.
    */
-  private store(
+  private async store(
     tableId: string,
     user: User,
     info: AdventureInfo,
     rolled: { stocking: StockingType; unread: boolean } | null,
-  ): AdventureListing {
+  ): Promise<AdventureListing> {
+    const current = await isBxapiCurrent(this.ctx);
     this.ctx.db.run(
       `INSERT INTO adventures (id, table_id, info_json, uploaded_by, uploaded_at, source, unread, stocking_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       info.id ?? '',
       tableId,
-      infoToStore(infoOf(info)),
+      infoToStore(infoOf(info), current),
       user.id,
       now(),
       rolled === null ? 'uploaded' : 'rolled',
@@ -1035,7 +1128,7 @@ export class AdventureCatalog {
     const document = AdventureDocument.parse(response.document);
     if (!choices.unread) return { rolled: { document, stocking, seal: this.seal(document) } };
     const info = await callBxapi(() => this.ctx.bxapi.post<AdventureInfo>('/v1/adventures', document));
-    return { listing: this.store(tableId, user, info, { stocking, unread: true }) };
+    return { listing: await this.store(tableId, user, info, { stocking, unread: true }) };
   }
 
   private readonly sealKey = randomBytes(32);
@@ -1281,15 +1374,23 @@ export class AdventureCatalog {
         });
         continue;
       }
-      // Two requests at once share one validation.
-      let validation = this.validated.get(hash);
+      // Two requests at once share one validation. What an older bxapi said of the file ends with that bxapi.
+      const current = await isBxapiCurrent(this.ctx);
+      const key = current ? hash : `${hash}:old`;
+      let validation = this.validated.get(key);
       if (validation === undefined) {
         validation = this.validateSample(path, text);
-        this.validated.set(hash, validation);
-        validation.catch(() => this.validated.delete(hash));
+        this.validated.set(key, validation);
+        validation.catch(() => this.validated.delete(key));
       }
       const info = await validation;
-      if (info !== null) samples.push({ fileName: basename(name), hash, text, info });
+      if (info === null) continue;
+      samples.push({
+        fileName: basename(name),
+        hash,
+        text,
+        info: current ? info : { ...info, dungeons: [] },
+      });
     }
     return samples;
   }

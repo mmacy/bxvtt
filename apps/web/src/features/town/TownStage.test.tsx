@@ -431,6 +431,22 @@ describe('the town square', () => {
 });
 
 describe('leaving town', () => {
+  it('asks for the dungeons again after a list that had none', async () => {
+    const api = stubbed();
+    const none = ADVENTURES.items.map((item) => ({ ...item, info: { ...item.info, dungeons: [] } }));
+    api.listAdventures.mockResolvedValueOnce({ items: none } as never);
+    const snapshot = fixtureSnapshot('town', 'player');
+    const first = renderWithTable(<Town />, { snapshot, api });
+    await waitFor(() => expect(api.listAdventures).toHaveBeenCalled());
+    await act(async () => {});
+    first.unmount();
+    const { user } = renderWithTable(<Town />, { snapshot, api });
+    await user.click(await screen.findByRole('button', { name: 'Set out' }));
+    expect(
+      await screen.findByRole('dialog', { name: "Set out for the priory on Corvane's Holm?" }),
+    ).toBeInTheDocument();
+  });
+
   it('names the dungeon, lists what the party might want, and sends enter_dungeon', async () => {
     const { api, user, store } = setup();
     const game = store.getState().game;

@@ -1939,9 +1939,10 @@ describe('expeditions and return visits', () => {
       heading: 4,
       catch_up: null,
     };
-    expect(describeEvent(rolled as never, refCtx).text).toBe(
-      'The party rolls 4 on d6 for the direction of its flight.',
-    );
+    expect(describeEvent(rolled as never, refCtx).text).toBe('Rolled 4 for flight direction.');
+    const chased = describeEvent({ ...rolled, catch_up: 2 } as never, refCtx);
+    expect(chased.text).toBe('Rolled 4 for direction and 2 for pursuit.');
+    expect(chased.detail).toBeUndefined();
   });
 
   it('reports an automatic escape without claiming anyone rolled', () => {
