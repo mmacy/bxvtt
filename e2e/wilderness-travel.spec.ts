@@ -199,6 +199,9 @@ test('a player on a phone reads the hex, marches, and comes back to dropped good
   };
   await march(/^South 2/, '0405');
   await expect(bar).toHaveAccessibleName('Swamp, hex 0405');
+  // A long text about the hours left leaves the choices under it on the screen.
+  await expect(line(page)).toContainText('5 hours 20 minutes left');
+  expect(await layoutProblems(page)).toEqual([]);
   const [flarg] = (await sam.client.getGame(table.id)).view.party;
   if (flarg === undefined) throw new Error('No party.');
   await send(ruth.client, table.id, {
@@ -228,7 +231,16 @@ test('nothing on screen says that the party is lost before the map is corrected'
   await expect(map(page)).toBeVisible();
   const go = (direction: string) => send(wren.client, tableId, { command_type: 'travel', direction });
   // With these dice the party strays on the way, and the last march south ends on 0305.
-  for (const order of ['northwest', 'northwest', 'night', 'north', 'south', 'night', 'southeast', 'southeast']) {
+  for (const order of [
+    'northwest',
+    'northwest',
+    'night',
+    'north',
+    'south',
+    'night',
+    'southeast',
+    'southeast',
+  ]) {
     if (order === 'night') await send(wren.client, tableId, { command_type: 'rest', kind: 'night' });
     else await go(order);
     await expect(page.getByText(/\blost\b|\bstray|corrects its map/i)).toHaveCount(0);
@@ -237,5 +249,7 @@ test('nothing on screen says that the party is lost before the map is corrected'
   await expect(place(page)).toContainText('Hex 0403');
   await go('south');
   await expect(place(page)).toContainText('Hex 0305');
-  await expect((await openStory(page)).getByText(/^The party corrects its map to match the land\./)).toBeVisible();
+  await expect(
+    (await openStory(page)).getByText(/^The party corrects its map to match the land\./),
+  ).toBeVisible();
 });
