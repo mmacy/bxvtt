@@ -8,7 +8,7 @@ import { str } from '../db';
 
 export const KEY_LIFETIME = 23 * 60 * 60 * 1000;
 export interface Call {
-  kind: 'save' | 'restore' | 'leave' | 'convert' | 'add' | 'open';
+  kind: 'save' | 'restore' | 'leave' | 'convert' | 'add' | 'open' | 'close' | 'undo' | 'resume' | 'carry_on';
   method: 'POST';
   path: string;
   body?: Record<string, unknown>;
@@ -51,7 +51,7 @@ export function finish(
   const { db } = ctx;
   db.run(
     `UPDATE acts SET status=?,cause=?,ended_at=?,recovered=?,step=CASE WHEN ?='done' THEN 9 ELSE step END
- WHERE id=? AND status='pending'`,
+ WHERE id=? AND status IN ('pending','failed')`,
     status,
     cause,
     now(ctx.config.clock.now()),
@@ -63,16 +63,22 @@ export function finish(
     `INSERT INTO leftovers(act_id,map_adventure_id,calls_json,made_json)
  SELECT id,(SELECT value->>'$.body.map_adventure_id' FROM json_each(calls_json)
  WHERE value->>'kind'='convert' AND value->>'result'='sent'),calls_json,made_json FROM acts WHERE id=? AND
- (made_json <> '{}' OR EXISTS(SELECT 1 FROM json_each(calls_json) WHERE value->>'result'='sent'))`,
+ (made_json <> '{}' OR EXISTS(SELECT 1 FROM json_each(calls_json) WHERE value->>'result'='sent' AND value->>'kind' IN ('save','restore','convert')))`,
     id,
   );
 }
 
 export function recover(ctx: Context) {
   ctx.db.transaction(() => {
-    for (const row of ctx.db.all("SELECT id FROM acts WHERE kind='go_on' AND status='pending'")) {
+    for (const row of ctx.db.all(
+      "SELECT id FROM acts WHERE status='pending' AND NOT EXISTS (SELECT 1 FROM json_each(calls_json) WHERE value->>'kind' IN ('close','open','undo') AND value->>'result' IN ('sent','answered') AND acts.campaign_id IS NOT NULL)",
+    )) {
       finish(ctx, str(row, 'id'), 'cancelled', 'restart');
     }
+    ctx.db.run(
+      'DELETE FROM tables WHERE session_id IS NULL AND game_number=0 AND id IN (SELECT destination FROM games_from_saves)',
+    );
+    ctx.db.run("UPDATE acts SET status='failed',attempt=attempt+1 WHERE status='pending' AND recovered=1");
   });
 }
 
@@ -83,7 +89,7 @@ const busy = new Set([
   'session_busy',
   'database_busy',
 ]);
-function classify(error: unknown) {
+export function classify(error: unknown) {
   if (
     !(error instanceof BxapiProblem) ||
     error.code === 'unknown' ||
@@ -97,15 +103,16 @@ export function send<T>(ctx: Context, c: Call, keyed = true) {
   return ctx.bxapi.request<T>(c.method, c.path, {
     body: c.body,
     query: c.query,
-    idempotencyKey: keyed ? c.key : undefined,
+    idempotencyKey: keyed && c.kind !== 'close' && c.kind !== 'undo' ? c.key : undefined,
   });
 }
 
-/** A lost answer ends this act. Only the janitor may repeat a write whose outcome is unknown. */
+/** Record the send before crossing the process boundary. The caller decides how to settle an unknown result. */
 export async function perform<T>(ctx: Context, id: string, calls: Call[], c: Call): Promise<T> {
   const save = () => ctx.db.run('UPDATE acts SET calls_json=? WHERE id=?', JSON.stringify(calls), id);
+  const previousSend = c.result === 'sent';
   c.result = 'sent';
-  c.firstSend = ctx.config.clock.now();
+  c.firstSend ??= ctx.config.clock.now();
   save();
   let inProgress = false;
   for (let n = 0; ; n++) {
@@ -113,6 +120,10 @@ export async function perform<T>(ctx: Context, id: string, calls: Call[], c: Cal
       return await send<T>(ctx, c);
     } catch (error) {
       const result = classify(error);
+      if (result === 'unknown' && error instanceof BxapiProblem) {
+        c.code = error.code;
+        save();
+      }
       if (result === 'unknown')
         throw error instanceof BxapiUnreachable ? error : new BxapiUnreachable('unknown', true);
       if (error instanceof BxapiProblem && error.code === 'idempotency_key_in_progress') inProgress = true;
@@ -123,7 +134,7 @@ export async function perform<T>(ctx: Context, id: string, calls: Call[], c: Cal
           if (ctx.config.clock.now() < c.firstSend + KEY_LIFETIME) continue;
         }
       }
-      if (result !== 'busy' || !inProgress) c.result = 'refused';
+      if (result !== 'busy' || (!inProgress && !previousSend)) c.result = 'refused';
       c.code = error instanceof BxapiProblem ? error.code : 'unknown';
       save();
       if (result === 'busy') throw new ApiError('campaign_busy', BUSY.campaign);

@@ -13,11 +13,12 @@ import type {
   Role,
   RosterEntry,
   TableDetail,
-  TableList,
+  CarryLookup,
+  CampaignTableList,
   TableKind,
   TablePhase,
   TableSettings,
-  TableSummary,
+  CampaignTableSummary,
   User,
   UserColor,
 } from '@bxvtt/shared/protocol';
@@ -47,6 +48,11 @@ import { newTableSettings } from './rulesets';
 import { ApiError, missingGameNumber, notFound, parseBody } from './errors';
 import { requireHostKey } from './host-key';
 import { newId, newInviteCode, normalizeInviteCode, now } from './ids';
+import { cached, between } from './campaigns/party';
+import { changeRules } from './campaigns/referee';
+import { checkProtocol } from './protocol-version';
+import { GameFromSave, PROTOCOL_HEADER } from '@bxvtt/shared/protocol';
+import { changed, requireIdle } from './campaigns/record';
 import { readyMadeSize } from './ready-made';
 import { tooFast } from './auth';
 import { HEIR } from './places';
@@ -54,6 +60,7 @@ import { addressKey, countOf } from './util';
 
 /** What the server remembers about a table's current game, in the `game_json` column. */
 export interface GameRecord {
+  carry_on?: { session: string; answer: CarryLookup };
   conversion?: { session: string; map?: string | null; refusal?: string };
   adventure_id: string | null;
   adventure_name: string;
@@ -98,6 +105,7 @@ export interface GameRecord {
 
 /** What {@link TableStore.create} stores of a game with no referee besides what every table has. */
 interface NewGame {
+  fromSave?: { source: string; request: string };
   /** The adventure, as an ID from the adventure list. */
   adventureId: string;
   /** How many characters a ready-made party of the game has by default. */
@@ -144,7 +152,7 @@ function finishedOf(record: GameRecord): GameProgress['finished'] {
  * @param row - The table's row.
  */
 function phaseOf(row: Row): TablePhase {
-  if (strOrNull(row, 'session_id') === null) return 'lobby';
+  if (strOrNull(row, 'session_id') === null) return row.campaign_id ? 'between' : 'lobby';
   if (kindOf(row) === 'refereed') return 'playing';
   return finishedOf(json<GameRecord>(row, 'game_json')) === undefined ? 'playing' : 'finished';
 }
@@ -478,6 +486,16 @@ export class TableStore {
   party(tableId: string): PartyMemberSummary[] {
     const game = this.game(tableId);
     if (game !== null) return game.record.progress?.party ?? [];
+    const campaign = this.ctx.campaigns && this.row(tableId)?.campaign_id;
+    if (typeof campaign === 'string')
+      return (
+        cached(this.ctx, campaign)?.view.party.members.map((m) => ({
+          name: m.name,
+          class_id: m.class_id,
+          class_name: m.class_name,
+          dead: m.conditions.includes('dead'),
+        })) ?? []
+      );
     return this.roster(tableId).map(({ name, class_id }) => ({
       name,
       class_id,
@@ -740,7 +758,7 @@ export class TableStore {
    *
    * @param userId - The user ID.
    */
-  summaries(userId: string): TableSummary[] {
+  summaries(userId: string): CampaignTableSummary[] {
     return this.db
       .all(
         `SELECT t.*, m.role AS my_role, m.last_played_at AS my_last_played_at, (SELECT count(*) FROM members x WHERE x.table_id = t.id) AS member_count
@@ -753,6 +771,15 @@ export class TableStore {
         kind: kindOf(row),
         role: kindOf(row) === 'no_referee' ? 'player' : (str(row, 'my_role') as Role),
         phase: phaseOf(row),
+        ...(this.ctx.campaigns
+          ? {
+              lasting: !!row.campaign_id,
+              adventure_name: row.run ? (this.gameSummary(row)?.adventure_name ?? null) : null,
+              carry_on: row.session_id
+                ? json<GameRecord>(row, 'game_json').carry_on?.answer.status
+                : undefined,
+            }
+          : {}),
         member_count: num(row, 'member_count'),
         online_count: this.ctx.hub.presence(str(row, 'id')).online.length,
         game: this.gameSummary(row),
@@ -765,13 +792,14 @@ export class TableStore {
   private card(row: Row): GameCard {
     const tableId = str(row, 'id');
     const record = strOrNull(row, 'session_id') === null ? null : json<GameRecord>(row, 'game_json');
+    const party = !record && row.campaign_id ? between(this.ctx, str(row, 'campaign_id')) : null;
     return {
-      adventure_id: str(row, 'adventure_id'),
+      adventure_id: strOrNull(row, 'adventure_id'),
       people: this.people(tableId),
       party: this.party(tableId),
-      place: record?.progress?.place ?? null,
-      clock_rounds: record?.progress?.clock_rounds ?? null,
-      start_hour: record?.start_hour ?? null,
+      place: record?.progress?.place ?? party?.map?.town_name ?? party?.map?.chart.name ?? null,
+      clock_rounds: record?.progress?.clock_rounds ?? party?.clock_rounds ?? null,
+      start_hour: record?.start_hour ?? party?.start_hour ?? null,
       last_played_at: strOrNull(row, 'my_last_played_at'),
     };
   }
@@ -807,6 +835,10 @@ export class TableStore {
     this.ctx.campaigns?.changed(tableId);
     if (this.row(tableId) === undefined) return;
     if (!this.isRefereed(tableId)) {
+      this.ctx.hub.send(tableId, ({ userId }) => ({ type: 'table', table: this.detailFor(tableId, userId) }));
+      return;
+    }
+    if (this.ctx.campaigns) {
       this.ctx.hub.send(tableId, ({ userId }) => ({ type: 'table', table: this.detailFor(tableId, userId) }));
       return;
     }
@@ -870,6 +902,7 @@ export class TableStore {
       ended: record.ended,
       started_at: record.started_at,
       missing: record.missing === true,
+      ...(row.campaign_id ? { unreadable: this.isUnreadable(str(row, 'id'), sessionId) } : {}),
       ...(kindOf(row) === 'no_referee'
         ? {
             result: finishedOf(record)?.result ?? null,
@@ -933,6 +966,14 @@ export class TableStore {
         game?.adventureId ?? null,
         game?.readyMadeSize ?? null,
       );
+      if (game?.fromSave)
+        this.db.run(
+          'INSERT INTO games_from_saves(source,user_id,request_id,destination) VALUES(?,?,?,?)',
+          game.fromSave.source,
+          user.id,
+          game.fromSave.request,
+          id,
+        );
       for (const userId of [user.id, ...(game?.others ?? [])]) {
         this.db.run(
           'INSERT INTO members (table_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)',
@@ -1064,7 +1105,7 @@ export class TableStore {
    * @throws ApiError `game_active` while a game is in progress.
    */
   requireLobby(tableId: string): void {
-    if (this.game(tableId) !== null) {
+    if (this.phase(tableId) !== 'lobby') {
       throw new ApiError(
         'game_active',
         this.words(tableId, 'A game is in progress.', 'The adventure has begun.'),
@@ -1084,7 +1125,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
 
   app.get('/api/tables', async (request) => {
     const { id } = ctx.auth.user(request);
-    return { items: tables.summaries(id), moved: ctx.places.movedFrom(id) } satisfies TableList;
+    return { items: tables.summaries(id), moved: ctx.places.movedFrom(id) } satisfies CampaignTableList;
   });
 
   app.post('/api/tables', async (request, reply) => {
@@ -1137,6 +1178,53 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     }
   };
 
+  if (ctx.campaigns)
+    app.post('/api/tables/:tableId/saves/:saveId/new-game', async (request, reply) => {
+      const { tableId, saveId } = request.params as { tableId: string; saveId: string };
+      const user = ctx.auth.user(request);
+      const body = parseBody(GameFromSave, request);
+      return ctx.game.locked(tableId, async () => {
+        tables.requireMember(tableId, user);
+        if (tables.isRefereed(tableId)) throw changed();
+        const old = ctx.db.get(
+          'SELECT destination FROM games_from_saves WHERE source=? AND user_id=? AND request_id=?',
+          tableId,
+          user.id,
+          body.request_id,
+        );
+        if (old) {
+          const target = str(old, 'destination');
+          tables.requireMember(target, user);
+          return tables.detailFor(target, user.id);
+        }
+        requireIdle(ctx, tableId);
+        ctx.game.checkNumber(tableId, body.game_number);
+        requireHostKey(ctx, request, body.host_key, 'start_game');
+        const save = ctx.game.saves.row(tableId, saveId);
+        const adventureId =
+          strOrNull(save, 'started_on') ?? strOrNull(tables.row(tableId) ?? {}, 'adventure_id');
+        if (!adventureId) throw changed();
+        const others = tables
+          .people(tableId)
+          .map((p) => p.user_id)
+          .filter((u) => u !== user.id);
+        if (others.length) requireName(ctx, user);
+        requireRoom(user, true);
+        const id = tables.create(str(save, 'adventure_name'), user, tables.settings(tableId), {
+          adventureId,
+          readyMadeSize: Number(tables.row(tableId)?.ready_made_size),
+          fromSave: { source: tableId, request: body.request_id },
+          others,
+        });
+        try {
+          await ctx.game.locked(id, () => ctx.game.saves.fromSave(id, user, save, tableId));
+        } catch (e) {
+          if (!tables.game(id)) ctx.db.run('DELETE FROM tables WHERE id=?', id);
+          throw e;
+        }
+        return reply.status(201).send(tables.detailFor(id, user.id));
+      });
+    });
   app.post('/api/tables/:tableId/again', async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
@@ -1144,7 +1232,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const body = parseBody(StartAgainRequest, request);
     // Under the old game's lock, so nobody deletes it, and with it the last use of its adventure, before the new game
     // refers to the adventure. The lock also gives two people who press at once the same new game.
-    return ctx.game.locked(tableId, async () => {
+    return ctx.game.forCurrentGame(tableId, async () => {
       tables.requireMember(tableId, user);
       const phase = tables.phase(tableId);
       if (phase === 'playing')
@@ -1152,7 +1240,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
           'game_active',
           tables.words(tableId, 'A game is in progress.', "The adventure isn't over."),
         );
-      if (phase === 'lobby') throw tables.noGame(tableId);
+      if (phase !== 'finished') throw tables.noGame(tableId);
+      if (ctx.campaigns) requireIdle(ctx, tableId);
       const next = strOrNull(tables.row(tableId) ?? { next_table_id: null }, 'next_table_id');
       const open = next !== null && tables.phase(next) !== 'finished';
       if (open && tables.roleOf(next, user.id) !== null)
@@ -1166,7 +1255,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       const old = tables.row(tableId) ?? {};
       const adventureId = str(old, 'adventure_id');
       // The adventure of a person's own stays while this game refers to it, even one the person removed.
-      if (ctx.personalAdventures.ofGame(tableId) === null) await ctx.adventures.serverAdventure(adventureId);
+      const adventure =
+        ctx.personalAdventures.ofGame(tableId) ?? (await ctx.adventures.serverAdventure(adventureId));
       // Someone may have left during the wait. Nothing waits from here on.
       tables.requireMember(tableId, user);
       // Someone who left the next game, or was removed from it, starts one of their own. The people who play the next
@@ -1181,7 +1271,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       requireRoom(user, true);
       const id = tables.create(str(old, 'name'), user, tables.settings(tableId), {
         adventureId,
-        readyMadeSize: num(old, 'ready_made_size'),
+        readyMadeSize: ctx.campaigns ? readyMadeSize(adventure.party ?? null) : num(old, 'ready_made_size'),
         others,
       });
       if (!open) {
@@ -1201,8 +1291,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     if (ctx.campaigns)
       return ctx.game.locked(tableId, async () => {
         tables.requireMember(tableId, user);
-        const live = await ctx.game.current(tableId).catch(() => null);
-        await ctx.campaigns?.refresh(tableId, live);
+        await ctx.campaigns?.load(tableId);
         return tables.detailFor(tableId, user.id);
       });
     return tables.detailFor(tableId, user.id);
@@ -1214,6 +1303,18 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     checkMayManage(ctx, tableId, user, 'change_rules');
     const body = parseBody(UpdateTableRequest, request);
     if (tables.isRefereed(tableId)) {
+      if (ctx.campaigns && tables.row(tableId)?.campaign_id && body.settings?.ruleset) {
+        checkProtocol(request.headers[PROTOCOL_HEADER]);
+        const number = body.game_number;
+        if (number === undefined) throw missingGameNumber();
+        const settings = body.settings;
+        const patch = body.settings.ruleset;
+        return ctx.game.locked(tableId, async () => {
+          tables.requireReferee(tableId, user);
+          const ruleset = await changeRules(ctx, tableId, number, patch);
+          return updateTable(tableId, user, { ...body, settings: { ...settings, ruleset } });
+        });
+      }
       if (body.settings?.auto_resolve !== true) return updateTable(tableId, user, body);
       // This can resolve a round, so it's an order for the game that the referee saw.
       const { game_number: madeFor } = body;
@@ -1225,9 +1326,9 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     }
     if (changesFixedSettings(body)) tables.requireReferee(tableId, user);
     // Under the table's lock, so the rules don't change while the game starts with them.
-    return ctx.game.locked(tableId, async () => {
+    return ctx.game.forCurrentGame(tableId, async () => {
       tables.requireMember(tableId, user);
-      if (tables.game(tableId) !== null)
+      if (tables.phase(tableId) !== 'lobby')
         throw new ApiError('game_active', 'This game plays by the rules it began with.');
       return updateTable(tableId, user, body);
     });
@@ -1405,10 +1506,11 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
    */
   const rosterWork = async <T>(tableId: string, user: User, work: () => T | Promise<T>): Promise<T> => {
     const refereed = tables.isRefereed(tableId);
-    if (refereed && tables.game(tableId) === null) return work();
-    return ctx.game.locked(tableId, async () => {
+    if (refereed && tables.phase(tableId) === 'lobby') return work();
+    return ctx.game.forCurrentGame(tableId, async () => {
       // The person may have left the game while the request waited.
       if (!refereed) tables.requireMember(tableId, user);
+      if (tables.phase(tableId) === 'between') tables.requireLobby(tableId);
       return work();
     });
   };

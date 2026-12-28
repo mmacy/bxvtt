@@ -64,7 +64,7 @@ export class ReadyMadeParties {
    *   bxapi failure.
    */
   fill(tableId: string, user: User, request: RollPartyRequest, requestId: string): Promise<TableDetail> {
-    return this.ctx.game.locked(tableId, async () => {
+    return this.ctx.game.forCurrentGame(tableId, async () => {
       const { tables } = this.ctx;
       this.requireGathering(tableId, user);
       await this.ctx.game.requireEngine();
@@ -100,7 +100,7 @@ export class ReadyMadeParties {
    *   character, `forbidden` for one that another person plays, or a bxapi failure.
    */
   rollAgain(tableId: string, user: User, request: RollAgainRequest, requestId: string): Promise<TableDetail> {
-    return this.ctx.game.locked(tableId, async () => {
+    return this.ctx.game.forCurrentGame(tableId, async () => {
       const { tables, db } = this.ctx;
       this.requireGathering(tableId, user);
       const roster = tables.roster(tableId);

@@ -62,6 +62,22 @@ export const WRITES: Record<
 
   // The party starts another adventure.
   'POST /api/tables/:tableId/campaign/go-on': 'order',
+  // A visit opens an adventure for the party.
+  'POST /api/tables/:tableId/campaign/visits': 'order',
+  // The party abandons the current visit.
+  'POST /api/tables/:tableId/campaign/undo': 'order',
+  // The survivors continue the campaign.
+  'POST /api/tables/:tableId/campaign/carry-on': 'order',
+  // The preview supplies the version for the order to carry on.
+  'POST /api/tables/:tableId/campaign/carry-on/preview': 'order',
+  // The referee ends the campaign.
+  'DELETE /api/tables/:tableId/campaign': 'order',
+  // A seat decides who gives a member's orders.
+  'PUT /api/tables/:tableId/campaign/seats/:memberId': 'order',
+  // The referee changes an adventure in this campaign.
+  'PUT /api/tables/:tableId/campaign/adventures/:adventure': 'order',
+  // The save starts a separate game.
+  'POST /api/tables/:tableId/saves/:saveId/new-game': 'order',
   // The last vote can start the adventure.
   'POST /api/tables/:tableId/questions/:questionId/answers': 'order',
   // A retry resumes a change to the game.

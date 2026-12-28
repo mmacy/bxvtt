@@ -163,7 +163,7 @@ export type ReadyMadeParty = z.infer<typeof ReadyMadeParty>;
  * never goes back, and is `finished` once it is won, lost, or left. Restoring a save takes a `finished` game back to `playing`.
  * A `refereed` table is never `finished`: its {@link GameSummary} says `ended`.
  */
-export const TablePhase = z.enum(['lobby', 'playing', 'finished']);
+export const TablePhase = z.enum(['lobby', 'playing', 'finished', 'between']);
 /** Where the table is: in its lobby, playing a game, or finished. */
 export type TablePhase = z.infer<typeof TablePhase>;
 
@@ -223,7 +223,7 @@ export type PartyMemberSummary = z.infer<typeof PartyMemberSummary>;
  */
 export const GameCard = z.strictObject({
   /** The adventure, as an ID from `GET /api/adventures`. */
-  adventure_id: z.string(),
+  adventure_id: z.string().nullable(),
   /** Everyone in the game, the user included, by when they joined. */
   people: z.array(z.strictObject({ user_id: UserId, name: z.string(), color: UserColor })),
   /** The party in marching order, the dead included. Before the start, the characters on the roster. */
@@ -258,7 +258,10 @@ export const MovedPlace = z.strictObject({
 export type MovedPlace = z.infer<typeof MovedPlace>;
 
 /** A table in the list of the user's tables. */
-export const TableSummary = z.object({
+export const CampaignTableSummary = z.object({
+  lasting: z.boolean().optional(),
+  adventure_name: z.string().nullable().optional(),
+  carry_on: z.enum(['ready', 'unknown', 'nobody']).optional(),
   id: TableId,
   name: z.string(),
   /** The kind of table. Optional in the type so that older fixtures still compile. This server always sends it. */
@@ -276,6 +279,12 @@ export const TableSummary = z.object({
   /** What the game's card shows. Only in a `no_referee` game. */
   card: GameCard.optional(),
   created_at: Timestamp,
+});
+export type CampaignTableSummary = z.infer<typeof CampaignTableSummary>;
+
+/** The current client runs with campaigns off. Every game it lists has an adventure. */
+export const TableSummary = CampaignTableSummary.extend({
+  card: GameCard.extend({ adventure_id: z.string() }).optional(),
 });
 /** A table in the list of the user's tables. */
 export type TableSummary = z.infer<typeof TableSummary>;
@@ -362,6 +371,10 @@ export const TableList = z.object({
 });
 /** Response of `GET /api/tables`. */
 export type TableList = z.infer<typeof TableList>;
+
+/** The same response with campaigns enabled. Between adventures the card has a null adventure ID. */
+export const CampaignTableList = TableList.extend({ items: z.array(CampaignTableSummary) });
+export type CampaignTableList = z.infer<typeof CampaignTableList>;
 
 /**
  * Body of `POST /api/tables`. Without a `kind`, the table is `refereed`: it has the `name` in the body, and the person

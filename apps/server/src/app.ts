@@ -27,6 +27,7 @@ import { registerRestoreRoutes } from './game/restores';
 import { registerSaveRoutes } from './game/saves';
 import { GameService } from './game/service';
 import { CAMPAIGNS_ENABLED } from './campaigns/switch';
+import { registerPartyRoutes } from './campaigns/referee';
 import { recover, requireIdle } from './campaigns/record';
 import { registerCampaignRoutes, TableQuestions } from './campaigns/questions';
 import { registerHealthRoute } from './health';
@@ -217,8 +218,7 @@ export async function createServer(config: Config): Promise<Server> {
   if (!CAMPAIGNS_ENABLED) {
     app.addHook('onRequest', async (request, reply) => {
       if (
-        request.method === 'POST' &&
-        /^\/api\/tables\/[^/]+\/(campaign\/go-on|questions\/[^/]+\/answers|acts\/[^/]+\/retry)(?:\?|$)/.test(
+        /^\/api\/tables\/[^/]+\/(campaign(?:\/[^?]*)?|saves\/[^/]+\/new-game|questions\/[^/]+\/answers|acts\/[^/]+\/retry)(?:\?|$)/.test(
           request.url,
         )
       )
@@ -317,6 +317,7 @@ export async function createServer(config: Config): Promise<Server> {
         requireIdle(ctx, tableId);
     });
     registerCampaignRoutes(app, ctx, questions);
+    registerPartyRoutes(app, ctx, questions);
   }
   registerHealthRoute(app, ctx);
   registerUserRoutes(app, ctx);

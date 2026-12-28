@@ -637,13 +637,24 @@ See [HTTP API, WebSocket, and SDK](reference/http-and-websocket.md) for the comp
 
 ## Going on to another adventure
 
-`CAMPAIGNS_ENABLED` in `apps/server/src/campaigns/switch.ts` is off. The three routes below answer 404. Table details and socket snapshots omit `campaign`. Starting a game makes no campaign, even with the switch on.
+`CAMPAIGNS_ENABLED` in `apps/server/src/campaigns/switch.ts` is off. The campaign routes below answer 404. Table details and socket snapshots omit `campaign`. Starting a game makes no campaign, even with the switch on.
 
-With the switch on, a table with no referee can take its party into another adventure. Each request includes the protocol version. Each route takes the table lock and returns the caller's table detail. All paths below follow `/api/tables/:tableId`.
+With the switch on, the first departure or carrying on gives the table a lasting party. Between adventures the table has a campaign and no game. Its phase is `between`, and its roster stays closed. A referee can end a visit without choosing the next adventure. At a table with no referee the people here decide together.
+
+Each order carries the protocol version and the game number, even between adventures. The server checks the number under the table lock. All paths below follow `/api/tables/:tableId`.
 
 | Method | Path | Who can act |
 | --- | --- | --- |
-| POST | `/campaign/go-on` | A person here who plays a living party member, or anyone here if nobody here plays one |
+| POST | `/campaign/go-on` | The referee, or a player here who plays a living member. If nobody here plays one, anyone here may ask. |
+| POST | `/campaign/visits` | The referee or a player who may ask begins a visit between adventures. |
+| GET | `/campaign/carry-on` | A table member can read who can carry on after a fall. |
+| POST | `/campaign/carry-on/preview`, `/campaign/carry-on` | The referee or a player who may ask previews a selection and sends it with its version. |
+| POST | `/campaign/undo` | The referee may undo a visit. Players without a referee can ask if the game is missing or unreadable or the visit is stuck. |
+| GET | `/campaign/adventures/:adventure/journal` | Members can read the journal while the party is away from that adventure. |
+| PUT | `/campaign/adventures/:adventure` | The referee places or publishes an adventure. |
+| PUT | `/campaign/seats/:memberId` | The referee assigns a player or a player takes an empty seat between adventures. |
+| DELETE | `/campaign` | The referee returns to the roster between adventures. |
+| POST | `/saves/:saveId/new-game` | A member of a game with no referee starts a separate game from a save. |
 | POST | `/questions/:questionId/answers` | The asker can withdraw. Each other person here can agree or refuse. |
 | POST | `/acts/:actId/retry` | Only a failed act can run again. The first visit has no step after its commit, so it never leaves a failed act. |
 
@@ -657,7 +668,23 @@ The server shares the wait after a refused sample upload across tables by file h
 
 Database layout 27 gives each stretch of membership a `members.membership_id`. The server records the agreement, the game and the calls in `acts`. A unique index permits one pending or failed act per table. The server saves the game and restores a copy. It sends the departure and conversion to that copy, adds the destination, opens the visit and reads the new game. A single transaction checks the old game number, session, campaign and membership before it commits the new game, seats, feed and completed act. It records the party in `campaigns`, the visit in `campaign_visits` and both listings in `campaign_adventures`. The table, sessions and saves have columns for the campaign and visit. Tables and saves also have `apart_from` for a game that descends from a closed visit.
 
-A refusal or a lost answer ends the act with the old game intact. On startup the server cancels any unfinished first visit. The same transaction that ends the act records what the janitor must remove in `leftovers`. The janitor keeps the source of a map until it knows which campaign the conversion made. After a lost conversion reply, it reads `promoted_to` on the copy. Only a copy with no promotion needs another conversion. If the original request succeeded in the meantime, `relation: "promoted"` identifies the campaign. The janitor confirms deletion of the copy before it deletes an unused campaign. It skips sessions that a table still plays.
+Before the first conversion commits, a refusal or a lost answer leaves the game intact. On startup the server cancels any unfinished first visit. The same transaction that ends the act records what the janitor must remove in `leftovers`. The janitor keeps the source of a map until it knows which campaign the conversion made. After a lost conversion reply, it reads `promoted_to` on the copy. Only a copy with no promotion needs another conversion. If the original request succeeded in the meantime, `relation: "promoted"` identifies the campaign. The janitor confirms deletion of the copy before it deletes an unused campaign. It skips sessions that a table still plays.
+
+### Later visits
+
+Layout 28 stores the party's seats in `campaign_seats` and the last reading between adventures in `campaigns.read_json`. The server takes the party, clock, map and history from the player view. It asks `bxapi` to preview each waiting character after a fall. A selection has its own version, which covers the ordered list of characters and what they leave behind.
+
+A visit starts with an entry in the act. It records the next visit number, the names, clock and seats before the server asks `bxapi` to open the visit. The request carries the campaign revision. Closing a visit records the journal, door marks and session IDs under the adventure. Undo restores the seats from the entry and leaves the previous journal and marks in place.
+
+The server records each call before it sends it. A lost answer to a close, an undo or an open blocks other orders. The next load attempts recovery once. After that a member must retry the failed act with its attempt number. The server checks the current visit in `bxapi` before it accepts a replayed open. An unanswered add keeps its short name in `campaign_adventures` until a read or a repeat with the same key settles it.
+
+Restoring a visit replaces the game and keeps the visit number. Returning to the roster during a visit saves the game and leaves the visit open. The referee can restore that save to return to the visit. Between adventures the referee can start a new party even if `bxapi` is offline. The janitor finishes deleting the campaign when the service returns.
+
+`games_from_saves` ties a request to its new table. The new table has its own session and seats. A game from a closed visit can play while the original campaign exists. When that campaign goes, the server clears `apart_from` on the games and saves that came from it.
+
+### Marks on a map
+
+At every table, pins and drawings belong to an adventure, dungeon and level. Layout 28 copies older marks to each adventure named by the table, its game or its saves. Each copy has its own ID. Clearing a level in one adventure leaves the other copies alone. Playing the same adventure again at the same table brings back its marks.
 
 ## Game lifecycle
 

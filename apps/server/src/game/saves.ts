@@ -11,6 +11,13 @@ import {
   RenameSaveRequest,
 } from '@bxvtt/shared/protocol';
 import { BxapiProblem, REFUSED_DOCUMENT, callBxapi, callBxapiWithDocument } from '../bxapi';
+import type { CampaignInfo } from '@bxvtt/shared/bxapi';
+import { Act, type Consent } from '../campaigns/act';
+import { call, changed, membership, requireIdle } from '../campaigns/record';
+import { verify, refusal } from '../campaigns/go-on';
+import { exists, lost } from '../campaigns/party';
+import { resume } from '../campaigns/visits';
+import { BUSY } from '../game-words';
 import type { Context } from '../context';
 import type { Row } from '../db';
 import { json, num, str, strOrNull } from '../db';
@@ -18,7 +25,7 @@ import { ApiError, notFound, parseBody, parseQuery } from '../errors';
 import type { GameRecord } from '../tables';
 import { personName } from './authority';
 import { dungeonNames } from './labels';
-import { copySeats, rosterFollowsSeats, snapshotSeats } from './seats';
+import { type SeatSnapshot, clearLeftGame, copySeats, rosterFollowsSeats, snapshotSeats } from './seats';
 import type { GameService, LiveGame, SessionParts } from './service';
 
 /** The path parameters of a save route. */
@@ -167,6 +174,24 @@ export class SaveService {
   list(tableId: string): SaveEntry[] {
     return this.ctx.db.all('SELECT * FROM saves WHERE table_id = ? ORDER BY seq DESC', tableId).map((row) => {
       const entry = toEntry(row);
+      if (this.ctx.campaigns) {
+        const t = this.ctx.tables.row(tableId);
+        const link = this.link(row);
+        entry.current = t?.campaign_id
+          ? !!t.run && row.campaign_id === t.campaign_id && row.run === t.run
+          : !!this.ctx.tables.game(tableId)?.record.sessions?.includes(entry.session_id);
+        entry.restore = t?.campaign_id && !entry.current ? 'new_game' : link;
+        entry.lobby_return = row.lobby_return === 1;
+        entry.last_for_visit =
+          link === 'visit' &&
+          !t?.campaign_id &&
+          !this.ctx.db.get(
+            'SELECT 1 FROM saves WHERE campaign_id=? AND run=? AND id<>?',
+            row.campaign_id ?? null,
+            row.run ?? null,
+            entry.id,
+          );
+      }
       // A save from before the server recorded start hours takes the start hour of the game it belongs to.
       if (entry.start_hour !== null) return entry;
       return { ...entry, start_hour: this.game.startHourFor(tableId, entry.session_id) };
@@ -192,7 +217,7 @@ export class SaveService {
     if (!autosave) {
       const count = num(
         this.ctx.db.get(
-          'SELECT count(*) AS n FROM saves WHERE table_id = ? AND autosave = 0',
+          'SELECT count(*) AS n FROM saves s WHERE table_id = ? AND autosave = 0 AND lobby_return=0 AND NOT EXISTS(SELECT 1 FROM tables t WHERE t.id=s.table_id AND t.campaign_id IS NOT NULL AND (s.campaign_id IS NOT t.campaign_id OR s.run IS NOT t.run))',
           live.tableId,
         ) ?? {
           n: 0,
@@ -225,6 +250,9 @@ export class SaveService {
         label === null ? {} : { label },
       ),
     );
+    return this.describe(live, info);
+  }
+  private describe(live: LiveGame, info: SaveInfo): TakenSave {
     // A restore needs the adventure the game started on, to show its stocking and no other, and whether it started
     // unread, to start the referees' lens off again.
     const current = this.ctx.tables.game(live.tableId);
@@ -249,6 +277,13 @@ export class SaveService {
     autosave: boolean,
     keepSaveId: string | null = null,
   ): Promise<SaveEntry> {
+    this.insert(taken, userId, autosave);
+    const { info, tableId } = taken;
+    this.ctx.campaigns?.changed(tableId);
+    if (autosave) await this.pruneAutosaves(tableId, keepSaveId);
+    return toEntry(this.row(tableId, info.id));
+  }
+  private insert(taken: TakenSave, userId: string | null, autosave: boolean, notices?: Array<() => void>) {
     const { info, tableId } = taken;
     const seq = num(this.ctx.db.get('SELECT coalesce(max(seq), 0) + 1 AS s FROM saves') ?? { s: 1 }, 's');
     this.ctx.db.run(
@@ -274,17 +309,30 @@ export class SaveService {
       info.campaign?.id ?? null,
       info.campaign?.run ?? null,
     );
-    this.ctx.feed.system(tableId, userId, 'save_created', {
-      save_id: info.id,
-      label: info.label,
-      autosave,
-      after_seq: taken.afterSeq,
-    });
-    this.ctx.campaigns?.changed(tableId);
-    if (autosave) await this.pruneAutosaves(tableId, keepSaveId);
-    const row = this.ctx.db.get('SELECT * FROM saves WHERE id = ?', info.id);
-    if (row === undefined) throw new Error('The save just written is missing.');
-    return toEntry(row);
+    if (this.ctx.campaigns)
+      this.ctx.db.run(
+        'UPDATE saves SET apart_from=(SELECT apart_from FROM tables WHERE id=?) WHERE id=?',
+        tableId,
+        info.id,
+      );
+    this.ctx.feed.append(
+      tableId,
+      {
+        userId,
+        visibility: 'everyone',
+        body: {
+          kind: 'system',
+          code: 'save_created',
+          params: {
+            save_id: info.id,
+            label: info.label,
+            autosave,
+            after_seq: taken.afterSeq,
+          },
+        },
+      },
+      notices,
+    );
   }
 
   /**
@@ -361,7 +409,7 @@ export class SaveService {
     // The people are deciding about this one.
     const askedFor = this.game.restores.savedFor(tableId);
     const old = this.ctx.db.all(
-      'SELECT id FROM saves WHERE table_id = ? AND autosave = 1 ORDER BY seq DESC LIMIT -1 OFFSET ?',
+      'SELECT id FROM saves s WHERE table_id = ? AND autosave = 1 AND NOT EXISTS(SELECT 1 FROM tables t WHERE t.id=s.table_id AND t.campaign_id IS NOT NULL AND (s.campaign_id IS NOT t.campaign_id OR s.run IS NOT t.run)) ORDER BY seq DESC LIMIT -1 OFFSET ?',
       tableId,
       LIMITS.autosaves,
     );
@@ -483,15 +531,259 @@ export class SaveService {
    * @param signInId - The sign-in of the browser that asked. It gets no notice of the restore when the person plays alone.
    * @throws ApiError `restore_not_saved` when the server couldn't save the current moment.
    */
+  private link(save: Row) {
+    const id = save.campaign_id ?? save.apart_from;
+    if (typeof id !== 'string') return 'game';
+    const row = this.ctx.db.get('SELECT state,lost FROM campaigns WHERE id=?', id);
+    if (row?.state === 'deleting') return 'busy';
+    if (!row || row.lost) return 'game';
+    return save.campaign_id &&
+      this.ctx.db.get(
+        'SELECT 1 FROM campaign_visits WHERE campaign_id=? AND run=? AND outcome IS NULL',
+        id,
+        save.run ?? null,
+      )
+      ? 'visit'
+      : 'apart';
+  }
+  checkVisit(table: string, id: string) {
+    if (!this.ctx.campaigns) return;
+    requireIdle(this.ctx, table);
+    const save = this.row(table, id);
+    const row = this.ctx.tables.row(table);
+    if (row?.campaign_id && (!row.run || row.campaign_id !== save.campaign_id || row.run !== save.run))
+      throw changed();
+    if (this.link(save) === 'busy') throw new ApiError('campaign_busy', BUSY.campaign);
+  }
+  private consent(table: string, user: User) {
+    const membershipId = membership(this.ctx, table, user.id);
+    if (!membershipId) throw changed();
+    return {
+      user: user.id,
+      membershipId,
+      authority: this.ctx.tables.isRefereed(table)
+        ? { kind: 'referee' as const }
+        : { kind: 'member' as const },
+    };
+  }
+  async returnToLobby(table: string, user: User) {
+    const ctx = this.ctx;
+    ctx.tables.requireReferee(table, user);
+    const live = await ctx.game.require(table);
+    const save = call('save', '/v1/sessions/' + live.sessionId + '/saves', {});
+    const act = Act.start(ctx, table, this.consent(table, user), 'return', {}, [save]);
+    try {
+      const info = await act.run<SaveInfo>(save);
+      act.made.save = info.id;
+      act.write(2, save, { id: info.id });
+      ctx.db.transaction(() => {
+        act.guard();
+        if (
+          !info.campaign ||
+          info.campaign.id !== act.campaign ||
+          info.campaign.run !== ctx.tables.row(table)?.run
+        )
+          throw changed();
+        this.insert(this.describe(live, info), null, false, act.notices);
+        ctx.db.run('UPDATE saves SET lobby_return=1 WHERE id=?', info.id);
+        ctx.db.run('UPDATE tables SET campaign_id=NULL,run=NULL WHERE id=?', table);
+        ctx.tables.setGame(table, null);
+        ctx.db.run('DELETE FROM declarations WHERE table_id=?', table);
+        ctx.db.run('DELETE FROM tactical_declarations WHERE table_id=?', table);
+        clearLeftGame(ctx.db, table);
+        ctx.feed.append(
+          table,
+          {
+            userId: user.id,
+            visibility: 'everyone',
+            body: { kind: 'system', code: 'game_ended', params: { session_id: live.sessionId } },
+          },
+          act.notices,
+        );
+        ctx.db.run("UPDATE acts SET made_json='{}' WHERE id=?", act.id);
+        act.end();
+      });
+      act.announce();
+    } catch (e) {
+      if (ctx.db.get("SELECT 1 FROM acts WHERE id=? AND status='pending'", act.id))
+        ctx.db.transaction(() => act.end('refused'));
+      throw refusal(e, '');
+    }
+  }
+  private async restoreVisit(
+    table: string,
+    user: User,
+    save: Row,
+    signInId: string | null,
+    source?: string,
+    authority?: Consent['authority'],
+  ) {
+    const ctx = this.ctx;
+    const saveId = str(save, 'id');
+    const row = ctx.tables.row(table);
+    const previous = ctx.tables.game(table);
+    const referee = ctx.tables.isRefereed(table);
+    const live =
+      !referee && !source && ctx.tables.phase(table) !== 'finished'
+        ? await ctx.game.current(table).catch((e: unknown) => {
+            if (e instanceof ApiError && ['game_missing', 'game_unreadable'].includes(e.code)) return null;
+            throw e;
+          })
+        : null;
+    const restore = call('restore', '/v1/saves/' + saveId + '/restore', {});
+    const moment = live
+      ? call('save', '/v1/sessions/' + live.sessionId + '/saves', { label: 'Autosave: Before a restore' })
+      : null;
+    const act = Act.start(
+      ctx,
+      table,
+      { ...this.consent(table, user), ...(authority ? { authority } : {}) },
+      source ? 'new_game' : 'restore',
+      { save: saveId, source },
+      moment ? [restore, moment] : [restore],
+    );
+    let gone: string[] = [];
+    try {
+      const session = await act.run<SessionInfo>(restore);
+      act.made.copy = session.id;
+      act.write(2, restore, { id: session.id });
+      const parts = await verify(ctx.game.readParts(session.id));
+      const link = parts.info.campaign;
+      if (row?.campaign_id && (!link || link.id !== row.campaign_id || link.run !== row.run))
+        throw new ApiError('campaign_busy', BUSY.campaign);
+      let campaign: string | null = null;
+      let apartFrom: string | null = null;
+      if (!row?.campaign_id) {
+        const id = link?.id ?? strOrNull(save, 'apart_from');
+        if (id && exists(ctx, id)) {
+          try {
+            const info = await ctx.bxapi.get<CampaignInfo>('/v1/campaigns/' + id);
+            if (!source && link && info.open_run?.number === link.run) campaign = id;
+            else apartFrom = id;
+          } catch (e) {
+            if (e instanceof BxapiProblem && e.status === 404) lost(ctx, id);
+            else throw new ApiError('campaign_busy', BUSY.campaign);
+          }
+        }
+      }
+      let taken: TakenSave | undefined;
+      if (moment && live) {
+        const info = await act.run<SaveInfo>(moment);
+        act.made.save = info.id;
+        act.write(4, moment, { id: info.id });
+        taken = this.describe(live, info);
+      }
+      const started = strOrNull(save, 'started_on');
+      const prev = previous?.record ?? this.lastRecordFor(table);
+      const continued = prev?.sessions?.includes(str(save, 'session_id')) ? prev : null;
+      const record = {
+        adventure_id: started ?? continued?.adventure_id ?? null,
+        adventure_name: session.adventure_name,
+        ...(continued ? { sessions: [...(continued.sessions ?? []), session.id] } : {}),
+        ...(started ? { started_on: started } : {}),
+        ...(save.started_unread ? { started_unread: true } : {}),
+        ...(!referee && save.door_marks_json
+          ? { door_marks: json<DoorMark[]>(save, 'door_marks_json') }
+          : {}),
+      };
+      const commit = () => {
+        act.guard();
+        if (taken) this.insert(taken, null, true, act.notices);
+        let seatsJson = strOrNull(save, 'seats_json');
+        if (source) {
+          const old = seatsJson ? json<SeatSnapshot>(save, 'seats_json') : null;
+          seatsJson = JSON.stringify({
+            seats: old?.seats.map((s) => ({ ...s, character_id: null })) ?? [],
+            left: [],
+          });
+        }
+        const records = copySeats(
+          ctx.db,
+          table,
+          { sessionId: str(save, 'session_id'), seatsJson },
+          session.id,
+          parts.view,
+          true,
+        );
+        if (!referee && !source) gone = rosterFollowsSeats(ctx.db, table, records, true);
+        if (!row?.campaign_id)
+          ctx.db.run(
+            'UPDATE tables SET campaign_id=?,run=?,apart_from=? WHERE id=?',
+            campaign,
+            campaign ? (link?.run ?? null) : null,
+            apartFrom && exists(ctx, apartFrom) ? apartFrom : null,
+            table,
+          );
+        ctx.feed.append(
+          table,
+          {
+            userId: user.id,
+            visibility: 'everyone',
+            body: {
+              kind: 'system',
+              code: 'save_restored',
+              params: { save_id: saveId, label: strOrNull(save, 'label'), session_id: session.id },
+            },
+          },
+          act.notices,
+        );
+        ctx.db.run("UPDATE acts SET made_json='{}' WHERE id=?", act.id);
+        act.end();
+      };
+      const after = async () => {
+        act.announce();
+        if (session.mode === 'returning') {
+          delete act.made.copy;
+          delete act.made.save;
+          await resume(act, session);
+          return ctx.game.readParts(session.id).catch(() => parts);
+        }
+        return parts;
+      };
+      const game = await this.game.moveToRestoredLocked(
+        table,
+        session,
+        source ? null : saveId,
+        user,
+        record,
+        parts,
+        signInId,
+        commit,
+        after,
+      );
+      if (taken) await this.pruneAutosaves(table, saveId);
+      for (const id of gone) await ctx.characters.discardReadyMade(id);
+      return this.game.project(game, ctx.tables.roleOf(table, user.id) ?? 'player');
+    } catch (e) {
+      if (ctx.db.get("SELECT 1 FROM acts WHERE id=? AND status='pending'", act.id))
+        ctx.db.transaction(() => act.end('refused'));
+      throw refusal(e, '');
+    } finally {
+      void ctx.campaigns?.cleanup.sweep();
+    }
+  }
+  async fromSave(table: string, user: User, save: Row, source: string) {
+    return this.restoreVisit(table, user, save, null, source);
+  }
   async restoreLocked(
     tableId: string,
     user: User,
     saveId: string,
     signInId: string | null = null,
+    authority?: Consent['authority'],
   ): Promise<GameState> {
     const refereed = this.ctx.tables.isRefereed(tableId);
+    this.checkVisit(tableId, saveId);
     await this.game.requireEngine();
     const save = this.row(tableId, saveId);
+    if (
+      this.ctx.campaigns &&
+      (this.ctx.tables.row(tableId)?.campaign_id ||
+        save.campaign_id ||
+        save.apart_from ||
+        this.ctx.tables.row(tableId)?.apart_from)
+    )
+      return this.restoreVisit(tableId, user, save, signInId, undefined, authority);
     const previous = this.ctx.tables.game(tableId);
     const session = await callBxapiWithDocument(async () => {
       try {
@@ -637,7 +929,8 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     ctx.tables.requireMember(tableId, user);
     const body = parseBody(CreateSaveRequest, request);
-    const entry = await ctx.game.locked(tableId, async () => {
+    const entry = await ctx.game.forCurrentGame(tableId, async () => {
+      ctx.tables.requireMember(tableId, user);
       const live = await ctx.game.require(tableId);
       return saves.createLocked(live, user.id, body.label ?? placeLabel(live.view), false);
     });
@@ -675,7 +968,9 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
       ctx.game.restores.saveDeleted(tableId, saveId, user);
     };
     // In a game with no referee, a restore of this save may be bringing back a character that only the save keeps.
-    await (ctx.tables.isRefereed(tableId) ? remove() : ctx.game.locked(tableId, remove));
+    await (!ctx.campaigns && ctx.tables.isRefereed(tableId)
+      ? remove()
+      : ctx.game.forCurrentGame(tableId, remove));
     return reply.status(204).send();
   });
 

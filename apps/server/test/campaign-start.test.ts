@@ -60,7 +60,16 @@ it.each([
     expect(detail.game_number).toBe(2);
     expect(detail.campaign?.game_number).toBe(enabled ? 2 : undefined);
     if (!enabled) {
-      for (const path of ['campaign/go-on', 'questions/q/answers', 'acts/a/retry']) {
+      for (const path of [
+        'campaign/go-on',
+        'campaign/visits',
+        'campaign/undo',
+        'campaign/carry-on',
+        'campaign/carry-on/preview',
+        'saves/a/new-game',
+        'questions/q/answers',
+        'acts/a/retry',
+      ]) {
         const reply = await server.server.app.inject({
           method: 'POST',
           url: '/api/tables/' + id + '/' + path,

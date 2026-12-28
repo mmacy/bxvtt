@@ -446,7 +446,7 @@ describe('a command that the server knows nothing certain about', () => {
   });
 });
 
-it('24. only a player of a living member may ask while one is here', async () => {
+it('Stage 2.30. only a player of a living member may ask while one is here', async () => {
   const flags = await import('../src/campaigns/switch');
   const flag = vi.spyOn(flags, 'CAMPAIGNS_ENABLED', 'get').mockReturnValue(true);
   const game = await startServer();
@@ -460,6 +460,15 @@ it('24. only a player of a living member may ask while one is here', async () =>
     const state = (await b.client.getTable(id)).campaign;
     expect(state).toMatchObject({ may_ask: false, asker: 'Ana' });
     expect(state?.game_number).toBe((await a.client.getGame(id)).game_number);
+    for (const command of [
+      { command_type: 'carry_on', character_ids: [WREN] },
+      { command_type: 'resume_adventure' },
+      { command_type: 'leave_adventure' },
+    ] as const) {
+      await expect(a.client.sendCommand(id, { ...command } as Command)).rejects.toMatchObject({
+        problem: { code: 'forbidden' },
+      });
+    }
     await a.client.setAway(id, true);
     expect((await b.client.getTable(id)).campaign?.may_ask).toBe(true);
     await expect(b.client.sendCommand(id, { command_type: 'leave_adventure' })).rejects.toMatchObject({

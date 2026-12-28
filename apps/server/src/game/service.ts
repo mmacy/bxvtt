@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { requireIdle } from '../campaigns/record';
 import { mapHash } from '../campaigns/maps';
 import { isDeepStrictEqual } from 'node:util';
 import type { CommandOutcome, RefereeView, SessionCommands, SessionInfo } from '@bxvtt/shared/bxapi';
@@ -64,7 +65,7 @@ import { invalidWalk } from '../activities';
 import type { Context } from '../context';
 import { num, str, strOrNull } from '../db';
 import { ApiError, notFound } from '../errors';
-import { BUSY, CHANGED_BEFORE } from '../game-words';
+import { BUSY, CHANGED_BEFORE, NOT_OFFERED } from '../game-words';
 import { checkHealth } from '../health';
 import { now } from '../ids';
 import type { GameRecord } from '../tables';
@@ -355,6 +356,18 @@ export class GameService {
     return this.mutex.run(tableId, fn);
   }
 
+  /** An older route carries no number. Remember the game when the request joins the queue. */
+  forCurrentGame<T>(tableId: string, work: () => Promise<T>): Promise<T> {
+    const number = this.ctx.campaigns ? this.ctx.tables.gameNumber(tableId) : null;
+    return this.locked(tableId, async () => {
+      if (number !== null) {
+        this.checkNumber(tableId, number);
+        requireIdle(this.ctx, tableId);
+      }
+      return work();
+    });
+  }
+
   /**
    * Runs a person's order as {@link GameService.locked} does, and refuses one that was made for another game than the
    * table's. A restore of a save starts the revision at 0 again, so the revision alone can't tell the two games apart.
@@ -381,6 +394,10 @@ export class GameService {
     return this.locked(tableId, async () => {
       // The person may have left while the order waited, or their place may have moved to someone else.
       if (!tables.isRefereed(tableId) && tables.roleOf(tableId, userId) === null) notFound('table', tableId);
+      if (this.ctx.campaigns) {
+        requireIdle(this.ctx, tableId);
+        if (tables.row(tableId)?.campaign_id) this.checkNumber(tableId, madeFor);
+      }
       if (tables.game(tableId) !== null && madeFor !== tables.gameNumber(tableId)) {
         const live = await this.require(tableId);
         if (tell) this.notifyConflict(tableId, userId);
@@ -427,6 +444,11 @@ export class GameService {
    * @param tableId - The table ID.
    * @returns The game, or `null` in the lobby and before the server has read the game.
    */
+  release(tableId: string) {
+    this.live.delete(tableId);
+    this.battle.forgetTable(tableId);
+    this.tactical.forgetTable(tableId);
+  }
   held(tableId: string): LiveGame | null {
     const live = this.live.get(tableId);
     return live !== undefined && this.ctx.tables.game(tableId)?.sessionId === live.sessionId ? live : null;
@@ -881,7 +903,8 @@ export class GameService {
   private sessionUnreadable(tableId: string, sessionId: string, error: unknown): unknown {
     this.ctx.log.error({ err: error, table: tableId, session: sessionId }, 'bxapi cannot read the session');
     const learned = this.ctx.tables.markUnreadable(tableId, sessionId, true);
-    if (this.ctx.tables.isRefereed(tableId)) return toApiError(error);
+    if (this.ctx.tables.isRefereed(tableId) && !this.ctx.tables.row(tableId)?.campaign_id)
+      return toApiError(error);
     this.live.delete(tableId);
     const game = this.ctx.tables.game(tableId);
     if (learned && game?.sessionId === sessionId) {
@@ -1293,14 +1316,19 @@ export class GameService {
     await this.lockedOrder(tableId, user.id, madeFor, async () => {
       const game = this.ctx.tables.game(tableId);
       if (game === null) throw new ApiError('no_game', 'No game is in progress at this table.');
-      this.ctx.tables.setGame(tableId, null);
+      const lasting = !!(this.ctx.campaigns && this.ctx.tables.row(tableId)?.campaign_id);
+      if (lasting) await this.saves.returnToLobby(tableId, user);
+      else {
+        this.ctx.tables.setGame(tableId, null);
+        if (this.ctx.campaigns) this.ctx.db.run('UPDATE tables SET apart_from=NULL WHERE id=?', tableId);
+        this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
+        this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
+        clearLeftGame(this.ctx.db, tableId);
+      }
       this.live.delete(tableId);
-      this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
-      this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
-      clearLeftGame(this.ctx.db, tableId);
       // Nothing plays the ended session any more. Its saves stay, so a referee can still restore them.
       await this.ctx.janitor.retireSessionsLocked(tableId);
-      this.ctx.feed.system(tableId, user.id, 'game_ended', { session_id: game.sessionId });
+      if (!lasting) this.ctx.feed.system(tableId, user.id, 'game_ended', { session_id: game.sessionId });
       this.ctx.hub.broadcast(tableId, {
         type: 'notice',
         code: 'game_ended',
@@ -1327,14 +1355,17 @@ export class GameService {
   async moveToRestoredLocked(
     tableId: string,
     session: SessionInfo,
-    restoredFrom: string,
+    restoredFrom: string | null,
     user: User,
     record: Omit<GameRecord, 'mode' | 'ended' | 'started_at'>,
     parts: SessionParts,
     signInId: string | null = null,
+    commit?: () => void,
+    after?: () => Promise<SessionParts>,
   ): Promise<LiveGame> {
     const replaced = this.ctx.tables.game(tableId)?.sessionId;
     this.ctx.db.transaction(() => {
+      commit?.();
       this.ctx.tables.setGame(tableId, {
         sessionId: session.id,
         record: { ...record, mode: session.mode, ended: session.ended, started_at: now() },
@@ -1351,6 +1382,7 @@ export class GameService {
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
       this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
     });
+    if (after) parts = await after();
     const live = this.hold(tableId, session.id, this.ctx.tables.gameNumber(tableId), parts);
     this.ctx.tables.notePlayed(tableId, null);
     // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
@@ -1871,6 +1903,8 @@ export class GameService {
     entry: CatalogOrder,
     command: Command,
   ): string | null {
+    if (this.ctx.campaigns && command.command_type === 'resume_adventure' && live.mode !== 'returning')
+      throw new ApiError('forbidden', NOT_OFFERED);
     checkOffered(command.command_type, live.view);
     if (role === 'referee') return null;
     const refereed = this.ctx.tables.isRefereed(live.tableId);
@@ -2355,6 +2389,7 @@ export class GameService {
   async deleteTable(tableId: string, stillWanted: () => boolean = () => false): Promise<void> {
     await this.locked(tableId, async () => {
       if (stillWanted()) return;
+      if (this.ctx.campaigns) requireIdle(this.ctx, tableId);
       this.live.delete(tableId);
       this.battle.forgetTable(tableId);
       this.tactical.forgetTable(tableId);

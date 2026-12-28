@@ -8,12 +8,13 @@ sidebar_position: 11
 
 All notable changes to bxvtt are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The release version (the root `package.json` version, which the server reads at startup and the web build reads at build time, and which `GET /api/health` reports) covers the HTTP `/api` and WebSocket `/ws` protocol in `@bxvtt/shared/protocol`, the `@bxvtt/shared/client` TypeScript SDK, server environment variables, and the web client. `SCHEMA_VERSION` (`27` in `apps/server/src/db.ts`) versions the SQLite schema in `.data/bxvtt.db`, which the server migrates forward automatically at startup, whereas `bxapi` (the loopback HTTP rules server) and `osrlib` (its B/X rules engine) version game rules and save documents separately.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The release version (the root `package.json` version, which the server reads at startup and the web build reads at build time, and which `GET /api/health` reports) covers the HTTP `/api` and WebSocket `/ws` protocol in `@bxvtt/shared/protocol`, the `@bxvtt/shared/client` TypeScript SDK, server environment variables, and the web client. `SCHEMA_VERSION` (`28` in `apps/server/src/db.ts`) versions the SQLite schema in `.data/bxvtt.db`, which the server migrates forward automatically at startup, whereas `bxapi` (the loopback HTTP rules server) and `osrlib` (its B/X rules engine) version game rules and save documents separately.
 
 ## [Unreleased]
 
 ### Changed
 
+- **Pins and drawings (`@bxvtt/server`, `@bxvtt/shared`).** Each adventure at a table has its own map marks. When you play the same adventure again, you see its marks. The upgrade copies existing marks to each adventure that the table, its current game or its saves name. Annotation responses and WebSocket messages include `adventure_id`.
 - **The story's words (`@bxvtt/shared`).** Many of the story's lines and reasons have new words. A day's meals read "The party eats and drinks.", and a refused attack says how far from its target the attacker would be. Each roll has its name, such as "Surprise roll · 4. Surprise on 1 to 2."
 - **Orders on the grid (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** `TacticalState.session_id` names the game that a state is for. The browser takes orders only from a state of the game and the revision on screen, so a restored save at the same revision can't take the old game's orders.
 - **Battles (`@bxvtt/web`).** The rule **Battles in dungeons** reads **Battles**, because it decides the battles in the wilderness too. Its options are **By range**, which was **Without a map**, and **On a grid**.
@@ -21,7 +22,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Light and food (`@bxvtt/web`).** The tips on the light and the food left are shorter, such as "Burning · 1 hour. Spare · 5 hours." A tip that only repeats its badge is gone.
 - **Autosaves in town (`@bxvtt/server`).** The autosave made when the party enters a town reads "Arrived in" and the town's name, on a first visit and on a return.
 - **The end of an encounter (`@bxvtt/web`).** The titles read **The party escapes** and **The encounter ends**. The surprise rolls have the same words as in the story.
-
 - **Rest card (`@bxvtt/web`).** Each choice shows its kind and its length, such as **Night · 8 hours** and **Full day · 24 hours**. The card shows how many times the party eats.
 - **Shorter labels (`@bxvtt/web`).** At a table with a referee, the dock and the drawer on the right are named **Panels**, as they are in a game with no referee. In **More**, **Equip an item** and **Unequip an item** read **Equip** and **Unequip**, and the names of the other actions have no ellipsis.
 - **Keys and what is over the map (`@bxvtt/web`).** The keys for the map's tools, **Rest**, the stairs, and the exit do nothing while anything is open over the map, such as the **Rest** card, the summary of a fight, or a map in a dialog.
@@ -29,7 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Campaigns (`@bxvtt/server`).** Database layout 27 adds the records for campaigns. The campaign routes stay off.
+- **Campaigns (`@bxvtt/server`).** Database layout 27 adds the records for campaigns. Layout 28 records the party and its seats between adventures. The campaign routes stay off.
 - **The name of a map (`@bxvtt/server`, `@bxvtt/shared`).** `AdventureListing.map_name` and `PlayableAdventure.map_name` name an adventure's map. They're `null` for an adventure with no map.
 - **Rules of the wilderness (`@bxvtt/server`, `@bxvtt/shared`).** `GET /api/rules/wilderness` returns the rules of each terrain. `GET /api/rules/wilderness/march` returns the time to leave a hex, and `GET /api/rules/wilderness/evasion` returns the chance to escape outdoors. A referee can run the generators `wilderness-roll`, `wandering-encounter`, and `high-level-party`.
 - **A fight that moves to the grid (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** A fight in the wilderness starts by range, and moves to the battlefield as the sides close in. The board plays the last round by range, and then the battlefield opens with the rest of the story. A feed entry has `mode_change` when its command changed the game's mode. `EntryNames.towns` can name the town of a hex.
