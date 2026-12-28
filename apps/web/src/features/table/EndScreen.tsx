@@ -36,7 +36,6 @@ import { Badge, Banner, Button, ConfirmDialog, HpBar, SectionLabel, Skeleton } f
 import { CarryOn } from '@/features/campaign/CarryOn';
 import { GoingOnQuestion } from '@/features/campaign/Question';
 import { adventuresPath, useCampaign, useDeparture } from '@/features/campaign/useCampaign';
-import { pendingReason } from '@/features/campaign/choices';
 import campaignStyles from '@/features/campaign/campaign.module.css';
 import { useHostKey } from '@/features/adventures/useHostKey';
 import { chooseJournalSection } from '@/features/journal';
@@ -184,10 +183,11 @@ function useNewestSaves(): { saves: SaveEntry[] | null; error: string | null } {
 function EndSaves({ title, children }: { title: string; children?: ReactNode }) {
   const noReferee = useNoReferee();
   const setSavesOpen = useTableUi((s) => s.setSavesOpen);
-  const { saves, error } = useNewestSaves();
-  const pending = pendingReason(useCampaign()?.question);
+  const { saves: all, error } = useNewestSaves();
+  const lasting = useCampaign()?.lasting;
+  const saves = lasting ? (all?.filter((s) => s.current) ?? null) : all;
   const nameOf = noReferee ? saveTitle : writtenTitle;
-  const { restore, sending, dialog } = useRestore({ nameOf });
+  const { restore, blocked: pending, sending, dialog } = useRestore({ nameOf });
   return (
     <section className={styles.endChoices} aria-labelledby="end-choices">
       <SectionLabel level={2}>
@@ -233,9 +233,9 @@ function EndSaves({ title, children }: { title: string; children?: ReactNode }) 
         </ul>
       )}
       <div className={styles.endActions}>
-        {saves !== null && saves.length > RECENT_SAVES && (
+        {saves !== null && (saves.length > RECENT_SAVES || (lasting && saves.length !== all?.length)) && (
           <Button variant="ghost" icon="download" onClick={() => setSavesOpen(true)}>
-            All {saves.length} saves
+            {lasting ? 'All saves' : `All ${saves.length} saves`}
           </Button>
         )}
         {children}

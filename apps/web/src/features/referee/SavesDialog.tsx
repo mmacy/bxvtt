@@ -37,6 +37,8 @@ import {
   type GameMode,
   type MenuEntry,
 } from '@/ui';
+import { useCampaign } from '@/features/campaign/useCampaign';
+import { NewGame, saveGroups } from '@/features/saves/visitSaves';
 import { restoreCause, saveTitle, useRestore, whenText } from '@/features/saves';
 import styles from './SavesDialog.module.css';
 
@@ -167,6 +169,7 @@ function SaveRow({
   const [renaming, setRenaming] = useState(false);
   const [label, setLabel] = useState(save.label ?? '');
   const [labelError, setLabelError] = useState<string | null>(null);
+  const campaign = useCampaign();
   const mode = asMode(save.mode);
 
   const rename = async (event: FormEvent) => {
@@ -257,19 +260,23 @@ function SaveRow({
         </div>
       </div>
       <div className={styles.actions}>
-        {restorable && (
-          <Button
-            size="sm"
-            variant="secondary"
-            icon="undo"
-            loading={restoring}
-            disabled={blocked !== null}
-            disabledReason={blocked ?? undefined}
-            aria-label={`Restore ${saveTitle(save)}`}
-            onClick={() => onRestore(save)}
-          >
-            Restore
-          </Button>
+        {campaign?.lasting && save.restore === 'new_game' ? (
+          <NewGame save={save} number={campaign.game_number} />
+        ) : (
+          restorable && (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="undo"
+              loading={restoring}
+              disabled={blocked !== null}
+              disabledReason={blocked ?? undefined}
+              aria-label={`Restore ${saveTitle(save)}`}
+              onClick={() => onRestore(save)}
+            >
+              Restore
+            </Button>
+          )
         )}
         {menu.length > 0 && (
           <DropdownMenu
@@ -298,6 +305,8 @@ function SaveRow({
 export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
   const tableId = useTableId();
   const game = useGame();
+  const campaign = useCampaign();
+  const lasting = campaign?.lasting === true;
   const referee = useIsReferee();
   const noReferee = useNoReferee();
   const alone = useAlone();
@@ -343,6 +352,10 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
     });
     if (result.ok) {
       setLabel('');
+      if (lasting) {
+        reload();
+        return;
+      }
       setSaves((list) =>
         list ? [result.value, ...list.filter((s) => s.id !== result.value.id)] : [result.value],
       );
@@ -393,18 +406,24 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
             </form>
           )}
 
-          <div className={styles.autosave}>
-            <Icon name="clock" size={14} className={styles.autosaveIcon} />
-            <p className={styles.autosaveText}>
-              {autosaveOn ? `The game keeps its ${LIMITS.autosaves} newest autosaves.` : 'Autosave is off.'}
-            </p>
-            {/* Autosave is a setting of "Running the table", where the dialog opens. */}
-            {referee && (
-              <Button size="sm" variant="ghost" onClick={() => setSettingsOpen(true, 'table')}>
-                Table settings
-              </Button>
-            )}
-          </div>
+          {(!lasting || game) && (
+            <div className={styles.autosave}>
+              <Icon name="clock" size={14} className={styles.autosaveIcon} />
+              <p className={styles.autosaveText}>
+                {autosaveOn
+                  ? lasting
+                    ? `The game keeps the ${LIMITS.autosaves} newest autosaves of this visit.`
+                    : `The game keeps its ${LIMITS.autosaves} newest autosaves.`
+                  : 'Autosave is off.'}
+              </p>
+              {/* Autosave is a setting of "Running the table", where the dialog opens. */}
+              {referee && (
+                <Button size="sm" variant="ghost" onClick={() => setSettingsOpen(true, 'table')}>
+                  Table settings
+                </Button>
+              )}
+            </div>
+          )}
 
           {error && (
             <Banner
@@ -445,27 +464,35 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
                     />
                   )}
                 </div>
-                <ol className={styles.timeline} aria-label="Saved games">
-                  {shown.map((save) => (
-                    <SaveRow
-                      key={save.id}
-                      save={save}
-                      // In a game with no referee, every save is of the one game, which a restore moves to a new session.
-                      current={noReferee || game === null || save.session_id === game.session_id}
-                      canManage={mayChange(save)}
-                      referee={referee}
-                      restorable={referee || noReferee}
-                      blocked={blocked}
-                      restoring={sending === save.id}
-                      author={!alone && save.created_by ? (names.get(save.created_by) ?? null) : null}
-                      onRestore={restore}
-                      onDelete={setDeleting}
-                      onChanged={(next) =>
-                        setSaves((list) => list?.map((s) => (s.id === next.id ? next : s)) ?? list)
-                      }
-                    />
-                  ))}
-                </ol>
+                {lasting && !shown.length && <EmptyState icon="save" size="compact" title="No named saves" />}
+                {saveGroups(shown, lasting).map(({ title, items }) => (
+                  <div key={title}>
+                    {title && <h3 className={styles.title}>{title}</h3>}
+                    <ol className={styles.timeline} aria-label={title || 'Saved games'}>
+                      {items.map((save) => (
+                        <SaveRow
+                          key={save.id}
+                          save={save}
+                          // In a game with no referee, every save is of the one game, which a restore moves to a new session.
+                          current={noReferee || game === null || save.session_id === game.session_id}
+                          canManage={mayChange(save)}
+                          referee={referee}
+                          restorable={referee || noReferee}
+                          blocked={blocked}
+                          restoring={sending === save.id}
+                          author={!alone && save.created_by ? (names.get(save.created_by) ?? null) : null}
+                          onRestore={restore}
+                          onDelete={setDeleting}
+                          onChanged={(next) =>
+                            setSaves(
+                              (list) => list?.map((s) => (s.id === next.id ? { ...s, ...next } : s)) ?? list,
+                            )
+                          }
+                        />
+                      ))}
+                    </ol>
+                  </div>
+                ))}
               </>
             )
           )}
