@@ -108,17 +108,13 @@
   }
 }
 
-/* Beside a referee's rail, a phone has room for the whole row without the icon. */
+/* Beside a referee's rail, a phone has room for the whole row without the icon and with less space between columns. */
 @container town (max-width: 360px) {
   .typeIcon {
     display: none;
   }
 
-  .stepper {
-    gap: 0;
-  }
-
-  .count {
-    font-size: var(--text-md);
+  .goods :is(th, td) {
+    padding-inline: var(--space-1);
   }
 }

@@ -222,6 +222,7 @@ export function Catalog({
       ) : (
         <DataTable
           caption="Equipment for sale"
+          className={styles.goods}
           hideCaption
           density="comfortable"
           rows={rows}
