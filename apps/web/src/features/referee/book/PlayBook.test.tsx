@@ -1,5 +1,5 @@
 import { act, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { adventureBookPage, useAdventureBook, useIdentity, type AdventureBookPlace } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
@@ -57,5 +57,20 @@ describe('the adventure module in play', () => {
     restore(second);
     await waitFor(() => expect(pageTitle()).toBe('The Brass Bell'));
     expect(stored(second)).toBe(adventureBookPage.overview);
+  });
+
+  it('stops checking its focus when it closes', async () => {
+    const set = vi.spyOn(window, 'setTimeout');
+    const clear = vi.spyOn(window, 'clearTimeout');
+    await openModule('ses_closed', { page: DUNGEON });
+    // The module schedules its checks once its page is there, at 100, 300, and 600 ms.
+    await waitFor(() => expect(set.mock.calls.some(([, delay]) => delay === 600)).toBe(true));
+    const lastCheck = set.mock.calls.findLastIndex(([, delay]) => delay === 600);
+    const timer: unknown = set.mock.results[lastCheck]?.value;
+    expect(timer).toBeDefined();
+    act(() => useAdventureBook.getState().close());
+    await waitFor(() => expect(pageTitle()).toBeUndefined());
+    expect(clear.mock.calls.some(([id]) => id === timer)).toBe(true);
+    vi.restoreAllMocks();
   });
 });
