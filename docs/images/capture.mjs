@@ -88,6 +88,7 @@ function client(token = null) {
       method,
       headers: {
         'content-type': 'application/json',
+        'x-bxvtt-protocol': '1',
         ...(token === null ? {} : { authorization: `Bearer ${token}` }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

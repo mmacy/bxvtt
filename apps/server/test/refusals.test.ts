@@ -15,6 +15,7 @@ import {
   findUnshownCreatureIds,
   received,
   startServer,
+  ORDER_HEADERS,
 } from './helpers';
 
 /**
@@ -518,7 +519,11 @@ describe('previewing the declarations of a battle round', () => {
     const declare = async (user: TestUser, memberId: string) => {
       const response = await fetch(`${server.url}/api/tables/${tableId}/game/declarations/${memberId}`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${user.token}`, 'Content-Type': 'application/json' },
+        headers: {
+          ...ORDER_HEADERS,
+          Authorization: `Bearer ${user.token}`,
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
           declaration: { action: 'hold', note: secret, extra: { note: secret } },
           game_number: server.server.ctx.tables.gameNumber(tableId),

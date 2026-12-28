@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PROTOCOL_VERSION } from '../protocol';
 import { BxvttClient, BxvttProblemError, isProblem } from './http';
 
 /** A client whose `fetch` answers every request with one response. */
@@ -146,14 +147,14 @@ describe('the game that an order names', () => {
     await client.restoreSave('tbl_1', 'sav_1');
     await client.askToRestore('tbl_1', 'sav_1');
     await client.endGame('tbl_1');
-    // The game is over, so the client has none to name, and a start names the lobby that the caller says.
+    // Until the client hears of the lobby it names the game that is over, and a start names the lobby that the caller says.
     await client.restoreSave('tbl_1', 'sav_1');
     await client.orderIn(5, () => client.startGame('tbl_1', { adventure_id: 'adv_1' }));
     expect(sent.map(({ url }) => url.replace(/^.*tbl_1/, ''))).toEqual([
       '/saves/sav_1/restore?game_number=4',
       '/saves/sav_1/restore?game_number=4',
       '/game?game_number=4',
-      '/saves/sav_1/restore',
+      '/saves/sav_1/restore?game_number=4',
       '/game',
     ]);
     expect(sent[4]?.body).toEqual({ adventure_id: 'adv_1', game_number: 5 });
@@ -181,6 +182,28 @@ describe('the game that an order names', () => {
     await ending;
     await client.startGame('tbl_1', { adventure_id: 'adv_1' });
     expect(sent[1]?.body).toEqual({ adventure_id: 'adv_1', game_number: 5 });
+  });
+
+  it('never goes down for a table, whichever way an older one arrives', async () => {
+    const { client, sent } = recording(state(5), null);
+    await client.getGame('tbl_1');
+    client.noteGame(state(4));
+    client.noteTable({ id: 'tbl_1', game_number: 4 });
+    await client.sendCommand('tbl_1', rest);
+    expect(sent[1]?.body).toEqual({ command: rest, game_number: 5 });
+  });
+
+  it('goes with the version of the protocol', async () => {
+    const headers: unknown[] = [];
+    const client = new BxvttClient({
+      baseUrl: 'http://127.0.0.1:1',
+      fetch: async (_url, init) => {
+        headers.push(init?.headers);
+        return new Response('null', { status: 200 });
+      },
+    });
+    await client.sendCommand('tbl_1', rest);
+    expect(headers).toMatchObject([{ 'x-bxvtt-protocol': String(PROTOCOL_VERSION) }]);
   });
 
   it('is on a change of the table only when it turns automatic rounds on', async () => {
