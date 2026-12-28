@@ -3,7 +3,8 @@
  * the game can arrive in either order, and the viewer can pause, skip, or lose the thread to a restored save.
  */
 import type { GameEntry, GameState, TacticalState } from '@bxvtt/shared/protocol';
-import { act, screen, waitFor } from '@testing-library/react';
+import type { SendResult } from '@/app/commands';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShownModeProvider, storyFeed, useCombatStage, useHeldMode, useStoryHold } from '@/app';
 import { moveHold } from '@/app/fightMove';
@@ -16,9 +17,9 @@ import { acceptAll } from './judge.fixtures';
 import { resetJudgements } from './judge';
 import { resetCombatMemory } from './memory';
 import { resetQuickActions } from './quick';
-import { resetCombatUi } from './state';
+import { resetCombatUi, useCombatUi } from './state';
 import { installCanvas } from './tactical/board/testSupport';
-import { useTacticalSlice } from './tactical/hooks';
+import { useTacticalCommands, useTacticalSlice } from './tactical/hooks';
 import { resetTacticalUi } from './tactical/state';
 
 class QuietPath {
@@ -257,6 +258,55 @@ describe('the last round by range', () => {
     expect(ordersOpen()).toBe(true);
   });
 
+  it('leaves the monsters where it moved them until the grid opens, after Skip too', async () => {
+    const close = {
+      event_type: 'group_moved',
+      code: 'battle.group.moved',
+      visibility: 'player',
+      group_id: 'group-0001',
+      label: 'goblin',
+      label_plural: 'goblins',
+      count: 3,
+      distance_feet: 10,
+    };
+    const { snapshot, grid, tactical, entry } = fight([...ROUND, close, ...FIELD]);
+    useCombatUi.getState().setCollapsed(true);
+    const { feed, game, orders: send, user } = mount(snapshot);
+    const distance = () => /(\d+)' away/.exec(rangeBoard()?.textContent ?? '')?.[1] ?? null;
+    expect(distance()).toBe('30');
+    feed(entry);
+    game(grid);
+    send(tactical);
+    await screen.findByRole('button', { name: 'Step forward' });
+    const seen: (string | null)[] = [];
+    const watch = new MutationObserver(() => seen.push(distance()));
+    watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await waitFor(() => expect(mode()).toBe('tactical'));
+    watch.disconnect();
+    // The board at rest shows between the skip and the grid.
+    expect(seen).toContain('10');
+    expect(seen).not.toContain('30');
+  });
+
+  it('is left out for a viewer whose connection was down for the move', () => {
+    const { snapshot, grid, tactical, entry } = fight();
+    const { store, field, told } = mount(snapshot);
+    act(() =>
+      store.getState().receive({
+        ...snapshot,
+        game: grid,
+        tactical,
+        declarations: null,
+        feed: { entries: [entry], has_more: false },
+      }),
+    );
+    expect(mode()).toBe('tactical');
+    expect(rangeBoard()).toBeNull();
+    expect(told()).toEqual(['1', '2']);
+    expect(field()).toBe(true);
+  });
+
   it('gives way to the round on the grid when someone acts while the viewer has paused', async () => {
     const { snapshot, grid, tactical, entry } = fight();
     const { feed, game, orders: send, told, field, user } = mount(snapshot);
@@ -363,6 +413,52 @@ describe('the orders for the grid', () => {
     const old = { ...tactical, session_id: 'ses_before' };
     mount({ ...snapshot, game: grid, declarations: null, tactical: old });
     expect(ordersOpen()).toBe(false);
+  });
+});
+
+describe('an order for the grid that waits for one before it', () => {
+  it('is dropped when the game moves on, because the person chose it from what the screen showed', async () => {
+    const { snapshot, grid, tactical } = fight();
+    const api = createFakeApi();
+    const results: Promise<SendResult>[] = [];
+    const Commands = () => {
+      const { move, endTurn } = useTacticalCommands();
+      return (
+        <>
+          <button onClick={() => void results.push(move(BRENNA, [[1, 1]]))}>Move</button>
+          <button onClick={() => void results.push(endTurn(BRENNA))}>End turn</button>
+        </>
+      );
+    };
+    renderWithTable(<Commands />, {
+      snapshot: { ...snapshot, game: grid, declarations: null, tactical },
+      api,
+    });
+    let answer: () => void = () => undefined;
+    const next = { ...grid, revision: grid.revision + 1 };
+    api.sendCommand.mockReturnValue(
+      new Promise((resolve) => {
+        answer = () =>
+          resolve({
+            accepted: true,
+            rejections: [],
+            events: [],
+            messages: [],
+            mode: next.mode,
+            ended: false,
+            revision: next.revision,
+            game: next,
+          });
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    fireEvent.click(screen.getByRole('button', { name: 'End turn' }));
+    await act(async () => {
+      answer();
+      await results[0];
+    });
+    expect(await results[1]).toMatchObject({ status: 'skipped', reason: 'stale' });
+    expect(api.sendCommand).toHaveBeenCalledOnce();
   });
 });
 

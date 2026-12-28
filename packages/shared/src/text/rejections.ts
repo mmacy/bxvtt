@@ -210,6 +210,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
         text: `{${member}|entity} would be {distance_feet|feet} from the target, beyond the weapon's range.`,
       },
     ]),
+    { when: ['target'], text: "{target|entity} would be beyond the weapon's range." },
     { text: "The target is beyond the weapon's range." },
   ],
   'combat.attack.out_of_reach': [
@@ -228,6 +229,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
       text: '{target|entity} would be {distance_feet|feet} away, beyond reach.',
     },
     { when: ['distance_feet'], text: 'The target would be {distance_feet|feet} away, beyond reach.' },
+    { when: ['target'], text: '{target|entity} would be out of reach.' },
     { text: 'The target is out of reach.' },
   ],
   'combat.attack.wrong_ammunition': "The {weapon|itemnoun} can't shoot that.",
@@ -887,10 +889,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'tactical.declaration.unknown_member': "{character|member} isn't on the battlefield.",
   'tactical.door.no_side': 'Choose which door {character|member} uses.',
   'tactical.door.supplied_field': 'This battlefield has no doors.',
-  'tactical.field.abstract': [
-    { is: { no_referee: 'yes' }, text: 'This game fights by range.' },
-    { text: 'This table fights by range.' },
-  ],
+  'tactical.field.abstract': 'This table fights by range.',
   'tactical.field.bad_anchor': [
     { is: { anchor: 'party' }, text: "The party's square is outside the field or blocked." },
     { is: { anchor: 'monsters' }, text: "The monsters' square is outside the field or blocked." },

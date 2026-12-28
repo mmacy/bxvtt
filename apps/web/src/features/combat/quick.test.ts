@@ -541,6 +541,6 @@ describe('pickOffers', () => {
       passes,
     );
     expect(picked.flarg?.label).toBe('Close in on the goblins');
-    expect(picked.flarg?.note).toMatch(/10 feet/);
+    expect(picked.flarg?.note).toBe('Flarg would be 10 feet from the goblins, too far to attack in melee.');
   });
 });

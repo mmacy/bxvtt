@@ -668,7 +668,10 @@ export function BattleBoard() {
   const declarers = declarations?.declarers ?? encounter.declarers;
   const declared = declarations?.declared ?? [];
   const mine = declarers.filter((id) => people.isMine(id));
-  const track = playback.track ?? liveTrack;
+  // Once the round that moves the fight to the grid has played, everyone stays where it left them until the grid opens. The
+  // view has no distances for the range track any more.
+  const left = playback.last?.movesToGrid ? (playback.last.states.at(-1) ?? null) : null;
+  const track = playback.track ?? left ?? liveTrack;
   // A phone has no collapsed board: Map takes its place.
   const folded = collapsed && !phone;
   // Every control in the phone battle view is at least the medium size, for touch.

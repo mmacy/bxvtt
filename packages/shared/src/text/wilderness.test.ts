@@ -265,7 +265,7 @@ describe("the dice behind a day's events", () => {
       'No wandering group appears in hex 0302. (Encounter roll · 5. Chance · 2 in 6.)',
     );
     expect(referee({ ...check, roll: null, absent_row: 'the ferry guard' })).toBe(
-      'No wandering group appears in hex 0302. (No roll. Chance · 2 in 6. The condition for "the ferry guard" fails.)',
+      'No wandering group appears in hex 0302. (No roll. Chance · 2 in 6. The condition for “the ferry guard” fails.)',
     );
     const evasion = { event_type: 'evasion_rolled', code: 'encounter.evasion.rolled', chance: 35 };
     expect(referee({ ...evasion, roll: 71, escaped: false })).toBe(
@@ -332,6 +332,10 @@ describe('a refusal on the map', () => {
     expect(refuse('out_of_reach', { target: 'group-0001', distance_feet: 20 })).toBe(
       'The goblins would be 20 feet away, beyond reach.',
     );
-    expect(refuse('out_of_reach', { target: 'group-0001' })).toBe('The target is out of reach.');
+    expect(refuse('out_of_reach', { target: 'group-0001' })).toBe('The goblins would be out of reach.');
+    expect(refuse('out_of_range', { target: 'group-0001' })).toBe(
+      "The goblins would be beyond the weapon's range.",
+    );
+    expect(refuse('out_of_reach', {})).toBe('The target is out of reach.');
   });
 });

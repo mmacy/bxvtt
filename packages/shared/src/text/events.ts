@@ -3676,7 +3676,7 @@ function describeKnown(
         text: event.encounter
           ? `The party meets a wandering group in hex ${event.at}.`
           : `No wandering group appears in hex ${event.at}.`,
-        detail: absent === undefined ? rolled : `${rolled} The condition for "${absent}" fails.`,
+        detail: absent === undefined ? rolled : `${rolled} The condition for “${absent}” fails.`,
         category: 'referee',
         tone: event.encounter ? 'danger' : 'info',
         icon: 'dice',

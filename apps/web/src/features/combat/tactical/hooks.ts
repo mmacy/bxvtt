@@ -396,24 +396,30 @@ export interface TacticalCommands {
 /**
  * Sends the commands of a round. A refusal shows in the turn panel and is announced, not toasted, and an accepted
  * command asks the screen to move the selection on once the new previews arrive. A command built from a state that
- * has moved on gets the conflict toast from the command path.
+ * has moved on gets the conflict toast from the command path. One that waits while the game moves on is dropped, because it
+ * was chosen from what the screen showed.
  */
 export function useTacticalCommands(): TacticalCommands {
   const storeApi = useTableStoreApi();
   const { send, pending } = useSendCommand();
   const setRefusal = useTacticalUi((s) => s.setRefusal);
   const setReselect = useTacticalUi((s) => s.setReselect);
+  const sessionId = useTableStore((s) => s.game?.session_id ?? null);
+  const revision = useTableStore((s) => s.game?.revision ?? null);
 
   const run = useCallback(
-    async (command: Parameters<typeof send>[0]): Promise<SendResult> => {
+    async (command: Parameters<typeof send>[0], at = revision): Promise<SendResult> => {
       setRefusal(null);
-      const result = await send(command, { display: 'inline' });
+      const result = await send(command, {
+        display: 'inline',
+        ...(sessionId === null || at === null ? {} : { after: { session_id: sessionId, revision: at } }),
+      });
       if (result.status === 'accepted') setReselect(true);
       // The turn panel's banner is an alert, so it announces the refusal itself.
       else setRefusal(result.message);
       return result;
     },
-    [send, setRefusal, setReselect],
+    [send, sessionId, revision, setRefusal, setReselect],
   );
 
   return useMemo(
@@ -444,17 +450,19 @@ export function useTacticalCommands(): TacticalCommands {
           await run({ command_type: 'end_tactical_turn' });
           return;
         }
+        let at = revision;
         for (const memberId of memberIds) {
           // An earlier end can finish the phase, and then the others' turns are over too.
           const acting = storeApi.getState().game?.view.encounter?.tactical?.acting ?? [];
           if (!acting.includes(memberId)) continue;
-          const result = await run({ command_type: 'end_tactical_turn', character_id: memberId });
+          const result = await run({ command_type: 'end_tactical_turn', character_id: memberId }, at);
           if (result.status !== 'accepted') return;
+          at = result.result.game.revision;
         }
       },
       delay: (memberId) => run({ command_type: 'end_tactical_turn', character_id: memberId, delay: true }),
     }),
-    [pending, run, storeApi],
+    [pending, run, revision, storeApi],
   );
 }
 

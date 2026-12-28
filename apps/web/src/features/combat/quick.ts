@@ -415,7 +415,9 @@ export async function pickOffers(
       const rejections = judgement?.rejections[entry.group] ?? null;
       if (entry.type === 'attack' && entry.option.close && !entry.backStab) {
         const first = rejections?.[0];
-        closeRefusal = first ? refusalText(first, ctx, entry.option.body.target_group_id) : null;
+        closeRefusal = first
+          ? refusalText(first, ctx, entry.option.body.target_group_id ?? entry.group)
+          : null;
       }
       if (!judgement || rejections?.length !== 0) continue;
       const action = quickAction(entry, judgement.attack_kinds[entry.group] ?? null, ctx, memberGear);

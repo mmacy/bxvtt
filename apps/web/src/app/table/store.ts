@@ -397,7 +397,8 @@ export function reduceServerMessage(
         tactical: message.tactical ?? null,
         feed,
         modeStartSeq: modeStartSeq(state, game, feed),
-        modeLeft: modeLeft(state, game),
+        // The board that would play what this browser missed while it was away opens on the game as it is now.
+        modeLeft: null,
         feedHasOlder: catchingUp ? state.feedHasOlder : message.feed.has_more,
         annotations,
         notes: { party: message.notes.party, referee: message.notes.referee },
