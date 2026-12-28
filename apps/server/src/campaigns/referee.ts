@@ -12,7 +12,7 @@ import { refusal, verify } from './go-on';
 import { Offers } from './offers';
 import { addDestination, listEntries } from './reservations';
 import { call, changed, membership, requireIdle } from './record';
-import { exists, readParty, seats } from './party';
+import { cached, exists, readParty, seats } from './party';
 import type { TableQuestions } from './questions';
 
 function campaign(ctx: Context, table: string, number: number) {
@@ -145,6 +145,15 @@ export function registerPartyRoutes(app: FastifyInstance, ctx: Context, question
         id,
         memberId,
       );
+      const party = cached(ctx, id)?.view.party;
+      const character = party && [...party.members, ...party.away].find((m) => m.id === memberId);
+      if (character)
+        ctx.feed.system(table, user.id, 'seat_changed', {
+          visit: true,
+          name: character.name,
+          member_id: memberId,
+          user_id: body.user_id,
+        });
       ctx.tables.broadcastTable(table);
       return ctx.tables.detailFor(table, user.id);
     });

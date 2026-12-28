@@ -201,6 +201,23 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
     });
   });
 
+  if (reader.command_type === 'carry_on') {
+    const events = visibleEvents(reader, options.lens);
+    const leaving = events.flatMap((e) =>
+      e.event_type === 'member_removed' && e.reason === 'left_behind' ? [e.name] : [],
+    );
+    const returning = events.flatMap((e) => (e.event_type === 'member_added' && e.returned ? [e.name] : []));
+    if (leaving.length && returning.length) {
+      const text = `${joinList(leaving)} ${leaving.length === 1 ? 'leaves' : 'leave'} the party for good. ${joinList(returning)} ${returning.length === 1 ? 'carries' : 'carry'} on.`;
+      let told = false;
+      lines = lines.flatMap((line) => {
+        if (line.eventType !== 'member_removed' && line.eventType !== 'member_added') return [line];
+        if (told) return [];
+        told = true;
+        return [{ ...line, text }];
+      });
+    }
+  }
   lines = withoutRepeats(lines, whole.events);
   const items: NarrationItem[] = [];
   const blocks = ctx.noReferee === true ? storyBlocks(lines, visibleEvents(reader, options.lens), ctx) : null;
