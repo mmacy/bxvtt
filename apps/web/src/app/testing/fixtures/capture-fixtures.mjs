@@ -110,6 +110,8 @@ for (const [client, { seed, ...body }] of characters) {
 await capture('lobby');
 
 let game = await referee.startGame(table.id, { adventure_id: 'sample:the-drowned-bell', seed: 7 });
+// The player's client learns the number of the game, which each of its orders names.
+await player.getGame(table.id);
 await capture('town');
 
 const adventures = await referee.listAdventures(table.id);

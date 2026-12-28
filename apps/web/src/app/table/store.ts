@@ -63,12 +63,12 @@ export interface TableTransport {
   /** Tells the others which place in town the person has open, or that they have none. */
   sendActivity?: (activity: ReportedActivity | null, takeOverFrom?: string) => void;
   /** Stops the walk that a friend is taking the party on. */
-  stopWalk?: (userId: string) => void;
+  stopWalk?: (userId: string, walkId: string) => void;
   resync: () => void;
   /** Opens the connection again after it stopped because the game couldn't be loaded. */
   reconnect?: () => void;
   /** Tells the friends in the game that this person's walk is over. */
-  walkOver?: () => void;
+  walkOver?: (walkId: string) => void;
 }
 
 export interface TableData {
@@ -183,8 +183,8 @@ export interface TableActions {
    * they give. `takeOverFrom` is the person whom the orders come from.
    */
   sendActivity: (activity: ReportedActivity | null, takeOverFrom?: string) => void;
-  /** Stops the walk that a friend is taking the party on. */
-  stopWalk: (userId: string) => void;
+  /** Stops the walk that a friend is taking the party on, and no other walk of theirs. */
+  stopWalk: (userId: string, walkId: string) => void;
   /** Asks the server for a new snapshot. */
   resync: () => void;
   /** Begins a walk. The steps come from the feature that has the map. */
@@ -567,16 +567,17 @@ export function createTableStore(
 
     sendActivity: (activity, takeOverFrom) => transport.sendActivity?.(activity, takeOverFrom),
 
-    stopWalk: (userId) => transport.stopWalk?.(userId),
+    stopWalk: (userId, walkId) => transport.stopWalk?.(userId, walkId),
 
     resync: () => transport.resync(),
 
     beginWalk: (walk) => set({ walk }),
 
     endWalk: () => {
-      if (get().walk === null) return;
+      const { walk } = get();
+      if (walk === null) return;
       set({ walk: null });
-      transport.walkOver?.();
+      transport.walkOver?.(walk.id);
     },
 
     reconnect: () => transport.reconnect?.(),

@@ -39,6 +39,7 @@ import { checkHere, checkMayActForParty, checkMayOrder, membersOfNobodyHere } fr
 import { inTactical } from './tactical';
 import { attributeRefusals, previewRefusals } from './refusals';
 import type { GameService, LiveGame } from './service';
+import { ORDER } from '../protocol-version';
 
 /** The path parameters of a declaration route. */
 const DeclarationParams = z.object({ tableId: z.string(), memberId: z.string() });
@@ -542,7 +543,7 @@ export class BattleService {
     memberId: string,
     declaration: DeclarationBody,
     round: number | undefined,
-    madeFor: number | undefined,
+    madeFor: number,
     requestId: string,
   ): Promise<DeclarationsState> {
     this.ctx.away.ordered(tableId, user.id);
@@ -572,7 +573,7 @@ export class BattleService {
     tableId: string,
     user: User,
     round: number | undefined,
-    madeFor: number | undefined,
+    madeFor: number,
     requestId: string,
   ): Promise<DeclarationsState> {
     if (this.ctx.tables.isRefereed(tableId)) notFound('game', tableId);
@@ -661,7 +662,7 @@ export class BattleService {
     user: User,
     role: Role,
     memberId: string,
-    madeFor: number | undefined,
+    madeFor: number,
   ): Promise<DeclarationsState> {
     this.ctx.away.ordered(tableId, user.id);
     return this.game.lockedOrder(tableId, user.id, madeFor, async () => {
@@ -837,7 +838,7 @@ export class BattleService {
     user: User,
     role: Role,
     fillWithHold: boolean,
-    madeFor: number | undefined,
+    madeFor: number,
     requestId: string,
   ): Promise<ResolveRoundResult> {
     if (fillWithHold && role !== 'referee') {
@@ -859,17 +860,15 @@ export class BattleService {
 
   /**
    * Resolves the round automatically after `auto_resolve` was turned on, when every declarer has declared and
-   * the preview refuses nothing.
+   * the preview refuses nothing. The caller holds the table's lock, and has checked that the referee saw this game.
    *
    * @param tableId - The table ID.
    * @param user - The referee who changed the setting.
    */
-  async maybeAutoResolve(tableId: string, user: User): Promise<void> {
-    await this.game.locked(tableId, async () => {
-      const live = await this.game.current(tableId);
-      if (live === null) return;
-      if (await this.readyToResolve(live)) await this.autoResolveLocked(live, user.id, 'auto-resolve');
-    });
+  async resolveIfReadyLocked(tableId: string, user: User): Promise<void> {
+    const live = await this.game.current(tableId);
+    if (live === null) return;
+    if (await this.readyToResolve(live)) await this.autoResolveLocked(live, user.id, 'auto-resolve');
   }
 
   /**
@@ -1040,7 +1039,7 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     return reply.type('application/json').send(JSON.stringify(battle.battleEnd(live)));
   });
 
-  app.put('/api/tables/:tableId/game/declarations/:memberId', async (request) => {
+  app.put('/api/tables/:tableId/game/declarations/:memberId', ORDER, async (request) => {
     const { tableId, memberId } = DeclarationParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
@@ -1066,7 +1065,7 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     );
   });
 
-  app.delete('/api/tables/:tableId/game/declarations/:memberId', async (request) => {
+  app.delete('/api/tables/:tableId/game/declarations/:memberId', ORDER, async (request) => {
     const { tableId, memberId } = DeclarationParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
@@ -1089,7 +1088,7 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     return battle.checkDeclaration(tableId, user, role, body.member_id, body.declaration);
   });
 
-  app.post('/api/tables/:tableId/game/declarations/hold-for-away', async (request) => {
+  app.post('/api/tables/:tableId/game/declarations/hold-for-away', ORDER, async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     ctx.tables.requireMember(tableId, user);
@@ -1097,7 +1096,7 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     return battle.holdForAway(tableId, user, body.round, body.game_number, request.id);
   });
 
-  app.post('/api/tables/:tableId/game/declarations/resolve', async (request) => {
+  app.post('/api/tables/:tableId/game/declarations/resolve', ORDER, async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);

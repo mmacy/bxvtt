@@ -25,6 +25,7 @@ import { playerToAsk } from './authority';
 import { CancelledQuestions } from './cancelled-questions';
 import { readSeats } from './seats';
 import type { LiveGame } from './service';
+import { ORDER } from '../protocol-version';
 
 /** How often the server looks for questions whose people have left or are away. */
 const SWEEP_MS = 1000;
@@ -39,6 +40,7 @@ interface OpenQuestion {
   askedAt: number;
   /** The game and the {@link situationOf} that the question is about. */
   sessionId: string;
+  gameNumber: number;
   situation: string;
 }
 
@@ -139,6 +141,7 @@ export class OrderQuestions {
         command,
         askedAt: this.ctx.config.clock.now(),
         sessionId: live.sessionId,
+        gameNumber: live.number,
         situation: situationOf(live.view),
       };
       this.open.set(tableId, [...this.of(tableId), question]);
@@ -182,12 +185,12 @@ export class OrderQuestions {
       this.end(tableId, question, answer === 'refuse' ? 'refused' : 'withdrawn');
       return null;
     }
-    const { command } = question;
+    const { command, gameNumber } = question;
     const result = await this.ctx.game.command(
       tableId,
       user,
       role,
-      { command },
+      { command, game_number: gameNumber },
       requestId,
       signInId,
       questionId,
@@ -365,7 +368,7 @@ const QuestionParams = z.object({ tableId: z.string(), questionId: z.string() })
  * @param ctx - The server's services.
  */
 export function registerOrderQuestionRoutes(app: FastifyInstance, ctx: Context): void {
-  app.post('/api/tables/:tableId/order-questions', async (request, reply) => {
+  app.post('/api/tables/:tableId/order-questions', ORDER, async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     ctx.tables.requireMember(tableId, user);

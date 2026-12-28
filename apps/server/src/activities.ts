@@ -185,17 +185,24 @@ export class ActivityService {
    *
    * @param connection - The connection that reports it.
    * @param activity - The place or the orders, or `null` when the person closed the place or their walk is over. It ends
-   *   only a place that the same connection opened, or a walk from the same browser.
+   *   only a place that the same connection opened, or the walk that `walkId` names.
    * @param takeOverFrom - The person whom the orders come from, when someone else has them. A player who names someone has
    *   the orders of all their own members back.
+   * @param walkId - The walk that is over, with an `activity` of `null`. A report that arrives late never ends the
+   *   person's next walk.
    */
-  report(connection: Connection, activity: ReportedActivity | null, takeOverFrom?: string): void {
+  report(
+    connection: Connection,
+    activity: ReportedActivity | null,
+    takeOverFrom?: string,
+    walkId?: string,
+  ): void {
     const { tableId, userId, socket, signInId } = connection;
     if (this.ctx.tables.isRefereed(tableId)) return;
     if (activity === null) {
       const notice = this.games.get(tableId)?.now.get(userId);
       if (notice === undefined || notice.activity.kind === 'orders') return;
-      if (notice.socket === null ? notice.signInId === signInId : notice.socket === socket)
+      if (notice.walkId === null ? notice.socket === socket : notice.walkId === walkId)
         this.end(tableId, userId);
       return;
     }
@@ -337,6 +344,7 @@ export class ActivityService {
     checkHere(this.ctx, tableId, user);
     const activity: WalkActivity = {
       kind: 'walk',
+      walk_id: walk.id,
       dungeon_id: walk.dungeon_id,
       level_number: walk.level_number,
       to: walk.to,
@@ -353,15 +361,16 @@ export class ActivityService {
   }
 
   /**
-   * Stops a person's walk and tells their browsers who did. Nothing happens when they aren't walking the party.
+   * Stops a person's walk and tells their browsers who did. Nothing happens when that walk is over, even when they have
+   * begun another.
    *
    * @param tableId - The game.
    * @param byUserId - Who stops it.
    * @param walkerId - The walker.
+   * @param walkId - The walk that they saw.
    */
-  stop(tableId: string, byUserId: string, walkerId: string): void {
-    const walkId = this.games.get(tableId)?.now.get(walkerId)?.walkId;
-    if (walkId == null) return;
+  stop(tableId: string, byUserId: string, walkerId: string, walkId: string): void {
+    if (this.games.get(tableId)?.now.get(walkerId)?.walkId !== walkId) return;
     this.end(tableId, walkerId, { stoppedBy: byUserId });
     this.ctx.hub.send(
       tableId,

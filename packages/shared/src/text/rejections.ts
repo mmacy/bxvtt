@@ -712,8 +712,13 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Campaigns, and the start and the end of an adventure -------------------------------------------------------
   'campaign.adventure.unknown': "That adventure isn't in this campaign.",
   'campaign.adventure.unplaced': "That adventure isn't on the campaign's map.",
+  'campaign.game.earlier_runs': 'This game has a record of earlier adventures.',
+  'campaign.game.in_campaign': 'This game began in a campaign.',
+  'campaign.game.inconsistent': 'The game records contain errors.',
   'campaign.over': 'The campaign is over.',
   'campaign.party.can_carry_on': 'Someone in town can carry on.',
+  'campaign.ruleset.field_fixed':
+    'The campaign must use the same rules for experience awards, hunger and thirst.',
   'campaign.run.limit': 'This campaign has reached its limit of {limit|number} visits.',
   'campaign.run.mismatch': 'The campaign has no open visit for this game.',
   'campaign.run.open': 'The campaign still has an open visit.',

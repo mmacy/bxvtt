@@ -2,7 +2,16 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DoorMark, GameState } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
-import { connect, createCharacter, createTable, createUser, startServer, viewHere, waitFor } from './helpers';
+import {
+  connect,
+  createCharacter,
+  createTable,
+  createUser,
+  startServer,
+  viewHere,
+  waitFor,
+  commandFor,
+} from './helpers';
 
 const ADVENTURE = 'sample:cellar';
 const WREN = 'character-0001';
@@ -67,7 +76,13 @@ describe('the marks on doors that would not open', () => {
     const place = { dungeon_id: 'cellar', level_number: 1, x, y: 0, direction: 'south' };
     const command = { command_type: 'set_door_state', ...place, ...change } as never;
     const user = await alice.client.me();
-    const result = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_door');
+    const result = await server.server.ctx.game.command(
+      id,
+      user,
+      'referee',
+      commandFor(server, id, command),
+      'req_door',
+    );
     expect(result.rejections).toEqual([]);
   };
   const begin = async (refereed = false): Promise<string> => {

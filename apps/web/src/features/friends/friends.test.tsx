@@ -24,6 +24,7 @@ afterEach(() => {
 
 const OSRIC = 'character-0003';
 const AT = '2026-12-23T12:00:00Z';
+const WALK_ID = '3f0c9a52-6a1e-4b7d-9d55-0c5a2f1e7b10';
 
 /** Sam's game with Ruth, or Sam's alone. Sam plays Brenna and Wren, and Ruth plays Osric and Tamsin. */
 function game(mode: 'exploring' | 'town' | 'encounter' = 'exploring', alone = false) {
@@ -439,11 +440,17 @@ describe('the line beside the actions', () => {
     const stopped: string[] = [];
     act(() =>
       store.setState({
-        stopWalk: (id: string) => void stopped.push(id),
+        stopWalk: (id: string, walkId: string) => void stopped.push(id, walkId),
         activities: [
           {
             user_id: ruth,
-            activity: { kind: 'walk', dungeon_id: 'priory', level_number: 1, to: { kind: 'way_out' } },
+            activity: {
+              kind: 'walk',
+              walk_id: WALK_ID,
+              dungeon_id: 'priory',
+              level_number: 1,
+              to: { kind: 'way_out' },
+            },
           },
         ],
       }),
@@ -455,7 +462,7 @@ describe('the line beside the actions', () => {
     act(() => useActionLine.getState().setHint('Walk here.'));
     expect(statusLine(container)).toHaveTextContent('Ruth is walking the party to the way back to town.');
     await user.click(within(statusLine(container)).getByRole('button', { name: 'Stop' }));
-    expect(stopped).toEqual([ruth]);
+    expect(stopped).toEqual([ruth, WALK_ID]);
   });
 
   it('says which place in town a friend has open', () => {

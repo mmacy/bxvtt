@@ -173,13 +173,33 @@ export const MapCoordinate = z.number().finite().min(-LIMITS.mapCoordinate).max(
 /**
  * The number of the game that a table plays: `GameState.game_number`, and `TableDetail.game_number` in the lobby too. The
  * table gets a higher one each time a game starts, ends, or gives way to a restored save, so no two games of a table, and
- * no two stays in its lobby, have the same number. An order sends the number of the game it was made for, and when the table has moved to another
- * game since, the server answers 409 `revision_conflict` and does nothing. The revision can't tell the two games apart,
- * because it starts at 0 in each. An order with no number is for the game that is on when it arrives.
+ * no two stays in its lobby, have the same number. Every request that changes, starts, ends, or replaces a game sends the
+ * number of the game or the lobby that it was made for. When the table has moved on since, the server answers 409
+ * `revision_conflict` and does nothing. The revision can't tell two games apart, because it starts at 0 in each. A request
+ * with no number gets 400 `bad_request`.
  */
 export const GameNumber = z.number().int().min(0);
 
+/**
+ * The version of the way that a client gives orders. Every order carries it, and the server refuses an order without the
+ * current one, with 400 `bad_request`, before it looks at the game's number. A page that was open while the server was
+ * upgraded then tells its person to reload it.
+ *
+ * An order is a request that changes, starts, ends, or replaces a game, and an `activity` or `stop_walk` frame that takes
+ * someone's orders or stops their walk. An HTTP request has the version in {@link PROTOCOL_HEADER}, and a frame has it in
+ * `protocol`. `BxvttClient` and `TableConnection` send it.
+ *
+ * Raise it by one when an order from a page of the last release could do something that its person didn't choose: when an
+ * order comes to mean something else, or when the page has to check something new before it sends one, as version 1 binds
+ * each choice to the game that it was made in. Don't raise it for a new field, a new command, or a change to what the
+ * server answers, because every page that is open then has to reload.
+ */
+export const PROTOCOL_VERSION = 1;
+
+/** The header with the {@link PROTOCOL_VERSION} of the client that sent a request. */
+export const PROTOCOL_HEADER = 'x-bxvtt-protocol';
+
 /** Query of an order that has no body, such as `DELETE /api/tables/{table_id}/game/declarations/{member_id}`. */
-export const OrderQuery = z.strictObject({ game_number: z.coerce.number().pipe(GameNumber).optional() });
+export const OrderQuery = z.strictObject({ game_number: z.coerce.number().pipe(GameNumber) });
 /** Query of an order that has no body. */
 export type OrderQuery = z.infer<typeof OrderQuery>;

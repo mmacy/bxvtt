@@ -6,7 +6,7 @@ import { BxvttClient } from '@bxvtt/shared/client';
 import { DeclarationBody, type DeclarationsState, type GameState } from '@bxvtt/shared/protocol';
 import { findRepoRoot } from '../src/config';
 import type { TestConnection, TestServer, TestUser } from './helpers';
-import { connect, createCharacter, createTable, createUser, received, startServer } from './helpers';
+import { connect, createCharacter, createTable, createUser, received, startServer, hearing } from './helpers';
 
 /** The fields a stored declaration may carry, which are bxapi's `BattleDeclaration` fields and nothing else. */
 const DECLARATION_FIELDS = new Set(Object.keys(DeclarationBody.shape));
@@ -142,8 +142,11 @@ describe("last round's declarations", () => {
   it('keeps them across a restart', async () => {
     await server.close({ keepInBxapi: true });
     server = await startServer({ dataDir });
-    bob = { ...bob, client: new BxvttClient({ baseUrl: server.url, token: bob.token }) };
-    referee = { ...referee, client: new BxvttClient({ baseUrl: server.url, token: referee.token }) };
+    bob = { ...bob, client: hearing(server, new BxvttClient({ baseUrl: server.url, token: bob.token })) };
+    referee = {
+      ...referee,
+      client: hearing(server, new BxvttClient({ baseUrl: server.url, token: referee.token })),
+    };
     bobWs = await connect(server, bob, tableId);
     const state = await bob.client.getDeclarations(tableId);
     expect(Object.keys(state?.previous ?? {})).toEqual([

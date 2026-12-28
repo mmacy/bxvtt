@@ -5,7 +5,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BxvttClient } from '@bxvtt/shared/client';
 import type { Arrival, FeedEntry, GameEntry, GameState, SystemEntry } from '@bxvtt/shared/protocol';
 import type { TestConnection, TestServer, TestUser } from './helpers';
-import { connect, createCharacter, createTable, createUser, findRefereeData, startServer } from './helpers';
+import {
+  connect,
+  createCharacter,
+  createTable,
+  createUser,
+  findRefereeData,
+  startServer,
+  hearing,
+} from './helpers';
 
 /**
  * A small adventure with a dungeon and two levels that have names and texts for the players, one room on each, and
@@ -61,7 +69,10 @@ function reconnectClient(user: TestUser, server: TestServer): void {
     user.received.push(await response.clone().text());
     return response;
   };
-  user.client = new BxvttClient({ baseUrl: server.url, token: user.token, fetch: recordingFetch });
+  user.client = hearing(
+    server,
+    new BxvttClient({ baseUrl: server.url, token: user.token, fetch: recordingFetch }),
+  );
 }
 
 /** Checks that the arrival the server holds is the one it would read back from the feed on a reload. */
