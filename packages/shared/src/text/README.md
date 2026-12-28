@@ -50,7 +50,7 @@ A fight on a hex of the wilderness starts by range and moves to a grid. The `bat
 
 ### Towns on the map
 
-A `hex_entered` event states the hex that the party reached and not the town on it. A feed entry has the names of the towns where the party stood before and after the command in `names.towns`, by the address of the hex. `extendContextWithEntryNames` puts them in `hexTowns`.
+A `hex_entered` event states the hex that the party reached and not the town on it. A feed entry has the names of the towns where the party stood before and after the command in `names.towns`, by the address of the hex. `extendContextWithEntryNames` puts them in `hexTowns`. It also puts the entry's `names.town`, the town where the party was after the command, in `townName`, so "Osric waits in Alder." keeps its town when the party is in another one.
 
 ### Refused dice
 

@@ -2,11 +2,13 @@
  * Keeps the keyboard in the battle. When a round starts from the keyboard, or an act from the keyboard takes away the
  * control that had focus, focus goes to the board, and the cursor goes to the next member whom the person commands once
  * their turn starts. Focus that is anywhere else on the page, such as in the story or a text field, stays there.
+ * A control that is off only until the server's state for a changed game arrives gets its focus back when it's on again,
+ * because the browser takes the focus of a button that is off.
  */
 import { useEffect, useRef } from 'react';
 import type { Square } from './board';
 import { keyOfSquare } from './board/util';
-import { useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
+import { useHeldGame, useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
 import { usePickState } from './pick';
 import { useCombatUi } from '../state';
 import { useTacticalUi } from './state';
@@ -37,12 +39,15 @@ export function focusBoardForRound(): void {
 export function useTurnFocusOnBoard(): void {
   const view = useTacticalView();
   const { fresh, held } = useTacticalSlice();
+  // Every change of the game turns the controls off until its state arrives, and so does a lost connection. While the board
+  // plays a turn, they're off for as long as that takes, and the board has the key that skips it.
+  const pausing = useHeldGame() === null && !fresh;
   const mine = useMyCombatants();
   const selected = useTacticalUi((s) => s.selected);
   const picking = usePickState((s) => s.pick !== null);
   // Skip leaves the action bar when the board has played everything, also when nobody's turn changed.
   const playing = useCombatUi((s) => s.playing);
-  const now = useRef({ view, fresh, held, mine });
+  const now = useRef({ view, fresh, held, pausing, mine });
   const look = useRef<() => void>(() => undefined);
 
   useEffect(() => {
@@ -50,6 +55,8 @@ export function useTurnFocusOnBoard(): void {
     let byKeys = false;
     /** The battle's control that had focus last, or `null` once focus was anywhere else. */
     let last: Element | null = null;
+    /** The control that had focus when it went off for a moment, or `null` when none did. */
+    let back: HTMLElement | null = null;
     /** Where the cursor waits on the board for the next member's turn, or `null` when it waits for nobody. */
     let waits: Square | null = null;
     /** Whether the person's keys have started a round that the board hasn't taken focus for. */
@@ -97,8 +104,13 @@ export function useTurnFocusOnBoard(): void {
         forRound = false;
         const active = document.activeElement;
         const inBattle = active?.closest(BATTLE_CONTROLS) != null && !active.matches(TYPING);
-        const lost = last !== null && nowhere(active);
-        if (lost || (round && (nowhere(active) || inBattle))) {
+        const paused = back;
+        if (!now.current.pausing) back = null;
+        const returns = paused?.isConnected === true && (now.current.pausing || !paused.matches(':disabled'));
+        const lost = last !== null && nowhere(active) && !returns;
+        if (returns && !round) {
+          if (!now.current.pausing && nowhere(active)) paused.focus({ preventScroll: true });
+        } else if (lost || (round && (nowhere(active) || inBattle))) {
           board.canvas.focus({ preventScroll: true });
           const start = squareOf(member) ?? squareOf(now.current.mine[0] ?? null);
           if (usePickState.getState().pick === null && start !== null) {
@@ -115,6 +127,7 @@ export function useTurnFocusOnBoard(): void {
     };
     const onPointer = () => {
       byKeys = false;
+      back = null;
       forRound = false;
       waits = null;
     };
@@ -123,7 +136,11 @@ export function useTurnFocusOnBoard(): void {
       if (!(target instanceof Element) || target.closest(LAYER) !== null) return;
       last = target.closest(BATTLE_CONTROLS) === null ? null : target;
     };
-    look.current = () => takeFocus();
+    look.current = () => {
+      if (now.current.pausing && byKeys && last instanceof HTMLElement && last.matches(':disabled'))
+        back = last;
+      takeFocus();
+    };
     startRound = () => {
       forRound = byKeys;
       takeFocus();
@@ -142,7 +159,7 @@ export function useTurnFocusOnBoard(): void {
   }, []);
 
   useEffect(() => {
-    now.current = { view, fresh, held, mine };
+    now.current = { view, fresh, held, pausing, mine };
     look.current();
-  }, [view, fresh, held, mine, selected, picking, playing]);
+  }, [view, fresh, held, pausing, mine, selected, picking, playing]);
 }

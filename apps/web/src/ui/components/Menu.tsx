@@ -725,8 +725,10 @@ export interface ContextMenuProps {
  * Offer the same actions somewhere visible as well; a context menu is a shortcut.
  */
 export function ContextMenu({ children, items, onOpenChange }: ContextMenuProps) {
+  const [isOpen, setOpen] = useControllableState(undefined, false, onOpenChange);
+  useCloseWithScope(isOpen, () => setOpen(false));
   return (
-    <ContextPrimitive.Root onOpenChange={onOpenChange}>
+    <ContextPrimitive.Root open={isOpen} onOpenChange={setOpen}>
       <ContextPrimitive.Trigger asChild>{children}</ContextPrimitive.Trigger>
       <ContextPrimitive.Portal>
         <ContextPrimitive.Content className={styles.content} collisionPadding={MENU_GUTTER}>

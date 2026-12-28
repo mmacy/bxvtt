@@ -52,7 +52,7 @@ export class CancelledQuestions {
     const name = told ? personName(this.ctx, question.askerId) : null;
     return new ApiError(
       'not_found',
-      name === null ? 'The question ended before you answered.' : `${name} cancelled the question.`,
+      name === null ? 'The question closes before you can answer.' : `${name} cancels the question.`,
       { resource: 'question', id: questionId, ...(name === null ? {} : { name }) },
     );
   }

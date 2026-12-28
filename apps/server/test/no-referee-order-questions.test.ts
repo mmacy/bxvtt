@@ -44,7 +44,7 @@ const GOBLINS: Command = {
   stance: 'uncertain',
 };
 const NOT_OFFERED = "forbidden: That didn't work.";
-const ENDED = 'not_found: The question ended before you answered.';
+const ENDED = 'not_found: The question closes before you can answer.';
 
 let server: TestServer;
 let alice: TestUser;
@@ -229,7 +229,7 @@ describe.each([
     expect(await ended(open.bob)).toMatchObject({ id: second.id, reason: 'withdrawn' });
     // The person whose answer crossed it reads who cancelled, and nobody else learns that there was a question.
     expect(await outcome(bob.client.answerOrder(id, second.id, 'agree'))).toBe(
-      'not_found: Alice cancelled the question.',
+      'not_found: Alice cancels the question.',
     );
     expect(await outcome(cass.client.answerOrder(id, second.id, 'agree'))).toBe(ENDED);
   });

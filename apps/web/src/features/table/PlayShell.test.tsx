@@ -136,6 +136,21 @@ describe('PlayShell', () => {
     expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
   });
 
+  it.each([
+    ['town', () => screen.getByRole('heading', { name: 'Town services' })],
+    ['encounter', () => screen.getByRole('region', { name: 'Encounter' })],
+    ['battle', () => screen.getByRole('region', { name: /^Battle, round/ })],
+  ] as const)('starts the stage again when someone restores a save: %s', (stage, part) => {
+    const { store } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot(stage, 'player') });
+    const before = part();
+    const { game } = store.getState();
+    if (game === null) throw new Error('The fixture has no game.');
+    act(() => store.setState({ game: { ...game, revision: game.revision + 1 } }));
+    expect(part()).toBe(before);
+    act(() => store.setState({ game: { ...game, session_id: 'restored' } }));
+    expect(part()).not.toBe(before);
+  });
+
   it('has the encounter on a card over the map while the page column is folded', async () => {
     const encounter = () => screen.getByRole('region', { name: 'Encounter' }).closest('aside, main')?.tagName;
     const { user } = renderWithTable(<PlayShell />, {
