@@ -208,8 +208,8 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     const battles = settings.getByRole('combobox', { name: 'Battles' });
     await expect(battles).toHaveText('On a grid');
     await battles.click();
-    await ruth.page.getByRole('option', { name: 'Without a map' }).click();
-    await expect(battles).toHaveText('Without a map');
+    await ruth.page.getByRole('option', { name: 'By range' }).click();
+    await expect(battles).toHaveText('By range');
     const individual = settings.getByRole('switch', { name: 'Individual initiative' });
     await expect(individual).toBeChecked();
     await individual.click();

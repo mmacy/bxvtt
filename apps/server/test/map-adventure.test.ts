@@ -231,6 +231,34 @@ describe("a list of adventures while bxapi can't give one built-in's document", 
 describe('a party that lost its way, at a table with a referee', () => {
   let server: TestServer;
 
+  it('moves to the grid while its second group is still on the way', async () => {
+    const referee = await createUser(server, 'Rhea');
+    const alice = await createUser(server, 'Alice');
+    const tableId = (await createTable(referee, [alice])).id;
+    await referee.client.updateTable(tableId, {
+      settings: { ruleset: { combat_mode: 'tactical', individual_initiative: true } },
+    });
+    const wren = await createCharacter(alice, 'Wren', 'fighter', 11, tableId);
+    await alice.client.addToRoster(tableId, wren.id);
+    await referee.client.startGame(tableId, { adventure_id: 'sample:marsh', seed: 11 });
+    await alice.client.sendCommand(tableId, { command_type: 'set_out' });
+    let { game } = await alice.client.sendCommand(tableId, { command_type: 'travel', direction: 'south' });
+    // The party waits, so the groups come to it.
+    for (let round = 0; round < 5 && game.mode === 'battle'; round += 1)
+      ({ game } = await referee.client.resolveRound(tableId, true));
+    expect(game).toMatchObject({
+      mode: 'tactical',
+      view: {
+        encounter: {
+          groups: [
+            { label: 'bandit', count: 2, approaching: false },
+            { label: 'wolf', count: 2, approaching: true },
+          ],
+        },
+      },
+    });
+  });
+
   beforeAll(async () => {
     server = await startServer({}, { 'marsh.json': await marshText() });
   });

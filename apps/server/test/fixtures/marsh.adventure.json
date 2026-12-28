@@ -29,7 +29,12 @@
             "number": 1,
             "width": 2,
             "height": 1,
-            "edges": {},
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
             "areas": [],
             "features": [],
             "transitions": [],
@@ -58,7 +63,12 @@
             "number": 1,
             "width": 2,
             "height": 1,
-            "edges": {},
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
             "areas": [],
             "features": [],
             "transitions": [],
@@ -87,7 +97,12 @@
             "number": 1,
             "width": 2,
             "height": 1,
-            "edges": {},
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
             "areas": [],
             "features": [],
             "transitions": [],
@@ -122,7 +137,7 @@
         "consequences": [
           {
             "command_type": "spawn_monsters",
-            "template_id": "goblin",
+            "template_id": "bandit",
             "count_fixed": 2,
             "distance_feet": 300,
             "stance": "attacks"
@@ -130,13 +145,13 @@
           {
             "command_type": "spawn_monsters",
             "template_id": "normal_wolf",
-            "count_fixed": 1,
+            "count_fixed": 2,
             "distance_feet": 520,
             "stance": "attacks"
           }
         ],
         "narrative": {
-          "journal": "Two goblins run along the dike. A wolf follows them."
+          "journal": "Two bandits run along the dike. Two wolves follow them."
         }
       }
     ],

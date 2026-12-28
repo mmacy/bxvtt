@@ -32,7 +32,7 @@ bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxap
 - **Map marks (`@bxvtt/server`).** Players no longer receive an empty `annotations` message when a referee marks a level that isn't on the party's map. The message named the dungeon.
 - **The story's words (`@bxvtt/shared`).** Many of the story's lines and reasons have new words. A day's meals read "The party eats and drinks.", and a refused attack says how far from its target the attacker would be. Each roll has its name, such as "Surprise roll · 4. Surprise on 1 to 2."
 - **Orders on the grid (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** `TacticalState.session_id` names the game that a state is for. The browser takes orders only from a state of the game and the revision on screen, so a restored save at the same revision can't take the old game's orders.
-- **Battles (`@bxvtt/web`).** The rule **Battles in dungeons** reads **Battles**, because it decides the battles in the wilderness too.
+- **Battles (`@bxvtt/web`).** The rule **Battles in dungeons** reads **Battles**, because it decides the battles in the wilderness too. Its options are **By range**, which was **Without a map**, and **On a grid**.
 - **The last one standing (`@bxvtt/web`).** The notice reads "Only Mirela still stands". In a dungeon of an adventure with a map, a retainer who stands alone has **Walk to exit**, or **Leave dungeon** at the entrance.
 - **Light and food (`@bxvtt/web`).** The tips on the light and the food left are shorter, such as "Burning · 1 hour. Spare · 5 hours." A tip that only repeats its badge is gone.
 - **The end of an encounter (`@bxvtt/web`).** The titles read **The party escapes** and **The encounter ends**. The surprise rolls have the same words as in the story.

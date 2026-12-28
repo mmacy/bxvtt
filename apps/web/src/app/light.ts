@@ -215,8 +215,7 @@ export function partyLevelDaylit(
 ): boolean {
   const location = view.location;
   const effects = effectsOnLiving(view.effects, view.party);
-  // A hex lies under the open sky.
-  if (location.kind === 'wilderness') return isDaylit('open_sky', daytime, effects);
+  if (location.kind === 'wilderness') return daytime === true;
   if (location.kind !== 'dungeon' || location.dungeon_id == null || location.level_number == null)
     return false;
   return isDaylit(viewLevelLight(view, location.dungeon_id, location.level_number), daytime, effects);

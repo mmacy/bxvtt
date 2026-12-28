@@ -1,6 +1,6 @@
 ---
 title: Keyboard shortcuts
-description: Complete keyboard shortcut reference across panels, map tools, town, dungeon exploration, encounters, battles with and without a map, and the compendium.
+description: Complete keyboard shortcut reference across panels, map tools, town, dungeon exploration, encounters, battles on a grid and by range, and the compendium.
 sidebar_position: 7
 ---
 
@@ -57,7 +57,7 @@ In a battle on a grid, the map tools are hidden, and their keys do nothing. Thos
 
 ## Encounters and battle
 
-The rows for `A`, `Shift+A`, `1` to `9`, `Ctrl+Enter`, `K`, `,`, and `.` apply to a battle without a map. A battle on a grid has its own keys below.
+The rows for `A`, `Shift+A`, `1` to `9`, `Ctrl+Enter`, `K`, `,`, and `.` apply to a battle by range. A battle on a grid has its own keys below.
 
 | Keys | Action |
 | --- | --- |

@@ -611,7 +611,7 @@ The home page and the adventure's page show a [badge](../playing/play-with-no-re
 curl -sS -X POST "http://127.0.0.1:8651/v1/adventures/validate?referee=absent&combat_mode=tactical" -H "Content-Type: application/json" --data-binary @path/to/my-crypt.json | jq '.review.findings[] | {severity: .finding.severity, location: .finding.location, message}'
 ```
 
-The command checks the adventure with battles on a grid, the default for new games. For battles without a map, use `combat_mode=abstract`. The checker warns about the dungeon findings and fails on an unfinishable quest.
+The command checks the adventure with battles on a grid, the default for new games. For battles fought by range, use `combat_mode=abstract`. The checker warns about the dungeon findings and fails on an unfinishable quest.
 
 | Finding | What bxapi found | Effect on the adventure's page |
 | --- | --- | --- |

@@ -184,6 +184,16 @@ describe('LastStanding in a game with a map', () => {
     expect([...walks]).toEqual([{ kind: 'way_out' }]);
   });
 
+  it('offers no walk to an exit that the party knows no route to', () => {
+    const snapshot = inDungeon(false);
+    const [level] = snapshot.game?.view.explored ?? [];
+    if (level === undefined) throw new Error('The fixture has no level.');
+    level.edges = {};
+    notice(snapshot);
+    expect(screen.getByRole('status')).toHaveTextContent('Only Hild still stands');
+    expect(buttons()).toEqual([]);
+  });
+
   it('leaves the dungeon from its exit', async () => {
     const { api, user } = notice(inDungeon(true));
     expect(buttons()).toEqual(['Leave dungeon']);

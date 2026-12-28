@@ -313,7 +313,7 @@ export function hintIsAbove(key: keyof Ruleset, ruleset: Ruleset): boolean {
  * @param ruleset - The table's ruleset.
  */
 export function autoResolveHint(ruleset: Ruleset): string | null {
-  return ruleset.combat_mode === 'tactical' ? 'Applies only to battles without a map.' : null;
+  return ruleset.combat_mode === 'tactical' ? 'Applies only to battles fought by range.' : null;
 }
 
 /**
@@ -355,7 +355,7 @@ export const RULES_FOR_PLAY: PlayRule[] = [
     key: 'individual_initiative',
     label: 'Individual initiative',
     description:
-      'On a grid, combatants take turns in initiative order. Without a map, initiative still decides which side goes first.',
+      'On a grid, combatants act in initiative order. By range, initiative decides which side acts first.',
   },
   {
     kind: 'boolean',
@@ -435,12 +435,12 @@ export const RULES_FOR_PLAY: PlayRule[] = [
     label: 'Battles',
     options: optionsOf('combat_mode', {
       abstract: {
-        label: 'Without a map',
-        description: 'Distances are kept in feet, and the party fights in ranks.',
+        label: 'By range',
+        description: 'The party fights in ranks at distances measured in feet.',
       },
       tactical: {
         label: 'On a grid',
-        description: 'Each combatant has a square on a map of the battlefield and moves along a path.',
+        description: 'Combatants move on squares. In the wilderness, a fight can start by range.',
       },
     }),
   },

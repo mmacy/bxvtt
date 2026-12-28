@@ -166,6 +166,8 @@ After every accepted command, and whenever someone stores or clears a declaratio
 
 The referee view's `battle.grid` reaches referees only, in `GameState.referee`. A tactical event that a player receives equals `bxapi`'s player copy of the event, so a monster's move lists only the squares where a member could see it. A tactical battle gets the same autosave from before the command that starts it and the same end record as an abstract battle, and the server clears every stored tactical declaration when the battle ends.
 
+A fight in the wilderness can start by range, in the mode `battle`. When the sides come near, `bxapi` lays out the battlefield inside the command that resolves a round, and the mode goes to `tactical`. The feed entry of that command has the last round by range and then the first `battlefield_set` event. The browser shows the range board until that round has played or the viewer skips it, the story stops before the `battlefield_set` event, and the grid and the rest of the story then appear together. Nothing waits after a reload, a reconnect, or a restored save, or for a viewer who reduces motion: the grid opens at once. `useShownMode` in `apps/web/src/app/shownMode.ts` gives the mode that the screen shows. A group that hasn't reached the battlefield has `approaching: true` and its distance in `encounter.groups`, and no figure on the grid.
+
 The code is in `apps/server/src/game/tactical.ts`: `TacticalService` builds and pushes the state, and `registerTacticalRoutes` adds the routes. Stored declarations live in the `tactical_declarations` table of the server's SQLite database.
 
 ## Role-based projections and monster targets
@@ -293,7 +295,7 @@ For a battle round, the server counts only the time the round waits for that pla
 
 The server checks for these waits while another player is present.
 
-- **Without a map**, the round waits for a player if one of their characters still needs a valid action and another player who is present has finished declaring.
+- **By range**, the round waits for a player if one of their characters still needs a valid action and another player who is present has finished declaring.
 - **On a grid**, the round waits for the players whose characters can act in the earliest phase with an action left. If one character can still cast a spell, the round doesn't wait for a fighter who can only attack in melee. When no one has an action left, or the turn has no phases, the round waits for everyone whose turn it is. The server checks this only when it has turn previews from `bxapi` for the current state.
 - **When a player can't act for the party**, the server checks whether all the players who can act for it have gone 2 minutes without input. If so, it marks the one who has been idle longest as away. The 2 minutes count from the moment this wait begins, and start again when the list of players who give orders to living party members changes or the game goes back to a save. The server skips this check during an open round on a grid, so the wait begins again after the round.
 - **An open question** can also start a 2-minute wait. See [Asking a friend for an order](#asking-a-friend-for-an-order) and [Restoring by agreement](#restoring-by-agreement).
@@ -304,7 +306,7 @@ If the round waits five minutes for your character, anyone present can give that
 
 On a grid, each action restarts your character's wait until the wait reaches five minutes. If a friend gives your character's orders, you can select **Take over** on that character's turn. The server then restarts the wait for all your characters.
 
-Without a map, the server counts the wait only while at least one player present has finished declaring. When the server declares `hold` for absent players, it skips characters whose players are present.
+By range, the server counts the wait only while at least one player present has finished declaring. When the server declares `hold` for absent players, it skips characters whose players are present.
 
 Someone who stands in may give any order the player could give, including one that gives away items from the character's pack. They can't give the character to someone, take it, remove a member from the party, leave a member behind, take control of a companion, or dismiss a retainer. A person who stepped away gives only their own characters' orders until they come back, and can't take a character that has no player.
 

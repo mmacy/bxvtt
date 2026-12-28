@@ -136,7 +136,7 @@ test.describe('table settings files and defaults', () => {
     await expect(created.getByRole('region', { name: 'Creating characters' })).toContainText(
       'Can start over',
     );
-    await expect(created.getByRole('region', { name: 'Rules of play' })).toContainText('Without a map');
+    await expect(created.getByRole('region', { name: 'Rules of play' })).toContainText('By range');
     // A setting that changes ends the match.
     const newSettings = await openSettings(ruth.page, 'Running the table');
     await newSettings.getByRole('switch', { name: 'Save automatically' }).click();

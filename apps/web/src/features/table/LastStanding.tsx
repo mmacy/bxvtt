@@ -29,7 +29,7 @@ import {
 } from '@/app';
 import { Banner, Button, cx } from '@/ui';
 import { NO_CHARACTER_STANDS } from '@/features/combat';
-import { useWalk, wayOut } from '@/features/explore';
+import { useWalk, walkableWayOut } from '@/features/explore';
 import { PromoteDialog, usePromotions } from '@/features/sheet/Promote';
 import { usePlaceInText } from '@/features/town/hooks';
 import { useTownUi } from '@/features/town/townUi';
@@ -169,7 +169,7 @@ function NobodyPlays() {
 
 /**
  * In a dungeon of a game with a map, for the last retainer: the walk to the way out, and on the entrance **Leave
- * dungeon**. `null` where the party knows of neither, or the reader may give neither order.
+ * dungeon**. `null` where the party knows no route there, or the reader may give neither order.
  */
 function useWayOutButton(): ReactElement | null {
   const store = useTableStoreApi();
@@ -198,7 +198,7 @@ function useWayOutButton(): ReactElement | null {
       </Button>
     );
   }
-  const out = wayOut(view);
+  const out = walkableWayOut(store, view);
   if (out === null || !mayWalk) return null;
   return (
     <Button

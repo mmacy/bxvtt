@@ -7,14 +7,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AdventureDocument, GameState } from '@bxvtt/shared/protocol';
-import type { TestInfo } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import { battleBoard, boardOf } from './support/combat';
 import { REPO_ROOT } from './support/env';
 import { expect, expectNoRawText, readFeedLines, test, type Crew } from './support/fixtures';
 import { openTable, send, setupTable, WITHOUT_A_MAP, type TableSetup } from './support/table';
 
-/** With these dice the party wins the battle on the hex, and nobody falls. */
-const SEED = 12;
+/** With these dice the party wins the battle on the hex, nobody falls, and the monsters leave coins. */
+const SEED = 7;
 
 /** Starts the marsh for a referee and a player, and opens both pages. */
 async function crossTheMarsh(crew: Crew, testInfo: TestInfo, ruleset: object, seed: number) {
@@ -113,9 +113,14 @@ test('a march opens a battle, and the party wins it and reaches the next town', 
   await shot('won');
   await take.click();
   await expect(take).toHaveCount(0);
+  // The summary stays while the party stands on the hex, and closes when it marches on.
+  const summary = (page: Page) =>
+    page.getByRole('region').filter({ has: page.getByRole('button', { name: 'Replay last round' }) });
+  for (const page of pages) await expect(summary(page)).toBeVisible({ timeout: 60_000 });
   expect((await sam.client.getGame(tableId)).view.piles.pile ?? null).toBeNull();
 
-  await march();
+  expect(await march()).toMatchObject({ mode: 'traveling', view: { travel: { at: '0406' } } });
+  for (const page of pages) await expect(summary(page)).toHaveCount(0);
   await march();
   await send(sam.client, tableId, { command_type: 'enter_town' });
   for (const page of pages)

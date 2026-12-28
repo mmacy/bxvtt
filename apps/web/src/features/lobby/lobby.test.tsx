@@ -443,7 +443,7 @@ describe('LobbyPage', () => {
       api: fake,
     });
     const playing = within(await screen.findByRole('region', { name: 'Rules of play' }));
-    expect(playing.getByText('Battles').nextSibling).toHaveTextContent('Without a map');
+    expect(playing.getByText('Battles').nextSibling).toHaveTextContent('By range');
     expect(playing.getByText('Turns on the grid').nextSibling).toHaveTextContent(
       'In phasesApplies only to battles on a grid.',
     );
@@ -466,7 +466,7 @@ describe('LobbyPage', () => {
     expect(playing.getByText('Turns on the grid').nextSibling).toHaveTextContent(/^One member at a time$/);
     expect(playing.getByText('Back-stab in melee').nextSibling).toHaveTextContent(/^Off$/);
     expect(running.getByText('Resolve rounds automatically').nextSibling).toHaveTextContent(
-      'OnApplies only to battles without a map.',
+      'OnApplies only to battles fought by range.',
     );
   });
 
@@ -692,11 +692,9 @@ describe('LobbyPage', () => {
     api.updateTable.mockResolvedValue(abstract);
     const dialog = within(await openSettings(user, 'Rules of play'));
     const mode = await dialog.findByRole('combobox', { name: 'Battles' });
-    expect(mode).toHaveTextContent('Without a map');
+    expect(mode).toHaveTextContent('By range');
     expect(mode).toBeEnabled();
-    expect(
-      dialog.getByText('Distances are kept in feet, and the party fights in ranks.'),
-    ).toBeInTheDocument();
+    expect(dialog.getByText('The party fights in ranks at distances measured in feet.')).toBeInTheDocument();
     const turns = dialog.getByRole('combobox', { name: 'Turns on the grid' });
     expect(turns).toBeDisabled();
     expect(turns).toHaveTextContent('In phases');
@@ -769,15 +767,15 @@ describe('LobbyPage', () => {
     const dialog = within(await openSettings(user, 'Running the table'));
     const resolve = () => dialog.getByRole('switch', { name: 'Resolve rounds automatically' });
     expect(resolve()).toBeEnabled();
-    expect(dialog.queryByText('Applies only to battles without a map.')).toBeNull();
+    expect(dialog.queryByText('Applies only to battles fought by range.')).toBeNull();
     act(() =>
       store.getState().receiveTable(withRules({ ...osrlibDefaultRuleset(), combat_mode: 'tactical' })),
     );
     await waitFor(() => expect(resolve()).toBeDisabled());
     expect(resolve()).toBeChecked();
-    expect(dialog.getAllByText('Applies only to battles without a map.')).toHaveLength(1);
+    expect(dialog.getAllByText('Applies only to battles fought by range.')).toHaveLength(1);
     expect(resolve()).toHaveAccessibleDescription(
-      /^A battle round resolves as soon as every character who can act has declared.*Applies only to battles without a map\.$/,
+      /^A battle round resolves as soon as every character who can act has declared.*Applies only to battles fought by range\.$/,
     );
   });
 
@@ -793,7 +791,7 @@ describe('LobbyPage', () => {
     const resolve = () => screen.getByRole('switch', { name: 'Resolve rounds automatically' });
     const { unmount } = renderWithTable(<RunningTableForm />, { snapshot: playing(abstract, grid) });
     expect(resolve()).toBeEnabled();
-    expect(screen.queryByText('Applies only to battles without a map.')).toBeNull();
+    expect(screen.queryByText('Applies only to battles fought by range.')).toBeNull();
     unmount();
     renderWithTable(<RunningTableForm />, { snapshot: playing(grid, abstract) });
     expect(resolve()).toBeDisabled();

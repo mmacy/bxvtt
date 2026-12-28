@@ -95,8 +95,8 @@ describe('daylight on a hex', () => {
     expect(partyLevelDaylit(on({}), false)).toBe(false);
   });
 
-  it('gives way to magical darkness', () => {
+  it('is the day itself, whatever magic darkens a member', () => {
     const effects = [memberEffect({ character_id: brenna?.id ?? '', kind: 'darkness' })];
-    expect(partyLevelDaylit(on({ effects, party }), true)).toBe(false);
+    expect(partyLevelDaylit(on({ effects, party }), true)).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 ---
 title: Encounters and battle
-description: Parley, evade, or fight monsters in encounters, fight a battle on a grid or without a map, declare actions, and review combat playback.
+description: Parley, evade, or fight monsters in encounters, fight a battle on a grid or by range, declare actions, and review combat playback.
 sidebar_position: 5
 ---
 
@@ -11,7 +11,7 @@ When the party meets monsters in a room or corridor, the mode switches to **Enco
 A table fights a battle in a dungeon one of two ways, and the badge reads **Battle** in both. To tell which one your table plays, look at the stage and the first tab in the dock:
 
 - **On a grid:** The stage shows a map of the room drawn in squares, with an order strip across the top, and the first tab in the dock is **Battle**. Read [Fight a battle on a grid](#fight-a-battle-on-a-grid).
-- **Without a map:** The stage shows a range track with distances in feet, and the first tab in the dock is **Party**. Read [Declare actions in a battle without a map](#declare-actions-in-a-battle-without-a-map) and the sections after it.
+- **By range:** The stage shows a range track with distances in feet, and the first tab in the dock is **Party**. Read [Declare actions in a battle by range](#declare-actions-in-a-battle-by-range) and the sections after it.
 
 The referee chooses **Battles** under **Rules of play**. The default is **On a grid**. In a game with no referee, anyone can select **Change rules** on the party page before the adventure begins. [Respond to an encounter](#respond-to-an-encounter) and [Aftermath and end of the game](#aftermath-and-end-of-the-game) apply to both kinds of battle.
 
@@ -312,13 +312,13 @@ Touch has no hover, so the board takes two taps. Tap a square or a monster once 
 
 ### End of the battle
 
-When the battle ends, the last monsters' turns finish or you skip them, and then the summary appears over the board, as it does without a map (see [Aftermath and end of the game](#aftermath-and-end-of-the-game)). A summary of a battle on a grid has no range track and no **Replay last round**. When you close the summary, the dungeon map returns, the map tools come back, and the **Battle** tab turns back into **Party**.
+When the battle ends, the last monsters' turns finish or you skip them, and then the summary appears over the board, as it does by range (see [Aftermath and end of the game](#aftermath-and-end-of-the-game)). A summary of a battle on a grid has no range track and no **Replay last round**. When you close the summary, the dungeon map returns, the map tools come back, and the **Battle** tab turns back into **Party**.
 
-## Declare actions in a battle without a map
+## Declare actions in a battle by range
 
 Choose an action for each of your characters who can act this round. The game saves each choice as you make it. You can change it until the round resolves. With automatic resolution on, the round resolves once everyone has declared and the game accepts all the actions. Otherwise, the caller or the referee resolves the round.
 
-Without a map, each side acts as a whole. On the party's turn, the characters move, shoot, cast spells, then fight in melee.
+By range, each side acts as a whole. On the party's turn, the characters move, shoot, cast spells, then fight in melee.
 
 - With **side initiative**, each side rolls once.
 - With **individual initiative**, each party member who declares rolls for the party. Each monster group rolls for its side. The best roll wins initiative for the whole side. The side with more rolls tends to go first. For example, four party members roll four dice against one die for a group of twelve goblins.
@@ -353,7 +353,7 @@ Each of your characters' rows offers an action or says **Not declared** until yo
 3. When two or more of your rows offer an action, select **Declare all** and the number of offers (`Shift+A`), such as **Declare all 5**, in the board's footer to declare them all at once. The button's tooltip lists each person and their action.
 4. To change an action before the round resolves, select **Change** on the character's row. The composer highlights the saved choice, and choosing another one replaces it. Select the clear button (`X`) to remove the action.
 
-You also declare for a confused character in a battle without a map. Their row has a **Confused** badge beside the name. The composer starts with "What you declare for Wren might not happen.", because the confusion can take over the character's round.
+You also declare for a confused character in a battle by range. Their row has a **Confused** badge beside the name. The composer starts with "What you declare for Wren might not happen.", because the confusion can take over the character's round.
 
 ### Declare for retainers, and wait for a companion
 
