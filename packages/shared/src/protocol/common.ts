@@ -173,13 +173,14 @@ export const MapCoordinate = z.number().finite().min(-LIMITS.mapCoordinate).max(
 /**
  * The number of the game that a table plays: `GameState.game_number`, and `TableDetail.game_number` in the lobby too. The
  * table gets a higher one each time a game starts, ends, or gives way to a restored save, so no two games of a table, and
- * no two stays in its lobby, have the same number. An order sends the number of the game it was made for, and when the table has moved to another
- * game since, the server answers 409 `revision_conflict` and does nothing. The revision can't tell the two games apart,
- * because it starts at 0 in each. An order with no number is for the game that is on when it arrives.
+ * no two stays in its lobby, have the same number. Every request that changes, starts, ends, or replaces a game sends the
+ * number of the game or the lobby that it was made for. When the table has moved on since, the server answers 409
+ * `revision_conflict` and does nothing. The revision can't tell two games apart, because it starts at 0 in each. A request
+ * with no number gets 400 `bad_request`.
  */
 export const GameNumber = z.number().int().min(0);
 
 /** Query of an order that has no body, such as `DELETE /api/tables/{table_id}/game/declarations/{member_id}`. */
-export const OrderQuery = z.strictObject({ game_number: z.coerce.number().pipe(GameNumber).optional() });
+export const OrderQuery = z.strictObject({ game_number: z.coerce.number().pipe(GameNumber) });
 /** Query of an order that has no body. */
 export type OrderQuery = z.infer<typeof OrderQuery>;

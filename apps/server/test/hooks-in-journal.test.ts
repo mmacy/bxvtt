@@ -4,7 +4,7 @@ import { BxvttClient } from '@bxvtt/shared/client';
 import { hookSource, type Command } from '@bxvtt/shared/protocol';
 import { findRepoRoot } from '../src/config';
 import type { TestConnection, TestServer, TestUser } from './helpers';
-import { connect, createCharacter, createTable, createUser, received, startServer } from './helpers';
+import { connect, createCharacter, createTable, createUser, received, startServer, hearing } from './helpers';
 
 describe("the referee state lists the hooks in the party's journal", () => {
   let server: TestServer;
@@ -64,7 +64,7 @@ describe("the referee state lists the hooks in the party's journal", () => {
     expect(added.game.referee?.hooks_in_journal).toEqual([1]);
 
     // A reload, and a second referee, read the same list from the game state.
-    const fresh = new BxvttClient({ baseUrl: server.url, token: referee.token });
+    const fresh = hearing(server, new BxvttClient({ baseUrl: server.url, token: referee.token }));
     expect((await fresh.getGame(tableId)).referee?.hooks_in_journal).toEqual([1]);
     expect((await second.client.getGame(tableId)).referee?.hooks_in_journal).toEqual([1]);
     expect((await second.client.getRefereeState(tableId)).hooks_in_journal).toEqual([1]);

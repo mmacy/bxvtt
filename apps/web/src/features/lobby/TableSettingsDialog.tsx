@@ -14,6 +14,7 @@ import {
   useTableDetail,
   useTableStoreApi,
   useTableUi,
+  useUpdateTable,
   type SettingsTab,
 } from '@/app';
 import {
@@ -77,6 +78,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
   const store = useTableStoreApi();
   const { defaults, loaded, receive } = useTableDefaults();
   const { run, pending } = useApiAction();
+  const updateTable = useUpdateTable();
   const fileInput = useRef<HTMLInputElement>(null);
   // Focus goes to Load from file once the settings become the default, because the button that did it goes.
   const loadButton = useRef<HTMLButtonElement>(null);
@@ -118,7 +120,7 @@ function SettingsFileControls({ onProblem }: { onProblem: (problem: LoadProblem 
   };
 
   const load = async (chosen: PendingLoad) => {
-    const result = await run(() => getApi().updateTable(table.id, { settings: chosen.patch }), {
+    const result = await run(() => updateTable(table.id, { settings: chosen.patch }), {
       success: `Loaded ${chosen.fileName}`,
       errorTitle: words.changeFailed,
     });

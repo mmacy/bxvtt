@@ -136,7 +136,8 @@ export function useFriendNews(after: number | null): FriendNews | null {
   for (const { user_id, activity } of activities) {
     const person = personOf(user_id);
     if (person === undefined || activity.kind !== 'walk') continue;
-    return { person, text: walkText(person.name, activity, view), stop: () => stopWalk(user_id) };
+    const { walk_id: walkId } = activity;
+    return { person, text: walkText(person.name, activity, view), stop: () => stopWalk(user_id, walkId) };
   }
 
   const act = isOld(latest) ? null : latest;

@@ -493,7 +493,9 @@ const MIGRATIONS: Record<number, string> = {
   23: MOVED_PLACES,
   24: RESTORED_GAMES,
   25: ADVENTURE_CHECKS,
-  26: WAITING_SEATS,
+  // Before this version only a restore raised the number, so two games of a table could share one. No table keeps a number
+  // that a page or a script heard before the upgrade.
+  26: `${WAITING_SEATS}UPDATE tables SET game_number = game_number + 1;`,
 };
 
 const SCHEMA = `

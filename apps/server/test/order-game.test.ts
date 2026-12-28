@@ -123,12 +123,23 @@ describe.each([
     expect(await outcome(restore())).toBe('ok');
   });
 
-  it('runs without a number, as it did before games had numbers', async () => {
-    const { started, restore, send } = await begin();
-    await restore();
-    expect(
-      await outcome(send(['POST', 'commands', { command: ENTER, expected_revision: started.revision }])),
-    ).toBe('ok');
+  it('is refused on every route without a number', async () => {
+    const { id, save, restore, send } = await begin();
+    const restored = await restore();
+    for (const order of ORDERS) {
+      if (order[3] === (refereed ? 'games' : 'refereed')) continue;
+      expect(await outcome(send(order)), order.join(' ')).toBe('bad_request');
+    }
+    const plain = (method: string, path: string, body?: unknown) =>
+      outcome(alice.client.request(method, `/api/tables/${id}${path}`, { body }));
+    expect(await plain('POST', `/saves/${save.id}/restore`)).toBe('bad_request');
+    expect(await plain('POST', '/game', { adventure_id: BARROW })).toBe('bad_request');
+    if (refereed) expect(await plain('DELETE', '/game')).toBe('bad_request');
+    else {
+      const command = { command_type: 'search', character_id: WREN };
+      expect(await plain('POST', '/order-questions', { command })).toBe('bad_request');
+    }
+    expect(await alice.client.getGame(id)).toEqual(restored);
   });
 
   it('has the number from the client, which learns it from each game state', async () => {
@@ -161,6 +172,51 @@ describe.each([
     again.close();
     expect(sent).toMatchObject([{ game_number }, { game_number: next }]);
     expect(next).toBeGreaterThan(game_number ?? Infinity);
+  });
+});
+
+describe('turning automatic rounds on', () => {
+  /** A battle where every member holds and the round waits, in a game that a restore put in the place of another. */
+  const waiting = async () => {
+    const { id } = await createTable(alice, []);
+    for (const [name, seed] of [
+      ['Brenna', 11],
+      ['Tomas', 12],
+      ['Wren', 13],
+    ] as const)
+      await alice.client.addToRoster(id, (await createCharacter(alice, name, 'fighter', seed, id)).id);
+    await alice.client.updateTable(id, { settings: { auto_resolve: false } });
+    const started = await alice.client.startGame(id, { adventure_id: BARROW, seed: 7 });
+    const east = { command_type: 'move_party', direction: 'east' };
+    for (const command of [ENTER, east, east, { command_type: 'engage_battle' }])
+      expect((await alice.client.sendCommand(id, command)).accepted).toBe(true);
+    const save = await alice.client.createSave(id, 'At the guard room');
+    const restored = await alice.client.restoreSave(id, save.id);
+    expect(restored.mode).toBe('battle');
+    for (const member of restored.view.encounter?.declarers ?? [])
+      await alice.client.declare(id, member, { action: 'hold' });
+    const turnOn = (game_number?: number): Promise<string> =>
+      outcome(
+        alice.client.request('PATCH', `/api/tables/${id}`, {
+          body: { name: 'Bell night', settings: { auto_resolve: true }, game_number },
+        }),
+      );
+    return { id, started, restored, turnOn };
+  };
+
+  it('resolves no round of a game that the referee never saw', async () => {
+    const { id, started, restored, turnOn } = await waiting();
+    const { name } = await alice.client.getTable(id);
+    expect(await turnOn(started.game_number)).toBe('revision_conflict');
+    expect(await turnOn()).toBe('bad_request');
+    const table = await alice.client.getTable(id);
+    expect([table.name, table.settings.auto_resolve]).toEqual([name, false]);
+    expect((await alice.client.getGame(id)).revision).toBe(restored.revision);
+    // Other changes are about the table, so they need no number.
+    await alice.client.request('PATCH', `/api/tables/${id}`, { body: { settings: { autosave: false } } });
+    // And the referee who sees this game has the round resolved.
+    expect(await turnOn(restored.game_number)).toBe('ok');
+    expect((await alice.client.getGame(id)).revision).toBe(restored.revision + 1);
   });
 });
 

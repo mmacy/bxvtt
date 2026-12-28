@@ -9,6 +9,7 @@
  * methods.
  */
 import { BxvttProblemError } from '@bxvtt/shared/client';
+import type { TableDetail } from '@bxvtt/shared/protocol';
 import { useCallback, useMemo, useState } from 'react';
 import { getOrderApi, type OrderApi } from './api';
 import { useTableStore, useTableStoreApi } from './table/context';
@@ -100,4 +101,23 @@ export function useGiveOrder(): <T>(request: (api: OrderApi) => Promise<T>) => P
   const store = useTableStoreApi();
   const chosenIn = useChosenGame();
   return useCallback((request) => giveOrder(store, chosenIn, request), [store, chosenIn]);
+}
+
+/**
+ * Changes a table's name or settings. Turning on **Resolve rounds automatically** can resolve the round that is on, so that
+ * change is an order for the game on the screen, from the switch and from a settings file alike. Any other change is about
+ * the table, whatever it plays by the time the change arrives.
+ */
+export function useUpdateTable(): (
+  tableId: string,
+  body: Parameters<OrderApi['updateTable']>[1],
+) => Promise<TableDetail> {
+  const order = useGiveOrder();
+  return useCallback(
+    (tableId, body) =>
+      body.settings?.auto_resolve === true
+        ? order((api) => api.updateTable(tableId, body))
+        : getOrderApi().updateTable(tableId, body),
+    [order],
+  );
 }

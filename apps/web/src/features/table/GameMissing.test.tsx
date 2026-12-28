@@ -1,15 +1,22 @@
 import type { TableDetail } from '@bxvtt/shared/protocol';
-import { act, screen, within } from '@testing-library/react';
+import { BxvttProblemError } from '@bxvtt/shared/client';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useIdentity } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { GameMissing } from './GameMissing';
 
+/** A table as the server describes it once the game service has lost its game. */
+function missing(table: TableDetail): TableDetail {
+  if (table.game === null) throw new Error('The fixture has no game.');
+  return { ...table, game_number: 1, game: { ...table.game, missing: true } };
+}
+
 /** Renders the screen for a member of a table whose game is missing, as the table page does. */
 async function renderFor(role: 'referee' | 'player', change: (table: TableDetail) => TableDetail = (t) => t) {
   const snapshot = fixtureSnapshot('exploring', role);
-  const table = change(snapshot.table);
+  const table = change(missing(snapshot.table));
   useIdentity.setState({ status: 'ready', user: snapshot.user, token: 'bxt_test', notice: null });
   const api = createFakeApi();
   api.getTable.mockResolvedValue(table);
@@ -45,6 +52,60 @@ describe('the screen for a game that cannot be loaded', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Return to lobby' }));
     expect(api.endGame).toHaveBeenCalledWith(table.id);
     // The lobby needs no game, so the connection opens again.
+    expect(reconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('connects again, and offers no end, when someone restored a save before the table answered', async () => {
+    const { table: detail, user } = fixtureSnapshot('exploring', 'referee');
+    useIdentity.setState({ status: 'ready', user, token: 'bxt_test', notice: null });
+    const api = createFakeApi();
+    let answer = (_table: TableDetail): void => undefined;
+    api.getTable.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const reconnect = vi.fn();
+    renderWithTable(<GameMissing tableId={detail.id} />, {
+      snapshot: fixtureSnapshot('exploring', 'referee'),
+      api,
+      data: { ready: false, status: 'closed', closeReason: 'game_missing' },
+    }).store.setState({ reconnect });
+    await act(async () => answer({ ...detail, game_number: 2 }));
+    expect(reconnect).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Return to lobby' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+  });
+
+  it('ends only the game that was missing as the referee pressed Return to lobby', async () => {
+    const { api, user, store, table } = await renderFor('referee');
+    const reconnect = vi.fn();
+    store.setState({ reconnect });
+    const numbers: (number | undefined)[] = [];
+    const orderIn = api.orderIn.getMockImplementation();
+    api.orderIn.mockImplementation((number, send) => {
+      numbers.push(number);
+      return orderIn === undefined ? send() : orderIn(number, send);
+    });
+    api.endGame.mockRejectedValue(
+      new BxvttProblemError({
+        type: 'about:blank',
+        title: 'Conflict',
+        status: 409,
+        code: 'revision_conflict',
+        detail: 'The table changed before you acted.',
+      }),
+    );
+    const press = async () => {
+      await user.click(screen.getByRole('button', { name: 'Return to lobby' }));
+      return screen.getByRole('alertdialog', { name: 'Return to lobby?' });
+    };
+    await press();
+    // Another game took its place and is missing too, so the question about the first one closes.
+    api.getTable.mockResolvedValue({ ...table, game_number: 2 });
+    act(() => store.getState().setStatus('connecting'));
+    act(() => store.getState().setStatus('closed', 'game_missing'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const question = await press();
+    await user.click(within(question).getByRole('button', { name: 'Return to lobby' }));
+    expect(numbers.at(-1)).toBe(2);
+    // Someone restored a save meanwhile, and the page goes to that game.
     expect(reconnect).toHaveBeenCalledTimes(1);
   });
 
