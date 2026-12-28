@@ -210,8 +210,8 @@ export class BxvttClient {
   /**
    * Records the game that a table plays, so that the user's next orders name it. The client calls it with every game
    * state in a response. A {@link TableConnection} that has this client as its `client` option calls it with every state
-   * that arrives on the WebSocket. Without one, the first order after a restore is refused with `revision_conflict`, and
-   * you must call {@link BxvttClient.getGame} before the next.
+   * that arrives on the WebSocket. Without one, the first order after someone else restores a save or starts
+   * another game is refused with `revision_conflict`, and you must call {@link BxvttClient.getGame} before the next.
    *
    * @param game - The game state.
    */
