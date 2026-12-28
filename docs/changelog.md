@@ -17,6 +17,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Later adventures (switched off).** With the campaign screens on, you can leave an adventure and choose the next one later. Everyone present can vote to resume an adventure, carry on with characters who waited in town or undo a visit the game can't load or close. A save from an earlier visit starts a separate game.
 - **Going on with the party (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`).** The campaign screens stay switched off. With them on, a table with no referee can choose another adventure after a win or during play. Everyone present sees what the party gives up and decides whether to go on. The party can read the journal of its previous adventure.
 
+### Fixed
+
+- **Hex map (`@bxvtt/web`).** When you open a hex on a phone, the terrain appears once. Select its name to read the rules.
+- **Tactical board test (`@bxvtt/web`).** The test moves a goblin into view instantly and checks that the button at the edge of the board disappears. It no longer depends on two clocks that can disagree in CI.
+
 ## [0.30.0] - 2026-12-28
 
 **Back up both databases before you update.** On the first start after 0.29.0, bxvtt upgrades `bxvtt.db` in place from layout 26 through 27 to 28. Both releases use bxapi 0.28.0 and the same layout 6 database. There's no bxapi conversion. **bxvtt 0.29.0 refuses the upgraded file.** To go back, restore both databases from the same backup. You lose all play and table changes since that copy. See the steps for [containers](hosting/containers.md#update-from-bxvtt-0290) or [a server you run from source](hosting/running-a-server.md#update-bxapi-and-bxvtt).

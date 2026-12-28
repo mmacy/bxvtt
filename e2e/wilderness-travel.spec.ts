@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AdventureDocument } from '@bxvtt/shared/protocol';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { describeViolations, layoutProblems, seriousViolations } from './support/a11y';
 import { battleBoard, fightOn } from './support/combat';
 import { REPO_ROOT } from './support/env';
@@ -30,6 +30,14 @@ const line = (page: Page) => page.locator('[data-march-line]');
 const button = (page: Page, name: string | RegExp) => partyActions(page).getByRole('button', { name });
 /** The party's hex at the top of the page column. */
 const place = (page: Page) => page.locator('[data-hex-block]');
+
+async function readTerrainRules(hex: Locator) {
+  await expect(hex.getByText(/Open country/)).toHaveCount(1);
+  await hex.getByRole('button', { name: 'Open country, rules' }).click();
+  const book = hex.page().getByRole('dialog', { name: 'Rules reference' });
+  await expect(book.getByRole('heading', { name: 'Open country' })).toBeVisible();
+  await book.getByRole('button', { name: 'Close' }).click();
+}
 
 async function travelOf({ client }: Actor, tableId: string) {
   const { view } = await client.getGame(tableId);
@@ -69,6 +77,7 @@ test('a person alone marches along the road, goes into a dungeon, camps, and com
     await dialog.getByRole('button', { name: 'Set out' }).click();
     await expect(map(page)).toBeVisible();
     await expect(place(page).getByRole('heading', { name: 'Alder' })).toBeVisible();
+    await readTerrainRules(place(page));
     await expect(place(page).getByRole('button', { name: 'Enter town' })).toBeVisible();
     expect(describeViolations(await seriousViolations(page, testInfo, 'travel-home-hex'))).toEqual([]);
   });
@@ -226,6 +235,8 @@ test('a player on a phone reads the hex, marches, and comes back to dropped good
   const bar = page.locator('[data-hex-place] [aria-expanded]');
   await expect(bar).toHaveAccessibleName('Alder, Open country, hex 0404, 2 things here');
   await bar.click();
+  await expect(bar).toHaveAccessibleName('Alder, hex 0404, 2 things here');
+  await readTerrainRules(page.locator('[data-hex-place]'));
   await expect(page.getByRole('button', { name: 'Enter the Long Hall' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Enter town' })).toBeVisible();
   // Nothing on the phone runs off the screen, and the page passes the accessibility rules with the block open.
