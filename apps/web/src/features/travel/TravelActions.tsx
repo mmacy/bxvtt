@@ -26,10 +26,10 @@ import {
   ActionBarMenu,
   Button,
   DropdownMenu,
-  useDialogOpen,
   type IconName,
   type MenuEntry,
 } from '@/ui';
+import { somethingInFront } from './front';
 import { useDirection } from './direction';
 import { FORCED_REASON, MARCH_REASON } from './MarchLine';
 import { lastHeading, orderText } from './march';
@@ -118,7 +118,6 @@ export function TravelActions() {
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const setDiceOpen = useTableUi((s) => s.setDiceOpen);
   const alone = useAlone();
-  const dialogOpen = useDialogOpen();
   const { moves, choose } = useDirection();
   const { chosen, march, forced, shared } = useMarch();
   const { send, pendingType } = useExploreSend();
@@ -191,7 +190,7 @@ export function TravelActions() {
   };
   // A key of the page does nothing under a dialog, whose list of keys still shows it.
   const key = (run: () => void) => () => {
-    if (!dialogOpen) run();
+    if (!somethingInFront()) run();
   };
   const runMarch = () => (chosen === null ? openDirections() : go(false));
   useShortcut({ id: 'travel.march', keys: 'g', label: 'March', group: 'Travel', run: key(runMarch) });

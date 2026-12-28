@@ -1,12 +1,13 @@
 /**
  * Draws the whole sheet. The map has no tiles and no cache, so a new view of the game can never show beside a part of the
- * old one: each change draws everything again.
+ * old one: each change draws everything again. A hex off the screen is left out, so a large map costs no more to move over
+ * than a small one.
  *
  * Everything here is in CSS pixels. The caller scales the context for the screen's density first.
  */
 import type { HexDirection } from '@bxvtt/shared/bxapi';
-import { worldToScreen, type Camera, type Viewport } from '@/map/camera';
-import { addressesOf, centreOf, cornersOf, sideOf, towardSide, type Point } from './geometry';
+import { screenToWorld, worldToScreen, type Camera, type Viewport } from '@/map/camera';
+import { addressesIn, centreOf, cornersOf, sideOf, towardSide, type Point } from './geometry';
 import { DIRECTION_KEYS } from './text';
 import { placeLabels, type PlacedLabel } from './labels';
 import { ARCH, ARCH_DOOR, PILE_MARK, SIGN_WIDTH, TERRAIN_SIGN, TOWN_MARK, TOWN_REACH } from './signs';
@@ -76,7 +77,13 @@ export function paintChart(
   const on = (point: Point) => worldToScreen(camera, viewport, point);
   const centre = (at: string) => on(centreOf(at));
   const corners = (at: string, inset = 0) => cornersOf(at, inset / w).map(on);
-  const known = new Map(chart.hexes.map((hex) => [hex.at, hex]));
+  const start = screenToWorld(camera, viewport, { x: 0, y: 0 });
+  const end = screenToWorld(camera, viewport, { x: viewport.width, y: viewport.height });
+  /** Every hex on the screen, and the ones of them that the party knows. */
+  const all = addressesIn({ minX: start.x, minY: start.y, maxX: end.x, maxY: end.y }, chart);
+  const onScreen = new Set(all);
+  const hexes = chart.hexes.filter((hex) => onScreen.has(hex.at));
+  const known = new Set(hexes.map((hex) => hex.at));
 
   const outline = (points: readonly Point[]) => {
     ctx.beginPath();
@@ -123,7 +130,7 @@ export function paintChart(
   });
 
   // Each terrain's tint, and every hex's outline.
-  for (const hex of chart.hexes) {
+  for (const hex of hexes) {
     own(() => {
       ctx.globalAlpha = VELLUM.wash[hex.terrain][1] * (hex.faint ? 0.55 : 1);
       ctx.fillStyle = colours.wash[hex.terrain];
@@ -131,7 +138,6 @@ export function paintChart(
       ctx.fill();
     });
   }
-  const all = addressesOf(chart);
   own(() => {
     ctx.strokeStyle = colours.rule;
     ctx.lineWidth = 1;
@@ -142,7 +148,7 @@ export function paintChart(
   });
 
   // Routes, and the water beyond a side.
-  for (const hex of chart.hexes) {
+  for (const hex of hexes) {
     const middle = centre(hex.at);
     own(() => {
       if (hex.faint) ctx.globalAlpha = 0.5;
@@ -185,7 +191,7 @@ export function paintChart(
   }
 
   // A sign for each terrain.
-  for (const hex of chart.hexes) {
+  for (const hex of hexes) {
     const { x, y } = centre(hex.at);
     sign(TERRAIN_SIGN[hex.terrain], { x, y: y + w * 0.04 }, scale, (path) => {
       ctx.globalAlpha = hex.faint ? 0.4 : 0.85;
@@ -208,9 +214,12 @@ export function paintChart(
     ctx.strokeRect(...sheet);
   });
 
+  const marks: Box[] = [];
   if (w >= NUMBER_MIN_WIDTH)
     own(() => {
-      ctx.font = `${Math.max(9, w * 0.1)}px ${colours.numeric}`;
+      const px = Math.max(9, w * 0.1);
+      ctx.font = `${px}px ${colours.numeric}`;
+      const half = ctx.measureText('0000').width / 2;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = scene.night > 0.5 ? colours.paperRaised : colours.inkSubtle;
@@ -218,10 +227,10 @@ export function paintChart(
         const { x, y } = centre(at);
         ctx.globalAlpha = known.has(at) ? 0.9 : 0.55;
         ctx.fillText(at, x, y - w * 0.31);
+        marks.push([x - half, y - w * 0.31 - px * 0.75, x + half, y - w * 0.31]);
       }
     });
 
-  const marks: Box[] = [];
   const labels: HexLabel[] = [];
   const rank = (at: string, usual: number) => (at === scene.at ? 0 : usual);
 
@@ -247,16 +256,16 @@ export function paintChart(
 
   // The arrow from the marker toward the chosen side.
   if (scene.chosen !== null && scene.moves.some((move) => move.open && move.direction === scene.chosen)) {
-    const start = on(towardSide(from, scene.chosen, 0.42));
-    const end = on(towardSide(from, scene.chosen, 0.78));
-    const turn = Math.atan2(end.y - start.y, end.x - start.x);
+    const tail = on(towardSide(from, scene.chosen, 0.42));
+    const head = on(towardSide(from, scene.chosen, 0.78));
+    const turn = Math.atan2(head.y - tail.y, head.x - tail.x);
     own(() => {
       ctx.strokeStyle = colours.target;
       ctx.fillStyle = colours.target;
       ctx.lineWidth = 4;
       ctx.lineCap = 'round';
-      line(start, end);
-      ctx.translate(end.x, end.y);
+      line(tail, head);
+      ctx.translate(head.x, head.y);
       ctx.rotate(turn);
       ctx.beginPath();
       ctx.moveTo(8, 0);
@@ -267,13 +276,13 @@ export function paintChart(
     });
     // The boxes of its head and its shaft, so that a name can come close beside it.
     const headAt = (dx: number, dy: number) => ({
-      x: end.x + dx * Math.cos(turn) - dy * Math.sin(turn),
-      y: end.y + dx * Math.sin(turn) + dy * Math.cos(turn),
+      x: head.x + dx * Math.cos(turn) - dy * Math.sin(turn),
+      y: head.y + dx * Math.sin(turn) + dy * Math.cos(turn),
     });
-    marks.push(boxAround([headAt(8, 0), headAt(-3, -7), headAt(-3, 7)]), boxAround([start, end]));
+    marks.push(boxAround([headAt(8, 0), headAt(-3, -7), headAt(-3, 7)]), boxAround([tail, head]));
   }
 
-  for (const hex of chart.hexes) {
+  for (const hex of hexes) {
     if (hex.town_name) {
       const { x, y } = centre(hex.at);
       sign(TOWN_MARK, { x, y }, scale, (path) => {
@@ -294,6 +303,7 @@ export function paintChart(
   // Two entrances on one hex stand side by side.
   const sitesAt = new Map<string, number>();
   for (const site of chart.sites) {
+    if (!onScreen.has(site.at)) continue;
     const { x, y } = centre(site.at);
     const nth = sitesAt.get(site.at) ?? 0;
     sitesAt.set(site.at, nth + 1);
@@ -328,6 +338,7 @@ export function paintChart(
   }
 
   for (const at of chart.piles) {
+    if (!onScreen.has(at)) continue;
     const { x, y } = centre(at);
     const size = Math.max(0.8, scale);
     const place = { x: x - w * 0.17, y: y + w * 0.13 };
@@ -393,6 +404,20 @@ export function paintChart(
       return ctx.measureText(label.text).width;
     },
   });
+  // The cursor's ring goes under the names, which can be as wide as the hex.
+  if (scene.cursor !== null) {
+    const cursor = scene.cursor;
+    own(() => {
+      ctx.lineJoin = 'round';
+      outline(corners(cursor, 1));
+      ctx.strokeStyle = colours.focusEdge;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.strokeStyle = colours.focus;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    });
+  }
   own(() => {
     ctx.textBaseline = 'alphabetic';
     ctx.lineJoin = 'round';
@@ -410,19 +435,6 @@ export function paintChart(
 
   drawMarker(ctx, on(scene.marker), radius, scene.crossedPercent, colours);
 
-  if (scene.cursor !== null) {
-    const cursor = scene.cursor;
-    own(() => {
-      ctx.lineJoin = 'round';
-      outline(corners(cursor, 1));
-      ctx.strokeStyle = colours.focusEdge;
-      ctx.lineWidth = 6;
-      ctx.stroke();
-      ctx.strokeStyle = colours.focus;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    });
-  }
   return placed;
 }
 

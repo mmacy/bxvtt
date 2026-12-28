@@ -16,7 +16,8 @@ import {
 import { PileRow, Row } from '@/features/explore/SceneThings';
 import { useFocusFallsToMap } from '@/features/explore/mapFocus';
 import { useExploreSend } from '@/features/explore/useExploreSend';
-import { Button, SectionLabel, useDialogOpen } from '@/ui';
+import { Button, SectionLabel } from '@/ui';
+import { somethingInFront } from './front';
 import { useOrderRefusal } from './orders';
 import { hexEyebrow, hexPlace, type HexPlace } from './place';
 import styles from './travel.module.css';
@@ -172,14 +173,13 @@ function HexKey({
   run: () => void;
 }) {
   const definition = { id: `travel.${id}`, label, group: 'Travel' };
-  const dialogOpen = useDialogOpen();
   useShortcut({
     ...definition,
     keys: keys ?? '',
     enabled: keys !== undefined,
     // The list of keys is a dialog too and shows only the shortcuts that are enabled, so this one stays enabled.
     run: () => {
-      if (!dialogOpen) run();
+      if (!somethingInFront()) run();
     },
   });
   useAction({ ...definition, icon, ...(keys !== undefined && { shortcut: keys }), run });

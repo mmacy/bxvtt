@@ -1,7 +1,7 @@
 import type { MoveView } from '@bxvtt/shared/bxapi';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { useTableUi } from '@/app';
+import { useMapBus, useTableUi } from '@/app';
 import { installCanvas, TRAVEL } from '@/hexmap/testSupport';
 import { useDirectionChoice } from './direction';
 import { answer, travel } from './testSupport';
@@ -74,6 +74,23 @@ describe('the direction keys', () => {
     expect(chosen()).toBe('none');
   });
 
+  it("do nothing behind a hex's details or its menu", async () => {
+    const { user } = await travel(TRAVEL.barrow);
+    act(() => screen.getByRole('application').focus());
+    await user.keyboard('{ArrowRight}{Shift>}{F10}{/Shift}');
+    await screen.findByRole('menu');
+    await user.keyboard('2');
+    expect(chosen()).toBe('none');
+    await user.click(screen.getByRole('menuitem', { name: 'Inspect' }));
+    await screen.findByRole('dialog', { name: 'Hex 0302 · Hills' });
+    await user.keyboard('2');
+    expect(chosen()).toBe('none');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.keyboard('2');
+    expect(chosen()).toBe('south');
+  });
+
   it('lose the choice when the game goes on', async () => {
     const table = await travel(TRAVEL.barrow);
     await table.user.keyboard('9');
@@ -108,6 +125,85 @@ describe('what the stage reads out', () => {
     await table.user.keyboard('8');
     await heard('North, 6 hours.');
     silent(/on the map\. Forest\.$/);
+  });
+});
+
+describe('what others do', () => {
+  it('is read out once: the map reads the hex and the correction, and the story leaves them to it', async () => {
+    const table = await travel(TRAVEL.owed);
+    const reached = {
+      event_type: 'hex_entered',
+      code: 'travel.hex.entered',
+      at: '0503',
+      terrain: 'forest',
+      name: '',
+      first: true,
+    };
+    answer(table, TRAVEL.found, [FIXED, reached], 'someone-else');
+    await heard(
+      'The party corrects its map to match the land. Hex 0503 replaces hex 0702 on the map. Forest.',
+    );
+    const regions = [...document.querySelectorAll('[aria-live], [role="status"], [role="alert"]')];
+    const said = regions.map((region) => region.textContent ?? '').filter((text) => text !== '');
+    expect(said.filter((text) => /corrects its map|forest/i.test(text))).toHaveLength(1);
+  });
+});
+
+describe('the lists of keys and acts', () => {
+  it('has the keys of the map, with what Enter does on the hex of the cursor', async () => {
+    const { user } = await travel(TRAVEL.barrow);
+    act(() => screen.getByRole('application').focus());
+    await user.keyboard('{ArrowRight}?');
+    const list = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+    const keys = (label: string) =>
+      within(list).getByText(label).closest('div')?.querySelector('dd')?.textContent;
+    expect(keys('Choose this direction')).toMatch(/Enter/);
+    expect(keys('Hex menu')).toMatch(/Shift.*F10/);
+    expect(keys('Pan the map')).toMatch(/H.*Shift.*Arrow keys/);
+    expect(keys('Northeast')).toBe('9');
+  });
+
+  it('has the map and the directions in the command palette, with why a direction is closed', async () => {
+    const [north, ...rest] = TRAVEL.barrow.moves;
+    if (north === undefined) throw new Error('The answer has no moves.');
+    const shut = [{ code: 'travel.direction.off_map', params: {} }];
+    const moves = [{ ...north, open: false, to: null, rejections: shut, forced_rejections: shut }, ...rest];
+    const { user } = await travel({ ...TRAVEL.barrow, moves });
+    const open = async () => {
+      await user.keyboard('{Control>}k{/Control}');
+      return screen.findByRole('dialog');
+    };
+    const palette = await open();
+    for (const name of [
+      'Select',
+      'Pan the map',
+      'Zoom in',
+      'Zoom out',
+      'Fit the map',
+      'Centre on the party',
+      'Hex menu',
+    ])
+      expect(within(palette).getByRole('option', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+    const closed = within(palette).getByRole('option', { name: /^North(?!e|w)/ });
+    expect(closed).toHaveAttribute('aria-disabled', 'true');
+    expect(closed).toHaveAccessibleDescription(/\w/);
+    await user.click(within(palette).getByRole('option', { name: /^Southwest/ }));
+    expect(chosen()).toBe('southwest');
+    await user.click(within(await open()).getByRole('option', { name: /^Inspect a hex/ }));
+    expect(await screen.findByRole('dialog', { name: 'Hex 0202 · Hills' })).toBeInTheDocument();
+  });
+
+  it.each([true, false])('takes H and V for its tools, with a referee: %s', async (referee) => {
+    const { user, store } = await travel(TRAVEL.barrow);
+    if (!referee)
+      act(() => {
+        const { table } = store.getState();
+        if (table !== null) store.setState({ table: { ...table, kind: 'no_referee' } });
+      });
+    await user.keyboard('h');
+    expect(useMapBus.getState().tool).toBe('pan');
+    await user.keyboard('v');
+    expect(useMapBus.getState().tool).toBe('select');
   });
 });
 

@@ -24,7 +24,7 @@ describe('the names on the map', () => {
     const placed = place(
       [
         { at: 'a', text: 'The Barrow', rank: 0 },
-        { at: 'b', text: 'Millford upon Ash', rank: 1 },
+        { at: 'b', text: 'Millford', rank: 1 },
         { at: 'c', text: 'Hilltop', rank: 1 },
       ],
       marks,
@@ -35,12 +35,25 @@ describe('the names on the map', () => {
   });
 
   it('leaves out the later name when both have the same room', () => {
-    const everything: HexLabel[] = [
-      { at: 'a', text: 'A long name for a crag', rank: 3 },
-      { at: 'a', text: 'A long name for a town', rank: 1 },
+    const both: HexLabel[] = [
+      { at: 'a', text: 'A crag', rank: 3 },
+      { at: 'a', text: 'A town', rank: 1 },
     ];
-    const wall: Box = [0, 140, 500, 400];
-    expect(place(everything, [wall]).map(({ label }) => label.text)).toEqual(['A long name for a town']);
+    // The hex reaches from 62 to 138, and the wall leaves one line of it.
+    const wall: Box = [0, 118, 500, 400];
+    expect(place(both, [wall]).map(({ label }) => label.text)).toEqual(['A town']);
+  });
+
+  it('goes up from the foot of its hex when something is there', () => {
+    const foot = place([{ at: 'a', text: 'Crow Tor', rank: 3 }])[0];
+    const above = place([{ at: 'a', text: 'Crow Tor', rank: 3 }], [[60, 122, 140, 140]])[0];
+    if (foot === undefined || above === undefined) throw new Error('A name is missing.');
+    expect(above.y).toBeLessThan(foot.y);
+  });
+
+  it('leaves out a name that is wider than its hex', () => {
+    expect(place([{ at: 'a', text: 'Millford on Ash', rank: 3 }])).toEqual([]);
+    expect(place([{ at: 'a', text: 'Millford Abbey', rank: 3 }])).toHaveLength(1);
   });
 
   it("puts a marker's tag beside it when there is no room below", () => {

@@ -67,6 +67,19 @@ export function allTerrains(): TravelView {
   return travel;
 }
 
+/** The Grey Marsh of the test adventure: a town whose hex has an entrance with a long name, and a swamp under it. */
+export function marsh(): TravelView {
+  const dike = (...directions: HexDirection[]) => [{ kind: 'road' as const, name: 'The Dike', directions }];
+  const travel = travelOn(7, 7, '0405', [
+    hex('0404', 'clear', { town_name: 'Alder', routes: dike('south') }),
+    hex('0405', 'swamp', { routes: dike('north', 'south') }),
+    hex('0101', 'swamp', { name: 'The Heron Stone' }),
+  ]);
+  travel.chart.name = 'The Grey Marsh';
+  travel.chart.sites = [{ adventure: 'marsh', dungeon_id: 'hall', name: 'The Long Hall', at: '0404' }];
+  return travel;
+}
+
 /** A map of 30 by 20 hexes, every one known. */
 export function largeMap(): TravelView {
   const size = { width: 30, height: 20 };

@@ -102,7 +102,7 @@ describe('the bar over the map on a phone', () => {
     onPhone();
     const { user, api } = await travel(TRAVEL.barrow);
     hold(api);
-    const bar = screen.getByRole('button', { name: 'Hills, hex 0202, 1 thing here' });
+    const bar = screen.getByRole('button', { name: 'Hills Hex 0202 1 thing here' });
     expect(bar).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Enter The Barrow' })).toBeNull();
     await user.click(bar);

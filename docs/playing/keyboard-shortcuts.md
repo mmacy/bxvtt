@@ -69,6 +69,11 @@ These keys apply while the party travels on the map of the country. See [Travel 
 | `I` | Move focus to the name of the party's hex. |
 | `Up`, `Down`, `Left`, `Right` | With focus on the map: move the cursor from hex to hex. |
 | `Enter` | With focus on the map: choose the direction of the hex under the cursor, or read about a hex that isn't next to the party. |
+| `Shift+F10` | With focus on the map: open the menu of the hex under the cursor. |
+| `Shift`+arrow keys | With focus on the map: move the view. |
+| `+`, `-`, `0`, `C` | With focus on the map: zoom in, zoom out, fit the map, or centre on the party. |
+| `Esc` | With focus on the map: put the cursor back on the party's hex. |
+| `V`, `H` | Select, or drag the map with the pan tool. |
 
 ## Encounters and battle
 

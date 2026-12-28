@@ -80,6 +80,18 @@ export function addressesOf(size: SheetSize): string[] {
   return all;
 }
 
+/** The addresses of a sheet whose hexes a rectangle of the world touches, and a few beside it, in the order of {@link addressesOf}. */
+export function addressesIn(area: Bounds, size: SheetSize): string[] {
+  const first = Math.max(1, Math.floor((area.minX - 2 * RADIUS) / (1.5 * RADIUS)) + 1);
+  const last = Math.min(size.width, Math.floor(area.maxX / (1.5 * RADIUS)) + 1);
+  const top = Math.max(1, Math.floor(area.minY / (2 * APOTHEM)));
+  const bottom = Math.min(size.height, Math.floor(area.maxY / (2 * APOTHEM)) + 1);
+  const all: string[] = [];
+  for (let column = first; column <= last; column += 1)
+    for (let row = top; row <= bottom; row += 1) all.push(addressOf(column, row));
+  return all;
+}
+
 const isEven = (column: number) => column % 2 === 0;
 
 /** The centre of a hex. */

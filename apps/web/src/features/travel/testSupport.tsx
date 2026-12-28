@@ -49,8 +49,13 @@ export async function travel(
   return table;
 }
 
-/** The answer to an order: its events in the story, and then the game after it. */
-export function answer({ store, snapshot }: RenderWithTableResult, next: TravelView, events: unknown[] = []) {
+/** The answer to an order: its events in the story, and then the game after it. `by` is who gave it. */
+export function answer(
+  { store, snapshot }: RenderWithTableResult,
+  next: TravelView,
+  events: unknown[] = [],
+  by = snapshot.user.id,
+) {
   act(() => {
     const { game, feed } = store.getState();
     if (game === null) throw new Error('The table has no game.');
@@ -60,7 +65,7 @@ export function answer({ store, snapshot }: RenderWithTableResult, next: TravelV
       entry: {
         seq: (feed.at(-1)?.seq ?? 0) + 1,
         created_at: '2026-12-28T08:00:00Z',
-        user_id: snapshot.user.id,
+        user_id: by,
         visibility: 'everyone',
         to: [],
         kind: 'game',
