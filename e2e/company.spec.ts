@@ -203,7 +203,7 @@ test('the table reads what the party can do when only a companion or a deserter 
   await expect(room.getByRole('button', { name: 'Collapse' })).toBeVisible();
   const [above, below] = [await notice(sam.page).boundingBox(), await room.boundingBox()];
   expect(below?.y ?? 0).toBeGreaterThanOrEqual((above?.y ?? Infinity) + (above?.height ?? 0));
-  await expect(notice(ruth.page)).toContainText('You control them and can act for the party.');
+  await expect(notice(ruth.page)).toContainText("You give Mirel's orders.");
   for (const { page } of [ruth, sam])
     await expectNoRawText([await page.locator('body').innerText()], 'the screen');
 });
