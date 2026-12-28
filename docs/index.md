@@ -29,6 +29,7 @@ bxvtt works with [bxapi](https://github.com/mmacy/bxapi), a rules server built o
 - **Tables with a referee:** A referee sees the whole dungeon, speaks for the monsters, and has tools to change the game. The server sends the referee's data to nobody else.
 - **Characters:** Roll a whole party at once, or make a character of any of the seven B/X classes (cleric, dwarf, elf, fighter, halfling, magic-user, and thief) step by step.
 - **The whole adventure:** Buy gear in town, explore the dungeon, meet monsters, and fight. By default, combatants take turns in initiative order on a grid of 5-foot squares. You can also fight by range and declare actions for the whole round.
-- **The map:** It draws itself as the party explores, in three looks (torchlit, blueprint, and parchment). Friends can point, draw, and leave notes on it, and you can play from the keyboard.
+- **The dungeon map:** It fills in as the party explores, in three looks (torchlit, blueprint, and parchment). Friends can point, draw, and leave notes on it, and you can play from the keyboard.
+- **[Travel in the wilderness](playing/wilderness-travel.md)**. Follow the Kingsway from Wethercote in [The Toll at Crookback Bridge](adventures/included-adventures.md#the-toll-at-crookback-bridge). March, camp and fight on the road.
 - **The rules reference:** Classes, spells, monsters, equipment, magic items, languages, actions, and tables.
 - **Three adventures:** They come with every server. You can add others from a file or roll a dungeon.

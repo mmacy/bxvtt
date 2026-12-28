@@ -59,8 +59,8 @@ In a game with no referee, anyone who plays a living character moves the party. 
 The party can walk to any place on its map that it knows a way to. At a table with a referee, only someone who can move the party can start a walk. There are three ways to start:
 
 - **Click the map:** Point at a square to see the way as a line of dots, and click it. On a phone, tap the square once to see the way and again to walk.
-- **Go to (`G`):** Choose a room that the party has entered, the stairs, or the way back to town.
-- **Return to town (`Shift+R`):** Away from the dungeon entrance, this walks the party there. Press it again at the entrance to return to town.
+- Open **Go to** (`G`) and choose a room the party has entered, the stairs or the exit.
+- Press `Shift+R` to walk to the entrance along a known route on this level. At the entrance, press it again to **Return to town** or, in an adventure with a map, **Leave dungeon** and [march home](wilderness-travel.md#enter-and-leave-a-dungeon-or-town).
 
 A walk is a series of ordinary moves, so time passes and torches burn as they do when you move one square at a time. While the party walks, the line above the actions shows where it is going. Select **Stop** or press `Esc` to end the walk where the party stands. Any other action you take also ends it.
 
@@ -100,7 +100,7 @@ The Toll at Crookback Bridge uses open sky and darkness. See [Included and custo
 | **Light** | `T` | Light a torch or lantern, set fire to dropped oil, or put out a character's light. A character with a tinder box keeps striking until the torch catches, in one action, and the story says how many tries it took. The action stops when something interrupts it, such as a monster, and the story says the tinder box didn't catch. |
 | **Rest** | `Z` | Open the rest card with **Turn** chosen, and select **Rest** or press `Enter`. You can choose **Night** or **Full day** instead. The card shows when the rest ends and what it restores, as [in town](table-and-town.md#rest-and-prepare-spells). It also says when monsters can interrupt the rest, and when the party's food or water won't last. You can rest anyway. |
 | **Go to** | `G` | Choose a place on the level for the party to [walk to](#walk-to-a-place-you-know). The button is unavailable when the party knows no way to another place. |
-| **Return to town** | `Shift+R` | When the party stands on the dungeon entrance cell, the room lists it under **Things here**, and the map's menu on the party's square offers it. From anywhere else on the level, the shortcut [walks the party to the entrance](#walk-to-a-place-you-know). |
+| **Return to town** or **Leave dungeon** | `Shift+R` | At the entrance, look under **Things here** or open the map menu on the party's square. Elsewhere on the level, [walk to the entrance](#walk-to-a-place-you-know). |
 | **More** | `M` | Change facing, open character sheets to equip/drop/give items, prepare or learn spells, cast a spell, or use an item. |
 
 The room's list has the buttons for treasure, dropped goods, and stairs. `U` takes the stairs, trapdoor, or chute that the party stands on.

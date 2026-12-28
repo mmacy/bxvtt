@@ -14,7 +14,7 @@ A hosted bxvtt deployment runs two processes on the same machine:
 
 Players install nothing and connect only to bxvtt, in a browser on a computer or a phone.
 
-This page covers running both from source checkouts. To run them as containers that update themselves from each release, see [Run bxvtt in containers](containers.md).
+For automatic updates, see [Run bxvtt in containers](containers.md).
 
 ## Start and stop the servers
 
@@ -51,14 +51,14 @@ Each server maintains a separate SQLite database:
 
 | Process | Default file path | Environment variable | Stored data |
 | --- | --- | --- | --- |
-| `bxvtt` | `.data/bxvtt.db` (created with mode `0700`) | `BXVTT_DATA_DIR` | Users, hashes of tokens and return links, tables, roles, seats, chat feed, notes, map annotations, and pending battle declarations. |
+| `bxvtt` | `.data/bxvtt.db` (bxvtt creates the directory with mode `0700`) | `BXVTT_DATA_DIR` | Users, hashes of tokens and return links, tables, roles, seats, chat feed, notes, map annotations, and pending battle declarations. |
 | `bxapi` | `bxapi.db` (in the directory where `bxapi` starts) | `BXAPI_DATABASE` | Characters, uploaded adventures, active sessions, and saved games. |
 
-Back up and restore both databases together. bxvtt stores the IDs of games, saves, characters and adventures in bxapi. If you set `BXAPI_DATABASE`, use that file in place of `bxapi.db` in the backup and restore commands. After you [convert layout 5](#convert-layout-5), use `bxapi-layout-6.db`.
+Back up and restore both databases together. bxvtt stores the IDs of games, saves, characters and adventures in bxapi. The examples use the default paths. If you set `BXVTT_DATA_DIR` or `BXAPI_DATABASE`, use your own paths in the backup and restore commands. After you [convert layout 5](#convert-layout-5), use `bxapi-layout-6.db`.
 
 ### Back up databases
 
-Take backups while no one is actively submitting commands at the table (for example, at a break or at the end of a session) so both databases reflect the exact same game revision. `sqlite3`'s `.backup` command writes a self-contained snapshot of each database without stopping `npm run share` or dropping your Cloudflare quick tunnel (assuming `bxapi` is cloned alongside `bxvtt`):
+Between games, stop bxvtt and then bxapi before you back up the pair for an upgrade. For a routine backup, you can leave both running if nobody changes anything at the table during either copy. From the bxvtt checkout, use `sqlite3` to take a snapshot of each database. These commands assume the bxapi checkout sits beside bxvtt.
 
 ```sh
 backup=$(mktemp -d "$HOME/bxvtt-backup.XXXXXXXX") &&
@@ -67,13 +67,13 @@ sqlite3 -readonly .data/bxvtt.db ".backup '$backup/bxvtt.db'" &&
 sqlite3 -readonly ../bxapi/bxapi.db ".backup '$backup/bxapi.db'"
 ```
 
-Check that both commands succeed. If `sqlite3` is not installed, wait until the session is over, stop `bxvtt` first and then `bxapi` (clean shutdown checkpoints and removes the `-wal` and `-shm` files automatically), and copy `.data/bxvtt.db` and `../bxapi/bxapi.db`. Store backups in a private directory because `bxvtt.db` contains all chat messages, whispers, and notes in plain text.
+Check that both commands succeed. If you don't have `sqlite3`, stop both servers and copy the two database files with any `-wal` and `-shm` files beside them. Keep backups private. Anyone with `bxvtt.db` can read chat messages, whispers and notes.
 
 ### Restore from backup
 
 1. Stop `bxvtt`, then stop `bxapi`.
-2. Remove any destination `-wal` or `-shm` files (`bxvtt.db-wal`, `bxvtt.db-shm`, `bxapi.db-wal`, and `bxapi.db-shm`) if an unclean crash left them behind, so SQLite cannot replay stale frames over your backup.
-3. Copy your backed-up `bxvtt.db` to `.data/bxvtt.db` and `bxapi.db` to `../bxapi/bxapi.db`.
+2. Move the current databases and any `-wal` and `-shm` files aside. Keep each set together.
+3. Copy the two snapshots back to their original paths. If you copied the files directly, restore any SQLite logs from that same backup too.
 4. Start `bxapi`, then start `bxvtt`.
 5. Open [http://127.0.0.1:8660](http://127.0.0.1:8660), open your table, and check **Saves** to confirm the expected session state is intact.
 
@@ -121,10 +121,12 @@ An adventure file made of invalid values can make `bxapi` use gigabytes of memor
 
 ## Update bxapi and bxvtt
 
-bxvtt uses bxapi 0.28.0 and osrlib 4.1.0. If you use [containers](containers.md#the-update-to-bxapi-028), the image converts layout 5 when it starts. From source, convert layout 5 yourself. In either case, bxvtt updates `bxvtt.db` in place.
+**Back up both databases before you start the new server.** A source install makes no automatic backup. On its first start after 0.29.0, bxvtt 0.30.0 upgrades `bxvtt.db` in place from layout 26 through 27 to 28. It adds tables for campaigns and copies pins and drawings to each adventure the table, its current game or its saves identify. Campaigns stay off. [Going back to 0.29.0](#go-back-to-bxvtt-0290) requires the backup.
+
+Both releases use bxapi 0.28.0 and osrlib 4.1.0. If you already run that version, use your existing bxapi checkout, settings and layout 6 file. Skip the bxapi commands in step 4 and the conversion in step 5. If you use Podman, follow the [container instructions](containers.md#update-from-bxvtt-0290).
 
 1. Stop bxvtt, then stop every bxapi process that uses the database.
-2. [Back up both databases](#back-up-databases). Use the filename you pass to bxapi, often `bxapi-layout-5.db` on bxvtt 0.28.0. Allow space for the backup and another copy of the bxapi database.
+2. [Back up both databases](#back-up-databases). Use the filename you pass to bxapi, often `bxapi-layout-5.db` on bxvtt 0.28.0. Allow space for the backup. Converting layout 5 also needs space for a second copy of the bxapi database.
 3. If bxapi 0.24.0 wrote the file, [convert it to layout 5](#convert-the-database-of-bxapi-0240) before you install bxapi 0.28.0.
 4. Update bxvtt and install the bxapi release in `.bxapi-version`. Start in the bxvtt checkout with bxapi beside it.
 
@@ -141,7 +143,15 @@ bxvtt uses bxapi 0.28.0 and osrlib 4.1.0. If you use [containers](containers.md#
 
 5. If you have layout 5, [convert it to layout 6](#convert-layout-5). For bxapi 0.26.0 or 0.27.0, use the same file without conversion. To go back to bxapi 0.26.0, restore the backup. That version can't read schema 7 saves.
 6. Start bxapi with the file you chose, then start bxvtt. [Check the server](#start-and-stop-the-servers) and open your games.
-7. Ask everyone to reload every bxvtt page they had open during the update. The server refuses orders from those pages.
+7. Ask everyone to reload every bxvtt page they had open during the update.
+
+### Go back to bxvtt 0.29.0
+
+**You lose all play and table changes since the backup.** bxvtt 0.29.0 refuses a database newer than layout 26. Changing the checkout alone leaves the newer database in place.
+
+1. Follow steps 1 through 3 of [Restore from backup](#restore-from-backup) with the pair you saved on 0.29.0. Leave both servers stopped.
+2. In the bxvtt checkout, run `git checkout v0.29.0`, `npm ci` and `npm run build`.
+3. Start bxapi 0.28.0 with your previous settings and the restored layout 6 file. Run `npm start` in the bxvtt checkout. Check your games and saves.
 
 ### Convert layout 5
 
