@@ -216,6 +216,37 @@ test('a person makes one character and the game rolls the rest', async ({ crew }
   await expectTown(page, 'Sallow End');
 });
 
+test("a visitor's focus stays clear of the bar at the bottom of a phone", async ({ crew }) => {
+  const { page } = await crew.person('Visitor', { signedIn: false, viewport: { width: 390, height: 844 } });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'The Drowned Bell' }).click();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await page.getByRole('button', { name: 'Roll a party' }).click();
+  await expect(rows(page)).toHaveCount(3);
+  const bar = begin(page).locator('..');
+  /** Expects the control with focus to be wholly above the bar. */
+  const expectClear = async (control: Locator) => {
+    await expect(control).toBeFocused();
+    await expect
+      .poll(async () => {
+        const [box, edge] = [await control.boundingBox(), await bar.boundingBox()];
+        return box !== null && edge !== null && box.y + box.height <= edge.y;
+      })
+      .toBe(true);
+  };
+  const copy = page.getByRole('button', { name: 'Copy link' });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  for (
+    let press = 0;
+    press < 40 && !(await copy.evaluate((each) => each === document.activeElement));
+    press += 1
+  )
+    await page.keyboard.press('Tab');
+  await expectClear(copy);
+  await page.keyboard.press('Enter');
+  await expectClear(page.getByRole('textbox', { name: 'Your name' }));
+});
+
 test('a friend joins by the link, each brings a character, and the starter begins', async ({ crew }) => {
   const ana = await crew.person('Ana', { signedIn: false });
   const ben = await crew.person('Ben');

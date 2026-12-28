@@ -1,4 +1,7 @@
 .catalog {
+  --catalog-price: 84px;
+  --catalog-weight: 128px;
+  --catalog-cart: 132px;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -88,6 +91,12 @@
 
 /* The buttons in the last column stay on screen where the stage is narrow. */
 @container town (max-width: 560px) {
+  .catalog {
+    --catalog-price: auto;
+    --catalog-weight: auto;
+    --catalog-cart: auto;
+  }
+
   .sub {
     white-space: normal;
   }
@@ -96,5 +105,20 @@
   .weightHeading {
     line-height: 1;
     white-space: normal;
+  }
+}
+
+/* Beside a referee's rail, a phone has room for the whole row without the icon. */
+@container town (max-width: 360px) {
+  .typeIcon {
+    display: none;
+  }
+
+  .stepper {
+    gap: 0;
+  }
+
+  .count {
+    font-size: var(--text-md);
   }
 }

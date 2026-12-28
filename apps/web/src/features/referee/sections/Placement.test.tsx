@@ -5,7 +5,7 @@ import bell from '../../../../../../adventures/the-drowned-bell.json';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { RefereePanel } from '../RefereePanel';
-import { commandResult, refereeApi } from '../testing/helpers';
+import { commandResult, refereeApi, restored } from '../testing/helpers';
 import { SectionAlone } from '../testing/SectionAlone';
 import { QuickActions } from './QuickActions';
 
@@ -157,16 +157,21 @@ describe('placing the party in an area', () => {
 });
 
 describe('placing the party in town', () => {
-  const inTown = async (change: (snapshot: Snapshot) => void) => {
+  const openTown = async (user: UserEvent) => {
+    await user.click(screen.getByRole('button', { name: /Place the party/ }));
+    await user.click(await screen.findByRole('radio', { name: 'Town' }));
+  };
+  const inTown = async (
+    change: (snapshot: Snapshot) => void,
+    ui = <SectionAlone section={QuickActions} />,
+  ) => {
     const api = refereeApi();
     api.getAdventureDocument.mockResolvedValue(adventure() as unknown as Record<string, unknown>);
     api.sendCommand.mockResolvedValue(commandResult(standingAt(KITCHEN, change)));
-    const rendered = renderWithTable(<SectionAlone section={QuickActions} />, {
-      snapshot: standingAt(KITCHEN, change),
-      api,
-    });
-    await rendered.user.click(screen.getByRole('button', { name: /Place the party/ }));
-    await rendered.user.click(await screen.findByRole('radio', { name: 'Town' }));
+    const rendered = renderWithTable(ui, { snapshot: standingAt(KITCHEN, change), api });
+    if (ui.type === RefereePanel)
+      await rendered.user.click(screen.getByRole('tab', { name: 'Quick actions' }));
+    await openTown(rendered.user);
     return { ...rendered, api };
   };
   const place = (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Place party' }));
@@ -220,6 +225,28 @@ describe('placing the party in town', () => {
     expect(screen.getByRole('checkbox', { name: 'End the expedition' })).not.toBeChecked();
     await place(user);
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(2));
+    expect(api.sendCommand.mock.lastCall?.[1]).toEqual({
+      command_type: 'place_party',
+      location: { kind: 'town' },
+    });
+  }, 15_000);
+
+  it('forgets the choice when a restored save opens another game with its own open expedition', async () => {
+    const { user, api, store } = await inTown(open, <RefereePanel />);
+    await user.click(screen.getByRole('checkbox', { name: 'End the expedition' }));
+    screen.getByRole('checkbox', { name: 'End the expedition' }).focus();
+    act(() => {
+      const { game } = store.getState();
+      if (!game) throw new Error('No game.');
+      store.setState({ game: restored(game) });
+    });
+    // The form closes, and focus stays in the panel.
+    expect(screen.queryByRole('button', { name: 'Place party' })).toBeNull();
+    expect(screen.getByRole('tabpanel', { name: 'Quick actions' })).toHaveFocus();
+    await openTown(user);
+    expect(screen.getByRole('checkbox', { name: 'End the expedition' })).not.toBeChecked();
+    await place(user);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
     expect(api.sendCommand.mock.lastCall?.[1]).toEqual({
       command_type: 'place_party',
       location: { kind: 'town' },
