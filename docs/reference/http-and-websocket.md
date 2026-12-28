@@ -71,7 +71,7 @@ All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` den
 
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
-| `GET /health` | `health()` | Public (`bxapi` details require a user token) | `Health`. Anyone gets `status`, `version`, `host_key_required`, `bxapi.reachable`, and `bxapi.outdated` (bxapi answers, but it is older than 0.27.0 or runs an `osrlib` older than 4.0.0, so no game runs). A user token adds `bxapi.meta` and the cause in `bxapi.error`. |
+| `GET /health` | `health()` | Public (`bxapi` details require a user token) | `Health`. Anyone gets `status`, `version`, `host_key_required`, `bxapi.reachable`, and `bxapi.outdated` (bxapi answers, but it is older than 0.28.0 or runs an `osrlib` older than 4.1.0, so no game runs). A user token adds `bxapi.meta` and the cause in `bxapi.error`. |
 | `POST /users` | `createUser(name?)` | Public (rate-limited) | `CreateUserResponse` (includes `token`). Without a `name`, the user's name is `""`. See [A person with no name](#a-person-with-no-name). |
 | `GET /users/me` | `me()` | User | `User` |
 | `PATCH /users/me` | `updateMe(body)` | User | `User` |
@@ -390,8 +390,8 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Client to server | `heartbeat` | Keepalive frame (sent every 20 seconds by `TableConnection`), with the optional `idle_ms`, the milliseconds since the last input in the tab. |
 | Client to server | `ping` | `dungeon_id`, `level_number`, `x`, `y` cell coordinates. |
 | Client to server | `resync` | Optional `feed_after`; requests a fresh `snapshot`. |
-| Client to server | `activity` | Set `activity` to the place you have open in town, the orders you take, or `null` to end a visit. To end your walk, set it to `null` and put the walk's ID in `walk_id`. Include the current holder's user ID in `take_over_from` when you take over. See [What people see of each other](#what-people-see-of-each-other). |
-| Client to server | `stop_walk` | `user_id` of the walker, and the `walk_id` of their walk in `activities`. |
+| Client to server | `activity` | Set `activity` to the place you have open in town, the orders you take, or `null` to end a visit. To end your walk, set it to `null` and put the walk's ID in `walk_id`. Include the current holder's user ID in `take_over_from` when you take over. Orders need [`protocol`](#an-order-names-its-game) too. See [What people see of each other](#what-people-see-of-each-other). |
+| Client to server | `stop_walk` | `user_id` of the walker, the `walk_id` of their walk in `activities`, and [`protocol`](#an-order-names-its-game). |
 | Server to client | `snapshot` | `user`, `role`, `table`, `presence`, `game`, `declarations`, `tactical`, `feed`, `annotations`, `notes`, `server_time`, `rejoin_requests` (referees, and every member of a game with no referee), and `activities`, `restore_question`, and `order_questions` (games with no referee only). |
 | Server to client | `presence` | `presence.online` list of connected user IDs. A game with no referee also has `presence.away` and `presence.long_waits`. |
 | Server to client | `table` | Complete updated `TableDetail`, built for the recipient's current role (`invite_code` for referees only). |
@@ -442,7 +442,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **429:** `rate_limited` (includes `retry_after`, the seconds to wait, which the `Retry-After` header also has)
 - **500:** `internal_error`
 - **502:** `bxapi_error`, `game_unreadable` (`bxapi` has the game but can't read it, in a game with no referee; see [A game that can't be loaded](#a-game-that-cant-be-loaded)), `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)
-- **503:** `restore_not_saved` (the server couldn't save the current moment before a restore, so nothing changed), `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` is older than 0.27.0 or runs an `osrlib` older than 4.0.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
+- **503:** `restore_not_saved` (the server couldn't save the current moment before a restore, so nothing changed), `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` is older than 0.28.0 or runs an `osrlib` older than 4.1.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
 - **507:** `bxapi_storage_full` (includes `used_bytes` and `max_bytes`)
 
 ### Reasons and names in a refusal
@@ -684,6 +684,8 @@ When a refusal changes the marks, every member receives a new `game` frame with 
 
 The revision starts at 0 in every game, at a table with a referee too, so an old `expected_revision` can match a restored or a new game by accident. `GameState.game_number` tells the games of a table apart. The table gets a higher number each time a game starts, ends, or gives way to a restored save, and never the same number twice. In the lobby, `TableDetail.game_number` has the lobby's own number.
 
+Every order needs the header `X-Bxvtt-Protocol` with the current `PROTOCOL_VERSION` from `@bxvtt/shared/protocol`, which is `1`. Without it, or with another version, the server answers `400 bad_request` before it looks at anything else in the order. The version tells the server that the client names the game that the person chose in, and not only the newest one. An `activity` message about orders and a `stop_walk` message have the version in `protocol` instead, and a refused one gets an `error` message with `bad_request`.
+
 Every order needs the number, as `game_number`. An order without it gets `400 bad_request`. The server compares it with the table's number once no other work on the table runs. When they differ, the server does nothing and answers `409 revision_conflict` with the `revision` of the game that is on, and the user receives the new state. In the lobby, a restore, a start, or a change that turns `auto_resolve` on gets `409 revision_conflict` with no `revision` when its number is old, and any other order gets `409 no_game`. A start while a game is on gets `409 game_active`, whatever its number.
 
 | Orders | Where `game_number` goes |
@@ -699,7 +701,7 @@ Every order needs the number, as `game_number`. An order without it gets `400 ba
 
 An `end_expedition` command, and a `place_party` command with `ends_expedition`, needs `expected_revision` too, and gets `422 validation_error` without it. On other orders `expected_revision` is optional. A `PATCH` that doesn't turn `auto_resolve` on ignores `game_number`. An answer to a question has the question's ID in place of a number, and a request to stop a walk has the walk's ID.
 
-`BxvttClient` adds `game_number` to every order in the table: the highest number it has heard for that table, or none before it has heard one. Call `getGame` or `getTable` before the first order. To name the game or the lobby that a person acted in, wrap the call in `orderIn(gameNumber, () => ...)`. It learns the number from each `GameState` and `TableDetail` in a response, and from the WebSocket when you pass it to the connection: `new TableConnection({ token, tableId, client })`. A client that reads the game only over HTTP isn't told when someone restores a save, or ends the game and starts another, so its next order gets a `revision_conflict`. Call `getGame` again before you send another order. Until then, the client still sends the old number. After `endGame`, the client has no number until it hears of the lobby from `getTable` or the WebSocket, so call `getTable` before you start or restore a game over HTTP alone.
+`BxvttClient` sends the version with every request, and `TableConnection` sends it in the messages that need it. `BxvttClient` adds `game_number` to every order in the table: the highest number it has heard for that table, or none before it has heard one. Call `getGame` or `getTable` before the first order. To name the game or the lobby that a person acted in, wrap the call in `orderIn(gameNumber, () => ...)`. It learns the number from each `GameState` and `TableDetail` in a response, and from the WebSocket when you pass it to the connection: `new TableConnection({ token, tableId, client })`. A client that reads the game only over HTTP isn't told when someone restores a save, or ends the game and starts another, so its next order gets a `revision_conflict`. Call `getGame` again before you send another order. Until then, the client still sends the old number. After `endGame`, the client has the number of the game that ended until it hears of the lobby from `getTable` or the WebSocket, so call `getTable` before you start or restore a game over HTTP alone.
 
 ### Asking a friend for an order
 

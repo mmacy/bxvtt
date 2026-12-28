@@ -12,7 +12,13 @@ import type {
   ServerMessage,
   StoredCharacter,
 } from '@bxvtt/shared/protocol';
-import { RefereeTableDetail, memberTest, redactEvent } from '@bxvtt/shared/protocol';
+import {
+  PROTOCOL_HEADER,
+  PROTOCOL_VERSION,
+  RefereeTableDetail,
+  memberTest,
+  redactEvent,
+} from '@bxvtt/shared/protocol';
 import { expect, vi } from 'vitest';
 import { createServer } from '../src/app';
 import type { Server } from '../src/app';
@@ -191,6 +197,9 @@ export function hearing(server: TestServer, client: BxvttClient): BxvttClient {
     },
   });
 }
+
+/** The header that every order needs, for a test that sends one with `fetch`. */
+export const ORDER_HEADERS = { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) };
 
 /**
  * The body of a command for the game that a table plays now, for a test that calls the server's own services.

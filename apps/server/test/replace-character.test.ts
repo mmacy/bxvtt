@@ -1,7 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CommandResult, GameState, StoredCharacter } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
-import { createCharacter, createTable, createUser, findRefereeData, startServer } from './helpers';
+import {
+  createCharacter,
+  createTable,
+  createUser,
+  findRefereeData,
+  startServer,
+  ORDER_HEADERS,
+} from './helpers';
 
 /**
  * Who may retire, remove, and add a character during a game. A player's removal or add is a referee command that
@@ -122,7 +129,11 @@ describe('replacing a character during a game', () => {
       `${server.url}/api/tables/${tableId}/game/members/${memberId(state, 'Pip')}/remove`,
       {
         method: 'POST',
-        headers: { authorization: `Bearer ${alice.token}`, 'content-type': 'application/json' },
+        headers: {
+          ...ORDER_HEADERS,
+          authorization: `Bearer ${alice.token}`,
+          'content-type': 'application/json',
+        },
         body: JSON.stringify({
           give_to: null,
           game_number: state.game_number,

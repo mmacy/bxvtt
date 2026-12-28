@@ -35,6 +35,7 @@ import { PersonalAdventures, registerPersonalAdventureRoutes } from './personal-
 import { ReadyMadeParties, registerReadyMadeRoutes } from './ready-made';
 import { Places, registerPlaceRoutes } from './places';
 import { registerRejoinRoutes, RejoinService } from './rejoin';
+import { registerProtocolCheck } from './protocol-version';
 import { registerReturnLinkRoutes, ReturnLinks } from './return-links';
 import { registerRulesRoutes, RulesCache } from './rules';
 import { registerRulesetRoutes } from './rulesets';
@@ -211,6 +212,7 @@ export async function createServer(config: Config): Promise<Server> {
     reply.header('X-Request-Id', request.id);
   });
   ctx.auth.register(app);
+  registerProtocolCheck(app);
   registerSecurityHeaders(app);
   app.addHook('onResponse', async (request, reply) => {
     request.log.info(
