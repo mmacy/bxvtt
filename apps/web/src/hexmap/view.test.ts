@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { screenToWorld, worldToScreen } from '@/map/camera';
 import { centreOf } from './geometry';
-import { around, bringIn, fitSheet, NOTHING_COVERED, openingView, sheetBounds, zoomLimits } from './view';
+import {
+  around,
+  bringIn,
+  clearOf,
+  fitSheet,
+  NOTHING_COVERED,
+  openingView,
+  sheetBounds,
+  zoomLimits,
+} from './view';
 
 const VALE = { width: 8, height: 6 };
 const LARGE = { width: 30, height: 20 };
@@ -47,5 +56,27 @@ describe('the view', () => {
     const { maxX } = around('1505', true);
     expect(worldToScreen(moved, STAGE, { x: maxX, y: 0 }).x).toBeLessThanOrEqual(STAGE.width + 0.01);
     expect(moved.y).toBeCloseTo(camera.y);
+  });
+
+  it('moves the party the least that takes it out from under a card in the corner', () => {
+    const card = { width: 360, height: 200 };
+    const camera = fitSheet(VALE, STAGE, 32);
+    const at = (hex: string, view: typeof camera) => {
+      const { minX, minY, maxX, maxY } = around(hex, false);
+      const start = worldToScreen(view, STAGE, { x: minX, y: minY });
+      const end = worldToScreen(view, STAGE, { x: maxX, y: maxY });
+      return { left: start.x, top: start.y, right: end.x, bottom: end.y };
+    };
+    // The card doesn't reach the middle of the map.
+    expect(clearOf(around('0305', false), camera, STAGE, card)).toBeNull();
+    const before = at('0801', camera);
+    expect(before.right).toBeGreaterThan(STAGE.width - card.width);
+    expect(before.top).toBeLessThan(card.height);
+    const moved = clearOf(around('0801', false), camera, STAGE, card);
+    if (moved === null) throw new Error('The view stayed under the card.');
+    const after = at('0801', moved);
+    expect(after.right <= STAGE.width - card.width + 0.01 || after.top >= card.height - 0.01).toBe(true);
+    expect(after.left).toBeGreaterThanOrEqual(0);
+    expect(after.bottom).toBeLessThanOrEqual(STAGE.height);
   });
 });

@@ -107,7 +107,7 @@ Hover help is the tooltip that appears when someone hovers over a control or mov
 | Unavailable menu item                           | `disabled` and `disabledReason` on the `MenuEntry` | `{ label: 'Make player', disabled: true, disabledReason: 'Every table needs a referee.' }`   |
 | Unavailable list item                           | `disabled` and `disabledReason` on the `ListItem`  | `<ListItem value={id} title="Osric" disabled disabledReason={permission.reason} />`                  |
 | Control that shows its icon alone at some width | `tooltip` at that width                            | `<Button icon="book" tooltip={iconOnly ? 'Rules reference' : undefined}>`                            |
-| Tooltip on another side                         | `tooltipSide`                                      | `<IconButton icon="dock-close" label="Collapse table panels" tooltipSide="bottom" />`                |
+| Tooltip on another side                         | `tooltipSide`                                      | `<IconButton icon="dock-close" label="Collapse panels" tooltipSide="bottom" />`                |
 
 These controls take the props:
 
@@ -163,7 +163,7 @@ Put help in visible text instead of a tooltip when any of these is true:
 | Control                               | Weak              | Better                                                                         |
 | ------------------------------------- | ----------------- | ------------------------------------------------------------------------------ |
 | "Search" button in the action bar     | "Search the room" | No tooltip while the label shows. The label where only the icon shows.         |
-| Icon button that opens the dock       | "Click to toggle" | Label "Collapse table panels", no `tooltip`                                    |
+| Icon button that opens the dock       | "Click to toggle" | Label "Collapse panels", no `tooltip`                                    |
 | "Start game" while the party is empty | (none)            | `disabledReason`: "The party has no characters."                               |
 | "Move up" on the first character      | (none)            | `disabledReason`: "Wren is already first in the marching order."               |
 | "Rest" when another player is caller  | "Not allowed"     | `disabledReason`: "Ruth is the caller."                                         |

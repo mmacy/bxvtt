@@ -264,12 +264,17 @@ export function placeAt(view: PlayerView, square: Square): Place {
   return { to: { kind: 'square', x: square[0], y: square[1] }, goals, name: null };
 }
 
-/** The way back to town, or `null` while the party doesn't know of one on its level or stands on it. */
+/** The name of the way out of a dungeon: the way back to town, or in a game with a map, where it leads to a hex, the exit. */
+export function wayOutName(view: Pick<PlayerView, 'travel'>): string {
+  return view.travel == null ? 'the way back to town' : 'the exit';
+}
+
+/** The way out of the dungeon, or `null` while the party doesn't know of one on its level or stands on it. */
 export function wayOut(view: PlayerView): Place | null {
   const here = partyLevel(view);
   const entrance = here?.level.entrance;
   if (!here || !entrance || same(entrance, here.at)) return null;
-  return { to: { kind: 'way_out' }, goals: [entrance], name: 'the way back to town' };
+  return { to: { kind: 'way_out' }, goals: [entrance], name: wayOutName(view) };
 }
 
 /** A place that **Go to** lists. */
@@ -280,8 +285,8 @@ export interface ListedPlace extends Place {
 }
 
 /**
- * The places on the party's level that the party can walk to: each room it has entered, each stair, and the way back to
- * town. The room or the stair where the party is isn't one.
+ * The places on the party's level that the party can walk to: each room it has entered, each stair, and the way out
+ * of the dungeon. The room or the stair where the party is isn't one.
  */
 export function placesToGo(view: PlayerView, options: RouteOptions = {}): ListedPlace[] {
   const here = partyLevel(view);

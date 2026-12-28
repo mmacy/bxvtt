@@ -1,7 +1,11 @@
 /**
- * The pages of the compendium's Rules section: prose about how the table plays, which no bxapi catalog holds. Each
- * page is plain data, so the entry page, the section index, and search all read the same text.
+ * The pages of the compendium's Rules section: prose about how the table plays, which no bxapi catalog holds, and a page
+ * for each terrain with its figures from bxapi. Each page is plain data, so the entry page, the section index, and search
+ * all read the same text.
  */
+import type { RulesResponse } from '@/app/rules';
+import { formatFeet } from '@bxvtt/shared/text';
+import { terrainLabel } from '@/hexmap';
 
 /** One part of a block: a paragraph, or a bulleted list. */
 export type RulePart = { type: 'paragraph'; text: string } | { type: 'list'; items: readonly string[] };
@@ -18,9 +22,20 @@ export interface RulePage {
   id: string;
   title: string;
   /** The opening paragraph, which the page sets under its title. */
-  lede: string;
+  lede?: string;
+  /** A second paragraph of a page that has no blocks. */
+  after?: string;
+  /** The figures of a page that has some, each with its label. */
+  facts?: readonly { label: string; value: string }[];
   blocks: readonly RuleBlock[];
+  /** The heading that the section lists the page under, or nothing for a page at the head of the section. */
+  group?: string;
+  /** Further words that find the page in a search. */
+  tags: string;
 }
+
+/** The terrain figures of the wilderness rules, by terrain. */
+export type Terrains = RulesResponse<'/v1/rules/wilderness'>['terrains'];
 
 const paragraph = (text: string): RulePart => ({ type: 'paragraph', text });
 const list = (...items: string[]): RulePart => ({ type: 'list', items });
@@ -29,6 +44,7 @@ const list = (...items: string[]): RulePart => ({ type: 'list', items });
 export const BATTLES_ON_A_GRID: RulePage = {
   id: 'battles-on-a-grid',
   title: 'Battles on a grid',
+  tags: 'rules battle tactical combat map squares',
   lede: 'The default rules use a grid of 5-foot squares and individual initiative. The battle rules you start with apply throughout the game.',
   blocks: [
     {
@@ -157,18 +173,78 @@ export const BATTLES_ON_A_GRID: RulePage = {
   ],
 };
 
-/** Every page of the Rules section, in the order the section lists them. */
-export const RULE_PAGES: readonly RulePage[] = [BATTLES_ON_A_GRID];
+const WILDERNESS = 'Wilderness';
+const TRAVEL_TAGS = 'rules wilderness travel march hex map';
 
-/** The page with an ID, or `undefined` when the section has none. */
-export function rulePage(id: string): RulePage | undefined {
-  return RULE_PAGES.find((page) => page.id === id);
+/** What the march asks of a party. Every figure is on a terrain's page or on the party's own screen. */
+const MARCHES: readonly RulePage[] = [
+  {
+    id: 'days-march',
+    title: "Day's march",
+    group: WILDERNESS,
+    tags: `${TRAVEL_TAGS} pace road trail river`,
+    lede: "The slowest member sets the party's pace. Off road, the time to cross a hex depends on its terrain.",
+    blocks: [],
+    after: 'The party stays on course when it follows a road, trail or river. Roads speed the march.',
+  },
+  {
+    id: 'forced-march',
+    title: 'Forced march',
+    group: WILDERNESS,
+    tags: `${TRAVEL_TAGS} force rest`,
+    lede: "The party owes a full day of rest if it goes beyond the day's march.",
+    blocks: [],
+  },
+  {
+    id: 'rest-owed',
+    title: 'Rest owed',
+    group: WILDERNESS,
+    tags: `${TRAVEL_TAGS} tired weary`,
+    lede: "The party can owe a full day of rest even if it stays within the day's march.",
+    blocks: [],
+  },
+];
+
+/** A terrain's page, whose ID is the terrain's own key. */
+function terrainPage(id: string, terrain: Terrains[string]): RulePage {
+  const page = {
+    id,
+    title: terrainLabel(id),
+    group: WILDERNESS,
+    tags: `${TRAVEL_TAGS} terrain lost ${id}`,
+    blocks: [],
+  };
+  // The party never enters water, so its figures are for no march.
+  if (id === 'water') return { ...page, lede: "The party can't cross water on foot." };
+  return {
+    ...page,
+    facts: [
+      { label: 'Base rate for a four-hour crossing off road', value: formatFeet(terrain.cost) },
+      { label: 'Losing direction', value: `${terrain.lost_in_six} in 6` },
+      { label: 'Wandering monsters', value: `${terrain.encounter_in_six} in 6` },
+    ],
+  };
+}
+
+/**
+ * Every page of the Rules section, in the order the section lists them.
+ *
+ * @param terrains - The terrains of the wilderness rules, or `null` before they load, which leaves their pages out.
+ */
+export function rulePages(terrains: Terrains | null): readonly RulePage[] {
+  return [
+    BATTLES_ON_A_GRID,
+    ...MARCHES,
+    ...Object.entries(terrains ?? {}).map(([id, terrain]) => terrainPage(id, terrain)),
+  ];
 }
 
 /** All the words of a page, for search to read. */
 export function rulePageText(page: RulePage): string {
   return [
-    page.lede,
+    page.lede ?? '',
+    page.after ?? '',
+    ...(page.facts ?? []).map((fact) => `${fact.label} ${fact.value}`),
     ...page.blocks.flatMap((block) => [
       block.title,
       ...block.parts.flatMap((part) => (part.type === 'paragraph' ? [part.text] : part.items)),

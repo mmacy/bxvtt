@@ -122,6 +122,8 @@ interface ColumnParts {
   paper: RefObject<HTMLElement | null>;
   /** The element around the list of things. */
   list: RefObject<HTMLElement | null>;
+  /** What stands under the text at its whole height, in a block with no list to fold, such as a hex's. */
+  rest?: RefObject<HTMLElement | null> | undefined;
 }
 
 /**
@@ -163,7 +165,13 @@ function fitColumn(parts: ColumnParts, open: boolean, was: ColumnFit): ColumnFit
   /** The height of everything in the room's block but its things, with a text of this height. */
   const around = (text: number, tight: boolean) => {
     room.toggleAttribute('data-tight', tight);
-    const head = room.offsetHeight - content.offsetHeight + px(style.paddingTop) + px(style.paddingBottom);
+    const rest = parts.rest?.current ?? null;
+    const head =
+      room.offsetHeight -
+      content.offsetHeight +
+      px(style.paddingTop) +
+      px(style.paddingBottom) +
+      (rest === null ? 0 : rest.offsetHeight + px(style.rowGap));
     if (prose === null) return head;
     return (
       head + (parts.paper.current?.offsetHeight ?? 0) - (holder?.offsetHeight ?? 0) + text + px(style.rowGap)
@@ -201,13 +209,13 @@ function fitColumn(parts: ColumnParts, open: boolean, was: ColumnFit): ColumnFit
 export function useColumnFit(parts: ColumnParts, open: boolean): ColumnFit {
   const [fit, setFit] = useState<ColumnFit>({ folds: false, rows: ALL_ROWS, besideOpen: false });
   const shown = useRef(fit);
-  const { block, body, paper, list } = parts;
+  const { block, body, paper, list, rest } = parts;
   const measure = useCallback(() => {
-    const next = fitColumn({ block, body, paper, list }, open, shown.current);
+    const next = fitColumn({ block, body, paper, list, rest }, open, shown.current);
     if (next === shown.current) return;
     shown.current = next;
     setFit(next);
-  }, [block, body, paper, list, open]);
+  }, [block, body, paper, list, rest, open]);
   useLayoutEffect(measure);
   // A part of the column changes size by itself, such as the message field as it grows.
   useEffect(() => {

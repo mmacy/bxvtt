@@ -334,7 +334,7 @@ The **Battle** sheet shows the same choices as the **Battle** tab. You can use t
 
 ![A battle on a grid at 390 pixels wide: the order strip shows Round 1 and the turn order with Flarg highlighted, the board fills the screen with the squares Flarg can move to, and the Battle sheet at its short height shows Flarg with Eyes averted and the move hint](../images/grid-phone.webp)
 
-The **Journal** and **Referee** tabs, and the **Story** tab on a phone, open from **Open table panels** in the top bar.
+The **Journal** and **Referee** tabs, and the **Story** tab on a phone, open from **Open panels** in the top bar.
 
 Touch has no hover, so the board takes two taps. Tap a square or a monster once to see the path and the tip, which appears in a card above the sheet. Tap the same square again to move or attack. Press and hold for every choice there, drag to pan, and pinch to zoom. In a narrow action bar, the buttons show icons only, with their names as tooltips, and **More actions** holds the rest. **End the party's turn** is the last button to lose its words.
 

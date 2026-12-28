@@ -197,7 +197,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Enter the dungeon',
     'Enter',
     'enter a dungeon',
-    "Travel from town to a dungeon's entrance and start exploring.",
+    'Enter a dungeon from town or through an entrance on this hex.',
   ),
   travel_to_town: play(
     'Return to town',

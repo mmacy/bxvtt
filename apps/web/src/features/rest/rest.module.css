@@ -58,8 +58,8 @@
 
 .row {
   display: grid;
-  grid-template-columns: var(--space-12) minmax(0, 1fr);
-  gap: var(--space-3);
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1-5);
 }
 
 .row dt {

@@ -3,8 +3,8 @@
  * dropped goods, doors, known traps, and features, after the calm groups that the party left there. The room in the page
  * column and the scene panel on a phone list the same rows.
  */
-import type { TransitionView } from '@bxvtt/shared/bxapi';
-import { directionLabel, doorStateLabel } from '@bxvtt/shared/text';
+import type { PileView, TransitionView } from '@bxvtt/shared/bxapi';
+import { capitalizeFirst, directionLabel, doorStateLabel } from '@bxvtt/shared/text';
 import { useId, type ReactNode, type Ref } from 'react';
 import {
   cachesNotEmptied,
@@ -45,13 +45,16 @@ import {
   takeLabel,
   transitionAction,
   transitionDescription,
+  wayOutHere,
   type ActionContext,
+  type WayOutAct,
 } from './actions';
 import { CalmGroups } from './CalmGroups';
 import type { RowFit } from './columnFit';
 import { useSummaryPicksUp, useActionContext, useSessionDoors } from './hooks';
 import { doorLoreKey } from './levels';
 import { useFocusFallsToMap } from './mapFocus';
+import { wayOutName } from './route';
 import { ThingUses } from './ThingUses';
 import { useMoveParty } from './useMoveParty';
 import styles from './explore.module.css';
@@ -151,19 +154,19 @@ function Actions({ entries, label }: { entries: MenuEntry[]; label: string }) {
 }
 
 /** Whether `take_treasure` is legal now, and whether the viewer may send it. */
-interface TakeState {
+export interface TakeState {
   legal: boolean;
   permission: Permission;
 }
 
 /**
- * The dropped goods on the party's cell: what lies there, from the pile's coins and contents, and the Pick up
+ * The dropped goods on the party's cell or hex: what lies there, from the pile's coins and contents, and the Pick up
  * button. Its visible label is short, and its accessible name says what it picks up.
  */
-function PileRow({ here, take, ctx }: { here: Here; take: TakeState; ctx: ActionContext }) {
+export function PileRow({ pile, take, run }: { pile: PileView; take: TakeState; run: ActionContext['run'] }) {
   const contentsId = useId();
   const text = usePlayerTextContext();
-  const contents = here.pile === null ? '' : pileContentsLine(here.pile, text);
+  const contents = pileContentsLine(pile, text);
   const action = take.legal ? (
     <Button
       size="sm"
@@ -173,7 +176,7 @@ function PileRow({ here, take, ctx }: { here: Here; take: TakeState; ctx: Action
       aria-describedby={contents === '' ? undefined : contentsId}
       disabled={!take.permission.allowed}
       disabledReason={take.permission.reason}
-      onClick={() => ctx.run({ command_type: 'take_treasure', feature_id: 'pile' })}
+      onClick={() => run({ command_type: 'take_treasure', feature_id: 'pile' })}
     >
       Pick up
     </Button>
@@ -330,8 +333,8 @@ export interface Things {
   here: Here;
   ctx: ActionContext;
   stairs: ReturnType<typeof stairsHere>;
-  /** Whether the party can go back to town from here now. */
-  townExit: boolean;
+  /** How the party can leave the dungeon from here now, or `null`. */
+  exit: WayOutAct | null;
   passages: Array<TransitionView & { side: 'north' | 'east' | 'south' | 'west' }>;
   doors: ReturnType<typeof doorsHere>;
   openTraps: ReturnType<typeof openTrapsHere>;
@@ -354,8 +357,8 @@ export function useThings(): Things | null {
   if (ctx === null || here === null) return null;
   const { view } = ctx;
   const stairs = stairsHere(here);
-  // The way back to town shows while the player view says the party can take it, as the action bar's button does.
-  const townExit = view.can_travel_to_town;
+  // The way out shows while the player view says the party stands on it, as the action bar's key does.
+  const exit = wayOutHere(ctx);
   const passages = here.transitions.filter(
     (transition): transition is Things['passages'][number] =>
       transition.kind === 'passage' &&
@@ -372,7 +375,7 @@ export function useThings(): Things | null {
   const others =
     calmGroups(here.area).length +
     stairs.length +
-    (townExit ? 1 : 0) +
+    (exit === null ? 0 : 1) +
     passages.length +
     doors.length +
     here.features.length;
@@ -380,7 +383,7 @@ export function useThings(): Things | null {
     here,
     ctx,
     stairs,
-    townExit,
+    exit,
     passages,
     doors,
     openTraps,
@@ -400,7 +403,7 @@ export function useThings(): Things | null {
  *   don't stop them and bxapi's view has the answer for each.
  */
 function ThingsList({ things, blocked = null }: { things: Things; blocked?: string | null }) {
-  const { here, ctx, stairs, townExit, passages, doors, openTraps, openCaches, pile } = things;
+  const { here, ctx, stairs, exit, passages, doors, openTraps, openCaches, pile } = things;
   const { caches } = here;
   const usesBlocked = ctx.view.mode === 'encounter' ? null : blocked;
   const moveParty = useMoveParty();
@@ -417,6 +420,7 @@ function ThingsList({ things, blocked = null }: { things: Things; blocked?: stri
   const menus = openCaches.filter((cache) => cache.inReach && cacheMoreEntries(ctx, cache).length > 0).length;
   const key = levelKey(here.dungeonId, here.levelNumber);
   const [x, y] = here.position;
+  const exitReason = exit === null ? null : (exit.reason ?? blocked ?? ctx.permission(exit.command).reason);
   return (
     <ul className={styles.sceneList} aria-label="Things here" onFocus={onFocus}>
       {here.area && <CalmGroups area={here.area} ctx={ctx} />}
@@ -441,22 +445,22 @@ function ThingsList({ things, blocked = null }: { things: Things; blocked?: stri
           {transitionDescription(transition)}
         </Row>
       ))}
-      {townExit && (
+      {exit && (
         <Row
-          icon="town"
+          icon={exit.icon}
           action={
-            ctx.can('travel_to_town') ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => ctx.run({ command_type: 'travel_to_town' })}
-              >
-                Return to town
-              </Button>
-            ) : undefined
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={exitReason !== null}
+              disabledReason={exitReason}
+              onClick={() => ctx.run({ command_type: exit.command })}
+            >
+              {exit.label}
+            </Button>
           }
         >
-          The way back to town
+          {capitalizeFirst(wayOutName(ctx.view))}
         </Row>
       )}
       {passages.map((passage) => (
@@ -491,7 +495,7 @@ function ThingsList({ things, blocked = null }: { things: Things; blocked?: stri
           ctx={ctx}
         />
       ))}
-      {pile && <PileRow here={here} take={take} ctx={ctx} />}
+      {pile && <PileRow pile={pile} take={take} run={ctx.run} />}
       {doors.map((door) => {
         const name = directionLabel(door.direction).toLowerCase();
         const lore = doorLore[doorLoreKey(key, x, y, door.direction)];

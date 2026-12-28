@@ -137,7 +137,7 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
 
   await page.keyboard.press('Shift+R');
   const card = page.getByRole('region', { name: 'Rest' });
-  await card.getByRole('radio', { name: 'Days' }).click();
+  await card.getByRole('radio', { name: /^Full day/ }).click();
   await read(page, 'in town, the rest card', 'Ends');
   await card.getByRole('button', { name: 'Spells and gear' }).click();
   await read(page, 'in town, the spells and gear', 'Open sheet');

@@ -414,10 +414,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     }
     for (const page of everyone) await expect(battleBoard(page)).toHaveCount(0, { timeout: 30_000 });
     await shot(sam.page, 'captains-loft-won');
-    await ann.page
-      .getByRole('tablist', { name: 'Table panels' })
-      .getByRole('tab', { name: 'Journal' })
-      .click();
+    await ann.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Journal' }).click();
     await expect(ann.page.getByRole('tabpanel', { name: 'Journal' })).toContainText(/Mag Corrie/);
   });
 

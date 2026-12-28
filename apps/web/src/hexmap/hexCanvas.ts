@@ -27,12 +27,14 @@ import type { HexChart, HexLayer, HexMove } from './types';
 import {
   around,
   bringIn,
+  clearOf,
   centredOn,
   fitSheet,
   keepOnSheet,
   NOTHING_COVERED,
   openingView,
   zoomLimits,
+  type MapCover,
   type MapInset,
 } from './view';
 
@@ -63,6 +65,8 @@ export interface HexCanvasProps {
   glides: boolean;
   reducedMotion: boolean;
   inset: MapInset;
+  /** A card over the top right corner, or `null`. */
+  cover: MapCover | null;
   /** The margin around the whole sheet, in CSS pixels. */
   margin: number;
 }
@@ -169,6 +173,12 @@ export class HexCanvas {
       before.margin !== props.margin
     )
       this.refit();
+    const { cover } = props;
+    if (before.cover?.width !== cover?.width || before.cover?.height !== cover?.height) {
+      // The view goes back to the whole sheet with the card, unless the person moved it.
+      if (cover === null && !this.moved) this.refit();
+      this.clearParty();
+    }
     this.request();
   }
 
@@ -186,6 +196,16 @@ export class HexCanvas {
       };
     const view = bringIn(around(props.at, props.moves.length > 0), this.camera, this.viewport, props.inset);
     if (view !== null) this.look(view, still ? 0 : GLIDE_MS);
+    this.clearParty();
+  }
+
+  /** Moves the view when a card lies over the party. */
+  private clearParty(): void {
+    const props = this.props;
+    if (props === null || props.cover === null || this.viewport.width === 0) return;
+    const from = this.cameraTween?.to ?? this.camera;
+    const view = clearOf(around(props.at, false), from, this.viewport, props.cover);
+    if (view !== null) this.look(view, ZOOM_MS);
   }
 
   /** Where the marker is on its way, or `null` when it stands. */
@@ -216,6 +236,7 @@ export class HexCanvas {
       return;
     }
     this.look(openingView(props.chart, props.at, this.viewport, props.margin, props.inset), 0);
+    this.clearParty();
   }
 
   /** Moves the view, over a time or at once. */

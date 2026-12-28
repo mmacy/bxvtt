@@ -19,6 +19,12 @@ export interface MapInset {
   left: number;
 }
 
+/** The size of a card in the top right corner of the map, with the space around it, in CSS pixels. */
+export interface MapCover {
+  width: number;
+  height: number;
+}
+
 export const NOTHING_COVERED: MapInset = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** The sheet: its hexes, and the border around them. */
@@ -131,6 +137,22 @@ export function bringIn(
   const dy = shift(screenY(area.minY), screenY(area.maxY), top, height);
   if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return null;
   return { ...camera, x: camera.x + dx / camera.zoom, y: camera.y + dy / camera.zoom };
+}
+
+/**
+ * The camera moved the least that takes a rectangle of the world out from under a card in the top right corner, or `null`
+ * when the card doesn't cover it. It moves to the left of the card where there's room, or else below it.
+ */
+export function clearOf(area: Bounds, camera: Camera, viewport: Viewport, cover: MapCover): Camera | null {
+  const screenX = (x: number) => (x - camera.x) * camera.zoom + viewport.width / 2;
+  const screenY = (y: number) => (y - camera.y) * camera.zoom + viewport.height / 2;
+  const across = screenX(area.maxX) - (viewport.width - cover.width);
+  const down = cover.height - screenY(area.minY);
+  if (across <= 0 || down <= 0) return null;
+  const goesLeft = screenX(area.minX) - across >= 0;
+  const goesDown = screenY(area.maxY) + down <= viewport.height;
+  if (goesLeft && (across <= down || !goesDown)) return { ...camera, x: camera.x + across / camera.zoom };
+  return goesDown ? { ...camera, y: camera.y - down / camera.zoom } : null;
 }
 
 export { clampZoom };

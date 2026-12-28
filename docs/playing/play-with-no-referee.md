@@ -59,7 +59,7 @@ When you play alone, the screen has no message box, no tools beside the map, and
 
 ### On a phone
 
-On a phone, the map fills the screen, and the room is a panel over it. **Collapse** folds the panel. The story, the party, and the journal are tabs behind **Open table panels** at the top right. See [Use the map on a narrow screen](dungeon-exploration.md#use-the-map-on-a-narrow-screen).
+On a phone, the map fills the screen, and the room is a panel over it. **Collapse** folds the panel. The story, the party, and the journal are tabs behind **Open panels** at the top right. See [Use the map on a narrow screen](dungeon-exploration.md#use-the-map-on-a-narrow-screen).
 
 ![A game on a phone: the folded panel of the Gatehouse stair over the map, and the party's actions as icons at the bottom](../images/phone.webp)
 

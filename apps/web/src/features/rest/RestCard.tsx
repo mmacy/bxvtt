@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { matchesShortcut, useCanSend, useCommandSchema, useGame, useShortcut, useShownMode } from '@/app';
 import { mapCanvas, useExploreSend } from '@/features/explore';
 import { Banner, Button, cx, NumberInput, Panel, RadioGroup } from '@/ui';
-import { previewRest, restKinds, restLengthLabel, type RestKind } from './restPreview';
+import { previewRest, restKinds, restLabel, type RestKind } from './restPreview';
 import { useRestUi } from './restUi';
 import { SpellsAndGear } from './SpellsAndGear';
 import { restCommand, useRest, useTellOutcome } from './useRest';
@@ -110,11 +110,14 @@ function useMostDays(): number {
   return typeof days?.maximum === 'number' ? days.maximum : 1;
 }
 
-/** A label with its value. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
+/** A label with its value. A time or a count follows a dot. */
+function Row({ label, dot = false, children }: { label: string; dot?: boolean; children: ReactNode }) {
   return (
     <div className={styles.row}>
-      <dt>{label}</dt>
+      <dt>
+        {label}
+        {dot && <span aria-hidden="true"> ·</span>}
+      </dt>
       <dd>{children}</dd>
     </div>
   );
@@ -182,7 +185,7 @@ function RestChoice() {
             }}
             options={kinds.map((value) => ({
               value,
-              label: restLengthLabel(view?.rests ?? [], value),
+              label: restLabel(view?.rests ?? [], value),
             }))}
           />
           {kind === 'day' && (
@@ -210,11 +213,21 @@ function RestChoice() {
         </div>
         <div id={`${baseId}-facts`} className={styles.facts} aria-live="polite">
           <dl className={styles.rows}>
-            <Row label="Ends">
+            <Row dot label="Ends">
               {formatClockReading(preview.endsClockRounds, { startHour: game?.start_hour ?? null })}
             </Row>
             {preview.heals !== null && <Row label="Heals">{preview.heals}</Row>}
             {preview.lifts !== null && <Row label="Lifts">{preview.lifts}</Row>}
+            {preview.meals > 0 && (
+              <Row dot label="Meals">
+                {preview.meals}
+              </Row>
+            )}
+            {preview.marchingDays !== null && (
+              <Row dot label="Marching days since rest">
+                {preview.marchingDays}
+              </Row>
+            )}
           </dl>
           {preview.notes.map((note) => (
             <p key={note} className={styles.note}>

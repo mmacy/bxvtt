@@ -316,6 +316,40 @@ describe('Compendium rules', () => {
     expect(option).toHaveAttribute('aria-selected', 'true');
   });
 
+  const WILDERNESS = {
+    hex_parts: 518400,
+    terrains: {
+      hills: { cost: 90, lost_in_six: 2, encounter_in_six: 2, column: 'Hills', dense_woodland: false },
+      water: { cost: 0, lost_in_six: 0, encounter_in_six: 0, column: null, dense_woodland: false },
+    },
+  };
+
+  it("has a page for each terrain with the game's figures", async () => {
+    const api = createFakeApi();
+    stubRules(api, { wilderness: () => WILDERNESS });
+    setup({ entry: { kind: 'rules', id: 'hills' }, api });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Hills' });
+    const page = heading.closest<HTMLElement>('[data-entry-page]');
+    expect(page).toHaveTextContent('Base rate for a four-hour crossing off road90 feet');
+    expect(page).toHaveTextContent('Losing direction2 in 6');
+    expect(page).toHaveTextContent('Wandering monsters2 in 6');
+  });
+
+  it('lists the wilderness pages under their own heading', async () => {
+    const api = createFakeApi();
+    stubRules(api, { wilderness: () => WILDERNESS });
+    const { user } = setup({ api });
+    await user.click(screen.getByRole('tab', { name: 'Rules' }));
+    const group = await screen.findByRole('region', { name: 'Wilderness' });
+    const names = within(group)
+      .getAllByRole('button')
+      .map((link) => link.textContent);
+    expect(names).toEqual(["Day's march", 'Forced march', 'Rest owed', 'Hills', 'Water']);
+    await user.click(within(group).getByRole('button', { name: 'Water' }));
+    expect(await screen.findByText("The party can't cross water on foot.")).toBeInTheDocument();
+    expect(screen.queryByText(/in 6/)).toBeNull();
+  });
+
   it('shows the section with its page when the deep link names no page', async () => {
     setup({ entry: { kind: 'rules', id: 'no-such-page' } });
     expect(await screen.findByRole('button', { name: 'Battles on a grid' })).toBeInTheDocument();

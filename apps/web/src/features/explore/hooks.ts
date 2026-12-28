@@ -192,11 +192,6 @@ export function useLevelNames(): LevelNames {
   }, [lens, document, view, listed]);
 }
 
-/** Whether the party can go back to town from where it stands, as the player view states it. */
-export function useCanTravelToTown(): boolean {
-  return useTableStore((s) => s.game?.view.can_travel_to_town ?? false);
-}
-
 /**
  * Whether the summary of a fight is open and holds **Pick up**, in a game with no referee, so the room and the action bar
  * leave it out until the summary closes.

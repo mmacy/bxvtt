@@ -23,7 +23,7 @@ import {
   weaponQualityLabel,
 } from '@bxvtt/shared/text';
 import { SECTIONS, TABLE_ANCHORS, tableSetInfo, type Route, type SectionId } from './model';
-import { RULE_PAGES, rulePageText } from './rulesText';
+import { rulePages, rulePageText, type RulePage } from './rulesText';
 import {
   formatArmourClass,
   formatCost,
@@ -66,6 +66,8 @@ export interface Catalogs {
   magicItems?: readonly MagicItemSummary[] | null;
   languages?: readonly Language[] | null;
   commands?: readonly CommandSummary[] | null;
+  /** The pages of the Rules section, or nothing for those that need no catalog. */
+  rulePages?: readonly RulePage[];
   /** The full entries, once they have loaded, so search can read their text and facets. */
   fullClasses?: readonly FullCatalogEntries['classes'][] | null;
   fullSpells?: readonly FullCatalogEntries['spells'][] | null;
@@ -258,7 +260,7 @@ export function buildSearchItems(catalogs: Catalogs): SearchItem[] {
       }),
     );
   }
-  for (const page of RULE_PAGES) {
+  for (const page of catalogs.rulePages ?? rulePages(null)) {
     items.push(
       item({
         kind: 'rules',
@@ -266,7 +268,7 @@ export function buildSearchItems(catalogs: Catalogs): SearchItem[] {
         name: page.title,
         subtitle: 'Rules',
         route: { page: 'entry', kind: 'rules', id: page.id },
-        tags: 'rules battle tactical combat map squares',
+        tags: page.tags,
         body: rulePageText(page),
       }),
     );

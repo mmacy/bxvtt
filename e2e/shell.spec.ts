@@ -177,7 +177,7 @@ test.describe('play screen shell', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(bar.getByText(/^Food left: /)).toBeHidden();
     await page
-      .getByRole('button', { name: /table panels/i })
+      .getByRole('button', { name: /(open|show|collapse) panels/i })
       .first()
       .click();
     await page.getByRole('tab', { name: 'Party' }).click();

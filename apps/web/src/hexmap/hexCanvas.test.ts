@@ -35,6 +35,7 @@ const props = (travel: (typeof TRAVEL)['owed'], more: Partial<HexCanvasProps> = 
   glides: false,
   reducedMotion: false,
   inset: NOTHING_COVERED,
+  cover: null,
   margin: 32,
   ...more,
 });

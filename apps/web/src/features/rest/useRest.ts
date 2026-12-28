@@ -4,7 +4,7 @@ import { useNoReferee, usePlayerView, useSendCommand, useTextContext } from '@/a
 import { contextAfter, outcomeText, useMapFeedback } from '@/features/explore';
 import { useStoryShown } from '@/features/feed';
 import { toast } from '@/ui';
-import { restLengthLabel, type RestKind } from './restPreview';
+import { restTime, type RestKind } from './restPreview';
 
 /** What came of a rest or a preparation. `message` is the reason it failed, or `null` when a notice already says it. */
 export type StepResult = { ok: true } | { ok: false; message: string | null };
@@ -12,10 +12,14 @@ export type StepResult = { ok: true } | { ok: false; message: string | null };
 /** What came of a rest. `outcome` is what the rest did, for a screen that doesn't show the story. */
 type RestResult = { ok: true; outcome: string | null } | { ok: false; message: string | null };
 
-/** What a button that rests the party for a night says, with the length that the rest card shows: "Rest 8 hours". */
+/**
+ * What a button that rests the party for a night says, with the length that the rest card shows: "Rest 8 hours", or "Rest
+ * overnight" when the view has none.
+ */
 export function useNightRestLabel(): string {
   const view = usePlayerView();
-  return `Rest ${restLengthLabel(view?.rests ?? [], 'night').toLowerCase()}`;
+  const rests = view?.rests ?? [];
+  return rests.some(({ kind }) => kind === 'night') ? `Rest ${restTime(rests, 'night')}` : 'Rest overnight';
 }
 
 /** The command for a rest. A rest of one day leaves out `days`, as bxapi writes it. */
