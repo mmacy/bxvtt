@@ -98,6 +98,8 @@ import {
   refusalTexts,
   stealthLists,
   currentProjection,
+  DISTANCE_REFUSALS,
+  rangeFacts,
   type ItemKind,
   type MemberGear,
 } from './model';
@@ -377,8 +379,11 @@ export function BattleBoard() {
   // No order for the range track is open once the fight is on the grid.
   const onGrid = viewEncounter?.tactical != null;
   useEffect(() => {
-    if (onGrid) setComposing(null);
-  }, [onGrid, setComposing]);
+    if (onGrid) {
+      setComposing(null);
+      setRefereeOpen(false);
+    }
+  }, [onGrid, setComposing, setRefereeOpen]);
 
   useRecordSnapshots(battleOnly);
 
@@ -753,6 +758,7 @@ export function BattleBoard() {
         </p>
       ) : (
         <RangeTrack
+          wilderness={view?.location.kind === 'wilderness'}
           track={track}
           colors={people.colors}
           focus={playback.beat?.focus}
@@ -812,7 +818,9 @@ export function BattleBoard() {
                   short={short && !people.isOwn(member.id)}
                   oneLine={!phone && rows.length > TWO_LINE_ROWS}
                   encounter={encounter}
-                  declarations={declarations}
+                  declarations={onGrid ? null : declarations}
+                  outdoors={view?.location.kind === 'wilderness'}
+                  planned={projection?.advance_feet[member.id]}
                   people={people}
                   ctx={ctx}
                   refusals={refusals.byMember[member.id] ?? []}
@@ -964,6 +972,8 @@ interface MemberRowProps {
   } | null;
   encounter: EncounterView;
   declarations: DeclarationsState | null;
+  outdoors: boolean;
+  planned?: number;
   people: CombatPeople;
   ctx: TextContext;
   refusals: string[];
@@ -999,6 +1009,8 @@ function MemberRow({
   declarations,
   people,
   ctx,
+  outdoors,
+  planned,
   refusals: given,
   quick: offered,
   quickPending,
@@ -1058,6 +1070,18 @@ function MemberRow({
   const quick = (mine || deserting) && canAct && !declaration && !playing ? offered : null;
   const [error, setError] = useState<string | null>(null);
   const reasonId = useId();
+  const tooFar =
+    outdoors &&
+    declaration &&
+    !playedRound &&
+    declarations?.refusals.some((r) => r.member_id === member.id && DISTANCE_REFUSALS.has(r.code));
+  const gap = encounter.groups.find((g) => g.id === declaration?.target_group_id)?.member_distance_feet[
+    member.id
+  ];
+  const facts =
+    outdoors && declaration && !playedRound
+      ? rangeFacts(gap, encounter.advance_feet[member.id], planned)
+      : [];
   const showReason = refusals.length > 0 && !composing;
   // Opening the composer turns a short row into a full one.
   const compact = short && !composing;
@@ -1082,35 +1106,28 @@ function MemberRow({
   };
 
   let status: React.ReactNode;
-  if (ended) {
-    // The battle is over, but this viewer is still watching its last round. The row says only who falls, from the
-    // beat where they fall, so nothing gives the result away.
-    status = shown?.down ? (
-      <span className={styles.statusMuted}>
-        {shown.conditions.includes('dead') ? conditionLabel('dead') : 'Unconscious'}
-      </span>
-    ) : null;
+  if ((ended || playedRound) && shown?.down) {
+    const condition = ['dead', 'petrified', 'unconscious'].find((key) => shown.conditions.includes(key));
+    status = <span className={styles.statusMuted}>{condition ? conditionLabel(condition) : 'Fallen'}</span>;
+  } else if (ended) {
+    status = null;
   } else if (playedRound) {
-    // The round on screen: what the member declared for it, or, once they fall, that they're down.
-    status = shown?.down ? (
-      <span className={styles.statusMuted}>
-        {shown.conditions.includes('dead') ? conditionLabel('dead') : 'Unconscious'}
-      </span>
-    ) : played && !lensOff ? (
-      <span className={styles.statusDeclared}>
-        <Icon name="check" size={14} />
-        <span>
-          <span className={playedStoodIn === null ? 'visually-hidden' : styles.declaredLabel}>
-            {playedStoodIn === null ? 'Declared' : `Declared by ${playedStoodIn.name}`}:{' '}
+    status =
+      played && !lensOff ? (
+        <span className={styles.statusDeclared}>
+          <Icon name="check" size={14} />
+          <span>
+            <span className={playedStoodIn === null ? 'visually-hidden' : styles.declaredLabel}>
+              {playedStoodIn === null ? 'Declared' : `Declared by ${playedStoodIn.name}`}:{' '}
+            </span>
+            {describeDeclaration(played, sceneCtx, gear, null, {
+              ...scene,
+              fallen: playedScene?.fallen ?? scene.fallen,
+              encounter: playedScene?.encounter ?? encounter,
+            })}
           </span>
-          {describeDeclaration(played, sceneCtx, gear, null, {
-            ...scene,
-            fallen: playedScene?.fallen ?? scene.fallen,
-            encounter: playedScene?.encounter ?? encounter,
-          })}
         </span>
-      </span>
-    ) : null;
+      ) : null;
   } else if (!declarer) {
     // A member who falls this round shows as standing until the beat where they fall.
     status =
@@ -1123,9 +1140,9 @@ function MemberRow({
     // The words carry the state, and the reason follows in the line below, in reading order.
     status = (
       <span className={styles.statusRefused}>
-        <Icon name="warning" size={14} />
+        {!tooFar && <Icon name="warning" size={14} />}
         <span>
-          <span className={styles.declaredLabel}>Won't work: </span>
+          {tooFar && <Badge tone="warning">Too far</Badge>}
           {describeDeclaration(declaration, ctx, gear, attackKind, scene)}
         </span>
       </span>
@@ -1265,12 +1282,17 @@ function MemberRow({
               Players don't see this
             </span>
           )}
+          {facts.map((fact) => (
+            <span key={fact} className={styles.statusMuted}>
+              {fact}
+            </span>
+          ))}
           {/* A polite live region that stays mounted with its text, so a new refusal is announced once. While the
               composer shows the refusal, the line is only hidden visually, so closing the composer announces
               nothing again. */}
           <span
             id={reasonId}
-            className={cx(styles.refusalLine, composing && 'visually-hidden')}
+            className={cx(styles.refusalLine, (composing || tooFar) && 'visually-hidden')}
             aria-live="polite"
             aria-atomic="true"
           >
@@ -1354,7 +1376,7 @@ function MemberRow({
               : null
           }
           suggestionPending={quickPending}
-          refusals={refusals}
+          refusals={tooFar ? NO_REFUSALS : refusals}
           onDeclared={onDeclared}
           onClose={() => onCompose(false)}
         />

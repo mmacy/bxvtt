@@ -21,6 +21,7 @@ import {
   useTacticalView,
 } from './hooks';
 import { hasSomethingToDeclare, listedStatus, STATUS_LABELS } from './model';
+import { useStatusLabels } from './MemberLine';
 import { useRefusalAlert } from './refusalAlert';
 import { useSheetLine } from './statusSentence';
 import { useTacticalUi } from './state';
@@ -43,6 +44,7 @@ function PeekRefusal({ id, text }: { id: number; text: string }) {
 
 /** The selected member's name and status, and the one line. */
 function Peek() {
+  const labels = useStatusLabels();
   const view = useTacticalView();
   const fighters = useShownFighters();
   const selected = useTacticalUi((s) => s.selected);
@@ -73,9 +75,7 @@ function Peek() {
           ) : condition ? (
             <Badge>{conditionLabel(condition)}</Badge>
           ) : (
-            status && (
-              <Badge tone={status === 'disrupted' ? 'danger' : 'neutral'}>{STATUS_LABELS[status]}</Badge>
-            )
+            status && <Badge tone={status === 'disrupted' ? 'danger' : 'neutral'}>{labels[status]}</Badge>
           )}
         </p>
       )}

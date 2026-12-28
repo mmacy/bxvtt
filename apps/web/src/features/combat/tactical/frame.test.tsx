@@ -221,8 +221,12 @@ describe('the monsters account', () => {
 });
 
 describe('members and spectators', () => {
-  it('shows a waiting member and a member who left, each with its one badge', () => {
+  it.each([
+    ['dungeon', 'Waiting to enter', 'Left the battle'],
+    ['wilderness', 'Awaiting entry', 'Left battle'],
+  ])('shows a waiting member and a member who left in the %s', (place, waiting, left) => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
+    if (place === 'wilderness' && snapshot.game) snapshot.game.view.location = { kind: 'wilderness' };
     const view = viewOf(snapshot);
     view.waiting = ['character-0003'];
     view.left = ['character-0004'];
@@ -231,8 +235,8 @@ describe('members and spectators', () => {
     useTacticalUi.setState({ selected: 'character-0001' });
     renderWithTable(<BattleTab />, { snapshot: individually(snapshot) });
     const party = screen.getByRole('region', { name: 'Party' });
-    expect(within(party).getByText('Waiting to enter')).toBeInTheDocument();
-    expect(within(party).getByText('Left the battle')).toBeInTheDocument();
+    expect(within(party).getByText(waiting)).toBeInTheDocument();
+    expect(within(party).getByText(left)).toBeInTheDocument();
     expect(within(party).getAllByText('Acting')).toHaveLength(1);
   });
 

@@ -6,7 +6,7 @@
  */
 import type { GameEntry } from '@bxvtt/shared/protocol';
 import { useEffect, useRef } from 'react';
-import { useFeed, useGame, useRefereeLens, useTextContext } from '@/app';
+import { moveToGrid, useFeed, useGame, useRefereeLens, useTextContext } from '@/app';
 import { type AccountPart, monsterActed, monstersAccount } from './account';
 import { useFrame } from './frame';
 import { viewerEvents } from './playbackOpening';
@@ -63,7 +63,10 @@ export function useMonstersAccount(playing: boolean, opening: GameEntry | null =
     if (newest <= lastSeq.current) return;
     const arrived = feed.filter(
       (entry): entry is GameEntry =>
-        entry.kind === 'game' && entry.seq > lastSeq.current && entry.session_id === sessionId,
+        entry.kind === 'game' &&
+        entry.seq > lastSeq.current &&
+        entry.session_id === sessionId &&
+        moveToGrid(entry) === null,
     );
     lastSeq.current = newest;
     for (const entry of arrived) {

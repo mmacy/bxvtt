@@ -389,6 +389,7 @@ export function TacticalActions() {
     run: () => void delay(),
   });
   useBattleShortcut({
+    duringPlayback: true,
     id: 'tactical.skip',
     keys: 'escape',
     label: 'Cancel, or skip ahead',

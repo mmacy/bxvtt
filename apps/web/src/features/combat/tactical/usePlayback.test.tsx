@@ -785,10 +785,15 @@ describe('tactical playback', () => {
     const square = (id: string) =>
       seen.current?.playback.scene?.view.combatants.find((combatant) => combatant.id === id)?.square;
 
-    function mountWith(entries: FeedEntry[], board: Board) {
+    function mountWith(entries: FeedEntry[], board: Board, fromRange = false) {
       const screen = renderWithTable(<Harness board={board} />, {
         snapshot: declare,
-        data: { feed: entries },
+        data: {
+          feed: entries,
+          modeLeft: fromRange
+            ? { mode: 'battle', session_id: game.session_id, revision: game.revision - 1 }
+            : null,
+        },
       });
       const send = (entry: FeedEntry) =>
         act(() => screen.store.getState().receive({ type: 'feed', entry } as never));
@@ -796,6 +801,49 @@ describe('tactical playback', () => {
     }
 
     beforeEach(() => sessionStorage.clear());
+
+    it('plays only the monster turn after the field opens, from placement and the last reported hit points', async () => {
+      const { board, calls, current, finish } = gatedBoard();
+      const entry = openingEntry(game, seq);
+      entry.mode_change = { from: 'battle', to: 'tactical' };
+      entry.events = [
+        ...entry.events.filter((e) => e.event_type === 'attack_rolled'),
+        {
+          event_type: 'hit_points_reported',
+          target_id: 'character-0001',
+          current_hp: 4,
+          max_hp: 8,
+          visibility: 'player',
+        },
+        {
+          event_type: 'battlefield_set',
+          code: 'tactical.field.open',
+          visibility: 'player',
+          width: 37,
+          height: 25,
+        },
+        ...entry.events.slice(2),
+      ] as typeof entry.events;
+      const { store } = mountWith([...feed, entry], board, true);
+      const told = () => {
+        const shown = storyFeed(store.getState().feed, useStoryHold.getState().hold).entries.at(-1);
+        return shown?.kind === 'game' && shown.seq === seq ? shown.events : [];
+      };
+      expect(square('monster-0001')).toEqual([16, 12]);
+      expect(seen.current?.playback.scene?.party.find((m) => m.id === 'character-0001')?.current_hp).toBe(4);
+      await waitFor(() => expect(current()).toBe('walk'));
+      expect(calls).toEqual(['walk monster-0001']);
+      const walk = entry.events.findIndex((e) => e.event_type === 'combatant_moved');
+      expect(told()).toEqual(entry.events.slice(0, walk));
+      finish();
+      await waitFor(() => expect(current()).toBe('strike'));
+      expect(told()).toEqual(entry.events.slice(0, walk + 1));
+      finish();
+      await waitFor(() => expect(current()).toBe('flinch'));
+      finish();
+      await waitFor(() => expect(seen.current?.playback.playing).toBe(false));
+      expect(told()).toEqual(entry.events);
+    });
 
     it('plays the free round once, from where the monsters stood, and then shows the scene after it', async () => {
       const { board, calls, finish, current } = gatedBoard();

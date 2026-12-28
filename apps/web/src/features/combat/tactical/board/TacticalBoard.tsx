@@ -18,6 +18,8 @@ const NO_BODIES: readonly BoardBody[] = [];
 const NO_EFFECTS: readonly BoardEffect[] = [];
 const NO_HIGHLIGHTS: BoardHighlights = {};
 
+const FIELD_LABEL =
+  'Battlefield. The arrow keys move the cursor. Enter can move or attack at the cursor. Shift+F10 shows the choices there. Shift with an arrow key pans.';
 const DEFAULT_LABEL =
   'Battle board. The arrow keys move the cursor. Enter moves or attacks at the cursor. Shift+F10 shows every choice there. Shift with an arrow key pans.';
 
@@ -199,8 +201,8 @@ export function TacticalBoard(props: TacticalBoardProps) {
         className={styles.canvas}
         tabIndex={0}
         role="application"
-        aria-roledescription="battle board"
-        aria-label={props.ariaLabel ?? DEFAULT_LABEL}
+        aria-roledescription={field.wilderness ? 'battlefield' : 'battle board'}
+        aria-label={props.ariaLabel ?? (field.wilderness ? FIELD_LABEL : DEFAULT_LABEL)}
       />
       <div aria-live="polite" className={styles.hidden} data-testid="board-announcement">
         {announcement}

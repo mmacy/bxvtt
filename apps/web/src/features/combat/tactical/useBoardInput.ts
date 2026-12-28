@@ -36,7 +36,7 @@ import {
   type Place,
 } from './choices';
 import { ENDS_THE_TURN } from './actions';
-import { useTacticalCommands } from './hooks';
+import { useShownGame, useTacticalCommands } from './hooks';
 import { usePickMember } from './openCard';
 import { exitEnds } from './tactics';
 import { moveHighlights, pathTo, sheetItemOrder } from './model';
@@ -164,8 +164,10 @@ export function useBoardInput({
 
   const ends = useMemo(() => exitEnds(scene.view, turn ?? undefined), [scene.view, turn]);
 
+  const wilderness = useShownGame()?.view.location.kind === 'wilderness';
   const choices = useCallback(
-    (place: Place): Choice[] => (turn ? choicesAt(turn, place, bodies, partyIds, ends) : []),
+    (place: Place, fieldMenu = false): Choice[] =>
+      turn ? choicesAt(turn, place, bodies, partyIds, ends, fieldMenu) : [],
     [turn, bodies, partyIds, ends],
   );
 
@@ -432,7 +434,7 @@ export function useBoardInput({
 
   const menu = useMemo<SquareMenuState | null>(() => {
     if (!menuState || !turn) return null;
-    const found = choices(menuState.place);
+    const found = choices(menuState.place, wilderness);
     const listed = menuChoices(found, ctx, itemOrder);
     const entriesOf = (picked: typeof listed): MenuEntry[] =>
       picked.map(({ choice, label }) => ({ label, onSelect: () => run(choice) }));
@@ -468,7 +470,7 @@ export function useBoardInput({
         }, 30);
       },
     };
-  }, [menuState, turn, choices, ctx, run, name, openMenu, itemOrder]);
+  }, [menuState, wilderness, turn, choices, ctx, run, name, openMenu, itemOrder]);
 
   // The cursor's sentence (4.9) -------------------------------------------------------------------------------
 
