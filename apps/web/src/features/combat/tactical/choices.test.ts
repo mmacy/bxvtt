@@ -365,13 +365,25 @@ describe('the sentences that say what Enter does', () => {
       ],
       exits: ['0,0:west', '0,0:north'].map((exit) => ({ exit, square: [0, 0], cost: 2, movement_left: 4 })),
     });
-    const options = choicesAt(turn, at({ square: [0, 0] }), [], party);
+    const options = choicesAt(turn, at({ square: [0, 0] }), [], party, undefined, true);
+    expect(choicesAt(turn, at({ square: [0, 0] }), [], party).map((c) => c.kind)).toEqual(['move']);
     expect(clickChoice(options)?.kind).toBe('move');
     expect(menuChoices(options, ctx).map((row) => row.label)).toEqual([
       'Move here',
       'Leave by the west exit',
       'Leave by the north exit',
     ]);
+  });
+
+  it('leaves an occupied exit to the outdoor menu', () => {
+    const turn = preview({ exits: [{ exit: '0,3:west', square: [0, 3], cost: 2, movement_left: 4 }] });
+    const place = at({ square: [0, 3], cell: [0, 3], tokenId: 'character-0001' });
+    const direct = choicesAt(turn, place, [], party);
+    expect(clickChoice(direct)).toBeUndefined();
+    expect(enterChoice(direct)).toBeUndefined();
+    expect(menuChoices(direct, ctx)).toEqual([]);
+    const menu = choicesAt(turn, place, [], party, undefined, true);
+    expect(menuChoices(menu, ctx).map((row) => row.label)).toEqual(['Leave by the west exit']);
   });
 
   it('takes an exit, and strikes a body', () => {

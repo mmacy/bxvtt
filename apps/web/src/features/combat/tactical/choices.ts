@@ -76,6 +76,7 @@ export function choicesAt(
   bodies: readonly BodyAt[],
   partyIds: ReadonlySet<string>,
   ends?: ExitEnds,
+  fieldMenu = false,
 ): Choice[] {
   const choices: Choice[] = [];
   const token = place.tokenId;
@@ -99,7 +100,10 @@ export function choicesAt(
     if (move) choices.push({ kind: 'move', option: move });
     for (const option of blows) choices.push({ kind: 'body', option });
   }
-  const exits = preview.exits.filter((option) => same(option.square, place.square));
+  // An exit on the square itself belongs only in the outdoor menu. The board takes a direct
+  // exit only when the player points beyond the edge.
+  if (!fieldMenu && (token !== null || fallen.length || choices.length)) return choices;
+  const exits = fieldMenu ? preview.exits.filter((option) => same(option.square, place.square)) : [];
   if (!exits.length && !choices.length) {
     const beyond = exitAtPlace(preview, place);
     if (beyond) exits.push(beyond);

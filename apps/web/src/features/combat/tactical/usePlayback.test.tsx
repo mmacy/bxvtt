@@ -824,17 +824,25 @@ describe('tactical playback', () => {
         },
         ...entry.events.slice(2),
       ] as typeof entry.events;
-      mountWith([...feed, entry], board, true);
+      const { store } = mountWith([...feed, entry], board, true);
+      const told = () => {
+        const shown = storyFeed(store.getState().feed, useStoryHold.getState().hold).entries.at(-1);
+        return shown?.kind === 'game' && shown.seq === seq ? shown.events : [];
+      };
       expect(square('monster-0001')).toEqual([16, 12]);
       expect(seen.current?.playback.scene?.party.find((m) => m.id === 'character-0001')?.current_hp).toBe(4);
       await waitFor(() => expect(current()).toBe('walk'));
       expect(calls).toEqual(['walk monster-0001']);
+      const walk = entry.events.findIndex((e) => e.event_type === 'combatant_moved');
+      expect(told()).toEqual(entry.events.slice(0, walk));
       finish();
       await waitFor(() => expect(current()).toBe('strike'));
+      expect(told()).toEqual(entry.events.slice(0, walk + 1));
       finish();
       await waitFor(() => expect(current()).toBe('flinch'));
       finish();
       await waitFor(() => expect(seen.current?.playback.playing).toBe(false));
+      expect(told()).toEqual(entry.events);
     });
 
     it('plays the free round once, from where the monsters stood, and then shows the scene after it', async () => {

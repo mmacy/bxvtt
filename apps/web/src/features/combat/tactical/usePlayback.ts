@@ -144,6 +144,8 @@ export interface TacticalPlayback {
    * it is the last scene shown, so the board stays as the last round left it.
    */
   scene: Scene | null;
+  /** Distances that the approaching groups reached during playback. */
+  approaches: ReadonlyMap<string, number>;
   /** Whether events are playing on the board. */
   playing: boolean;
   /** The board's animation speed. */
@@ -209,14 +211,16 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
         if (grid) {
           const events = see(grid);
           const placed = events.findIndex((event) => event.event_type === 'combatant_placed');
-          return placed >= 0 && events.slice(placed + 1).some(monsterActed) ? { entry: grid, events } : null;
+          return placed >= 0 && events.slice(placed + 1).some(monsterActed)
+            ? { entry: grid, events, offset: move.events.length - grid.events.length }
+            : null;
         }
       }
     }
     const entry = openingToPlay(feed, sessionId, revision, see);
     return entry === null
       ? null
-      : { entry, events: viewerEvents(entry, lens, partyIds.all, partyIds.hidden) };
+      : { entry, events: viewerEvents(entry, lens, partyIds.all, partyIds.hidden), offset: 0 };
   });
   // The scene before the newest revision, which the board holds while the revision's entries play.
   const [track, setTrack] = useState({ revision, scene: latest });
@@ -226,18 +230,20 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
       : sceneBefore(latest, opening.events, opening.entry.hit_points_before),
   );
   const [playing, setPlaying] = useState(false);
+  const [approaches, setApproaches] = useState(new Map<string, number>());
   // How far the board has played, for the story, which has each line once the board has shown it. The entries that were
   // in the feed when the screen mounted are told, but for the opening.
   const [told, setTold] = useState<{ done: number; partial: { seq: number; events: number } | null }>(() => ({
     done: opening === null ? (feed.at(-1)?.seq ?? 0) : opening.entry.seq - 1,
-    partial: null,
+    partial: opening?.offset ? { seq: opening.entry.seq, events: opening.offset } : null,
   }));
-  // The range board plays the entry that moves a fight here. When that entry comes late, no board does.
+  // Only the opening can continue an entry that the range board began. A late move never plays.
   const plays = useCallback(
-    (entry: GameEntry) => entry.session_id === sessionId && moveToGrid(entry) === null,
-    [sessionId],
+    (entry: GameEntry) =>
+      entry.session_id === sessionId && (entry.seq === opening?.entry.seq || moveToGrid(entry) === null),
+    [sessionId, opening],
   );
-  useHoldStory(useMemo(() => ({ plays, ...told }), [plays, told]));
+  useHoldStory(useMemo(() => ({ plays, onGrid: true, ...told }), [plays, told]));
   // The scene the board showed last, which it keeps drawing once the battle has ended.
   const [lastScene, setLastScene] = useState<Scene | null>(null);
   // The newest revision that an entry has joined the queue for.
@@ -283,6 +289,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
 
   const release = useCallback(() => {
     setHold(null);
+    setApproaches((current) => (current.size ? new Map() : current));
     awaited.current = null;
     holdPanel();
   }, [holdPanel]);
@@ -372,7 +379,8 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
       const events = viewerEvents(entry, seeAll, ids.all, ids.hidden);
       const places = viewerPlaces(entry, seeAll, ids.all, ids.hidden);
       const onShown = (count: number) => {
-        const next = places[wholeBeats(events as AnyEvent[], count)] ?? entry.events.length;
+        const offset = opening?.entry === entry ? opening.offset : 0;
+        const next = offset + (places[wholeBeats(events as AnyEvent[], count)] ?? entry.events.length);
         setTold((now) =>
           now.partial?.seq === entry.seq && now.partial.events >= next
             ? now
@@ -380,6 +388,8 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
         );
       };
       const onEvent = (event: GameEvent) => {
+        if (event.event_type === 'group_approached')
+          setApproaches((current) => new Map(current).set(event.group_id, event.distance_feet));
         // The monsters keep acting through their hits and deaths, until a party member's turn begins.
         if (monsterActed(event)) setMonstersActing(true);
         else if (event.event_type === 'tactical_turn') setMonstersActing(false);
@@ -400,7 +410,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
         confusedTurns(events, entry.confused_turns),
       );
     },
-    [helpers, setMonstersActing, setProgress, announceTurn],
+    [helpers, opening, setMonstersActing, setProgress, announceTurn],
   );
 
   const pump = useCallback(async (): Promise<void> => {
@@ -536,5 +546,5 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
     [setStagePlaying, setUiPlayback, setMonstersActing],
   );
 
-  return { scene: shownNow ?? lastScene, playing, speed, skip, opening: opening?.entry ?? null };
+  return { scene: shownNow ?? lastScene, approaches, playing, speed, skip, opening: opening?.entry ?? null };
 }

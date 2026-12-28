@@ -94,12 +94,14 @@ function useHitDice(): (family: string | undefined) => number | undefined {
 /** The board and the controls around it, for the scene given. */
 function BoardView({
   scene,
+  approaches,
   interactive,
   settled,
   speed,
   boardRef,
 }: {
   scene: Scene;
+  approaches: ReadonlyMap<string, number>;
   /** Whether the person can use the board: no turn that nobody directs is on screen. */
   interactive: boolean;
   /** Whether the scene is the settled one with nothing playing, so the figures can change their marks. */
@@ -280,7 +282,14 @@ function BoardView({
             cursorStart={input.cursorStart}
           />
           {wilderness && (
-            <FieldFoes board={board} scene={scene} covered={covered} coveredBottom={coveredBottom} />
+            <FieldFoes
+              board={board}
+              scene={scene}
+              approaches={approaches}
+              settled={settled}
+              covered={covered}
+              coveredBottom={coveredBottom}
+            />
           )}
           {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
           <TurnControls key={turnKey}>
@@ -451,6 +460,7 @@ export function TacticalStage() {
     <>
       <BoardView
         scene={playback.scene}
+        approaches={playback.approaches}
         interactive={!undirected}
         settled={playback.scene === latest && !playing}
         speed={playback.speed}

@@ -361,6 +361,12 @@
 }
 
 /* Leave the centre clear for the selected figure, and the lower right for the camera controls. */
+.edge[data-side='west'],
+.edge[data-side='east'] {
+  overflow: auto;
+  pointer-events: auto;
+}
+
 .edge[data-side='west'] {
   bottom: var(--space-24);
 }

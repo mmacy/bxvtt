@@ -75,6 +75,29 @@ describe('the monsters account', () => {
     expect(useTacticalUi.getState().announcement?.text).toBe('Goblin 1 attacked and missed.');
   });
 
+  it('leaves a late move from range out of the account', () => {
+    const snapshot = fixtureSnapshot('tactical-round', 'player');
+    const { store } = renderWithTable(<Probe />, { snapshot });
+    const { game, feed } = store.getState();
+    if (!game) throw new Error('Missing game');
+    const entry = monstersEntry((feed.at(-1)?.seq ?? 0) + 1, game.session_id, game.revision);
+    entry.mode_change = { from: 'battle', to: 'tactical' };
+    entry.events = [
+      ...events,
+      {
+        event_type: 'battlefield_set',
+        code: 'tactical.field.open',
+        visibility: 'player',
+        width: 37,
+        height: 25,
+      } as GameEvent,
+    ];
+    act(() => setPlaying(true));
+    act(() => store.getState().receive({ type: 'feed', entry }));
+    act(() => setPlaying(false));
+    expect(useFrame.getState().account).toBeNull();
+  });
+
   it('is announced together with the turn that starts in the same moment', () => {
     const snapshot = fixtureSnapshot('tactical-round', 'player');
     const { store } = renderWithTable(<Probe />, { snapshot });

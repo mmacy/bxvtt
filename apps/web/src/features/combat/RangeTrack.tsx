@@ -550,13 +550,20 @@ function memberLabel(
   return parts.join(', ');
 }
 
-function groupLabel(group: TrackGroup, nearest: number | null): string {
+function conditionsText(group: TrackGroup) {
+  return Object.entries(group.conditions)
+    .map(([condition, count]) => `${count} ${conditionLabel(condition).toLowerCase()}`)
+    .join(', ');
+}
+
+function groupLabel(group: TrackGroup, nearest: number | null, fromLine = false): string {
   const parts = [countedGroup(trackLabels(group))];
   if (group.fled) parts.push('escaped');
+  else if (fromLine) parts.push(`${formatFeet(group.distance)} from the party line`);
   else if (nearest !== null) parts.push(`${formatFeet(nearest)} from the nearest party member`);
   if (group.fleeing && !group.fled) parts.push('fleeing');
-  for (const [condition, count] of Object.entries(group.conditions))
-    parts.push(`${count} ${conditionLabel(condition).toLowerCase()}`);
+  const conditions = conditionsText(group);
+  if (conditions) parts.push(conditions);
   return parts.join(', ');
 }
 
@@ -567,6 +574,30 @@ function groupLabel(group: TrackGroup, nearest: number | null): string {
  */
 export function RangeTrack(props: RangeTrackProps) {
   return props.wilderness ? <WildernessTrack {...props} /> : <DungeonTrack {...props} />;
+}
+
+function useGroupPeaks() {
+  // How many each group had at its largest, so a group that was all slain is named in the right number.
+  const sessionId = useMemorySession();
+  const snapshots = useCombatMemory((s) => s.snapshots);
+  return useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const snapshot of snapshots) {
+      if (snapshot.sessionId !== sessionId) continue;
+      for (const g of snapshot.encounter?.groups ?? []) map[g.id] = Math.max(map[g.id] ?? 0, g.count);
+    }
+    return map;
+  }, [snapshots, sessionId]);
+}
+
+function goneLabel(group: TrackGroup, peaks: Record<string, number>) {
+  return group.count === 0
+    ? `${capitalizeFirst(theGroup({ ...trackLabels(group), count: peaks[group.id] ?? 2 }))}, slain`
+    : `${capitalizeFirst(theGroup(trackLabels(group)))}, escaped`;
+}
+
+function goneHeading(gone: TrackGroup[]) {
+  return gone.every((g) => g.count === 0) ? 'Slain' : gone.every((g) => g.fled) ? 'Escaped' : 'Gone';
 }
 
 function DungeonTrack({
@@ -583,18 +614,8 @@ function DungeonTrack({
   laneRows,
   over = false,
 }: RangeTrackProps) {
-  // How many each group had at its largest, so a group that was all slain is named in the right number.
-  const sessionId = useMemorySession();
+  const peaks = useGroupPeaks();
   const ctx = useTextContext();
-  const snapshots = useCombatMemory((s) => s.snapshots);
-  const peaks = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const snapshot of snapshots) {
-      if (snapshot.sessionId !== sessionId) continue;
-      for (const g of snapshot.encounter?.groups ?? []) map[g.id] = Math.max(map[g.id] ?? 0, g.count);
-    }
-    return map;
-  }, [snapshots, sessionId]);
   // Below the phone breakpoint the ruler labels every other tick, so its labels never run together.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   // The lane's width in pixels, to tell when two groups' labels would meet.
@@ -909,9 +930,7 @@ function DungeonTrack({
                   )}
                   {Object.keys(group.conditions).length > 0 && (
                     <span className={styles.groupConditions} style={labelStyle}>
-                      {Object.entries(group.conditions)
-                        .map(([condition, count]) => `${count} ${conditionLabel(condition).toLowerCase()}`)
-                        .join(', ')}
+                      {conditionsText(group)}
                     </span>
                   )}
                 </span>
@@ -1094,11 +1113,7 @@ function DungeonTrack({
           <div className={styles.gone}>
             {gone.map((group) => (
               <div key={group.id} className={styles.goneToken} title={groupLabel(group, null)}>
-                <span className="visually-hidden">
-                  {group.count === 0
-                    ? `${capitalizeFirst(theGroup({ ...trackLabels(group), count: peaks[group.id] ?? 2 }))}, slain`
-                    : `${capitalizeFirst(theGroup(trackLabels(group)))}, escaped`}
-                </span>
+                <span className="visually-hidden">{goneLabel(group, peaks)}</span>
                 <TokenPortrait
                   name={groupHeading(trackLabels(group))}
                   kind="monster"
@@ -1141,11 +1156,7 @@ function DungeonTrack({
         <span ref={partyLabelRef} className={styles.lineLabel} style={{ left: at(0) }}>
           Party line
         </span>
-        {gone.length > 0 && (
-          <span className={styles.labelEnd}>
-            {gone.every((g) => g.count === 0) ? 'Slain' : gone.every((g) => g.fled) ? 'Escaped' : 'Gone'}
-          </span>
-        )}
+        {gone.length > 0 && <span className={styles.labelEnd}>{goneHeading(gone)}</span>}
       </div>
     </figure>
   );
@@ -1220,9 +1231,11 @@ function WildernessTrack({
       ...(end == null || end === at ? [] : [{ member, at: end, ghost: true }]),
     ];
   });
-  const groups = track.groupOrder
-    .flatMap((id) => track.groups[id] ?? [])
-    .filter((g) => !g.fled && g.count > 0);
+  const peaks = useGroupPeaks();
+  const fallen = members.filter((m) => m.down);
+  const allGroups = track.groupOrder.flatMap((id) => track.groups[id] ?? []);
+  const groups = allGroups.filter((g) => !g.fled && g.count > 0);
+  const gone = allGroups.filter((g) => g.fled || g.count === 0);
   const positions = marks.map((mark) => mark.at);
   const lo = Math.min(0, ...positions);
   const hi = Math.max(0, ...positions, ...groups.map((g) => g.distance));
@@ -1249,7 +1262,8 @@ function WildernessTrack({
         : highest,
     0,
   );
-  const groupHeight = (Math.max(0, ...groupRows) + 1) * 52;
+  const groupRowHeight = groups.some((g) => conditionsText(g)) ? 68 : 52;
+  const groupHeight = (Math.max(0, ...groupRows) + 1) * groupRowHeight;
   const height = Math.max(partyHeight, clearance + groupHeight) + 16;
   const onLine = marks.every((mark) => mark.ghost || mark.at === 0);
   const floats = (id: string) => <Pops pops={pops.filter((pop) => pop.tokenId === id)} popKey={popKey} />;
@@ -1268,21 +1282,29 @@ function WildernessTrack({
         {groups.map((g, i) => {
           const label = trackLabels(g);
           const distance = formatFeet(g.distance);
-          const name = `${countedGroup(label)}, ${distance} from the party line`;
+          const name = groupLabel(g, null, true);
           const detail = groupLabel(g, onLine ? g.distance : null);
           return (
             <span
               key={g.id}
-              className={cx(styles.outdoorGroup, focus.includes(g.id) && styles.activeMark)}
-              style={{ left: left(g.distance), bottom: 8 + clearance + (groupRows[i] ?? 0) * 52 }}
+              className={cx(
+                styles.outdoorGroup,
+                g.fleeing && styles.fleeing,
+                focus.includes(g.id) && styles.activeMark,
+              )}
+              style={{ left: left(g.distance), bottom: 8 + clearance + (groupRows[i] ?? 0) * groupRowHeight }}
               role="img"
               aria-label={name}
               title={detail}
             >
               <strong>
-                {groupHeading(label)} {countBadge(label)}
+                <span>
+                  {groupHeading(label)} {countBadge(label)}
+                </span>
+                {g.fleeing && <Icon name="arrow-right" size={12} />}
               </strong>
               {distance}
+              {conditionsText(g) && <span className={styles.groupConditions}>{conditionsText(g)}</span>}
               {floats(g.id)}
             </span>
           );
@@ -1317,20 +1339,41 @@ function WildernessTrack({
           );
         })}
       </div>
-      {members
-        .filter((m) => m.down)
-        .map((m) => (
-          <span key={m.id} title={memberLabel(m)}>
-            <TokenPortrait
-              name={m.name}
-              size={24}
-              state={m.conditions.includes('dead') ? 'dead' : undefined}
-              color={colors[m.id]}
-              decorative
-            />
-            {floats(m.id)}
-          </span>
-        ))}
+      {fallen.length > 0 && (
+        <div className={styles.outdoorTray}>
+          Fallen
+          {fallen.map((m) => (
+            <span key={m.id} role="img" aria-label={memberLabel(m)} title={memberLabel(m)}>
+              <TokenPortrait
+                name={m.name}
+                characterClass={tokenClass(m.classId)}
+                size={24}
+                state="dead"
+                color={colors[m.id]}
+                decorative
+              />
+              {floats(m.id)}
+            </span>
+          ))}
+        </div>
+      )}
+      {gone.length > 0 && (
+        <div className={styles.outdoorTray}>
+          {goneHeading(gone)}
+          {gone.map((g) => (
+            <span key={g.id} role="img" aria-label={goneLabel(g, peaks)} title={goneLabel(g, peaks)}>
+              <TokenPortrait
+                name={groupHeading(trackLabels(g))}
+                kind="monster"
+                size={24}
+                state={g.count === 0 ? 'dead' : 'normal'}
+                decorative
+              />
+              {floats(g.id)}
+            </span>
+          ))}
+        </div>
+      )}
     </figure>
   );
 }

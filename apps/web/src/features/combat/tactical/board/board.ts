@@ -383,6 +383,28 @@ export class Board {
     return this.placed;
   }
 
+  /** The figures the party sees, at their current positions even between steps. */
+  get foesInPlay() {
+    return [...this.placed.values()].flatMap((token) =>
+      token.side === 'monsters' && !token.unseen ? [{ group_id: token.groupId, square: token.pos }] : [],
+    );
+  }
+
+  /** The room above and below the selected figure in the uncovered part of the canvas. */
+  get roomBySelection() {
+    const { height } = this.clearSize;
+    if (!this.field || height <= 0) return null;
+    for (const token of this.placed.values()) {
+      if (!token.selected) continue;
+      const box = tokenBox(token, this.field.origin);
+      return {
+        above: box.head * this.cam.scale + this.cam.y,
+        below: height - ((box.y + box.h) * this.cam.scale + this.cam.y),
+      };
+    }
+    return null;
+  }
+
   /** Animation speed: 1 is normal, 0 shows each result at once, and more than 1 is slower. */
   get speed(): number {
     return this.currentSpeed;
@@ -484,6 +506,7 @@ export class Board {
     }
     for (const [id, token] of this.placed) if (token.leaving && !next.has(id)) next.set(id, token);
     this.placed = next;
+    this.figuresChanged = true;
     this.#cursorFigureChanged(heard);
     this.redraw();
   }
@@ -495,7 +518,10 @@ export class Board {
     const heard = this.#cursorFigure();
     Object.assign(token, changes);
     if (changes.facing) token.flip = this.#flip(token, token);
-    if (changes.square) token.pos = [changes.square[0], changes.square[1]];
+    if (changes.square) {
+      token.pos = [changes.square[0], changes.square[1]];
+      this.figuresChanged = true;
+    }
     this.#cursorFigureChanged(heard);
     this.redraw();
   }
@@ -507,6 +533,7 @@ export class Board {
   addToken(token: BoardToken): void {
     const heard = this.#cursorFigure();
     this.placed.set(token.id, this.#placed(token, undefined));
+    this.figuresChanged = true;
     this.#cursorFigureChanged(heard);
     this.redraw();
   }
@@ -559,6 +586,7 @@ export class Board {
   /** Give a figure that is on the board the display fields of a new one, and leave the motion of its animations. */
   #updated(placed: Placed, token: BoardToken): Placed {
     placed.side = token.side;
+    placed.groupId = token.groupId;
     placed.name = token.name;
     placed.badge = token.badge;
     placed.sprite = token.sprite;
@@ -634,6 +662,7 @@ export class Board {
       const start: Point = [from[0], from[1]];
       if (square[0] !== start[0]) token.flip = square[0] < start[0];
       await this.#tween(perStep, (t) => {
+        this.figuresChanged = true;
         token.pos = [start[0] + (square[0] - start[0]) * t, start[1] + (square[1] - start[1]) * t];
         // Each step is a small hop.
         token.offset = [0, -Math.sin(t * Math.PI) * 1.6];
@@ -729,6 +758,7 @@ export class Board {
     if (token.leaving && this.placed.get(id) === token) {
       const heard = this.#cursorFigure();
       this.placed.delete(id);
+      this.figuresChanged = true;
       this.#cursorFigureChanged(heard);
     }
     this.redraw();
@@ -818,7 +848,9 @@ export class Board {
 
   private viewers = new Set<() => void>();
 
-  /** Notify controls at the edge of the canvas after a pan, zoom or resize. */
+  private figuresChanged = false;
+
+  /** Notify controls when figures move or the view changes. */
   watchView(listener: () => void): () => void {
     this.viewers.add(listener);
     return () => {
@@ -1693,7 +1725,10 @@ export class Board {
   #draw(now: number): void {
     const moved = this.painted !== this.cam;
     this.painted = this.cam;
-    if (moved) for (const listener of this.viewers) listener();
+    if (moved || this.figuresChanged) {
+      this.figuresChanged = false;
+      for (const listener of this.viewers) listener();
+    }
     const main = this.context;
     const ratio = window.devicePixelRatio || 1;
     const { width: clientWidth, height: clientHeight } = this.#viewport();

@@ -65,6 +65,7 @@ export interface Sprite {
 
 export interface BoardToken {
   id: string;
+  groupId?: string | null;
   square: Square;
   facing?: Facing | null;
   side: Side;

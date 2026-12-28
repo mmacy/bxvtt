@@ -72,11 +72,16 @@ for (const seed of [5, 6]) {
   });
 }
 
-async function refereeGame(crew: Crew, narrow = false) {
+async function refereeGame(
+  crew: Crew,
+  narrow = false,
+  seed = 5,
+  playbackSpeed: 'fastest' | 'normal' = 'fastest',
+) {
   const ref = await crew.person('Ruth');
   const sam = await crew.person('Sam', {
     viewport: narrow ? phone : undefined,
-    playbackSpeed: 'fastest',
+    playbackSpeed,
     suggestActions: false,
   });
   const { path, table } = await setupTable({
@@ -94,7 +99,7 @@ async function refereeGame(crew: Crew, narrow = false) {
   });
   const { id } = table;
   const uploaded = await ref.client.uploadAdventure(id, marsh);
-  await ref.client.startGame(id, { adventure_id: uploaded.id, seed: 5 });
+  await ref.client.startGame(id, { adventure_id: uploaded.id, seed });
   await send(sam.client, id, { command_type: 'set_out' });
   const spawn = (template_id: string, count_fixed: number, distance_feet: number) =>
     send(ref.client, id, {
@@ -238,7 +243,27 @@ test('a join opens a stored field without a round and the referee replaces it', 
   await expect(neutral).toHaveText('Orcs ×2');
 });
 
-test('fight at 30 feet and leave through the west edge with the keyboard', async ({ crew }) => {
+test('hostile wolves surprise the party and take their turns on the open field', async ({ crew }) => {
+  const { id, path, page, ref } = await refereeGame(crew, false, 6, 'normal');
+  await openTable(page, path);
+  const game = await send(ref, id, {
+    command_type: 'spawn_monsters',
+    template_id: 'normal_wolf',
+    count_fixed: 4,
+    distance_feet: 90,
+    stance: 'hostile',
+    party_aware: false,
+  });
+  expect(game.mode).toBe('tactical');
+  await expect(boardOf(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeVisible();
+  const account = page.getByRole('region', { name: 'Enemy actions' });
+  await expect(account).toContainText("The party was surprised and couldn't act in the first round.", {
+    timeout: 30000,
+  });
+});
+
+async function reachWestExit(crew: Crew, distance: number) {
   const referee = await crew.person('Ruth');
   const sam = await crew.person('Sam', { playbackSpeed: 'fastest', suggestActions: false });
   const { page } = sam;
@@ -259,7 +284,7 @@ test('fight at 30 feet and leave through the west edge with the keyboard', async
     command_type: 'spawn_monsters',
     template_id: 'goblin',
     count_fixed: 1,
-    distance_feet: 30,
+    distance_feet: distance,
   });
   await openTable(page, path);
   const entered = await send(sam.client, id, { command_type: 'engage_battle' });
@@ -300,6 +325,32 @@ test('fight at 30 feet and leave through the west edge with the keyboard', async
   const name = 'Leave by the west exit';
   const exit = page.getByRole('button', { name, exact: true });
   await expect(exit).toBeVisible();
+  return { page, referee, sam, column, name, exit, id };
+}
+
+test('the east button clears Wren with the sheet open and the west exit focused at 390', async ({
+  crew,
+}, info) => {
+  const { page, exit } = await reachWestExit(crew, 110);
+  await page.setViewportSize({ width: 390, height: 700 });
+  const sheet = page.getByRole('region', { name: 'Battle', exact: true });
+  await sheet.getByRole('button', { name: 'Expand' }).click();
+  await exit.focus();
+  await expect(exit).toBeFocused();
+  await page.screenshot({ path: info.outputPath('focused-exit.png') });
+  const edge = page.getByRole('button', { name: /Show .*east of the view/ });
+  await expect(edge).toBeVisible();
+  const canvas = await boardOf(page).boundingBox();
+  const panel = await sheet.boundingBox();
+  const button = await edge.boundingBox();
+  if (!canvas || !panel || !button) throw new Error('Missing battlefield controls');
+  // The camera centres Wren and the exit on the same row in the uncovered part of the canvas.
+  expect(button.y).toBeGreaterThan((canvas.y + panel.y + button.height) / 2);
+  expect(button.y + button.height).toBeLessThanOrEqual(panel.y + 1);
+});
+
+test('fight at 30 feet and leave through the west edge with the keyboard', async ({ crew }) => {
+  const { page, referee, sam, column, name, exit, id } = await reachWestExit(crew, 30);
   await exit.focus();
   await exit.press('Enter');
   await expect(page.getByText(/A failed attempt to escape can cost the party a day/)).toBeVisible();

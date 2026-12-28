@@ -1,4 +1,4 @@
-import type { EncounterGroupView, TacticalView } from '@bxvtt/shared/bxapi';
+import type { EncounterGroupView } from '@bxvtt/shared/bxapi';
 import { describeEvents, formatFeet } from '@bxvtt/shared/text';
 import { useEffect, useState } from 'react';
 import { moveToGrid, useTableStoreApi, useTextContext } from '@/app';
@@ -16,8 +16,7 @@ function groupText(group: EncounterGroupView, distance: boolean) {
 }
 
 /** A group without a public figure can already be on the field. Only an approach states where it is. */
-export function otherFoes(view: TacticalView, groups: readonly EncounterGroupView[]) {
-  const visible = new Set(view.combatants.map((c) => c.group_id));
+function otherFoes(visible: ReadonlySet<string | null | undefined>, groups: readonly EncounterGroupView[]) {
   return groups
     .filter((group) => group.count > 0 && !group.fled && !visible.has(group.id))
     .map((group) => {
@@ -54,39 +53,53 @@ export function beyondView(board: Board, squares: readonly Square[]) {
 export function FieldFoes({
   board,
   scene,
+  approaches,
+  settled,
   covered,
   coveredBottom,
 }: {
   board: Board | null;
   scene: Scene;
+  approaches: ReadonlyMap<string, number>;
+  settled: boolean;
   covered: number;
   coveredBottom: number;
 }) {
   const store = useTableStoreApi();
   const ctx = useTextContext();
   const { view, groups = [] } = scene;
-  const chips = otherFoes(view, groups);
-  const foes = view.combatants.filter((c) => c.side === 'monsters');
+  const placed = view.combatants.filter((c) => c.side === 'monsters');
+  const foes = board && !settled ? board.foesInPlay : placed;
+  // A figure that falls or leaves during the turn doesn't turn back into a chip.
+  const visible = new Set([...placed, ...foes].map((c) => c.group_id));
+  const chips = otherFoes(
+    visible,
+    groups.map((g) => {
+      const distance = approaches.get(g.id);
+      return distance === undefined ? g : { ...g, distance_feet: distance };
+    }),
+  );
   const [opening] = useState(() => {
     const { modeLeft, game, feed } = store.getState();
     if (
       !game ||
       modeLeft?.mode !== 'battle' ||
       modeLeft.session_id !== game.session_id ||
-      modeLeft.revision + 1 !== game.revision
+      modeLeft.revision >= game.revision
     )
       return '';
     const entry = feed.findLast(
       (e) =>
         e.kind === 'game' &&
         e.session_id === game.session_id &&
-        e.revision === game.revision &&
+        e.revision > modeLeft.revision &&
+        e.revision <= game.revision &&
         moveToGrid(e) !== null,
     );
-    if (entry?.kind !== 'game') return '';
-    const joins = entry.events.filter(
-      (e) => e.event_type === 'encounter_group_joined' && e.visibility !== 'referee',
-    );
+    const joins =
+      entry?.kind === 'game'
+        ? entry.events.filter((e) => e.event_type === 'encounter_group_joined' && e.visibility !== 'referee')
+        : [];
     const count = foes.length === 1 ? '1 foe' : `${foes.length || 'No'} foes`;
     return [
       ...describeEvents(joins, ctx).map((line) => line.text),
@@ -107,11 +120,19 @@ export function FieldFoes({
           foes.filter((c) => c.group_id === group.id).map((c) => c.square),
         );
         if (!off || group.count === 0) return [];
-        const { title, counted, feet } = groupText(group, true);
+        // bxapi gives a distance for the settled positions only.
+        const { title, counted, feet } = groupText(group, settled);
         const name = `Show ${counted}, ${off.side} of the view${feet ? ', ' + feet + ' from the nearest party member' : ''}`;
         return [{ ...off, title, name, id: group.id }];
       })
     : [];
+  const room = board?.roomBySelection;
+  const sideRoom =
+    room && room.above > room.below * 1.5
+      ? { top: 0, bottom: 'auto', maxHeight: room.above }
+      : room
+        ? { bottom: 0, maxHeight: room.below }
+        : undefined;
   return (
     <>
       <StageLiveRegion className={styles.hidden}>{board ? opening : ''}</StageLiveRegion>
@@ -127,7 +148,12 @@ export function FieldFoes({
           </ul>
         )}
         {(['west', 'east', 'north', 'south'] as const).map((side) => (
-          <div key={side} className={styles.edge} data-side={side}>
+          <div
+            key={side}
+            className={styles.edge}
+            data-side={side}
+            style={side === 'east' || side === 'west' ? sideRoom : undefined}
+          >
             {edges
               .filter((e) => e.side === side)
               .map((edge) => (
@@ -140,8 +166,9 @@ export function FieldFoes({
                   aria-label={edge.name}
                   onClick={() => {
                     board?.canvas.focus({ preventScroll: true });
-                    board?.setCursor(edge.square);
-                    board?.centreOn(edge.square);
+                    const square: Square = [Math.round(edge.square[0]), Math.round(edge.square[1])];
+                    board?.setCursor(square);
+                    board?.centreOn(square);
                   }}
                 >
                   {edge.title}

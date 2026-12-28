@@ -539,7 +539,29 @@
   color: var(--color-text-muted);
 }
 
+.outdoorTray,
 .outdoorGroup strong {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.outdoorTray {
+  flex-wrap: wrap;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.outdoorTray > span {
+  position: relative;
+}
+
+.outdoorGroup strong {
+  justify-content: center;
+  min-width: 0;
+}
+
+.outdoorGroup strong span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
