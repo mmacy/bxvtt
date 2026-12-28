@@ -50,11 +50,26 @@ describe('giveOrder', () => {
   it('drops an order from before the table had a game, and from a game that ended', async () => {
     const { api, store, game } = table();
     const attempt = (chosenIn: GameState | null) =>
-      giveOrder(store, chosenIn, (orders) => orders.endGame('tbl'));
+      giveOrder(store, chosenIn ?? { session_id: null, game_number: 0 }, (orders) => orders.endGame('tbl'));
     await expect(attempt(null)).rejects.toBeInstanceOf(OrderDropped);
     store.setState({ game: null });
     await expect(attempt(game)).rejects.toBeInstanceOf(OrderDropped);
     expect(api.endGame).not.toHaveBeenCalled();
+  });
+});
+
+describe('an order in the lobby', () => {
+  it('is for that stay in the lobby alone', async () => {
+    const { api, store, game } = table();
+    api.restoreSave.mockResolvedValue(game);
+    store.setState({ game: null, gameNumber: 4 });
+    const attempt = () =>
+      giveOrder(store, { session_id: null, game_number: 4 }, (orders) => orders.restoreSave('tbl', 'sav'));
+    await attempt();
+    // Someone started a game and ended it, and the table is in its lobby again.
+    store.setState({ gameNumber: 6 });
+    await expect(attempt()).rejects.toBeInstanceOf(OrderDropped);
+    expect(api.restoreSave).toHaveBeenCalledOnce();
   });
 });
 

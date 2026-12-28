@@ -3,7 +3,7 @@ import type { SaveEntry } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useTableUi } from '@/app';
-import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { fixtureSnapshot, restored } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { saveTitle } from '@/features/saves';
 import { exportFileName, saveCountText, SavesDialog } from './SavesDialog';
@@ -111,6 +111,32 @@ describe('SavesDialog', () => {
     const tableId = store.getState().tableId;
     await waitFor(() => expect(api.restoreSave).toHaveBeenCalledWith(tableId, 'sav_named'));
     expect(api.createSave).toHaveBeenCalledWith(tableId, 'Before a restore');
+  });
+});
+
+describe('SavesDialog when another save is restored', () => {
+  it('asks again whether to save the game first, and drops the name for the last game', async () => {
+    const snapshot = fixtureSnapshot('exploring', 'referee');
+    const { game } = snapshot;
+    if (game === null) throw new Error('missing fixture');
+    const api = createFakeApi();
+    api.listSaves.mockResolvedValue({ items: saves(game.session_id, snapshot.user.id) });
+    const { user, store } = renderWithTable(<SavesDialog open onOpenChange={() => {}} />, { snapshot, api });
+    const name = await screen.findByRole('textbox', { name: /Save label/ });
+    await user.type(name, 'At the font');
+    const ask = async () => {
+      await user.click(screen.getByRole('button', { name: 'Restore Before the bell pit' }));
+      const question = await screen.findByRole('alertdialog');
+      return within(question).getByRole('checkbox', { name: /Save current game first/ });
+    };
+    const box = await ask();
+    await user.click(box);
+    expect(box).not.toBeChecked();
+    act(() => store.setState({ game: restored(game) }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // The list stays, and only what was chosen in it is gone.
+    expect(name).toHaveValue('');
+    expect(await ask()).toBeChecked();
   });
 });
 
