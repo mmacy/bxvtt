@@ -88,7 +88,7 @@ test('a march opens a battle, and the party wins it and reaches the next town', 
   const marsh = await crossTheMarsh(crew, testInfo, WITHOUT_A_MAP, SEED);
   const { ruth, sam, pages, shot, tableId } = marsh;
   await send(sam.client, tableId, { command_type: 'set_out' });
-  for (const page of pages) await expect(page.getByRole('main').getByText('Wilderness')).toBeVisible();
+  for (const page of pages) await expect(page.getByRole('application', { name: /^Map of / })).toBeVisible();
   await shot('road');
 
   const march = () => send(sam.client, tableId, { command_type: 'travel', direction: 'south' });

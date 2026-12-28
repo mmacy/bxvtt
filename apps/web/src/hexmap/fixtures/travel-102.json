@@ -1,0 +1,195 @@
+{
+  "chart": {
+    "setting_id": "greenwood",
+    "name": "The Greenwood",
+    "width": 9,
+    "height": 7,
+    "hexes": [
+      {
+        "at": "0504",
+        "terrain": "settled",
+        "routes": [],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": "glade",
+        "town_name": "Gladewater"
+      },
+      {
+        "at": "0603",
+        "terrain": "forest",
+        "routes": [],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0703",
+        "terrain": "forest",
+        "routes": [],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0704",
+        "terrain": "forest",
+        "routes": [],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      }
+    ],
+    "sites": [
+      {
+        "adventure": "the-barrow-of-the-forgotten-king",
+        "dungeon_id": "barrow",
+        "name": "The Barrow",
+        "at": "0702"
+      }
+    ],
+    "piles": []
+  },
+  "at": "0703",
+  "crossed_percent": 33,
+  "landmarks": [],
+  "town_id": null,
+  "entrances": [],
+  "set_out_rejections": [
+    {
+      "code": "session.command.wrong_mode",
+      "params": {
+        "command": "set_out",
+        "mode": "traveling"
+      }
+    }
+  ],
+  "enter_town_rejections": [
+    {
+      "code": "travel.town.none_here",
+      "params": {}
+    }
+  ],
+  "leave_dungeon_rejections": [
+    {
+      "code": "session.command.wrong_mode",
+      "params": {
+        "command": "leave_dungeon",
+        "mode": "traveling"
+      }
+    }
+  ],
+  "rest_rejections": [],
+  "day": {
+    "marched_rounds": 0,
+    "rounds_left": 2880,
+    "forced_rounds_left": 4320,
+    "can_force": false,
+    "days_since_rest": 6,
+    "rest_owed": true
+  },
+  "moves": [
+    {
+      "direction": "north",
+      "to": "0702",
+      "open": true,
+      "follows": null,
+      "rounds": 1440,
+      "arrives_today": true,
+      "arrives_today_forced": false,
+      "rejections": [],
+      "forced_rejections": [
+        {
+          "code": "travel.day.rest_owed",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "direction": "northeast",
+      "to": "0802",
+      "open": true,
+      "follows": null,
+      "rounds": 1440,
+      "arrives_today": true,
+      "arrives_today_forced": false,
+      "rejections": [],
+      "forced_rejections": [
+        {
+          "code": "travel.day.rest_owed",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "direction": "southeast",
+      "to": "0803",
+      "open": true,
+      "follows": null,
+      "rounds": 1440,
+      "arrives_today": true,
+      "arrives_today_forced": false,
+      "rejections": [],
+      "forced_rejections": [
+        {
+          "code": "travel.day.rest_owed",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "direction": "south",
+      "to": "0704",
+      "open": true,
+      "follows": null,
+      "rounds": 1440,
+      "arrives_today": true,
+      "arrives_today_forced": false,
+      "rejections": [],
+      "forced_rejections": [
+        {
+          "code": "travel.day.rest_owed",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "direction": "southwest",
+      "to": "0603",
+      "open": true,
+      "follows": null,
+      "rounds": 1440,
+      "arrives_today": true,
+      "arrives_today_forced": false,
+      "rejections": [],
+      "forced_rejections": [
+        {
+          "code": "travel.day.rest_owed",
+          "params": {}
+        }
+      ]
+    },
+    {
+      "direction": "northwest",
+      "to": "0602",
+      "open": true,
+      "follows": null,
+      "rounds": 1440,
+      "arrives_today": true,
+      "arrives_today_forced": false,
+      "rejections": [],
+      "forced_rejections": [
+        {
+          "code": "travel.day.rest_owed",
+          "params": {}
+        }
+      ]
+    }
+  ]
+}

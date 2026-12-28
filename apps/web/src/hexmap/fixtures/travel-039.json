@@ -1,0 +1,290 @@
+{
+  "chart": {
+    "setting_id": "vale",
+    "name": "The Vale",
+    "width": 8,
+    "height": 6,
+    "hexes": [
+      {
+        "at": "0201",
+        "terrain": "mountains",
+        "routes": [],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0301",
+        "terrain": "hills",
+        "routes": [],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0302",
+        "terrain": "hills",
+        "routes": [
+          {
+            "kind": "trail",
+            "name": "",
+            "directions": ["south"]
+          }
+        ],
+        "shore": [],
+        "name": "Crow Tor",
+        "description": "A bare crag with a split crown. Crows wheel over it all day.",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0303",
+        "terrain": "forest",
+        "routes": [
+          {
+            "kind": "trail",
+            "name": "",
+            "directions": ["north", "southeast"]
+          }
+        ],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0403",
+        "terrain": "clear",
+        "routes": [
+          {
+            "kind": "trail",
+            "name": "",
+            "directions": ["south", "northwest"]
+          }
+        ],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0404",
+        "terrain": "settled",
+        "routes": [
+          {
+            "kind": "road",
+            "name": "The Mill Road",
+            "directions": ["northeast"]
+          },
+          {
+            "kind": "trail",
+            "name": "",
+            "directions": ["north"]
+          }
+        ],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": "mill",
+        "town_name": "Millford"
+      },
+      {
+        "at": "0504",
+        "terrain": "settled",
+        "routes": [
+          {
+            "kind": "road",
+            "name": "The Mill Road",
+            "directions": ["southeast", "southwest"]
+          }
+        ],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0604",
+        "terrain": "clear",
+        "routes": [
+          {
+            "kind": "road",
+            "name": "The Mill Road",
+            "directions": ["southeast", "northwest"]
+          }
+        ],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0705",
+        "terrain": "hills",
+        "routes": [
+          {
+            "kind": "road",
+            "name": "The Mill Road",
+            "directions": ["northwest"]
+          }
+        ],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": "hill",
+        "town_name": "Hilltop"
+      }
+    ],
+    "sites": [],
+    "piles": []
+  },
+  "at": "0302",
+  "crossed_percent": 33,
+  "landmarks": [
+    {
+      "name": "Crow Tor",
+      "directions": []
+    }
+  ],
+  "town_id": null,
+  "entrances": [],
+  "set_out_rejections": [
+    {
+      "code": "session.command.wrong_mode",
+      "params": {
+        "command": "set_out",
+        "mode": "traveling"
+      }
+    }
+  ],
+  "enter_town_rejections": [
+    {
+      "code": "travel.town.none_here",
+      "params": {}
+    }
+  ],
+  "leave_dungeon_rejections": [
+    {
+      "code": "session.command.wrong_mode",
+      "params": {
+        "command": "leave_dungeon",
+        "mode": "traveling"
+      }
+    }
+  ],
+  "rest_rejections": [],
+  "day": {
+    "marched_rounds": 2880,
+    "rounds_left": 0,
+    "forced_rounds_left": 1440,
+    "can_force": true,
+    "days_since_rest": 0,
+    "rest_owed": false
+  },
+  "moves": [
+    {
+      "direction": "north",
+      "to": "0301",
+      "open": true,
+      "follows": null,
+      "rounds": 1440,
+      "arrives_today": false,
+      "arrives_today_forced": true,
+      "rejections": [
+        {
+          "code": "travel.day.spent",
+          "params": {}
+        }
+      ],
+      "forced_rejections": []
+    },
+    {
+      "direction": "northeast",
+      "to": "0401",
+      "open": true,
+      "follows": null,
+      "rounds": 1440,
+      "arrives_today": false,
+      "arrives_today_forced": true,
+      "rejections": [
+        {
+          "code": "travel.day.spent",
+          "params": {}
+        }
+      ],
+      "forced_rejections": []
+    },
+    {
+      "direction": "southeast",
+      "to": "0402",
+      "open": true,
+      "follows": null,
+      "rounds": 1440,
+      "arrives_today": false,
+      "arrives_today_forced": true,
+      "rejections": [
+        {
+          "code": "travel.day.spent",
+          "params": {}
+        }
+      ],
+      "forced_rejections": []
+    },
+    {
+      "direction": "south",
+      "to": "0303",
+      "open": true,
+      "follows": "trail",
+      "rounds": 1440,
+      "arrives_today": false,
+      "arrives_today_forced": true,
+      "rejections": [
+        {
+          "code": "travel.day.spent",
+          "params": {}
+        }
+      ],
+      "forced_rejections": []
+    },
+    {
+      "direction": "southwest",
+      "to": "0202",
+      "open": true,
+      "follows": null,
+      "rounds": 1440,
+      "arrives_today": false,
+      "arrives_today_forced": true,
+      "rejections": [
+        {
+          "code": "travel.day.spent",
+          "params": {}
+        }
+      ],
+      "forced_rejections": []
+    },
+    {
+      "direction": "northwest",
+      "to": "0201",
+      "open": true,
+      "follows": null,
+      "rounds": 1440,
+      "arrives_today": false,
+      "arrives_today_forced": true,
+      "rejections": [
+        {
+          "code": "travel.day.spent",
+          "params": {}
+        }
+      ],
+      "forced_rejections": []
+    }
+  ]
+}

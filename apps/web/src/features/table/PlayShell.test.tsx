@@ -7,6 +7,7 @@ import {
   END_STALL_MS,
   ShortcutLayer,
   useCombatStage,
+  useMapBus,
   usePreferences,
   useRefereePerson,
   useRegisteredShortcuts,
@@ -14,6 +15,7 @@ import {
 } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
+import { onHex } from '@/app/testing/views';
 import type { AftermathProps } from '@/features/combat/Aftermath';
 import { PlayShell } from './PlayShell';
 
@@ -94,19 +96,34 @@ describe('PlayShell', () => {
     expect(screen.getByRole('button', { name: 'Rules reference' })).toBeInTheDocument();
   });
 
-  it.each(['traveling', 'returning', 'encounter'] as const)(
-    'has a plain stage for a party in the wilderness, in the mode %s',
-    (mode) => {
-      const snapshot = fixtureSnapshot('town', 'player');
+  it('has a plain stage for a party on its way back to an adventure', () => {
+    const snapshot = onHex(fixtureSnapshot('town', 'player'), '0404');
+    if (snapshot.game === null) throw new Error('The fixture has no game.');
+    snapshot.game.mode = 'returning';
+    snapshot.game.view.mode = 'returning';
+    renderWithTable(<PlayShell />, { snapshot });
+    expect(within(screen.getByRole('main')).getByText('Resuming')).toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Map tools' })).not.toBeInTheDocument();
+  });
+
+  it.each(['traveling', 'encounter'] as const)(
+    'has the map of the country outdoors, with its two tools, in the mode %s',
+    async (mode) => {
+      const snapshot = onHex(fixtureSnapshot('town', 'referee'), '0404');
       if (snapshot.game === null) throw new Error('The fixture has no game.');
       snapshot.game.mode = mode;
       snapshot.game.view.mode = mode;
-      snapshot.game.view.location = { kind: 'wilderness' };
-      snapshot.game.view.dungeons = [];
       renderWithTable(<PlayShell />, { snapshot });
-      const stage = screen.getByRole('main');
-      expect(within(stage).getByText(mode === 'returning' ? 'Resuming' : 'Wilderness')).toBeInTheDocument();
-      expect(screen.queryByRole('toolbar', { name: 'Map tools' })).not.toBeInTheDocument();
+      act(() => useMapBus.getState().setTool('draw'));
+      expect(await screen.findByRole('application', { name: 'Map of The marsh' })).toBeInTheDocument();
+      const tools = within(screen.getByRole('toolbar', { name: 'Map tools' }));
+      expect(tools.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
+        'Select',
+        'Pan the map',
+        'Rules reference',
+      ]);
+      // A tool from the dungeon has no button here, so it's put away.
+      expect(useMapBus.getState().tool).toBe('select');
       expect(screen.queryByRole('button', { name: 'Set out' })).not.toBeInTheDocument();
     },
   );

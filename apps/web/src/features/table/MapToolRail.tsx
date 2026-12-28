@@ -1,5 +1,14 @@
 import { Fragment, useEffect } from 'react';
-import { formatShortcut, SiteInfo, useMapBus, useShortcut, useTableUi, type MapToolId } from '@/app';
+import {
+  formatShortcut,
+  SiteInfo,
+  useMapBus,
+  usePartyLocation,
+  useShortcut,
+  useShownMode,
+  useTableUi,
+  type MapToolId,
+} from '@/app';
 import { useShowMap } from '@/features/referee/book';
 import { ToolRail, ToolRailButton, ToolRailDivider, type IconName } from '@/ui';
 import styles from './table.module.css';
@@ -34,6 +43,11 @@ export const MAP_TOOLS: ReadonlyArray<{
   { id: 'pin', icon: 'flag', label: 'Pin a note', keys: 'n' },
   { id: 'erase', icon: 'eraser', label: 'Erase', keys: 'e' },
 ];
+
+/** The tools on the map of the country, which has no squares to measure and no marks to draw. */
+const HEX_TOOLS: typeof MAP_TOOLS = MAP_TOOLS.flatMap((tool) =>
+  tool.id === 'select' ? [{ ...tool, label: 'Select' }] : tool.id === 'pan' ? [tool] : [],
+);
 
 /** The tools for friends, at a game with no referee: they show each other the map. */
 const FRIEND_TOOLS = MAP_TOOLS.filter(
@@ -100,8 +114,8 @@ function ToolShortcut({
 }
 
 /**
- * The tool rail. In a dungeon it holds the map tools, which the map reads from `useMapBus`. Everywhere else it
- * keeps only its footer, so the rules reference button stays in the same place on every screen of play. The link to
+ * The tool rail. In a dungeon it holds the map tools, which the map reads from `useMapBus`, and outdoors the two that the
+ * map of the country has. Everywhere else it keeps only its footer, so the rules reference button stays in the same place on every screen of play. The link to
  * the documentation and the version sit under the rail, outside the toolbar, because they aren't tools.
  */
 export function MapToolRail({ mapTools = true }: { mapTools?: boolean }) {
@@ -109,31 +123,39 @@ export function MapToolRail({ mapTools = true }: { mapTools?: boolean }) {
   const setTool = useMapBus((s) => s.setTool);
   const openCompendium = useTableUi((s) => s.openCompendium);
   const showMap = useShowMap();
+  const outdoors = usePartyLocation()?.kind === 'wilderness';
+  const mode = useShownMode();
+  const onHexMap = outdoors && (mode === 'traveling' || mode === 'encounter' || mode === 'battle');
+  const tools = mapTools ? MAP_TOOLS : onHexMap ? HEX_TOOLS : [];
+  // A tool that this map doesn't have, left over from the last one, would have no button to put it away.
+  const stray = onHexMap && !HEX_TOOLS.some((t) => t.id === tool);
+  useEffect(() => {
+    if (stray) setTool('select');
+  }, [stray, setTool]);
   return (
     <div className={styles.rail}>
       <ToolRail
-        aria-label={mapTools ? 'Map tools' : 'Table tools'}
+        aria-label={tools.length > 0 ? 'Map tools' : 'Table tools'}
         footer={
           <ToolRailButton icon="book" label="Rules reference" shortcut="B" onClick={() => openCompendium()} />
         }
       >
-        {mapTools &&
-          MAP_TOOLS.map((t, index) => (
-            <Fragment key={t.id}>
-              {index === 3 && <ToolRailDivider />}
-              <ToolShortcut id={t.id} label={t.label} keys={t.keys} />
-              <ToolRailButton
-                icon={t.icon}
-                label={t.label}
-                shortcut={formatShortcut(t.keys)[0]}
-                active={tool === t.id}
-                onClick={() => {
-                  showMap();
-                  setTool(t.id);
-                }}
-              />
-            </Fragment>
-          ))}
+        {tools.map((t, index) => (
+          <Fragment key={t.id}>
+            {index === 3 && <ToolRailDivider />}
+            <ToolShortcut id={t.id} label={t.label} keys={t.keys} />
+            <ToolRailButton
+              icon={t.icon}
+              label={t.label}
+              shortcut={formatShortcut(t.keys)[0]}
+              active={tool === t.id}
+              onClick={() => {
+                showMap();
+                setTool(t.id);
+              }}
+            />
+          </Fragment>
+        ))}
       </ToolRail>
       <SiteInfo layout="stack" />
     </div>
