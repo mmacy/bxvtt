@@ -139,10 +139,10 @@ export const WETHERCOTE = {
 
 // The town at the other end of the road. It has no temple and nobody who buys treasure, so a wounded or a laden party
 // still has a reason to go home.
-const STADDON = {
+export const STADDON = {
   name: 'Staddon',
   description:
-    'A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand in the street behind the west gate. The carters wait for Crookback Bridge to reopen. People on foot wade the Crook above the bridge and come in wet to the waist.',
+    'A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie holds the toll tower at Crookback Bridge. The east portcullis stops carts, but travellers on foot cross by the narrow walk outside the parapet.',
   description_when: [
     {
       condition: bridgeOpen,
@@ -150,11 +150,11 @@ const STADDON = {
     },
     {
       condition: captain,
-      text: 'A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The carters know Mag Corrie is beaten but still wait for the east portcullis to rise.',
+      text: 'A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie has lost Crookback Bridge. The east portcullis still stops carts, but travellers on foot cross by the narrow walk outside the parapet.',
     },
     {
       condition: portcullis,
-      text: "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The east portcullis is up, but the carters still wait for word of Mag Corrie's defeat.",
+      text: 'A walled wool town where the Kingsway climbs away from the gorge. The east portcullis at Crookback Bridge is up. Travellers cross on foot, but no carter will cross while Mag Corrie holds the tower.',
     },
   ],
   services: [],
@@ -184,6 +184,7 @@ const STADDON = {
       kind: 'custom',
       description:
         'Jennet Crake, an old carter, sits on the shaft of her cart outside the Fleece and watches the west gate.',
+      referee_notes: "Jennet describes the smugglers' route and hiding place to anyone who asks.",
       use: featureUse({
         id: 'ask_bridge',
         label: 'Ask Jennet Crake about the bridge',
@@ -197,7 +198,7 @@ const STADDON = {
   referee_notes: prose(
     'The wool merchants of the staple run Staddon. They want the bridge open as badly as Wethercote does, but they have offered no reward for it.',
     'Nobody here heals, and nobody buys gems or jewellery. The nearest shrine and the nearest buyer are in Wethercote.',
-    "Jennet Crake drove the Kingsway for forty years. She describes the smugglers' route and hiding place to anyone who asks.",
+    'Jennet Crake drove the Kingsway for forty years.',
   ),
   retainers: retainers({ applicants_dice: '1d4-1', search_fee_gp: 1 }),
 };

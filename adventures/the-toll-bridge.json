@@ -4,7 +4,7 @@
   "engine_version": "4.1.0",
   "payload": {
     "name": "The Toll at Crookback Bridge",
-    "author": "Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2 and Claude Opus 5.6.",
+    "author": "Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2, Claude Opus 5.6, and Astra 6.3.",
     "document_version": "1.1",
     "description": "Bandits have taken the toll tower on Crookback Bridge, and they charge whatever they like to cross the gorge.",
     "hooks": [
@@ -32,7 +32,7 @@
       {
         "kind": "approach",
         "title": "The Kingsway",
-        "text": "The bridge is four hexes east of Wethercote by road. Staddon lies one hex farther on. A party in leather or no armour can reach the bridge in a day. Allow a night in camp if anyone wears chainmail or plate. A forced march can get the party to the bridge in a day but costs a day of rest afterwards. Each member needs food for each day out. The party needs a waterskin. Both towns sell food and waterskins.\n\nThree of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. The detour over the fell in 0402 takes longer, and the party may lose its way.\n\nThe bandits stop carts at the bridge. Travellers on foot can wade the Crook upstream. The party can walk on to Staddon and back without setting foot on the bridge.\n\nUse two tables for wandering monsters. Check once a day on the toll road (the Gibbet and bridge hexes). The chance of an encounter is 4-in-6. Elsewhere it depends on the terrain. Once Mag is beaten, her bandits leave the road. Wolves and pedlars still use it."
+        "text": "The bridge is four hexes east of Wethercote by road. Staddon lies one hex farther on. A party in leather or no armour can reach the bridge in a day. Allow a night in camp if anyone wears chainmail or plate. A forced march can get the party to the bridge in a day but costs a day of rest afterwards. Each member needs food for each day out. The party needs a waterskin. Both towns sell food and waterskins.\n\nThree of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. The detour over the fell in 0402 takes longer, and the party may lose its way.\n\nThe bandits stop carts at the bridge. Travellers on foot cross by the narrow walk outside the parapet, so the party can follow the Kingsway to Staddon without passing through the toll gate.\n\nUse two tables for wandering monsters. Check once a day on the toll road (the Gibbet and bridge hexes). The chance of an encounter is 4-in-6. Elsewhere it depends on the terrain. Once Mag is beaten, her bandits leave the road. Wolves and pedlars still use it."
       },
       {
         "kind": "aftermath",
@@ -734,7 +734,7 @@
           "at": "0603",
           "town": {
             "name": "Staddon",
-            "description": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand in the street behind the west gate. The carters wait for Crookback Bridge to reopen. People on foot wade the Crook above the bridge and come in wet to the waist.",
+            "description": "A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie holds the toll tower at Crookback Bridge. The east portcullis stops carts, but travellers on foot cross by the narrow walk outside the parapet.",
             "description_when": [
               {
                 "condition": {
@@ -763,7 +763,7 @@
                   "key": "bridge.captain",
                   "value": "beaten"
                 },
-                "text": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The carters know Mag Corrie is beaten but still wait for the east portcullis to rise."
+                "text": "A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie has lost Crookback Bridge. The east portcullis still stops carts, but travellers on foot cross by the narrow walk outside the parapet."
               },
               {
                 "condition": {
@@ -771,7 +771,7 @@
                   "key": "bridge.portcullis",
                   "value": "raised"
                 },
-                "text": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The east portcullis is up, but the carters still wait for word of Mag Corrie's defeat."
+                "text": "A walled wool town where the Kingsway climbs away from the gorge. The east portcullis at Crookback Bridge is up. Travellers cross on foot, but no carter will cross while Mag Corrie holds the tower."
               }
             ],
             "services": [],
@@ -797,7 +797,7 @@
                 "id": "jennet_crake",
                 "kind": "custom",
                 "description": "Jennet Crake, an old carter, sits on the shaft of her cart outside the Fleece and watches the west gate.",
-                "referee_notes": "",
+                "referee_notes": "Jennet describes the smugglers' route and hiding place to anyone who asks.",
                 "cell": null,
                 "item_ids": [],
                 "magic_item_ids": [],
@@ -829,7 +829,7 @@
                 }
               }
             ],
-            "referee_notes": "The wool merchants of the staple run Staddon. They want the bridge open as badly as Wethercote does, but they have offered no reward for it.\n\nNobody here heals, and nobody buys gems or jewellery. The nearest shrine and the nearest buyer are in Wethercote.\n\nJennet Crake drove the Kingsway for forty years. She describes the smugglers' route and hiding place to anyone who asks.",
+            "referee_notes": "The wool merchants of the staple run Staddon. They want the bridge open as badly as Wethercote does, but they have offered no reward for it.\n\nNobody here heals, and nobody buys gems or jewellery. The nearest shrine and the nearest buyer are in Wethercote.\n\nJennet Crake drove the Kingsway for forty years.",
             "retainers": {
               "applicants_dice": "1d4-1",
               "search_fee_gp": 1,
@@ -1202,8 +1202,16 @@
       },
       "flags": {
         "bridge.captain": "bridge.captain",
-        "bridge.portcullis": "bridge.portcullis"
-      }
+        "bridge.portcullis": "bridge.portcullis",
+        "ram.marks": "ram.marks"
+      },
+      "guided_when": [
+        {
+          "condition_type": "flag_equals",
+          "key": "ram.marks",
+          "value": "copied"
+        }
+      ]
     },
     "characters": [
       {
