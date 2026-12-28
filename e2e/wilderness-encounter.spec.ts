@@ -103,7 +103,9 @@ test('a person alone runs for a day with the wolf behind, and gets away', async 
     for (const name of [/^Keep running/, /^Turn and fight/, /^Skip/, /^Pause/])
       await expect(panel.getByRole('button', { name })).toHaveCount(0);
     await expect(panel.getByText(/\blost\b|chance|odds/i)).toHaveCount(0);
-    await expect((await openStory(page)).getByText('Day 1 of the flight.')).toHaveCount(1);
+    await expect(
+      (await openStory(page)).getByText('The party flees southeast, but the pursuit continues.'),
+    ).toHaveCount(1);
     expect(sent).toEqual(['evade none']);
     expect(describeViolations(await seriousViolations(page, testInfo, 'a-day-of-flight'))).toEqual([]);
     expect(await layoutProblems(page)).toEqual([]);
@@ -140,7 +142,7 @@ test('a party that is caught can only stand, and the fight opens on the grid', a
     (game) => game.mode === 'tactical',
     'the fight to open on the grid',
   );
-  await expect(page.getByRole('region', { name: 'Battle' })).toBeVisible();
+  await expect(page.getByRole('tabpanel', { name: 'Battle' })).toBeVisible();
 });
 
 test('a party that reaches a town finds shelter there, and still has to go in', async ({ crew }) => {
@@ -230,7 +232,7 @@ test('a player on a phone lightens a pack, and then the party can run', async ({
   await page.screenshot({ path: testInfo.outputPath('phone-flee.png') });
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Open panels' }).click();
+  await page.getByRole('button', { name: 'Open table panels' }).click();
   await page.getByRole('tab', { name: 'Party' }).click();
   await page.getByRole('button', { name: 'Flarg', exact: true }).click();
   await page.getByRole('tab', { name: 'Inventory' }).click();

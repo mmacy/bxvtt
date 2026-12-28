@@ -13,7 +13,16 @@ import {
   type TextContext,
 } from '@bxvtt/shared/text';
 import { partyMovesAbout, type GameEntry } from '@bxvtt/shared/protocol';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import {
   formatShortcut,
   isChaseEntry,
@@ -474,7 +483,7 @@ export function chaseTitle(groups: readonly EncounterGroupView[]): string {
 /**
  * A monster group's card. A group that stopped chasing the party shows **Left behind**, and stays undimmed. With `told`,
  * the panel states the group's distance above the cards. On the map, a group that follows the party shows **Pursuing**, and
- * one that hasn't seen it yet shows **Surprised**.
+ * a surprised one shows **Surprised**.
  */
 function GroupCard({
   group,
@@ -556,6 +565,7 @@ interface OptionProps {
   onClick?: () => void;
   /** How many times the option's key has asked its popover to open. */
   openRequests?: number;
+  buttonRef?: RefObject<HTMLButtonElement | null>;
   /** A popover with more choices, instead of `onClick`. A `className` and a `width` fit it to its choices. */
   popover?: { title: string; content: (close: () => void) => ReactNode; className?: string; width?: string };
 }
@@ -571,6 +581,7 @@ function Option({
   onClick,
   popover,
   openRequests,
+  buttonRef,
   large,
   epoch,
 }: OptionProps & {
@@ -589,6 +600,7 @@ function Option({
   }
   const button = (
     <Button
+      ref={buttonRef}
       size={large ? 'md' : 'sm'}
       block
       variant={primary ? 'primary' : 'secondary'}
@@ -822,11 +834,14 @@ function LossDialog({
   open,
   onClose,
   onRun,
+  returnFocus,
 }: {
   drop: 'treasure' | 'food';
   open: boolean;
   onClose: () => void;
   onRun: () => void;
+  /** The button that takes focus after the question, when a key opened the menu. */
+  returnFocus: RefObject<HTMLElement | null>;
 }) {
   const loss = flightLoss(drop, usePlayerView()?.companions ?? []);
   return (
@@ -839,6 +854,7 @@ function LossDialog({
       description={loss.sentence}
       confirmLabel={loss.act}
       onConfirm={onRun}
+      returnFocus={returnFocus}
     />
   );
 }
@@ -930,6 +946,7 @@ function PartyOptions({
   const onMap = useOnMap();
   const revision = useTableStore((s) => s.game?.revision ?? null);
   const epoch = onMap ? revision : null;
+  const fleeButton = useRef<HTMLButtonElement>(null);
   const [asked, setAsked] = useState<{
     drop: 'treasure' | 'food';
     epoch: number | null;
@@ -995,6 +1012,7 @@ function PartyOptions({
       disabledReason: reasonFor(commands, 'evade') ?? (cannotFlee ? fleeing.none : null),
       loading: busy('evade'),
       openRequests: fleeRequests,
+      buttonRef: fleeButton,
       popover: {
         title: 'Flee',
         // With an open door on the party's square the list is taller, and on a phone it takes the page's width.
@@ -1099,6 +1117,7 @@ function PartyOptions({
           open={asked.open && asked.epoch === epoch}
           onClose={() => setAsked({ ...asked, open: false })}
           onRun={() => commands.flee({ drop: asked.drop })}
+          returnFocus={fleeButton}
         />
       )}
     </div>

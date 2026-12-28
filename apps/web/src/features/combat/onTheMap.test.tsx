@@ -146,6 +146,17 @@ describe('the ways to run', () => {
     expect(sent()).toEqual([{ command_type: 'evade', drop }]);
   });
 
+  it('gives focus to Flee after the question, when the key opened the menu with focus on nothing', async () => {
+    const { user } = meeting();
+    await user.keyboard('{Shift>}F{/Shift}');
+    (await screen.findByRole('option', { name: 'Drop food' })).focus();
+    await user.keyboard('{Enter}');
+    await screen.findByRole('alertdialog');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Flee' })).toHaveFocus();
+  });
+
   it('leaves out a companion whom the referee controls, by name', async () => {
     const { user } = meeting({}, withCompany('encounter', 'player'));
     await user.click((await openFlee(user)).getByRole('option', { name: 'Scatter coins' }));
