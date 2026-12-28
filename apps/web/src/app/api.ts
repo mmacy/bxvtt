@@ -224,6 +224,16 @@ const FIXED: Record<string, ProblemText> = {
     detail: 'Ask the server host to update it.',
   },
   session_busy: { title: 'The table is busy', detail: 'Wait a moment.' },
+  campaign_refused: { title: "That didn't work.", detail: '' },
+  campaign_conflict: { title: "That didn't work.", detail: '' },
+  campaign_busy: { title: 'The game is busy with another action.', detail: '' },
+  hand_off_refused: { title: "That didn't work.", detail: '' },
+  session_in_campaign: { title: "That didn't work.", detail: '' },
+  campaign_unreadable: {
+    title: "The game service can't read this party.",
+    detail: 'Ask the server host to recover it.',
+  },
+  question_pending: { title: 'The game is busy with another action.', detail: '' },
   adventure_unread: { title: 'This dungeon is unread', detail: '' },
   adventure_read_only: { title: "Built-in adventures can't be deleted", detail: '' },
   content_too_large: { title: 'That file or message is too large', detail: '' },
@@ -352,9 +362,42 @@ function wholeSentence(detail: string): ProblemText | null {
 function textForReason(problem: Problem): ProblemText | null {
   const { limit, retry_after: seconds } = problem;
   const most = limit?.toLocaleString('en-US') ?? '';
-  const refused = (cause: string): ProblemText => ({ title: "This adventure can't be added", detail: cause });
+  const refused = (cause: string): ProblemText => ({ title: "Couldn't add the adventure", detail: cause });
   if (problem.code === 'name_required' && problem.act === 'create_table')
     return { title: 'Choose your name first', detail: 'Your players see this name.' };
+  if (
+    problem.act === 'go_on' &&
+    problem.code === 'bxapi_unavailable' &&
+    problem.detail === 'The result is unknown.'
+  )
+    return { title: problem.detail, detail: '' };
+  if (problem.act === 'go_on' && problem.code === 'bxapi_unavailable')
+    return {
+      title: "The server can't reach the game service.",
+      detail: "Ask the server host to check that it's running.",
+    };
+  if (problem.act === 'go_on' && problem.code === 'bxapi_storage_full')
+    return {
+      title: 'The game service needs more storage.',
+      detail: 'Ask the server host to raise its storage limit.',
+    };
+  if (problem.code === 'campaign_conflict') {
+    switch (problem.reason) {
+      case 'state_invalid':
+        return { title: "The game can't record this visit.", detail: '' };
+      case 'other_map':
+        return { title: 'This adventure is on another map.', detail: '' };
+      case 'no_map':
+        return { title: 'This party has no map.', detail: '' };
+      case 'adventures_full':
+        return { title: "The party's adventure list is full.", detail: '' };
+      case 'document_full':
+        return {
+          title: "The party's record is too large.",
+          detail: "Ask the server host to raise the game service's document size limit.",
+        };
+    }
+  }
   switch (problem.reason) {
     case 'adventure_added':
       return { title: "This adventure can't be played", detail: '' };
@@ -367,18 +410,8 @@ function textForReason(problem: Problem): ProblemText | null {
       };
     case 'roll_refused':
       return { title: "The game rolled a dungeon it can't play", detail: '' };
-    // Only a person who adds a file of their own gets a count. A referee gets the list of problems.
     case 'not_adventure':
       return { title: "This file isn't an adventure", detail: '' };
-    case 'problems': {
-      const n = problem.problem_count;
-      return n === undefined
-        ? null
-        : {
-            title: "This adventure can't be played",
-            detail: `It has ${count(n, 'problem')}. To see ${n === 1 ? 'it' : 'them'}, add the file at a table you referee.`,
-          };
-    }
     case 'name_empty':
       return refused('It has no name.');
     case 'name_too_long':
@@ -463,6 +496,11 @@ function textForReason(problem: Problem): ProblemText | null {
 function textInGame(problem: Problem): ProblemText | null {
   const { code, name } = problem;
   switch (code) {
+    case 'question_pending':
+    case 'campaign_refused':
+      return problem.detail ? { title: problem.detail, detail: '' } : null;
+    case 'hand_off_refused':
+      return { title: problem.detail, detail: '' };
     // The server words the two that a person can cause, and says "That didn't work." for the rest.
     case 'referee_required':
       return problem.detail.startsWith(UNKNOWN_PROBLEM.title) ? null : wholeSentence(problem.detail);
@@ -631,7 +669,8 @@ export function hasOwnScreen(problem: ProblemMessage): boolean {
  */
 export function underTitle(problem: ProblemMessage): string {
   if (problem.code === 'forbidden' && problem.detail.trim() !== '') return problem.detail;
-  return `${problem.title}. ${problem.detail}`.trim();
+  const title = problem.title.endsWith('.') ? problem.title : problem.title + '.';
+  return `${title} ${problem.detail}`.trim();
 }
 
 /**
@@ -643,7 +682,7 @@ export function underTitle(problem: ProblemMessage): string {
  */
 export function reportError(error: unknown, options: { title?: string } = {}): ProblemMessage {
   const message = describeProblem(error);
-  if (hasOwnScreen(message)) return message;
+  if (hasOwnScreen(message) || (message.code === 'hand_off_refused' && !message.title)) return message;
   // A refused document has its own sentence, and the title above it would only repeat it.
   const repeats = options.title === undefined || message.engineDetail !== undefined;
   toast.error(options.title ?? message.title, {

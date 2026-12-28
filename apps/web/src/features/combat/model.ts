@@ -26,6 +26,7 @@ import {
   definiteItemList,
   describeRejection,
   encounterAudience,
+  formatFeet,
   groupName,
   itemNoun,
   itemPhrase,
@@ -1104,7 +1105,7 @@ function capitalize(text: string): string {
 // Refusals -----------------------------------------------------------------------------------------------------
 
 /** The refusals of an attack for how far its target is. */
-const DISTANCE_REFUSALS: ReadonlySet<string> = new Set([
+export const DISTANCE_REFUSALS: ReadonlySet<string> = new Set([
   'combat.attack.out_of_reach',
   'combat.attack.out_of_range',
 ]);
@@ -1250,4 +1251,24 @@ export function spellRangeText(spell: {
 }): string {
   const spec = spell.range_spec;
   return spec?.kind === 'feet' && typeof spec.feet === 'number' ? `${spec.feet}’` : spell.range;
+}
+
+/** A signed advance measures from the line where the party formed up. */
+export function linePosition(feet: number): string {
+  if (feet === 0) return 'on the party line';
+  return `${formatFeet(Math.abs(feet))} ${feet > 0 ? 'ahead of' : 'behind'} the party line`;
+}
+
+/** The gap before the move and the position after it use different points of reference. */
+export function rangeFacts(
+  gap: number | undefined,
+  start: number | undefined,
+  end: number | undefined,
+): string[] {
+  const facts = gap == null ? [] : [`Distance ${formatFeet(gap)}`];
+  if (end != null && start != null && end !== start)
+    facts.push(
+      end > start && end > 0 ? `Advance to ${formatFeet(end)}` : `After move · ${linePosition(end)}`,
+    );
+  return facts;
 }

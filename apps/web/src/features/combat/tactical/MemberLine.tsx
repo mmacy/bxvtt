@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { PersonToken, useTableUi } from '@/app';
 import { Badge, ConditionChip, HpBar, IconButton, cx, type BadgeTone } from '@/ui';
 import type { BattlePerson } from '../people';
+import { useShownGame } from './hooks';
 import { STATUS_LABELS, type MemberStatus } from './model';
 import { usePickMember } from './openCard';
 import { useTacticalUi } from './state';
@@ -24,13 +25,14 @@ const STATUS_TONES: Partial<Record<Exclude<MemberStatus, null>, BadgeTone>> = {
  * whose turn the game plays reads as anyone who takes no orders, because they don't flee on that turn.
  */
 export function MemberBadge({ person, status }: { person: BattlePerson['person']; status: MemberStatus }) {
+  const labels = useStatusLabels();
   if (person.dead) return <ConditionChip label="Dead" tone="harm" icon="skull" />;
   if (person.deserting && status !== 'left' && status !== 'played')
     return <Badge tone="danger">Deserting</Badge>;
   if (!status) return null;
   return (
     <Badge tone={STATUS_TONES[status] ?? 'neutral'} className={styles.memberBadge}>
-      {STATUS_LABELS[status]}
+      {labels[status]}
     </Badge>
   );
 }
@@ -54,6 +56,7 @@ export function MemberLine({
   children?: ReactNode;
 }) {
   const { person: member, sheet } = fighter;
+  const labels = useStatusLabels();
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const selected = useTacticalUi((s) => s.selected === member.id);
   const open = useTacticalUi((s) => s.card === member.id);
@@ -75,7 +78,7 @@ export function MemberLine({
         aria-label={[
           member.name,
           ...(deserting ? ['deserting'] : []),
-          ...(status ? [STATUS_LABELS[status].toLowerCase()] : []),
+          ...(status ? [labels[status].toLowerCase()] : []),
         ].join(', ')}
         onClick={() => pickMember(member.id)}
       >
@@ -103,4 +106,10 @@ export function MemberLine({
       />
     </div>
   );
+}
+
+const FIELD_LABELS = { ...STATUS_LABELS, entering: 'Awaiting entry', left: 'Left battle' };
+
+export function useStatusLabels() {
+  return useShownGame()?.view.location.kind === 'wilderness' ? FIELD_LABELS : STATUS_LABELS;
 }

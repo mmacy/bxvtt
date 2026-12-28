@@ -9,15 +9,17 @@ import {
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { tokenClass, useTextContext } from '@/app';
 import { breakpoints, cx, Icon, TokenPortrait, useMediaQuery } from '@/ui';
+import { linePosition } from './model';
 import { groupStateText } from './lane';
 import { useCombatMemory } from './memory';
 import { useMemorySession } from './useSnapshots';
-import { countBadge, countedGroup, groupHeading, theGroup, type GroupLabels } from './names';
+import { battleCount, countedGroup, groupHeading, theGroup, type GroupLabels } from './names';
 import type { Pop, TrackGroup, TrackMember, TrackState } from './playback';
 import { fitTray, LEAVER_ROW, splitLeavers } from './tray';
 import styles from './track.module.css';
 
 export interface RangeTrackProps {
+  wilderness?: boolean;
   track: TrackState;
   /** The color of each member's seat owner, by member ID. */
   colors: Record<string, string>;
@@ -530,13 +532,9 @@ function memberLabel(
   const parts = [name];
   if (!member.companion && member.hp !== null) parts.push(`${member.hp} of ${member.maxHp} hit points`);
   if (meleeWith.length > 0) parts.push(`in melee with ${joinList(meleeWith)}`);
-  if (member.down) parts.push(member.conditions.includes('dead') ? 'dead' : 'unconscious');
-  else if (member.advance !== null && member.advance !== 0)
-    parts.push(
-      member.advance > 0 ? `${formatFeet(member.advance)} forward` : `${formatFeet(-member.advance)} back`,
-    );
-  for (const condition of member.conditions)
-    if (condition !== 'dead') parts.push(conditionLabel(condition).toLowerCase());
+  if (!member.down && member.advance !== null && member.advance !== 0)
+    parts.push(linePosition(member.advance));
+  for (const condition of new Set(member.conditions)) parts.push(conditionLabel(condition).toLowerCase());
   if (planned !== null)
     parts.push(
       planned === 0
@@ -548,13 +546,20 @@ function memberLabel(
   return parts.join(', ');
 }
 
-function groupLabel(group: TrackGroup, nearest: number | null): string {
+function conditionsText(group: TrackGroup) {
+  return Object.entries(group.conditions)
+    .map(([condition, count]) => `${count} ${conditionLabel(condition).toLowerCase()}`)
+    .join(', ');
+}
+
+function groupLabel(group: TrackGroup, nearest: number | null, fromLine = false): string {
   const parts = [countedGroup(trackLabels(group))];
   if (group.fled) parts.push('escaped');
+  else if (fromLine) parts.push(`${formatFeet(group.distance)} from the party line`);
   else if (nearest !== null) parts.push(`${formatFeet(nearest)} from the nearest party member`);
   if (group.fleeing && !group.fled) parts.push('fleeing');
-  for (const [condition, count] of Object.entries(group.conditions))
-    parts.push(`${count} ${conditionLabel(condition).toLowerCase()}`);
+  const conditions = conditionsText(group);
+  if (conditions) parts.push(conditions);
   return parts.join(', ');
 }
 
@@ -563,7 +568,36 @@ function groupLabel(group: TrackGroup, nearest: number | null): string {
  * right at their distance, members in a group's front rank joined to it, and the fallen, the fled, and the deserters who
  * have run far from the fight set aside.
  */
-export function RangeTrack({
+export function RangeTrack(props: RangeTrackProps) {
+  return props.wilderness ? <WildernessTrack {...props} /> : <DungeonTrack {...props} />;
+}
+
+function useGroupPeaks() {
+  // How many each group had at its largest, so a group that was all slain is named in the right number.
+  const sessionId = useMemorySession();
+  const snapshots = useCombatMemory((s) => s.snapshots);
+  return useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const snapshot of snapshots) {
+      if (snapshot.sessionId !== sessionId) continue;
+      for (const g of snapshot.encounter?.groups ?? []) map[g.id] = Math.max(map[g.id] ?? 0, g.count);
+    }
+    return map;
+  }, [snapshots, sessionId]);
+}
+
+function goneLabel(group: TrackGroup, peaks: Record<string, number>) {
+  if (group.count !== 0) return `${capitalizeFirst(theGroup(trackLabels(group)))}, escaped`;
+  const count = peaks[group.id];
+  const label = count ? theGroup({ ...trackLabels(group), count }) : group.label;
+  return `${capitalizeFirst(label)}, slain`;
+}
+
+function goneHeading(gone: TrackGroup[]) {
+  return gone.every((g) => g.count === 0) ? 'Slain' : gone.every((g) => g.fled) ? 'Escaped' : 'Gone';
+}
+
+function DungeonTrack({
   track,
   colors,
   focus = [],
@@ -577,18 +611,8 @@ export function RangeTrack({
   laneRows,
   over = false,
 }: RangeTrackProps) {
-  // How many each group had at its largest, so a group that was all slain is named in the right number.
-  const sessionId = useMemorySession();
+  const peaks = useGroupPeaks();
   const ctx = useTextContext();
-  const snapshots = useCombatMemory((s) => s.snapshots);
-  const peaks = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const snapshot of snapshots) {
-      if (snapshot.sessionId !== sessionId) continue;
-      for (const g of snapshot.encounter?.groups ?? []) map[g.id] = Math.max(map[g.id] ?? 0, g.count);
-    }
-    return map;
-  }, [snapshots, sessionId]);
   // Below the phone breakpoint the ruler labels every other tick, so its labels never run together.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   // The lane's width in pixels, to tell when two groups' labels would meet.
@@ -887,8 +911,8 @@ export function RangeTrack({
                     size={TOKEN}
                     decorative
                   />
-                  {countBadge(trackLabels(group)) && (
-                    <span className={styles.count}>{countBadge(trackLabels(group))}</span>
+                  {battleCount(trackLabels(group)) && (
+                    <span className={styles.count}>{battleCount(trackLabels(group))}</span>
                   )}
                 </span>
                 <span className={styles.groupLabel} aria-hidden="true">
@@ -903,9 +927,7 @@ export function RangeTrack({
                   )}
                   {Object.keys(group.conditions).length > 0 && (
                     <span className={styles.groupConditions} style={labelStyle}>
-                      {Object.entries(group.conditions)
-                        .map(([condition, count]) => `${count} ${conditionLabel(condition).toLowerCase()}`)
-                        .join(', ')}
+                      {conditionsText(group)}
                     </span>
                   )}
                 </span>
@@ -1088,11 +1110,7 @@ export function RangeTrack({
           <div className={styles.gone}>
             {gone.map((group) => (
               <div key={group.id} className={styles.goneToken} title={groupLabel(group, null)}>
-                <span className="visually-hidden">
-                  {group.count === 0
-                    ? `${capitalizeFirst(theGroup({ ...trackLabels(group), count: peaks[group.id] ?? 2 }))}, slain`
-                    : `${capitalizeFirst(theGroup(trackLabels(group)))}, escaped`}
-                </span>
+                <span className="visually-hidden">{goneLabel(group, peaks)}</span>
                 <TokenPortrait
                   name={groupHeading(trackLabels(group))}
                   kind="monster"
@@ -1135,11 +1153,7 @@ export function RangeTrack({
         <span ref={partyLabelRef} className={styles.lineLabel} style={{ left: at(0) }}>
           Party line
         </span>
-        {gone.length > 0 && (
-          <span className={styles.labelEnd}>
-            {gone.every((g) => g.count === 0) ? 'Slain' : gone.every((g) => g.fled) ? 'Escaped' : 'Gone'}
-          </span>
-        )}
+        {gone.length > 0 && <span className={styles.labelEnd}>{goneHeading(gone)}</span>}
       </div>
     </figure>
   );
@@ -1171,5 +1185,190 @@ function Pops({ pops, popKey }: { pops: readonly Pop[]; popKey?: string | number
         </span>
       ))}
     </span>
+  );
+}
+
+/** Put overlapping marks in separate rows without shifting any mark along the scale. */
+function stackMarks(positions: number[], clearance: number): number[] {
+  const rows: number[][] = [];
+  return positions.map((x) => {
+    let i = 0;
+    while (rows[i]?.some((other) => Math.abs(other - x) < clearance)) i++;
+    (rows[i] ??= []).push(x);
+    return i;
+  });
+}
+
+function WildernessTrack({
+  track,
+  colors,
+  focus = [],
+  pops = [],
+  popKey,
+  selected,
+  animate,
+  planned,
+}: RangeTrackProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(240);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observe = new ResizeObserver(() => setWidth(node.clientWidth));
+    observe.observe(node);
+    return () => observe.disconnect();
+  }, []);
+  const members = track.memberOrder.flatMap((id) => track.members[id] ?? []);
+  const marks = members.flatMap((member) => {
+    const at = member.advance;
+    if (at == null || member.down) return [];
+    const end = planned?.[member.id];
+    return [
+      { member, at, ghost: false },
+      ...(end == null || end === at ? [] : [{ member, at: end, ghost: true }]),
+    ];
+  });
+  const peaks = useGroupPeaks();
+  const fallen = members.filter((m) => m.down);
+  const allGroups = track.groupOrder.flatMap((id) => track.groups[id] ?? []);
+  const groups = allGroups.filter((g) => !g.fled && g.count > 0);
+  const gone = allGroups.filter((g) => g.fled || g.count === 0);
+  const positions = marks.map((mark) => mark.at);
+  const lo = Math.min(0, ...positions);
+  const hi = Math.max(0, ...positions, ...groups.map((g) => g.distance));
+  const fraction = (feet: number) => (feet - lo) / Math.max(1, hi - lo);
+  const left = (feet: number) => `${fraction(feet) * 100}%`;
+  const ticks = [lo];
+  const step = tickStep(hi - lo);
+  for (let t = Math.ceil(lo / step) * step; t < hi; t += step)
+    if ((fraction(t) - fraction(ticks.at(-1) ?? lo)) * width >= 36 && (1 - fraction(t)) * width >= 54)
+      ticks.push(t);
+  if (hi !== lo) ticks.push(hi);
+  const size = width < 360 ? 24 : TOKEN;
+  const rowHeight = size + 8;
+  const centres = positions.map((p) => fraction(p) * width);
+  const rows = stackMarks(centres, size + 4);
+  const groupCentres = groups.map((g) => fraction(g.distance) * width);
+  const groupRows = stackMarks(groupCentres, 104);
+  // Shorten the track when the two sides have room to stand beside each other.
+  const partyHeight = (Math.max(0, ...rows) + 1) * rowHeight;
+  const clearance = centres.reduce(
+    (highest, x, i) =>
+      groupCentres.some((other) => Math.abs(other - x) < 52 + size / 2)
+        ? Math.max(highest, ((rows[i] ?? 0) + 1) * rowHeight)
+        : highest,
+    0,
+  );
+  const groupRowHeight = groups.some((g) => conditionsText(g)) ? 68 : 52;
+  const groupHeight = (Math.max(0, ...groupRows) + 1) * groupRowHeight;
+  const height = Math.max(partyHeight, clearance + groupHeight) + 16;
+  const floats = (id: string) => <Pops pops={pops.filter((pop) => pop.tokenId === id)} popKey={popKey} />;
+  return (
+    <figure
+      className={cx(styles.track, !animate && styles.still)}
+      aria-label={`Range track, ${lo} to ${hi} feet`}
+    >
+      <div className={styles.outdoors} style={{ height }} ref={ref}>
+        <span className={styles.line} style={{ left: left(0) }} aria-hidden="true" />
+        {ticks.map((t) => (
+          <span key={t} className={styles.scale} style={{ left: left(t) }} aria-hidden="true">
+            {t === hi ? formatFeet(t) : t}
+          </span>
+        ))}
+        {groups.map((g, i) => {
+          const label = trackLabels(g);
+          const distance = formatFeet(g.distance);
+          const name = groupLabel(g, null, true);
+          return (
+            <span
+              key={g.id}
+              className={cx(
+                styles.outdoorGroup,
+                g.fleeing && styles.fleeing,
+                focus.includes(g.id) && styles.activeMark,
+              )}
+              style={{ left: left(g.distance), bottom: 8 + clearance + (groupRows[i] ?? 0) * groupRowHeight }}
+              role="img"
+              aria-label={name}
+              title={name}
+            >
+              <strong>
+                <span>
+                  {groupHeading(label)} {battleCount(label)}
+                </span>
+                {g.fleeing && <Icon name="arrow-right" size={12} />}
+              </strong>
+              {distance}
+              {conditionsText(g) && <span className={styles.groupConditions}>{conditionsText(g)}</span>}
+              {floats(g.id)}
+            </span>
+          );
+        })}
+        {marks.map(({ member: m, at, ghost }, i) => {
+          const label = `${m.name}${ghost ? ' after the move' : ''}, ${linePosition(at)}`;
+          const rank = track.ranks?.findIndex((row) => row.includes(m.id));
+          return (
+            <span
+              key={m.id + String(ghost)}
+              className={cx(
+                styles.outdoorMember,
+                ghost && styles.plannedMark,
+                !ghost && rank === 0 && styles.frontMark,
+                focus.includes(m.id) && styles.activeMark,
+              )}
+              style={{ left: left(at), bottom: 8 + (rows[i] ?? 0) * rowHeight }}
+              role="img"
+              aria-label={label}
+              title={ghost ? label : memberLabel(m, [], null, rank == null || rank < 0 ? null : rank)}
+            >
+              <TokenPortrait
+                name={m.name}
+                color={colors[m.id]}
+                characterClass={tokenClass(m.classId)}
+                size={size}
+                decorative
+                selected={selected === m.id}
+              />
+              {!ghost && floats(m.id)}
+            </span>
+          );
+        })}
+      </div>
+      {fallen.length > 0 && (
+        <div className={styles.outdoorTray}>
+          Fallen
+          {fallen.map((m) => (
+            <span key={m.id} role="img" aria-label={memberLabel(m)} title={memberLabel(m)}>
+              <TokenPortrait
+                name={m.name}
+                characterClass={tokenClass(m.classId)}
+                size={24}
+                state="dead"
+                color={colors[m.id]}
+                decorative
+              />
+              {floats(m.id)}
+            </span>
+          ))}
+        </div>
+      )}
+      {gone.length > 0 && (
+        <div className={styles.outdoorTray}>
+          {goneHeading(gone)}
+          {gone.map((g) => (
+            <span key={g.id} role="img" aria-label={goneLabel(g, peaks)} title={goneLabel(g, peaks)}>
+              <TokenPortrait
+                name={groupHeading(trackLabels(g))}
+                kind="monster"
+                size={24}
+                state={g.count === 0 ? 'dead' : 'normal'}
+                decorative
+              />
+              {floats(g.id)}
+            </span>
+          ))}
+        </div>
+      )}
+    </figure>
   );
 }

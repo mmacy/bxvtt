@@ -88,6 +88,13 @@
   min-width: 0;
 }
 
+.text .shelfTitle,
+.lede,
+.block p,
+.hooks li {
+  overflow-wrap: anywhere;
+}
+
 .back {
   display: inline-flex;
   align-items: center;
@@ -158,6 +165,11 @@
   gap: var(--space-3);
   margin: 0;
   font-size: var(--text-sm);
+}
+
+.map dt,
+.map dd {
+  display: inline;
 }
 
 .about dt {

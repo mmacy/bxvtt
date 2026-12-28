@@ -14,12 +14,14 @@ export function sizeLine({ size }: Pick<InvitedAdventure, 'size'>): string | und
   return size === null ? undefined : SIZES[size];
 }
 
-/** What the adventure is based on, its licence, and its version, each as the file states it. Nothing when it states none. */
+/** The map and credits that a person can read before play. */
 export function About({
   adventure,
+  mapName,
   className,
 }: {
   adventure: Pick<InvitedAdventure, 'based_on' | 'license_notice' | 'document_version'>;
+  mapName?: string | null;
   className?: string;
 }) {
   const titleId = useId();
@@ -28,13 +30,21 @@ export function About({
     ['Licence', adventure.license_notice],
     ['Version', adventure.document_version],
   ].filter(([, text]) => text?.trim());
-  if (facts.length === 0) return null;
+  if (!mapName?.trim() && facts.length === 0) return null;
   return (
     <section className={cx(styles.block, className)} aria-labelledby={titleId}>
       <h2 id={titleId} className={styles.shelfTitle}>
         About
       </h2>
       <dl className={styles.about}>
+        {mapName?.trim() && (
+          <div className={styles.map}>
+            <dt>
+              Map<span aria-hidden="true"> · </span>
+            </dt>
+            <dd>{mapName}</dd>
+          </div>
+        )}
         {facts.map(([label, text]) => (
           <div key={label}>
             <dt>{label}</dt>

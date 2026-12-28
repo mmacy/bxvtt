@@ -1,3 +1,4 @@
+import type { TableQuestions } from './campaigns/questions';
 import type { FastifyBaseLogger } from 'fastify';
 import type { ActivityService } from './activities';
 import type { AdventureChecks } from './adventure-checks';
@@ -55,6 +56,7 @@ export interface Context {
   /** The characters that the server makes for games with no referee. */
   readyMade: ReadyMadeParties;
   game: GameService;
+  campaigns?: TableQuestions;
   rejoin: RejoinService;
   /** The places in games with no referee that moved to another profile. */
   places: Places;

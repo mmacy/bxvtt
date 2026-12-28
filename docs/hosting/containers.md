@@ -17,10 +17,10 @@ On a Linux server, you can run bxvtt and its bxapi as two rootless Podman contai
 
 ## Install
 
-1. Sign in to the server as the user who will run bxvtt, and get the `deploy` directory from the latest bxvtt release. Replace `v0.28.0` with the [latest bxvtt release tag](https://github.com/mmacy/bxvtt/releases/latest):
+1. Sign in to the server as the user who will run bxvtt, and get the `deploy` directory from the latest bxvtt release. Replace `v0.29.0` with the [latest bxvtt release tag](https://github.com/mmacy/bxvtt/releases/latest):
 
    ```sh
-   git clone --depth 1 --branch v0.28.0 https://github.com/mmacy/bxvtt.git
+   git clone --depth 1 --branch v0.29.0 https://github.com/mmacy/bxvtt.git
    ```
 
 2. Run the install script with the address your players will open. Replace the address with your server's:
@@ -54,8 +54,8 @@ When a bxvtt release is published, the [release workflow](https://github.com/mma
 
 | Image | Contents | Version tag |
 | --- | --- | --- |
-| `ghcr.io/mmacy/bxvtt` | The bxvtt server and the built web client. | The bxvtt version, such as `0.28.0`. |
-| `ghcr.io/mmacy/bxvtt-bxapi` | bxapi at the release that this version of bxvtt was built and tested on. | The bxapi version, such as `0.25.1` for bxvtt 0.28.0. |
+| `ghcr.io/mmacy/bxvtt` | The bxvtt server and the built web client. | The bxvtt version, such as `0.29.0`. |
+| `ghcr.io/mmacy/bxvtt-bxapi` | bxapi at the release that this version of bxvtt was built and tested on. | The bxapi version, such as `0.28.0` for bxvtt 0.29.0. |
 
 The file `.bxapi-version` in the repository names that bxapi release, and CI tests against the same release. bxapi's version changes only when a bxvtt release raises `.bxapi-version`. The workflow rebuilds the bxapi image for every release anyway, so it picks up security updates to its base image, and both containers restart for each release.
 
@@ -100,7 +100,7 @@ To see what the next check would update without changing anything, run `podman a
 
 ## The update to bxapi 0.28
 
-On bxvtt 0.28.0, bxapi 0.25.1 stores games in `bxapi-layout-5.db`. When Podman pulls the new `stable` image, the container runs `bxapi convert-database` and starts bxapi 0.28.0 on `bxapi-layout-6.db`. The conversion preserves the IDs of games, saves, characters and adventures. It leaves layout 5 in place for [rollback](#go-back-to-bxvtt-0280).
+On bxvtt 0.28.0, bxapi 0.25.1 stores games in `bxapi-layout-5.db`. When Podman pulls the new `stable` image, the container runs `bxapi convert-database` and starts bxapi 0.28.0 on `bxapi-layout-6.db`. The conversion preserves the IDs of games, saves, characters and adventures. It leaves layout 5 in place for [rollback](#go-back-to-bxvtt-0280). bxvtt updates `bxvtt.db` in place.
 
 If you already run bxapi 0.27.0, back up both databases as described below. Both versions use layout 6 and save schema 7, so the container uses the same file without conversion.
 
@@ -156,7 +156,7 @@ You don't need to reinstall the units. Older units pass `bxapi.db` to the backup
 
    Look for `bxapi: converted` and the counts of games, saves, characters and adventures. If osrlib refuses a document, bxapi logs its ID and copies it anyway. A game or save it refuses can appear in the list even though you can't open it.
 
-3. Open your games and check your saves. If you run separate backups, switch them to `bxapi-layout-6.db`.
+3. Ask everyone to reload every bxvtt page they had open during the update. The server refuses orders from those pages. Open your games and check your saves. If you run separate backups, switch them to `bxapi-layout-6.db`.
 4. Resume hourly updates.
 
    ```sh
@@ -380,7 +380,7 @@ If you set `BXAPI_DATABASE` yourself on bxapi 0.25.1, check the name of the file
 
 1. Stop both containers and back up both data directories, including the SQLite logs.
 2. If your live file is `/data/bxapi-layout-5.db`, leave it and its logs in place. For any other name, including `bxapi.db`, copy the live file to an empty directory as `bxapi-layout-5.db`. Copy any `-wal`, `-shm` and `-journal` files with it. For example, copy `games.db-wal` as `bxapi-layout-5.db-wal`. Mount the new directory at `/data` in the bxapi container.
-3. Set `BXAPI_DATABASE=/data/bxapi-layout-6.db` and start both containers. Check that your games open.
+3. Set `BXAPI_DATABASE=/data/bxapi-layout-6.db` and start both containers. Ask everyone to reload every open bxvtt page. Check that your games open.
 
 ## Play over the internet
 

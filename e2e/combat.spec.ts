@@ -624,7 +624,6 @@ test.describe('battle', () => {
     // The server previews the declarations, so both players see which action won't work and why, on Flarg's
     // row, and the round can't resolve until Flarg's action changes.
     for (const actor of [sam, ann]) {
-      await expect(declarationRow(actor.page, 'Flarg')).toContainText(/Won't work: /);
       await expect(declarationRow(actor.page, 'Flarg')).toContainText(/too far to attack in melee/);
       await expect(battleBoard(actor.page).getByRole('heading', { name: 'Round 1' })).toBeVisible();
     }

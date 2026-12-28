@@ -54,7 +54,7 @@ async function check(verdict: AdventureValidation) {
     titleText =
       verdict.code === 'version_unsupported'
         ? 'This file needs a newer game service'
-        : "This file isn't a valid adventure";
+        : "Couldn't add the adventure";
   }
   const title = await screen.findByText(titleText);
   const banner = title.closest('[role="alert"], [role="status"]');

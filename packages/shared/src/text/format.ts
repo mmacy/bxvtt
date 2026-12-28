@@ -10,6 +10,11 @@ export const ROUNDS_PER_TURN = 60;
 export const TURNS_PER_DAY = 144;
 export const ROUNDS_PER_DAY = ROUNDS_PER_TURN * TURNS_PER_DAY;
 
+/** Only the browser knows the name of the file a player adds. */
+export function adventureFileProblem(count: number | undefined, file = 'This file'): string {
+  return count !== undefined && count > 1 ? `${file} has ${count} problems.` : `${file} has a problem.`;
+}
+
 /**
  * A name in the possessive: `Tinks's`, `Goblin 2's`, or `the goblins'` for a plural that ends in "s". Every
  * singular name takes "'s", whatever its last letter.
