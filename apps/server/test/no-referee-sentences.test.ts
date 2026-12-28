@@ -734,3 +734,35 @@ describe('what a connection to a game with no referee hears', () => {
     expect(notices(here)).toEqual([]);
   });
 });
+
+it('24. a stale campaign request has the game’s refusal and no private detail', async () => {
+  const flags = await import('../src/campaigns/switch');
+  const flag = vi.spyOn(flags, 'CAMPAIGNS_ENABLED', 'get').mockReturnValue(true);
+  const enabled = await startServer();
+  try {
+    const player = await createUser(enabled, 'Cy');
+    const { id } = await player.client.createTable({ kind: 'no_referee', adventure_id: BARROW });
+    const wren = await createCharacter(player, 'Wren');
+    await player.client.addToRoster(id, wren.id);
+    await player.client.startGame(id, { adventure_id: BARROW, seed: SEED });
+    for (const [path, payload] of [
+      ['campaign/go-on', { game_number: 100, adventure: 'absent', version: 'old' }],
+      ['questions/absent/answers', { version: 'old', answer: 'agree' }],
+    ] as const) {
+      const response = await enabled.server.app.inject({
+        method: 'POST',
+        url: '/api/tables/' + id + '/' + path,
+        headers: { ...ORDER_HEADERS, authorization: 'Bearer ' + player.token },
+        payload,
+      });
+      expect(response.json()).toMatchObject({
+        code: 'revision_conflict',
+        detail: 'The game changed before you acted.',
+        no_referee: true,
+      });
+    }
+  } finally {
+    await enabled.close();
+    flag.mockRestore();
+  }
+});

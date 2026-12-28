@@ -56,6 +56,12 @@ const NOT_CALM: Template = [
   { text: "{audience} aren't calm." },
 ];
 
+const progressRefused = {
+  when: ['adventure'],
+  text: 'The party would lose its progress in {adventure|raw}.',
+};
+const unexpected = { text: "That didn't work." };
+
 export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Battle declarations ----------------------------------------------------------------------------------------
   'battle.declaration.ammunition_not_attack': 'Only a shot uses ammunition.',
@@ -703,30 +709,33 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'party.retainer.own_employer': "{character|member} can't be their own employer.",
   'party.retainer.unchanged': 'Nothing would change for {character|member}.',
   // Campaigns, and the start and the end of an adventure -------------------------------------------------------
-  'campaign.adventure.unknown': "That adventure isn't in this campaign.",
-  'campaign.adventure.unplaced': "That adventure isn't on the campaign's map.",
-  'campaign.game.earlier_runs': 'This game has a record of earlier adventures.',
-  'campaign.game.in_campaign': 'This game began in a campaign.',
-  'campaign.game.inconsistent': 'The game records contain errors.',
-  'campaign.over': 'The campaign is over.',
-  'campaign.party.can_carry_on': 'Someone in town can carry on.',
-  'campaign.ruleset.field_fixed':
-    'The campaign must use the same rules for experience awards, hunger and thirst.',
-  'campaign.run.limit': 'This campaign has reached its limit of {limit|number} visits.',
-  'campaign.run.mismatch': 'The campaign has no open visit for this game.',
-  'campaign.run.open': 'The campaign still has an open visit.',
-  'session.hand_off.key_fixed': 'The adventure must keep its original short name.',
-  'session.hand_off.key_in_use': 'That short name is already in use.',
-  'session.hand_off.reserved_id': 'The adventure uses a name reserved for other adventures.',
-  'session.hand_off.still_playing': 'The game is still in progress.',
+  'campaign.adventure.unknown': unexpected.text,
+  'campaign.adventure.unplaced': "This adventure has no place on the party's map.",
+  'campaign.game.earlier_runs': [progressRefused, unexpected],
+  'campaign.game.in_campaign': [progressRefused, unexpected],
+  'campaign.game.inconsistent': [progressRefused, unexpected],
+  'campaign.over': "This party's adventures are over.",
+  'campaign.party.can_carry_on': unexpected.text,
+  'campaign.ruleset.field_fixed': unexpected.text,
+  'campaign.run.limit': 'The party has reached its limit of {limit|count:visit}.',
+  'campaign.run.mismatch': unexpected.text,
+  'campaign.run.open': unexpected.text,
+  'session.hand_off.key_fixed': unexpected.text,
+  'session.hand_off.key_in_use': unexpected.text,
+  'session.hand_off.reserved_id': [
+    { when: ['adventure'], text: "The party can't go on from this older game of {adventure|raw}." },
+    unexpected,
+  ],
+  'session.hand_off.still_playing': unexpected.text,
   'session.start.adventure_invalid': 'The adventure contains errors.',
-  'session.start.adventure_state_invalid': 'The saved progress for this adventure is invalid.',
+  'session.start.adventure_state_invalid': "The game can't read this adventure's saved progress.",
   'session.start.expedition_open': "The expedition isn't over.",
-  'session.start.key_in_use': 'That short name is already in use.',
+  'session.start.key_in_use': unexpected.text,
   'session.start.party_fallen': 'The party has fallen.',
-  'session.start.party_invalid': 'The party or town records contain errors.',
+  'session.start.party_invalid':
+    'The party or town records contain errors. Ask the server host to check the game service.',
   'session.start.placement_invalid': "The adventure's locations don't fit the map.",
-  'session.start.setting_invalid': 'The wilderness map contains errors.',
+  'session.start.setting_invalid': [progressRefused, { text: 'The wilderness map contains errors.' }],
   'session.start.wrong_adventure': "The saved progress doesn't match this adventure.",
   'session.start.wrong_party': "The saved progress doesn't match this party.",
   'session.start.wrong_setting': "The saved locations don't match this wilderness map.",
@@ -1073,6 +1082,12 @@ export const DECLARATION_CODES: ReadonlySet<string> = new Set([
  */
 export const OPTIONAL_PARAMS: Readonly<Record<string, readonly string[]>> = {
   'town.exchange.inexact': ['coin', 'exact_amount'],
+  // Only the server supplies the title of the game that the party leaves.
+  'campaign.game.earlier_runs': ['adventure'],
+  'campaign.game.in_campaign': ['adventure'],
+  'campaign.game.inconsistent': ['adventure'],
+  'session.hand_off.reserved_id': ['adventure'],
+  'session.start.setting_invalid': ['adventure'],
   // Text-layer params that `describeRejection` adds from the text context.
   'exploration.move.cannot_move': ['overloaded', 'overloaded_many'],
   'exploration.feature.gate_refused': ['act'],
