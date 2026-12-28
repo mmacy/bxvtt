@@ -403,7 +403,12 @@ export class RestoreQuestions {
         if (asker === null) return;
         // Nobody can take their agreement back from here on.
         this.open.delete(tableId);
-        await this.saves.restoreLocked(tableId, asker, question.save.id, question.signInId);
+        await this.saves.restoreLocked(tableId, asker, question.save.id, question.signInId, {
+          kind: 'agreement',
+          id: question.id,
+          version: question.save.id,
+          people: [question.askerId, ...question.agreed],
+        });
         this.tellEnd(tableId, question, 'restored', { by: question.askerId });
       });
     } catch (error) {

@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { CampaignMessage, TableDetail, type CampaignState } from '@bxvtt/shared/protocol';
+import { CampaignTableList, CampaignMessage, TableDetail, type CampaignState } from '@bxvtt/shared/protocol';
 import { mapHash } from '../src/campaigns/maps';
 import { finish, type Call } from '../src/campaigns/record';
 import type { CampaignInfo, Adventure } from '@bxvtt/shared/bxapi';
@@ -2264,6 +2264,11 @@ it.each([false, true])(
     }
     const table = await ben.client.getTable(id);
     expect(table.phase).toBe('between');
+    if (!referee)
+      expect(
+        CampaignTableList.parse(await ben.client.listTables()).items.find((t) => t.id === id)?.card
+          ?.adventure_id,
+      ).toBeNull();
     const r = table.roster[0];
     if (!r) throw Error();
     const requests = [
@@ -2861,48 +2866,59 @@ it.each(['close', 'restore', 'adventures', 'campaign'])(
     }
   },
 );
-it.each([false, true])('Stage 2.23 and 29. an add that arrives late, interrupted %s', async (interrupt) => {
-  await later([ben, cy]);
-  const file = await cy.client.rollPlayableAdventure({ town: 'The grove' });
-  const before = Number(db().get('SELECT next_key FROM campaigns')?.next_key);
-  const key = 'a' + before;
-  const reserved = () => db().get('SELECT key,state FROM campaign_adventures WHERE adventure_id=?', file.id);
-  const keys: string[] = [];
-  const late: Array<() => Promise<BxapiRawResponse>> = [];
-  fault('adventures', async (send, o) => {
-    keys.push(o?.idempotencyKey ?? '');
-    if (!late.length) {
-      late.push(send);
-      throw lost();
-    }
-    if (interrupt) return problem(409, 'idempotency_key_interrupted');
-    return send();
-  });
-  await ask(cy, file.id);
-  await answer(ben, 'agree', 503);
-  expect(reserved()).toEqual({ state: 'reserved', key });
-  expect(choiceOf(await campaign(), file.id)).toBeUndefined();
-  const reply = await ask(cy, file.id, interrupt ? 409 : 200);
-  if (interrupt) {
-    expect(reply.json()).toMatchObject({ code: 'campaign_busy' });
+it.each([false, true])(
+  'Stage 2.23 and 29. a lost add and a delayed read, interrupted %s',
+  async (interrupt) => {
+    await later([ben, cy]);
+    const file = await cy.client.rollPlayableAdventure({ town: 'The grove' });
+    const before = Number(db().get('SELECT next_key FROM campaigns')?.next_key);
+    const key = 'a' + before;
+    const reserved = () =>
+      db().get('SELECT key,state FROM campaign_adventures WHERE adventure_id=?', file.id);
+    const keys: string[] = [];
+    const path = campaignPath() + '/adventures';
+    const raw = bx().raw.bind(bx());
+    const beforeAdd = await raw('GET', path);
+    const replies: number[] = [];
+    let hide = true;
+    vi.spyOn(bx(), 'raw').mockImplementation(async (method, url, options) => {
+      if (url !== path) return raw(method, url, options);
+      if (method === 'GET' && hide) return beforeAdd;
+      if (method !== 'POST') return raw(method, url, options);
+      keys.push(options?.idempotencyKey ?? '');
+      if (interrupt && keys.length === 2) return problem(409, 'idempotency_key_interrupted');
+      const result = await raw(method, url, options);
+      replies.push(result.status);
+      if (keys.length === 1) throw lost();
+      return result;
+    });
+    await ask(cy, file.id);
+    await answer(ben, 'agree', 503);
     expect(reserved()).toEqual({ state: 'reserved', key });
-    await ask(cy, barrow);
-    await answer(cy, 'withdraw');
-  }
-  expect(keys).toHaveLength(2);
-  expect(keys[0]).toEqual(keys[1]);
-  expect((await late[0]?.())?.status).toBe(201);
-  if (interrupt) await ask(cy, file.id);
-  expect(reserved()).toEqual({ state: 'added', key });
-  expect(choiceOf(await campaign(), file.id)?.added_by?.name).toBe('Cy');
-  expect(db().get('SELECT next_key FROM campaigns')?.next_key).toBe(before + 1);
-  const list = await bx().get<{ items: { key: string }[] }>(campaignPath() + '/adventures');
-  expect(list.items.filter((item) => item.key === key)).toHaveLength(1);
-  if (!(await campaign()).question) await ask(cy, file.id);
-  await answer(ben);
-  expect(keys).toHaveLength(2);
-  expect((await campaign()).visit?.adventure.listing.id).toBe(file.id);
-});
+    expect(choiceOf(await campaign(), file.id)).toBeUndefined();
+    const reply = await ask(cy, file.id, interrupt ? 409 : 200);
+    if (interrupt) {
+      expect(reply.json()).toMatchObject({ code: 'campaign_busy' });
+      expect(reserved()).toEqual({ state: 'reserved', key });
+      await ask(cy, barrow);
+      await answer(cy, 'withdraw');
+    }
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toEqual(keys[1]);
+    hide = false;
+    expect(replies).toEqual(interrupt ? [201] : [201, 201]);
+    if (interrupt) await ask(cy, file.id);
+    expect(reserved()).toEqual({ state: 'added', key });
+    expect(choiceOf(await campaign(), file.id)?.added_by?.name).toBe('Cy');
+    expect(db().get('SELECT next_key FROM campaigns')?.next_key).toBe(before + 1);
+    const list = await bx().get<{ items: { key: string }[] }>(campaignPath() + '/adventures');
+    expect(list.items.filter((item) => item.key === key)).toHaveLength(1);
+    if (!(await campaign()).question) await ask(cy, file.id);
+    await answer(ben);
+    expect(keys).toHaveLength(2);
+    expect((await campaign()).visit?.adventure.listing.id).toBe(file.id);
+  },
+);
 it.each([false, true])('Stage 2.24 and 26. Cy’s adventure stays on Ben’s list, linked %s', async (linked) => {
   const file = (await cy.client.addPlayableAdventure(JSON.parse(vale(false)))).adventure;
   await named(['Ben', 'Pim'], file.id, cy);

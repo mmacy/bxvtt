@@ -1,3 +1,4 @@
+import type { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { isDeepStrictEqual } from 'node:util';
 import type { CampaignInfo, Ruleset, AdventurePlacement } from '@bxvtt/shared/bxapi';
@@ -42,7 +43,9 @@ export async function changeRules(ctx: Context, table: string, number: number, p
     return updated.ruleset;
   } catch (e) {
     const updated = await verify(ctx.bxapi.get<CampaignInfo>(root));
-    if (isDeepStrictEqual(updated.ruleset, ruleset)) return updated.ruleset;
+    if (updated.revision === current.revision + 1 && isDeepStrictEqual(updated.ruleset, ruleset))
+      return updated.ruleset;
+    if (updated.revision !== current.revision) throw changed();
     throw refusal(e, '');
   }
 }
@@ -63,7 +66,7 @@ async function patchFile(
   ctx: Context,
   id: string,
   key: string,
-  update: Omit<import('zod').infer<typeof CampaignFileRequest>, 'game_number'>,
+  update: Omit<z.infer<typeof CampaignFileRequest>, 'game_number'>,
 ) {
   const root = '/v1/campaigns/' + id;
   const before = await verify(ctx.bxapi.get<CampaignInfo>(root));
@@ -84,8 +87,7 @@ async function patchFile(
         ),
       );
       const placement = doc.payload.adventures[key]?.placement;
-      if (!isDeepStrictEqual(placement ?? null, update.placement ? normalized(update.placement) : null))
-        throw changed();
+      if (!isDeepStrictEqual(placement ?? null, normalized(update.placement))) throw changed();
     }
   }
 }

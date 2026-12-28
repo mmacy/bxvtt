@@ -140,7 +140,10 @@ export function lost(ctx: Context, id: string) {
     if (active.length) ctx.db.run("UPDATE campaigns SET state='deleting' WHERE id=?", id);
     return [...active.map((r) => str(r, 'id')), ...free(ctx, id)];
   });
-  for (const table of tables) ctx.tables.broadcastTable(table);
+  for (const table of tables) {
+    ctx.campaigns?.forget(table);
+    ctx.tables.broadcastTable(table);
+  }
 }
 export async function reconcile(ctx: Context, table: string) {
   const row = ctx.tables.row(table);

@@ -6,7 +6,7 @@ import type { DoorMark, GameState, PlayerView, SaveEntry, User } from '@bxvtt/sh
 import { CreateSaveRequest, LIMITS, OrderQuery, RenameSaveRequest } from '@bxvtt/shared/protocol';
 import { BxapiProblem, REFUSED_DOCUMENT, callBxapi, callBxapiWithDocument } from '../bxapi';
 import type { CampaignInfo } from '@bxvtt/shared/bxapi';
-import { Act } from '../campaigns/act';
+import { Act, type Consent } from '../campaigns/act';
 import { call, changed, membership, requireIdle } from '../campaigns/record';
 import { verify, refusal } from '../campaigns/go-on';
 import { exists, lost } from '../campaigns/party';
@@ -19,7 +19,7 @@ import { ApiError, notFound, parseBody, parseQuery } from '../errors';
 import type { GameRecord } from '../tables';
 import { personName } from './authority';
 import { dungeonNames } from './labels';
-import { clearLeftGame, copySeats, rosterFollowsSeats, snapshotSeats } from './seats';
+import { type SeatSnapshot, clearLeftGame, copySeats, rosterFollowsSeats, snapshotSeats } from './seats';
 import type { GameService, LiveGame, SessionParts } from './service';
 import { ORDER } from '../protocol-version';
 
@@ -603,7 +603,14 @@ export class SaveService {
       throw refusal(e, '');
     }
   }
-  private async restoreVisit(table: string, user: User, save: Row, signInId: string | null, source?: string) {
+  private async restoreVisit(
+    table: string,
+    user: User,
+    save: Row,
+    signInId: string | null,
+    source?: string,
+    authority?: Consent['authority'],
+  ) {
     const ctx = this.ctx;
     const saveId = str(save, 'id');
     const row = ctx.tables.row(table);
@@ -623,7 +630,7 @@ export class SaveService {
     const act = Act.start(
       ctx,
       table,
-      this.consent(table, user),
+      { ...this.consent(table, user), ...(authority ? { authority } : {}) },
       source ? 'new_game' : 'restore',
       { save: saveId, source },
       moment ? [restore, moment] : [restore],
@@ -677,7 +684,7 @@ export class SaveService {
         if (taken) this.insert(taken, null, true, act.notices);
         let seatsJson = strOrNull(save, 'seats_json');
         if (source) {
-          const old = seatsJson ? json<import('./seats').SeatSnapshot>(save, 'seats_json') : null;
+          const old = seatsJson ? json<SeatSnapshot>(save, 'seats_json') : null;
           seatsJson = JSON.stringify({
             seats: old?.seats.map((s) => ({ ...s, character_id: null })) ?? [],
             left: [],
@@ -719,6 +726,8 @@ export class SaveService {
       const after = async () => {
         act.announce();
         if (session.mode === 'returning') {
+          delete act.made.copy;
+          delete act.made.save;
           await resume(act, session);
           return ctx.game.readParts(session.id).catch(() => parts);
         }
@@ -754,6 +763,7 @@ export class SaveService {
     user: User,
     saveId: string,
     signInId: string | null = null,
+    authority?: Consent['authority'],
   ): Promise<GameState> {
     const refereed = this.ctx.tables.isRefereed(tableId);
     this.checkVisit(tableId, saveId);
@@ -766,7 +776,7 @@ export class SaveService {
         save.apart_from ||
         this.ctx.tables.row(tableId)?.apart_from)
     )
-      return this.restoreVisit(tableId, user, save, signInId);
+      return this.restoreVisit(tableId, user, save, signInId, undefined, authority);
     const previous = this.ctx.tables.game(tableId);
     const session = await callBxapiWithDocument(async () => {
       try {
@@ -912,7 +922,8 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     ctx.tables.requireMember(tableId, user);
     const body = parseBody(CreateSaveRequest, request);
-    const entry = await ctx.game.locked(tableId, async () => {
+    const entry = await ctx.game.forCurrentGame(tableId, async () => {
+      ctx.tables.requireMember(tableId, user);
       const live = await ctx.game.require(tableId);
       return saves.createLocked(live, user.id, body.label ?? placeLabel(live.view), false);
     });
@@ -950,7 +961,9 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
       ctx.game.restores.saveDeleted(tableId, saveId, user);
     };
     // In a game with no referee, a restore of this save may be bringing back a character that only the save keeps.
-    await (ctx.tables.isRefereed(tableId) ? remove() : ctx.game.locked(tableId, remove));
+    await (!ctx.campaigns && ctx.tables.isRefereed(tableId)
+      ? remove()
+      : ctx.game.forCurrentGame(tableId, remove));
     return reply.status(204).send();
   });
 

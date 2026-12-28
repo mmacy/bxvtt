@@ -110,6 +110,7 @@ export function send<T>(ctx: Context, c: Call, keyed = true) {
 /** Record the send before crossing the process boundary. The caller decides how to settle an unknown result. */
 export async function perform<T>(ctx: Context, id: string, calls: Call[], c: Call): Promise<T> {
   const save = () => ctx.db.run('UPDATE acts SET calls_json=? WHERE id=?', JSON.stringify(calls), id);
+  const previousSend = c.result === 'sent';
   c.result = 'sent';
   c.firstSend ??= ctx.config.clock.now();
   save();
@@ -133,7 +134,7 @@ export async function perform<T>(ctx: Context, id: string, calls: Call[], c: Cal
           if (ctx.config.clock.now() < c.firstSend + KEY_LIFETIME) continue;
         }
       }
-      if (result !== 'busy' || !inProgress) c.result = 'refused';
+      if (result !== 'busy' || (!inProgress && !previousSend)) c.result = 'refused';
       c.code = error instanceof BxapiProblem ? error.code : 'unknown';
       save();
       if (result === 'busy') throw new ApiError('campaign_busy', BUSY.campaign);

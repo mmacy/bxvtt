@@ -106,13 +106,14 @@ function losses(
   saves: boolean[],
   share: string | undefined,
   waiting: CampaignLoss[],
+  departureMap: string | null,
 ) {
   const list: CampaignLoss[] = [];
   const { view } = live;
   const adventure = view.adventure_name;
   const kept = lasting || conversionKeeps(game, file);
   const source = game.map;
-  const destination = file ? file.map : source;
+  const destination = file ? file.map : departureMap;
   if (share) list.push({ code: 'shares', adventure: share });
   if (!live.ended) list.push({ code: 'leaves', adventure, resumes: kept });
   if (!kept) {
@@ -343,6 +344,13 @@ export class Offers {
     if (old && live) {
       old.map = this.source;
       old.bxapiId = live.source?.adventure_id ?? old.bxapiId;
+      if (
+        !campaign &&
+        game.refused &&
+        this.source &&
+        (!old.bxapiId || (await this.maps.read(old.bxapiId))?.map !== this.source)
+      )
+        old.map = null;
     }
     if (campaign) {
       const reading = cached(ctx, campaign);
@@ -393,6 +401,7 @@ export class Offers {
             saves.map((s) => s.autosave === 1),
             campaign && file?.owner ? file.listing.name : undefined,
             waiting,
+            old?.map ?? null,
           )
         : file?.owner && campaign
           ? [{ code: 'shares' as const, adventure: file.listing.name }]

@@ -14,7 +14,7 @@ import { Act, type Consent } from './act';
 import { call, changed, KEY_LIFETIME, type Call } from './record';
 import { addDestination } from './reservations';
 import { gameSeats, partyEntry, readParty, saveSeats, type Entry, type PartySeat } from './party';
-import { refusal, verify } from './go-on';
+import { refusal } from './go-on';
 import type { FileChoice } from './offers';
 
 interface Plan {
@@ -202,7 +202,10 @@ async function closeVisit(act: Visit, closing: Call, retry: boolean) {
   act.announce();
 }
 async function entryFor(ctx: Context, id: string) {
-  const { reading } = await verify(readParty(ctx, id));
+  const { reading } = await readParty(ctx, id).catch((error: unknown) => {
+    if (error instanceof BxapiProblem && error.status === 404) throw error;
+    throw busy();
+  });
   if (!reading) throw changed();
   return { entry: partyEntry(ctx, reading), number: (reading.info.last_run?.number ?? 0) + 1 };
 }
@@ -225,9 +228,42 @@ async function openRun(act: Visit, open: Call) {
       ctx.db.get('SELECT 1 FROM campaign_visits WHERE campaign_id=? AND run=?', campaign, run.number)
     )
       return supersede(act);
-    const known = open.answer as OpenedRun | undefined;
+    let known = open.answer as OpenedRun | undefined;
+    if (
+      !known &&
+      open.firstSend !== undefined &&
+      ctx.config.clock.now() < open.firstSend + KEY_LIFETIME &&
+      open.code !== 'idempotency_key_interrupted'
+    ) {
+      try {
+        known = await act.run<OpenedRun>(open);
+        act.write(8, open, known);
+      } catch (error) {
+        // A different open can win at the same revision. Only a matching replay gives the asker credit.
+        open.result = 'sent';
+        act.write(act.step);
+        if (!(error instanceof BxapiProblem) || error.status !== 409) throw error;
+      }
+      const check = await ctx.bxapi.get<CampaignInfo>(root);
+      if (
+        check.open_run?.session_id !== run.session_id ||
+        check.open_run.number !== s.number ||
+        check.open_run.key !== s.key
+      )
+        return supersede(act);
+    }
     if (known && known.session.id !== run.session_id) return supersede(act);
-    const session = known?.session ?? (await ctx.bxapi.get<SessionInfo>('/v1/sessions/' + run.session_id));
+    const session = await ctx.bxapi
+      .get<SessionInfo>('/v1/sessions/' + run.session_id)
+      .catch((error: unknown) => {
+        if (
+          known &&
+          error instanceof BxapiProblem &&
+          (error.code === 'session_unreadable' || error.status === 404)
+        )
+          return known.session;
+        throw error;
+      });
     if (session.campaign?.id !== campaign || session.campaign.run !== s.number) return supersede(act);
     return { session, own: !!known };
   }
@@ -465,7 +501,7 @@ async function execute(act: Visit, retry: boolean, live: LiveGame | null) {
       } else act.end(lost ? 'superseded' : after ? 'done' : 'refused', problem.code);
     });
     ctx.campaigns?.changed(table);
-    throw uncertain ? busy() : problem;
+    throw uncertain && !lost ? busy() : problem;
   } finally {
     void ctx.campaigns?.cleanup.sweep();
   }

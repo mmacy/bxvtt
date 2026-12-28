@@ -13,11 +13,12 @@ import type {
   Role,
   RosterEntry,
   TableDetail,
-  TableList,
+  CarryLookup,
+  CampaignTableList,
   TableKind,
   TablePhase,
   TableSettings,
-  TableSummary,
+  CampaignTableSummary,
   User,
   UserColor,
 } from '@bxvtt/shared/protocol';
@@ -59,7 +60,7 @@ import { addressKey, countOf } from './util';
 
 /** What the server remembers about a table's current game, in the `game_json` column. */
 export interface GameRecord {
-  carry_on?: { session: string; answer: import('@bxvtt/shared/protocol').CarryLookup };
+  carry_on?: { session: string; answer: CarryLookup };
   conversion?: { session: string; map?: string | null; refusal?: string };
   adventure_id: string | null;
   adventure_name: string;
@@ -757,7 +758,7 @@ export class TableStore {
    *
    * @param userId - The user ID.
    */
-  summaries(userId: string): TableSummary[] {
+  summaries(userId: string): CampaignTableSummary[] {
     return this.db
       .all(
         `SELECT t.*, m.role AS my_role, m.last_played_at AS my_last_played_at, (SELECT count(*) FROM members x WHERE x.table_id = t.id) AS member_count
@@ -782,16 +783,9 @@ export class TableStore {
         member_count: num(row, 'member_count'),
         online_count: this.ctx.hub.presence(str(row, 'id')).online.length,
         game: this.gameSummary(row),
-        ...(kindOf(row) === 'no_referee' ? this.summaryCard(row) : {}),
+        ...(kindOf(row) === 'no_referee' ? { card: this.card(row) } : {}),
         created_at: str(row, 'created_at'),
       }));
-  }
-
-  private summaryCard(row: Row) {
-    const card = this.card(row);
-    return card.adventure_id === null
-      ? { between_card: card }
-      : { card: { ...card, adventure_id: card.adventure_id } };
   }
 
   /** What the card of a game with no referee shows, from what the server stored when it last sent the game. */
@@ -1135,7 +1129,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
 
   app.get('/api/tables', async (request) => {
     const { id } = ctx.auth.user(request);
-    return { items: tables.summaries(id), moved: ctx.places.movedFrom(id) } satisfies TableList;
+    return { items: tables.summaries(id), moved: ctx.places.movedFrom(id) } satisfies CampaignTableList;
   });
 
   app.post('/api/tables', async (request, reply) => {
@@ -1242,7 +1236,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const body = parseBody(StartAgainRequest, request);
     // Under the old game's lock, so nobody deletes it, and with it the last use of its adventure, before the new game
     // refers to the adventure. The lock also gives two people who press at once the same new game.
-    return ctx.game.locked(tableId, async () => {
+    return ctx.game.forCurrentGame(tableId, async () => {
       tables.requireMember(tableId, user);
       const phase = tables.phase(tableId);
       if (phase === 'playing')
@@ -1336,7 +1330,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     }
     if (changesFixedSettings(body)) tables.requireReferee(tableId, user);
     // Under the table's lock, so the rules don't change while the game starts with them.
-    return ctx.game.locked(tableId, async () => {
+    return ctx.game.forCurrentGame(tableId, async () => {
       tables.requireMember(tableId, user);
       if (tables.phase(tableId) !== 'lobby')
         throw new ApiError('game_active', 'This game plays by the rules it began with.');
@@ -1517,7 +1511,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   const rosterWork = async <T>(tableId: string, user: User, work: () => T | Promise<T>): Promise<T> => {
     const refereed = tables.isRefereed(tableId);
     if (refereed && tables.phase(tableId) === 'lobby') return work();
-    return ctx.game.locked(tableId, async () => {
+    return ctx.game.forCurrentGame(tableId, async () => {
       // The person may have left the game while the request waited.
       if (!refereed) tables.requireMember(tableId, user);
       if (tables.phase(tableId) === 'between') tables.requireLobby(tableId);

@@ -348,6 +348,18 @@ export class GameService {
     return this.mutex.run(tableId, fn);
   }
 
+  /** An older route carries no number. Remember the game when the request joins the queue. */
+  forCurrentGame<T>(tableId: string, work: () => Promise<T>): Promise<T> {
+    const number = this.ctx.campaigns ? this.ctx.tables.gameNumber(tableId) : null;
+    return this.locked(tableId, async () => {
+      if (number !== null) {
+        this.checkNumber(tableId, number);
+        requireIdle(this.ctx, tableId);
+      }
+      return work();
+    });
+  }
+
   /**
    * Runs a person's order as {@link GameService.locked} does, and refuses one that was made for another game than the
    * table's. A restore of a save starts the revision at 0 again, so the revision alone can't tell the two games apart.

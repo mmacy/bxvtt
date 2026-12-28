@@ -1,3 +1,4 @@
+import type { Consent } from './act';
 import type { FastifyInstance } from 'fastify';
 import {
   GoOnRequest,
@@ -580,7 +581,7 @@ export class TableQuestions {
     people: string[],
   ) {
     const ctx = this.ctx;
-    const who: import('./act').Consent = {
+    const who: Consent = {
       user: q.user,
       membershipId: q.askedAs,
       authority: ctx.tables.isRefereed(table)

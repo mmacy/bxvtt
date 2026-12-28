@@ -258,7 +258,7 @@ export const MovedPlace = z.strictObject({
 export type MovedPlace = z.infer<typeof MovedPlace>;
 
 /** A table in the list of the user's tables. */
-export const TableSummary = z.object({
+export const CampaignTableSummary = z.object({
   lasting: z.boolean().optional(),
   adventure_name: z.string().nullable().optional(),
   carry_on: z.enum(['ready', 'unknown', 'nobody']).optional(),
@@ -277,9 +277,14 @@ export const TableSummary = z.object({
   online_count: z.number().int().optional(),
   game: GameSummary.nullable(),
   /** What the game's card shows. Only in a `no_referee` game. */
-  card: GameCard.extend({ adventure_id: z.string() }).optional(),
-  between_card: GameCard.optional(),
+  card: GameCard.optional(),
   created_at: Timestamp,
+});
+export type CampaignTableSummary = z.infer<typeof CampaignTableSummary>;
+
+/** The current client runs with campaigns off. Every game it lists has an adventure. */
+export const TableSummary = CampaignTableSummary.extend({
+  card: GameCard.extend({ adventure_id: z.string() }).optional(),
 });
 /** A table in the list of the user's tables. */
 export type TableSummary = z.infer<typeof TableSummary>;
@@ -366,6 +371,10 @@ export const TableList = z.object({
 });
 /** Response of `GET /api/tables`. */
 export type TableList = z.infer<typeof TableList>;
+
+/** The same response with campaigns enabled. Between adventures the card has a null adventure ID. */
+export const CampaignTableList = TableList.extend({ items: z.array(CampaignTableSummary) });
+export type CampaignTableList = z.infer<typeof CampaignTableList>;
 
 /**
  * Body of `POST /api/tables`. Without a `kind`, the table is `refereed`: it has the `name` in the body, and the person
