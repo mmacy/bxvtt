@@ -6,31 +6,33 @@ sidebar_position: 4.5
 
 # Travel in the wilderness
 
-Some adventures have a map of the country around the town. In those adventures, **Set out** takes the party onto the map, and you choose the way to each dungeon and town yourselves. The map is divided into hexes, each about 6 miles across. In an adventure without a map, **Set out** goes straight to a dungeon, and nothing on this page applies.
+In an adventure with a map, [set out from town](table-and-town.md#set-out) and march one hex at a time. For a route you can follow, try [The Toll at Crookback Bridge](../adventures/included-adventures.md#the-toll-at-crookback-bridge). Without a map, you go straight from town to a dungeon.
 
-At a table with a referee, the caller and the referee give the party's orders. If the referee sets **Who moves the party** to **Anyone with a character**, every player with a character can give them too. In a game with no referee, anyone who plays a living character can. If you have no living character, you can give the party's orders while a friend who has one is away. Everyone can choose a direction to see how long the march takes.
+Everyone can choose a direction to see how long a march takes. [Whoever acts for the party](table-and-town.md#who-controls-what) gives the order to march.
 
 ## Read the map
 
-The map shows the hexes the party knows. It fills in as you travel. The party's marker has a ring that closes as the party crosses the hex.
+The map shows the country the party knows. In town, select **Map** beside **Set out**. Underground, open the **Map** menu on the dungeon map and choose the name of the country.
 
-- **Move the map:** Drag it, or press an arrow key with `Shift`. Scroll or pinch to zoom.
-- **Read about a hex:** Select a hex that isn't next to the party, or right-click any hex and select **Inspect**.
-- **Use the keyboard:** Press `Tab` until the map has focus. The arrow keys move a cursor from hex to hex, and `Enter` acts on the hex under it.
+- Drag the map or press `Shift` with an arrow key to move the view. Scroll or pinch to zoom. Press `C` to centre on the party.
+- To read about a known hex, right-click it and choose **Inspect**. With the keyboard, press `Tab` until the map has focus, move the cursor with the arrow keys and press `Shift+F10` for the hex menu.
+- Select a hex next to the party to choose a direction. Select a more distant hex to inspect it. With the keyboard, press `Enter` on the hex.
 
-In town, select **Map** beside **Set out** to look at the map. In a dungeon, open the **Map** menu on the map's bar and select the name of the map of the country.
+### When the party loses its way
 
-If the party learns that its map is wrong, the map changes to match the land, and the story says so.
+The marker shows where the party thinks it is. You get no warning when the party takes a wrong turn. Following a road, trail or river prevents a wrong turn on that step. So does heading towards a landmark in sight.
+
+When the party finds its bearings, the story reports it. Check the map again. Places you passed can move to their true hexes. A screen reader announces arrivals and corrections.
 
 ## See what is on a hex
 
-The top of the page column on the left describes the hex where the party stands. Select the name of the terrain, such as **Hills**, to read its rules. The block lists:
+Read about the party's hex beside the map. On a phone, tap the name above the map. Press `I` to move focus to the name.
 
-- **Enter town** (`Shift+R`), when the party is at a town.
-- **Here:** Each dungeon entrance with an **Enter** button, and anything dropped on the ground with a button that picks it up. After a fight, the summary has that button until you close it. When there's one entrance, `U` enters it.
-- **In sight:** Each landmark the party can see, and the directions that lead toward it.
+- Select the terrain, such as **Hills**, to read its rules.
+- Look under **Here** for dungeon entrances and dropped goods. Choose **Pick up** to collect the goods. After a fight, look in the summary while it's open.
+- **In sight** lists landmarks and the directions that lead towards them.
 
-On a phone, a bar over the map shows the name of the hex and how many things are there, such as "2 things here". Select the bar to open the block.
+![The open place bar on a phone shows Crookback Bridge on hex 0503, with Enter beside the bridge and the Gibbet in sight to the southwest](../images/hex-phone.webp)
 
 ## March
 
@@ -38,52 +40,54 @@ On a phone, a bar over the map shows the name of the hex and how many things are
 2. Read the line above the action bar. It says how long the march takes, and what it follows or leads toward, such as "2 hours 40 minutes · along the Mill Road".
 3. Select **March** or press `G`. With no direction chosen, `G` opens the **Direction** menu.
 
+![The party in Wethercote with southeast selected and a bracket on the day's march for 2 hours 40 minutes along the Kingsway](../images/march.webp)
+
 The party can't march while a member carries too much to move. The line above the action bar says so, and **More** has **Drop items**.
 
-A march can stop before the party reaches the next hex, for example when the day's march is over or when the party [meets monsters](#meet-monsters). The party stays on its hex, and the ring on its marker shows how much of the hex is behind it. For what to do when monsters appear, see [Encounters and battle](encounters-and-battle.md).
+If the day ends or [monsters interrupt the march](#meet-monsters), the party can stop short of the next hex. The ring around the marker shows how far you've crossed. That progress counts even if you change direction. If the ring is full, choose **March** again to cross the boundary. The crossing takes no more time.
 
 ### The day's march
 
-The **Day's march** bar shows the hours of the day's march. The solid part is what the party has marched, and the pale part is what is left. A bracket marks the hours that the chosen march takes. If the bracket ends in an arrowhead, the march is longer than the hours on the bar.
+The solid part of the **Day's march** bar shows the time you've spent marching. The pale part shows what remains. A bracket marks the time the chosen march takes. An arrowhead means the march extends beyond the bar.
 
-When the day's march is over, **March** is unavailable until the party rests, unless the party has already finished the crossing and the march takes no time. **Force march** can go further. The hatched part of the bar shows the hours it adds. After a forced march that goes beyond the day's march, the party owes a full day of rest.
+A day's march lasts 8 hours. At the end, [camp for the night](#camp) or choose **Force march** to march for up to 12 hours in all. The hatched part of the bar shows how much farther you can go. The next day's march begins after you rest for a night or a day and dawn comes.
 
 ### Rest that the party owes
 
-**Rest owed** appears in the top bar when the party owes a full day of rest. The party can also owe one after several days of ordinary marches. The badge goes away when the party rests for a full day. A night's rest doesn't clear it.
+Look for **Rest owed** in the top bar when you march past 8 hours or sleep after a sixth day of marching. The character sheet calls this **Weary**. Until you rest for a **Full day**, each member takes a penalty of 1 on attack and damage rolls. You can finish today's forced march and march at the usual pace on later days. You can't force another day's march. A **Night** doesn't clear the badge, even if it lasts as long.
 
 ## Camp
 
-Select **Rest** in the action bar, and choose **Turn**, **Night**, or **Full day**. Each choice shows how long it takes. Outdoors, a night lasts at least 8 hours. If dawn is further off than that, the night lasts until dawn, so a night that starts in the morning can take almost a full day.
+1. Select **Rest** (`Z`). Choose **Turn** for a short stop, **Night** to sleep or **Full day** to clear **Rest owed**. Outdoors a night lasts at least 8 hours and can last until dawn.
+2. Check **Ends** and **Meals** on the [rest card](table-and-town.md#rest-and-prepare-spells). Select **Rest** to begin. Monsters can interrupt a rest.
 
-The rest card also shows how many days the party has marched since it last rested for a full day. The rest of the card is the same as [in town](table-and-town.md#rest-and-prepare-spells).
+![Rest owed at Crookback Bridge after a forced march, with Full day selected and the end time, meals and marching days on the rest card](../images/camp.webp)
 
-To light a torch or a lantern at night, open **More** and select **Light**, or press `T`.
+The party forages once per marching day without slowing down. Check the story at the next meal outside town. Each member who eats food the party found saves a ration. A meal in town cancels any foraging rolls you have left. The food badge counts only the rations in your packs.
+
+To light a torch or lantern, open **More** and choose **Light**, or press `T`.
 
 ## Meet monsters
 
-Monsters can stop a march or a rest. The encounter opens at the foot of the page column, and on a phone it's a panel over the map. The map stays in view, but the party can't march until the encounter ends. You choose how to respond the same way as [in a dungeon](encounters-and-battle.md#respond-to-an-encounter). A **Surprised** badge marks the party, or each group of monsters, while it's surprised.
+The party can't march during an encounter. Look for **Surprised** beside the party or the groups you surprise. [Choose how to respond](encounters-and-battle.md#respond-to-an-encounter). If a fight starts, see [Fight on a hex](encounters-and-battle.md#fight-on-a-hex).
 
 ### Run from monsters
 
-1. Select **Flee** or press `Shift+F`.
-2. Choose how to run:
-   - **Run**: The party drops nothing.
-   - **Scatter coins**: Each living member loses all their coins. Companions whom the referee controls keep theirs.
-   - **Drop food**: Each living member with rations loses one. Companions whom the referee controls keep theirs.
-3. If you chose to scatter coins or drop food, confirm it.
+Select **Flee** (`Shift+F`). **Run** leaves nothing behind. **Scatter coins** costs each living member all their coins. With **Drop food**, each living member with rations loses one ration. Both choices ask you to confirm and name any companions who keep their supplies.
 
-If the party gets away, it's still on its hex, and you can march on. If the monsters give chase, the party can run for a whole day. It eats a day's meals, uses up the day's march, and can end on another hex. Then one of these things happens:
+If you escape straight away, you can march on from the same hex. A failed attempt can cost the party a day. It eats a day's meals, uses up the day's march and can end on another hex.
 
 - **The monsters still follow.** The panel shows the day of the flight, and each group that follows has a **Pursuing** badge. You can flee again. Any order that takes a round, such as **Wait**, stops the party, and the monsters can attack.
 - **The monsters catch the party.** The party can't run again. You can still select **Fight**.
 - **The party reaches a town.** The encounter ends on the town's hex. Select **Enter town** to go in.
 
+![A dire wolf still pursuing Wren on day 1 of the flight, with Flee and Wait below the map on a phone](../images/flight.webp)
+
 A member who carries too much to run keeps the whole party from running, and **Flee** or **Run** names that member. Open their sheet, select the **Inventory** tab, and drop or give away part of the load. In an encounter, that takes a round.
 
 ## Enter and leave a dungeon or town
 
-- **A town:** Select **Enter town** or press `Shift+R` on the town's hex. Select **Set out** in town to return to the map.
-- **A dungeon:** Select **Enter** beside its name. To come out, go back to the dungeon's entrance and select **Leave dungeon**, or press `Shift+R`. From anywhere else on that level, **Walk to exit** (`Shift+R`) takes the party to the entrance.
+- On a town's hex, select **Enter town** or press `Shift+R`. Select **Set out** in town to return to the map.
+- Select **Enter** beside a dungeon's name. If the hex has one entrance, you can press `U`. To come out, go back to the dungeon's entrance and select **Leave dungeon**, or press `Shift+R`. If the party knows a route to the entrance on this level, **Walk to exit** (`Shift+R`) takes it there.
 
-The party gets the experience for its treasure when it reaches a town, not when it leaves the dungeon.
+Leaving a dungeon puts you back on the map. To [end the expedition](table-and-town.md#come-home), enter a town. Check the quest before you choose which town. You may need to bring word home.
