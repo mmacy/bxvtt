@@ -158,7 +158,7 @@ describe('a game with no referee', () => {
     const character = await createCharacter(alice, 'Wren', 'fighter', 21, game.id);
     await alice.client.addToRoster(game.id, character.id);
     const start = (request: { adventure_id: string; seed?: number }) =>
-      ctx.game.start(game.id, user, request);
+      ctx.game.start(game.id, user, { ...request, game_number: 0 });
     await expect(start({ adventure_id: 'builtin-other' })).rejects.toMatchObject({ code: 'not_found' });
     ctx.config.allowGameSeeds = false;
     try {
@@ -300,7 +300,9 @@ describe('a game with no referee', () => {
     const failWith = (detail: string) => {
       const error = new BxapiProblem(422, { code: 'content_invalid', detail, status: 422 }, null);
       vi.spyOn(ctx.bxapi, 'post').mockRejectedValueOnce(error);
-      return ctx.game.start(game.id, user, { adventure_id: BARROW }).catch((thrown: unknown) => thrown);
+      return ctx.game
+        .start(game.id, user, { adventure_id: BARROW, game_number: 0 })
+        .catch((thrown: unknown) => thrown);
     };
     // The first line quotes a word that also starts the messages about a character.
     const refusal = await failWith("adventure validation failed: the vault's trap affects 'party'");

@@ -16,6 +16,7 @@ import {
   startServer,
   viewHere,
   waitFor,
+  commandFor,
 } from './helpers';
 import {
   fieldsIn,
@@ -427,7 +428,7 @@ describe.each([
     const next = { ...walk, id: randomUUID() };
     const east = { command_type: 'move_party', direction: 'east' } as const;
     const { revision } = await alice.client.sendCommand(tableId, east, undefined, next);
-    bobs?.connection.stopWalk(alice.id);
+    bobs?.connection.stopWalk(alice.id, next.id);
     await waitFor(() => count('walk_stopped') > 0);
     const late = alice.client.sendCommand(tableId, east, revision, next);
     await expect(late).rejects.toMatchObject({ problem: { code: 'walk_stopped', stopped_by: bob.id } });
@@ -660,7 +661,7 @@ describe.each([
 
     await throughRouteOrService(
       () => alice.client.endGame(tableId),
-      () => server.server.ctx.game.end(tableId, aliceUser),
+      () => server.server.ctx.game.end(tableId, aliceUser, server.server.ctx.tables.gameNumber(tableId)),
     );
     await waitFor(() =>
       connections.every((each) =>
@@ -783,7 +784,13 @@ describe.each([
     await alice.client.addToRoster(id, character.id);
     await start(id);
     const command = { command_type: 'damage_member', character_id: 'character-0001', amount: 1000 };
-    await server.server.ctx.game.command(id, aliceUser, 'referee', { command }, 'req_lose');
+    await server.server.ctx.game.command(
+      id,
+      aliceUser,
+      'referee',
+      commandFor(server, id, command),
+      'req_lose',
+    );
     expect((await alice.client.getGame(id)).last_standing).toBeNull();
     const again = await alice.client.startAgain(id);
     expect((await alice.client.getTable(id)).next_game?.table_id).toBe(again.id);

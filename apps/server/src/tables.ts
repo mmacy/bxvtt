@@ -44,7 +44,7 @@ import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import type { NewTableSettings } from './rulesets';
 import { newTableSettings } from './rulesets';
-import { ApiError, notFound, parseBody } from './errors';
+import { ApiError, missingGameNumber, notFound, parseBody } from './errors';
 import { requireHostKey } from './host-key';
 import { newId, newInviteCode, normalizeInviteCode, now } from './ids';
 import { readyMadeSize } from './ready-made';
@@ -1203,7 +1203,16 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     checkMayManage(ctx, tableId, user, 'change_rules');
     const body = parseBody(UpdateTableRequest, request);
-    if (tables.isRefereed(tableId)) return updateTable(tableId, user, body);
+    if (tables.isRefereed(tableId)) {
+      if (body.settings?.auto_resolve !== true) return updateTable(tableId, user, body);
+      // This can resolve a round, so it's an order for the game that the referee saw.
+      const { game_number: madeFor } = body;
+      if (madeFor === undefined) throw missingGameNumber();
+      return ctx.game.lockedOrder(tableId, user.id, madeFor, () => {
+        ctx.game.checkNumber(tableId, madeFor);
+        return updateTable(tableId, user, body);
+      });
+    }
     if (changesFixedSettings(body)) tables.requireReferee(tableId, user);
     // Under the table's lock, so the rules don't change while the game starts with them.
     return ctx.game.locked(tableId, async () => {
@@ -1214,7 +1223,10 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     });
   });
 
-  /** Applies a change of a table's name and settings, and answers with the table. */
+  /**
+   * Applies a change of a table's name and settings, and answers with the table. For a change that turns `auto_resolve` on,
+   * the caller holds the table's lock.
+   */
   const updateTable = async (tableId: string, user: User, body: UpdateTableRequest): Promise<TableDetail> => {
     const before = tables.settings(tableId);
     if (body.name !== undefined) ctx.db.run('UPDATE tables SET name = ? WHERE id = ?', body.name, tableId);
@@ -1266,7 +1278,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     if (after.caller_user_id !== before.caller_user_id || after.party_control !== before.party_control) {
       ctx.game.broadcastState(tableId);
     }
-    if (after.auto_resolve && !before.auto_resolve) await ctx.game.battle.maybeAutoResolve(tableId, user);
+    if (after.auto_resolve && !before.auto_resolve) await ctx.game.battle.resolveIfReadyLocked(tableId, user);
     return tables.detailFor(tableId, user.id);
   };
 

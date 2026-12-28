@@ -7,7 +7,7 @@ import type { GameState } from '@bxvtt/shared/protocol';
 import { BxapiProblem } from '../src/bxapi';
 import { findRepoRoot } from '../src/config';
 import type { TestServer, TestUser } from './helpers';
-import { createCharacter, createFromRoll, createTable, createUser, startServer } from './helpers';
+import { createCharacter, createFromRoll, createTable, createUser, startServer, hearing } from './helpers';
 
 const WREN = 'character-0001';
 const BRENNA = 'character-0002';
@@ -312,7 +312,7 @@ describe('osrlib 2.33.0: loading a game while bxapi is busy', () => {
     await referee.client.startGame(tableId, { adventure_id: 'builtin-barrow' });
     await server.close({ keepInBxapi: true });
     server = await startServer({ dataDir });
-    referee.client = new BxvttClient({ baseUrl: server.url, token: referee.token });
+    referee.client = hearing(server, new BxvttClient({ baseUrl: server.url, token: referee.token }));
 
     const bxapi = server.server.ctx.bxapi;
     const originalGet = bxapi.get.bind(bxapi);

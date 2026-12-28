@@ -219,7 +219,7 @@ describe('the battle board plays a round back to the view after it (mmacy/bxvtt#
   });
 
   /** Starts a game, and has Alice read it, because only that tells her client that the last one is over. */
-  const start = async (table: string, request: StartGameRequest): Promise<void> => {
+  const start = async (table: string, request: Omit<StartGameRequest, 'game_number'>): Promise<void> => {
     await referee.client.startGame(table, request);
     await alice.client.getGame(table);
   };

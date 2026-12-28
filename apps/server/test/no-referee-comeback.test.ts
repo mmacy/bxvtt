@@ -20,6 +20,8 @@ import {
   startServer,
   viewHere,
   waitFor,
+  commandFor,
+  hearing,
 } from './helpers';
 import { markedAdventure } from './no-referee-adventure';
 import { clock, pass, Tab, tabs } from './tabs';
@@ -100,7 +102,7 @@ const fight = async (): Promise<Game> => {
 };
 
 /** A browser where nobody is signed in. */
-const newBrowser = () => new BxvttClient({ baseUrl: server.url });
+const newBrowser = () => hearing(server, new BxvttClient({ baseUrl: server.url }));
 
 /** Someone in another browser, who asks to come back as a member. */
 interface Visitor extends TestUser {
@@ -682,7 +684,7 @@ describe('what a person who let themselves in could try to keep', () => {
         game.id,
         user,
         'referee',
-        { command },
+        commandFor(server, game.id, command),
         'req_force',
       );
       expect(rejections).toEqual([]);

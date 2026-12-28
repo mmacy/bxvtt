@@ -346,12 +346,9 @@ export class GameService {
    * In the lobby, `fn` runs whatever number the order has. An order that can act there, such as a restore, checks it with
    * {@link GameService.checkNumber}, and any other finds no game.
    *
-   * An order with no number runs in whatever game a refereed table has. In a game with no referee, it is for the session
-   * that was on when it arrived, so the server refuses it when a restore ran while it waited.
-   *
    * @param tableId - The table ID.
    * @param userId - The person, who hears about the conflict.
-   * @param madeFor - The number of the game that the order was made for, if it said.
+   * @param madeFor - The number of the game that the order was made for.
    * @param fn - The work.
    * @param tell - Whether the person hears about the conflict on every screen of theirs.
    * @throws ApiError `revision_conflict` when the table has another game, and `not_found` when the person is no longer in
@@ -360,20 +357,15 @@ export class GameService {
   lockedOrder<T>(
     tableId: string,
     userId: string,
-    madeFor: number | undefined,
+    madeFor: number,
     fn: () => Promise<T>,
     tell = true,
   ): Promise<T> {
     const { tables } = this.ctx;
-    const arrivedIn = tables.isRefereed(tableId) ? undefined : tables.game(tableId)?.sessionId;
     return this.locked(tableId, async () => {
       // The person may have left while the order waited, or their place may have moved to someone else.
       if (!tables.isRefereed(tableId) && tables.roleOf(tableId, userId) === null) notFound('table', tableId);
-      const sessionId = tables.game(tableId)?.sessionId;
-      const replaced =
-        (madeFor !== undefined && madeFor !== tables.gameNumber(tableId)) ||
-        (arrivedIn !== undefined && arrivedIn !== sessionId);
-      if (sessionId !== undefined && replaced) {
+      if (tables.game(tableId) !== null && madeFor !== tables.gameNumber(tableId)) {
         const live = await this.require(tableId);
         if (tell) this.notifyConflict(tableId, userId);
         throw new ApiError('revision_conflict', this.changedFirst(tableId), { revision: live.revision });
@@ -387,11 +379,11 @@ export class GameService {
    * table's lock. {@link GameService.lockedOrder} does this for an order in a game.
    *
    * @param tableId - The table ID.
-   * @param madeFor - The number that the order was made for, if it said.
+   * @param madeFor - The number that the order was made for.
    * @throws ApiError `revision_conflict` when the table's number is another one.
    */
-  checkNumber(tableId: string, madeFor: number | undefined): void {
-    if (madeFor === undefined || madeFor === this.ctx.tables.gameNumber(tableId)) return;
+  checkNumber(tableId: string, madeFor: number): void {
+    if (madeFor === this.ctx.tables.gameNumber(tableId)) return;
     throw new ApiError('revision_conflict', this.changedFirst(tableId));
   }
 
@@ -1259,10 +1251,10 @@ export class GameService {
    *
    * @param tableId - The table ID.
    * @param user - The referee.
-   * @param madeFor - The number of the game that the referee ended, if the request said.
+   * @param madeFor - The number of the game that the referee ended.
    * @throws ApiError `revision_conflict` when the table has another game by now.
    */
-  async end(tableId: string, user: User, madeFor?: number): Promise<void> {
+  async end(tableId: string, user: User, madeFor: number): Promise<void> {
     await this.lockedOrder(tableId, user.id, madeFor, async () => {
       const game = this.ctx.tables.game(tableId);
       if (game === null) throw new ApiError('no_game', 'No game is in progress at this table.');
@@ -1738,7 +1730,7 @@ export class GameService {
     user: User,
     memberId: string,
     toUserId: string | null,
-    madeFor: number | undefined,
+    madeFor: number,
   ): Promise<Seat[]> {
     this.ctx.away.ordered(tableId, user.id);
     return this.lockedOrder(tableId, user.id, madeFor, async () => {
