@@ -119,6 +119,34 @@ test('two taps on one square walk there, and the first moves neither the map nor
   await expectPartyAt(page, x + 1, y - 1);
 });
 
+test('a tap before a restore is not the first of two taps in the restored game', async ({ crew }) => {
+  const wren = await crew.person('Wren', { ...PHONE, hasTouch: true });
+  const { page, client } = wren;
+  const { tableId, game } = await gameInThePriory({ starter: wren });
+  await lightTorchOf(client, tableId, game);
+  const save = await client.createSave(tableId, 'Before');
+  await openGame(page, tableId);
+  const scene = scenePanel(page);
+  await expect(scene.getByRole('button', { name: 'Collapse' })).toBeVisible();
+  const { x, y } = await partyPosition(page);
+  // The camera glides to its place clear of the panel.
+  await page.waitForTimeout(1500);
+  const [map, panel] = [await dungeonMap(page).boundingBox(), await scene.boundingBox()];
+  if (map === null || panel === null) throw new Error('The map or the room is not on screen.');
+  const middle = (panel.y + panel.height + map.y + map.height) / 2;
+  const point = [map.x + map.width / 2 + 48, middle - 19 - 48] as const;
+  const way = page.locator('[data-way-dot]');
+  await page.touchscreen.tap(...point);
+  await expect(way.first()).toBeAttached();
+  await client.restoreSave(tableId, save.id);
+  await expect(way).toHaveCount(0);
+  await page.touchscreen.tap(...point);
+  await expect(way.first()).toBeAttached();
+  await expectPartyAt(page, x, y);
+  await page.touchscreen.tap(...point);
+  await expectPartyAt(page, x + 1, y - 1);
+});
+
 test('the map says No light on arrival, and the supply says what is spare', async ({ crew }) => {
   const wren = await crew.person('Wren', PHONE);
   const { page, client } = wren;
