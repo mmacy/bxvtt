@@ -12,7 +12,8 @@ import styles from './Dialog.module.css';
  * Which element takes focus when a dialog or drawer opens: a ref to an element inside it, `'content'` for the
  * window itself, so a screen reader starts at the title and no control looks selected, or `{ selector }` for the
  * first element inside the window that matches a CSS selector, for a kit control that takes no ref. When the
- * selector matches nothing, Radix focuses the first focusable element, as it does by default.
+ * selector matches nothing, Radix focuses the first focusable element, as it does by default. When the element can't take
+ * focus, such as a disabled button, the window itself takes it, so focus never stays behind the dialog.
  */
 export type InitialFocus = RefObject<HTMLElement | null> | 'content' | { selector: string };
 
@@ -39,23 +40,17 @@ function useOpenFocus(
     onOpenAutoFocus: (event: Event) => {
       focus.onOpenAutoFocus();
       if (initialFocus === undefined) return;
-      if (initialFocus === 'content') {
-        if (event.currentTarget instanceof HTMLElement) {
-          event.preventDefault();
-          event.currentTarget.focus({ preventScroll: true });
-        }
-        return;
-      }
+      const content = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
       const target =
-        'selector' in initialFocus
-          ? event.currentTarget instanceof HTMLElement
-            ? event.currentTarget.querySelector<HTMLElement>(initialFocus.selector)
-            : null
-          : initialFocus.current;
-      if (target) {
-        event.preventDefault();
-        target.focus({ preventScroll: true });
-      }
+        initialFocus === 'content'
+          ? content
+          : 'selector' in initialFocus
+            ? (content?.querySelector<HTMLElement>(initialFocus.selector) ?? null)
+            : initialFocus.current;
+      if (target === null) return;
+      event.preventDefault();
+      target.focus({ preventScroll: true });
+      if (document.activeElement !== target) content?.focus({ preventScroll: true });
     },
     onCloseAutoFocus: focus.onCloseAutoFocus,
   };

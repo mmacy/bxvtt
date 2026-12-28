@@ -44,7 +44,8 @@ export type RefereeTextCounts = z.infer<typeof RefereeTextCounts>;
  * One adventure a table can play. `id` is what `POST /api/tables/{table_id}/game` takes as `adventure_id`: a
  * bxapi ID for a built-in or uploaded adventure, and `sample:<file name>` for a sample, which the server uploads
  * to bxapi the first time a table plays it. `info` is bxapi's adventure info. A player's copy has an empty
- * description, no hooks, no party recommendation, and an empty town, and its dungeons keep only `id` and `name`.
+ * description, no hooks, no party recommendation, and an empty town, and its dungeons keep only `id` and `name`. The
+ * `size` is missing from a player's copy, and from the listing of a game whose adventure the table no longer has.
  * `map_name` is the name of its map, which can be empty, or `null` for an adventure with no map.
  *
  * A referee's copy of a `rolled` adventure also has `unread`, true until a referee reads its stocking or a game
@@ -58,7 +59,7 @@ export type RefereeTextCounts = z.infer<typeof RefereeTextCounts>;
 export const AdventureListing = z.object({
   id: z.string(),
   source: AdventureSource,
-  info: z.custom<AdventureInfo>(),
+  info: z.custom<Omit<AdventureInfo, 'size'> & Partial<Pick<AdventureInfo, 'size'>>>(),
   map_name: MapName,
   uploaded_by: UserId.nullable(),
   uploaded_at: Timestamp.nullable(),

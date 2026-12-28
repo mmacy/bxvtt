@@ -4,7 +4,7 @@
  */
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
-import { gameInThePriory, openGame } from './support/game';
+import { gameInThePriory, openGame, startGameWithNoReferee } from './support/game';
 import { partyActions, restCard } from './support/map';
 
 const map = (page: Page) => page.getByRole('application', { name: /^Dungeon map/ });
@@ -59,6 +59,47 @@ test('a new visitor reaches the first room with few keys', async ({ crew }, test
   expect(toTown).toBeLessThanOrEqual(17);
   expect(toRoom).toBe(toTown + 2);
 });
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  test(`at ${viewport.width} px the focus stays in Set out while the dungeons load and when they fail`, async ({
+    crew,
+  }) => {
+    const wren = await crew.person('Wren');
+    const { page } = wren;
+    await page.setViewportSize(viewport);
+    const { tableId } = await startGameWithNoReferee({ starter: wren });
+    crew.allowIssues(/503.*\/adventures/);
+    let answer: () => void = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let failed = false;
+    await page.route(`**/api/tables/${tableId}/adventures`, async (route) => {
+      if (failed) return route.continue();
+      await held;
+      failed = true;
+      await route.fulfill({ status: 503, json: { code: 'bxapi_unavailable', detail: 'No answer.' } });
+    });
+    await openGame(page, tableId);
+    await page.getByRole('button', { name: 'Set out', exact: true }).first().focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: /^Set out/ });
+    await expect(dialog).toBeFocused();
+    const inside = () => dialog.evaluate((element) => element.contains(document.activeElement));
+    for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab']) {
+      await page.keyboard.press(key);
+      expect(await inside(), key).toBe(true);
+    }
+    answer();
+    const again = dialog.getByRole('button', { name: 'Try again' });
+    await expect(again).toBeVisible();
+    expect(await inside()).toBe(true);
+    await again.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('button', { name: 'Set out' })).toBeFocused();
+  });
+}
 
 test('the arrow keys move the party after an act from the bar', async ({ crew }) => {
   const wren = await crew.person('Wren');
