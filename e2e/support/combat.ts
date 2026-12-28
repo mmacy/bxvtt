@@ -338,6 +338,34 @@ export async function openFeed(page: Page): Promise<Locator> {
 }
 
 /**
+ * Fights by range until the battle ends. The party waits for the monsters. Whoever is in the front rank of a group that has
+ * come close attacks it.
+ */
+export async function fightOn({ client }: Actor, tableId: string): Promise<GameState> {
+  let game = await client.getGame(tableId);
+  for (let round = 0; round < 40 && game.mode === 'battle'; round += 1) {
+    const { revision } = game;
+    const { declarers = [], groups = [] } = game.view.encounter ?? {};
+    for (const member of declarers) {
+      const near = groups.find(
+        (group) =>
+          group.count > 0 &&
+          !group.fled &&
+          (group.member_distance_feet?.[member] ?? group.distance_feet ?? 0) <= 5 &&
+          group.front_rank.includes(member),
+      );
+      await client.declare(
+        tableId,
+        member,
+        near === undefined ? { action: 'hold' } : { action: 'attack', target_group_id: near.id },
+      );
+    }
+    game = await waitForGame(client, tableId, (next) => next.revision > revision, 'the round to resolve');
+  }
+  return game;
+}
+
+/**
  * Plays battle rounds through the SDK until the battle ends or `until` holds: each living declarer closes in on
  * the first group still standing, or attacks it once within 5 feet. Each player declares for their own seats, so
  * the server resolves each round by itself when `auto_resolve` is on.

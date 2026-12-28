@@ -29,7 +29,10 @@ describe('text from the QA pass', () => {
       {},
       {
         'the-drowned-bell.json': await readFile(`${root}/adventures/the-drowned-bell.json`, 'utf8'),
-        'the-toll-bridge.json': await readFile(`${root}/adventures/the-toll-bridge.json`, 'utf8'),
+        'toll-without-map.json': await readFile(
+          `${root}/apps/server/test/fixtures/toll-without-map.adventure.json`,
+          'utf8',
+        ),
       },
     );
     referee = await createUser(server, 'Rhea');
@@ -148,7 +151,7 @@ describe('text from the QA pass', () => {
   });
 
   it('lists Mag Corrie and her bodyguard by name when the party meets them', async () => {
-    const tableId = await table('sample:the-toll-bridge');
+    const tableId = await table('sample:toll-without-map');
     await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'bridge' });
     await referee.client.sendCommand(tableId, {
       command_type: 'place_party',
@@ -165,7 +168,7 @@ describe('text from the QA pass', () => {
   });
 
   it('labels an autosave for meeting monsters by what the party met, not as a battle (R-513)', async () => {
-    const tableId = await table('sample:the-toll-bridge');
+    const tableId = await table('sample:toll-without-map');
     let game = (
       await alice.client.sendCommand(tableId, { command_type: 'enter_dungeon', dungeon_id: 'bridge' })
     ).game;

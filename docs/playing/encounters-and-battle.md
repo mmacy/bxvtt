@@ -480,7 +480,9 @@ The game goes on while a retainer or a companion is standing. During a fight, a 
 
 ### End of the game
 
-In both sample adventures, you win when you complete the concluding quest. Other adventures can require you to get home as well. If you finish the quest underground and play continues, return to town. If the town page says **Expedition open**, [end the expedition](table-and-town.md#come-home).
+In The Drowned Bell, you win when you complete the concluding quest. In [The Toll at Crookback Bridge](../adventures/included-adventures.md#the-toll-at-crookback-bridge), beat Mag Corrie, raise the east portcullis and enter Wethercote.
+
+Some adventures require you to end the expedition after you complete the quest. If you finish the quest underground and play continues, return to town. If the town page says **Expedition open**, [end the expedition](table-and-town.md#come-home).
 
 **Victory** shows the adventure's closing words. If you complete the quest before you win, you also read those words in the story when you complete it.
 

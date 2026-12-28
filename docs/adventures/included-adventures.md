@@ -16,10 +16,10 @@ Every bxvtt server has three adventures. You can start each one from the home pa
 | Title | Badge | Recommended party | Scope |
 | --- | --- | --- | --- |
 | **The Drowned Bell** | `Sample` | 3-6 characters of level 1 | Hollin Ferry and 3 dungeon levels (36 keyed areas, 3 quests, multi-session) |
-| **The Toll at Crookback Bridge** | `Sample` | 4-6 characters of levels 1-2 | Wethercote and 2 levels (13 keyed areas, 2 quests, about 1 hour) |
+| **The Toll at Crookback Bridge** | `Sample` | 4-6 characters of levels 1-2 | A map with 2 towns and 2 dungeon levels (13 keyed areas, 2 quests, an estimated 2 to 4 days of travel) |
 | **The Barrow of the Forgotten King** | `Built-in` | Not stated | Built-in barrow adventure bundled directly inside `bxapi` |
 
-Both sample adventures fill in the text fields an adventure has for the referee and the players, so you can read them as examples: referee notes on the town, the dungeon, each level, and most rooms, headed sections for the referee, NPCs and factions, and a name and a description for each dungeon and level. Each town has five places of business with their own names and descriptions, a person to talk to, and two people for hire as retainers. Each adventure also has a character who can join the party as a companion, a group of calm monsters with a line of its own, a thing in their room with two uses, and traps with their own words. The Drowned Bell's levels are the Undercroft, the Crypts, and the Drowned Belfry, and the Toll's are the Deck and the Pier.
+Both samples show how to write for players and referees. Each includes a roster of NPCs and factions, headed sections for the referee, and referee notes on the town, the dungeon, each level, and most rooms. Each dungeon and level has a name and description. Hollin Ferry and Wethercote each have five businesses with names and descriptions, a person to talk to, and two retainers for hire. Each adventure includes a character who can join the party as a companion. Each has a group of calm monsters with its own line of text, a feature in their room with two uses, and descriptions for individual traps. The Drowned Bell's levels are the Undercroft, the Crypts, and the Drowned Belfry, and the Toll's are the Deck and the Pier.
 
 ### The Drowned Bell
 
@@ -38,15 +38,27 @@ The adventure's main events need no referee:
 
 ### The Toll at Crookback Bridge
 
-Mag Corrie's bandits have seized the toll tower on Crookback Bridge and extort travelers crossing the gorge. Reeve Odo Pell of Wethercote wants the bandits driven off and the east portcullis raised, while Miller Aske wants his stolen strongbox recovered. Built for a single evening of play, it pits a small party against human brigands in a compact 13-area tower and bridge.
+Mag Corrie's bandits have seized the toll tower on Crookback Bridge. The first time the party passes under the west arch, the bandits take one gold piece from each traveller who has one. Reeve Odo Pell of Wethercote wants the bandits beaten, the east portcullis raised, and word of it brought home. Miller Aske wants his stolen strongbox back.
 
-In Wethercote, Miller Aske tells his story for nothing. In the counting room, the party can read the open ledger, and can pay the toll clerk 10 gp to talk while the clerk and his bandit are calm. That payment buys only what he says, and he doesn't change sides for it.
+On the Kingsway map, the bridge lies four hexes east of Wethercote by road. Staddon, the second town, lies one hex beyond the bridge.
+
+1. In Wethercote, choose **Set out**. [March](../playing/wilderness-travel.md) southeast, northeast and southeast to the Gibbet.
+2. March northeast to Crookback Bridge. On a phone, tap the name above the map to find **Enter**.
+3. Leave the dungeon at the west end of the bridge. March southwest, northwest, southwest and northwest. Choose **Enter town** in Wethercote.
+
+With **Hunger and thirst** on, the party needs food and a waterskin. The party camps at the end of the day's march. A party in leather or no armour can reach the bridge in a day. Allow a night in camp if anyone wears chainmail or plate. A forced march can get the party to the bridge in a day but costs a day of rest afterwards.
+
+Mag Corrie's bandits lie in wait with wolves at the Gibbet, one hex before the bridge. This patrol attacks once. You can fight, flee, or leave the road and go round by the fell to the north. More of Mag's bandits wander the toll road, which covers the Gibbet and bridge hexes. Once you beat Mag, her patrol leaves the Gibbet and her bandits leave the road. Wolves and pedlars still travel the toll road. Elsewhere on land you might also meet sheep, shepherds, or brigands.
+
+The party wins when it enters Wethercote with Mag Corrie beaten and the portcullis up. If the party meets only one of the two conditions, the quest stays open and the party can return to the bridge. Entering Staddon ends the expedition. The party gains experience for the treasure it brings out, and the adventure continues. Even on the way to Staddon, the party leaves the bridge by its west end.
+
+In Wethercote, Miller Aske tells his story free of charge as often as you ask. Until you beat Mag Corrie, he warns you about the armed men and wolves at the Gibbet and describes the shepherds' way round. In Staddon, Jennet Crake charges nothing to tell you what lies under the bridge. You can buy food and gear, change money, and hire retainers in Staddon. The town has no temple or treasure buyer. In the counting room on the bridge, you can read the open ledger. Before you beat Mag Corrie, you can pay the toll clerk 10 gp for information if he and his bandit are calm. He won't change sides for that sum.
 
 Wilf Garth, a carter who carries a lantern, and Hester Lorne, a first-level cleric, are for hire in Wethercote, where looking for retainers costs 2 gp. The toll clerk, Ambrose Tew, changes sides for a price. No trigger adds him, so at a table with a referee, use **Add companion** when the party makes the deal. The players see him as a normal human while you run him, and he is a magic-user.
 
-Play starts at 06:00, before dawn. The days are short, as they are in a deep gorge: dawn comes at 07:00 and dusk at 16:00. The first level, the Deck, holds the bridge and its towers, the gatehouse, the far road, the ledge, and the river. It is open to the sky, so it is lit by day and dark at night. The pier undercroft and the smugglers' hole are on a second level, the Pier, that no sky reaches, so the party needs its own light there at any hour. An iron ladder joins the two levels, and so does a passage from the undercroft to the ledge. The Deck's wandering monster table is rolled on 2d6, and the Pier's on 1d6.
+Play starts at 06:00. Dawn comes at 07:00 and dusk at 16:00 on the road and the Deck, the first level of the bridge. The Pier, the second level, has the undercroft and the smugglers' hole. It stays dark, so the party needs its own light there at any hour. An iron ladder joins the two levels, and so does a passage from the undercroft to the ledge under the bridge. The Deck's wandering monster table uses 2d6, and the Pier's uses 1d6.
 
-A party that sets out at once reaches the bridge at 06:10 and sees dawn in its fifth turn there. A party that rests a night and prepares spells first reaches the bridge at 15:10 and sees dusk in its fifth turn. Either way, the party meets a change of light on its first visit without waiting for it. The story says "Dawn breaks." or "Dusk falls.", and the map changes as [Day, night, and open sky](../playing/dungeon-exploration.md#day-night-and-open-sky) describes. The authoring guide's [section on hours and light](authoring-and-checking.md#day-night-and-open-sky) shows how the Toll sets them.
+The party can reach the bridge at any hour. The bridge map changes at dawn and dusk. See [Day, night, and open sky](../playing/dungeon-exploration.md#day-night-and-open-sky). The authoring guide explains [how the Toll sets those hours](authoring-and-checking.md#day-night-and-open-sky).
 
 ### The Barrow of the Forgotten King
 

@@ -5,15 +5,15 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { AdventureDocument, GameState } from '@bxvtt/shared/protocol';
+import type { AdventureDocument } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';
 import { describeViolations, layoutProblems, seriousViolations } from './support/a11y';
-import { battleBoard } from './support/combat';
+import { battleBoard, fightOn } from './support/combat';
 import { REPO_ROOT } from './support/env';
 import { expect, test, type Actor } from './support/fixtures';
 import { openGame, startGameWithNoReferee } from './support/game';
 import { openMapMenu, partyActions, restCard } from './support/map';
-import { openStory, openTable, send, setupTable, waitForGame, WITHOUT_A_MAP } from './support/table';
+import { openStory, openTable, send, setupTable, WITHOUT_A_MAP } from './support/table';
 
 const readMarsh = () =>
   JSON.parse(
@@ -24,34 +24,6 @@ const readMarsh = () =>
 const WON = 11;
 /** With these dice the party strays on its way back from the north, and then finds out where it is. */
 const STRAYED = 4;
-
-/**
- * Fights by range until the battle ends. The party waits for the monsters. Whoever is in the front rank of a group that has
- * come close attacks it.
- */
-async function fightOn({ client }: Actor, tableId: string): Promise<GameState> {
-  let game = await client.getGame(tableId);
-  for (let round = 0; round < 40 && game.mode === 'battle'; round += 1) {
-    const { revision } = game;
-    const { declarers = [], groups = [] } = game.view.encounter ?? {};
-    for (const member of declarers) {
-      const near = groups.find(
-        (group) =>
-          group.count > 0 &&
-          !group.fled &&
-          (group.member_distance_feet?.[member] ?? group.distance_feet ?? 0) <= 5 &&
-          group.front_rank.includes(member),
-      );
-      await client.declare(
-        tableId,
-        member,
-        near === undefined ? { action: 'hold' } : { action: 'attack', target_group_id: near.id },
-      );
-    }
-    game = await waitForGame(client, tableId, (next) => next.revision > revision, 'the round to resolve');
-  }
-  return game;
-}
 
 const map = (page: Page) => page.getByRole('application', { name: /^Map of / });
 const line = (page: Page) => page.locator('[data-march-line]');

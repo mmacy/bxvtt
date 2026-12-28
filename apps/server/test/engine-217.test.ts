@@ -19,7 +19,12 @@ describe('osrlib 2.17.0 through the routes', () => {
     const root = findRepoRoot();
     server = await startServer(
       {},
-      { 'the-toll-bridge.json': await readFile(`${root}/adventures/the-toll-bridge.json`, 'utf8') },
+      {
+        'the-toll-bridge.json': await readFile(
+          `${root}/apps/server/test/fixtures/toll-without-map.adventure.json`,
+          'utf8',
+        ),
+      },
     );
     referee = await createUser(server, 'Rhea');
     alice = await createUser(server, 'Alice');
