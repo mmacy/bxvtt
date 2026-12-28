@@ -829,7 +829,7 @@ The client loads a file by sending `patch` with `PATCH /api/tables/{t}`, so a ke
 
 `PUT /api/users/me/table-defaults` saves a `TableSettingsFile` for the signed-in user. An invalid body gets `422 validation_error`. `GET` returns `{ defaults }`, with `null` when the user has no saved settings. `DELETE` clears them. Saving or clearing defaults leaves existing tables unchanged.
 
-`POST /api/tables` uses the creator's saved settings when available. The server ignores unknown keys and uses built-in values for invalid settings. For a missing or invalid rule, it uses the osrlib schema default, except that `hp_reroll_at_first_level` defaults to `true`. If an older file omits `combat_mode`, the table uses battles without a map. If it omits `individual_initiative`, the table uses side initiative.
+`POST /api/tables` uses the creator's saved settings when available. The server ignores unknown keys and uses built-in values for invalid settings. For a missing or invalid rule, it uses the osrlib schema default, except that `hp_reroll_at_first_level` defaults to `true`. If an older file omits `combat_mode`, the table uses battles fought by range. If it omits `individual_initiative`, the table uses side initiative.
 
 If the server can't read the file, it creates the table as if the user had no saved settings, and `GET` returns `{ defaults: null }`. A new table starts without a caller.
 

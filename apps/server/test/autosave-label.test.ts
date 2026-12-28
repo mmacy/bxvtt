@@ -54,6 +54,22 @@ describe('an autosave label for a battle on a grid', () => {
   });
 });
 
+describe('an autosave label in the wilderness', () => {
+  it('labels a battle that a march opens, and names no place', () => {
+    const before = { ...view('traveling', []), location: { kind: 'wilderness' } } as PlayerView;
+    expect(autosaveLabel(before, { ...before, mode: 'battle' })).toBe('Autosave: Before the battle');
+  });
+});
+
+describe('an autosave label in a town', () => {
+  it('says that the party arrives, on a first visit and a return alike', () => {
+    const town = { ...view('town', []), location: { kind: 'town' } } as PlayerView;
+    const hex = { ...view('traveling', []), location: { kind: 'wilderness' } } as PlayerView;
+    expect(autosaveLabel(hex, town)).toBe('Autosave: Arrived in Hollin Ferry');
+    expect(autosaveLabel(view('exploring', []), town)).toBe('Autosave: Arrived in Hollin Ferry');
+  });
+});
+
 describe('an autosave label in a dungeon that has no name', () => {
   it("says the dungeon, and not the author's ID of it", () => {
     const unnamed = { ...view('exploring', []), dungeons: [{ id: 'priory', name: '', description: '' }] };

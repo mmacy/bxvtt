@@ -1,5 +1,6 @@
 import type { EncounterView } from '@bxvtt/shared/bxapi';
 import { BxvttProblemError } from '@bxvtt/shared/client';
+import { partyMovesAbout } from '@bxvtt/shared/protocol';
 import {
   PROBLEM_CODES,
   type DeclarationBody,
@@ -527,7 +528,7 @@ export function BattleBoard() {
     return () => {
       useCombatUi.getState().setComposing(null);
       const mode = store.getState().game?.mode;
-      if (!gameGaveWay(store, sessionId) && (mode === 'exploring' || mode === 'town'))
+      if (!gameGaveWay(store, sessionId) && partyMovesAbout(mode))
         closeEncounter(
           store,
           afterSeq,

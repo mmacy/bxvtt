@@ -65,7 +65,9 @@ export function ReturnCard({ homecoming, onClose }: { homecoming: Homecoming; on
               <p className={styles.time}>{formatClockReading(clockRounds, { startHour })}</p>
             )}
             <h2 id={titleId} className={styles.title}>
-              {arrived ? `Back in ${view?.town_name || 'town'}` : 'Expedition experience'}
+              {arrived
+                ? `${view?.travel == null ? 'Back in' : 'In'} ${view?.town_name || 'town'}`
+                : 'Expedition experience'}
             </h2>
           </div>
           <Button size="sm" variant="ghost" icon="close" onClick={onClose}>

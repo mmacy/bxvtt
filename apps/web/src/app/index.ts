@@ -97,6 +97,7 @@ export {
   calmGroups,
   featuresToUse,
   partyHere,
+  pileHere,
   rolledTreasureNumbers,
   treasureRowText,
   placeNews,

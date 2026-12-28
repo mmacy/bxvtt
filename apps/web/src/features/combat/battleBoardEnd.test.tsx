@@ -174,8 +174,11 @@ describe('the battle board when the encounter ends', () => {
     } as unknown as FeedEntry;
   }
 
-  /** Ends the battle with the monsters leaving, after `history` entries, with focus on the board when asked. */
-  function breakOff(history: Array<Array<Record<string, unknown>>>, focusBoard: boolean) {
+  /**
+   * Ends the battle with the monsters leaving, after `history` entries, with focus on the board when asked. The game goes
+   * on in `mode`.
+   */
+  function breakOff(history: Array<Array<Record<string, unknown>>>, focusBoard: boolean, mode = 'exploring') {
     useCombatStage.getState().closeAftermath();
     const snapshot = fixtureSnapshot('battle', 'player');
     const game = snapshot.game as GameState;
@@ -201,7 +204,7 @@ describe('the battle board when the encounter ends', () => {
       });
       store.getState().receiveGame({
         ...game,
-        mode: 'exploring',
+        mode,
         revision,
         view: { ...game.view, encounter: null },
       });
@@ -218,8 +221,8 @@ describe('the battle board when the encounter ends', () => {
     await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
   });
 
-  it('shows the summary once a round has resolved', () => {
-    breakOff([[{ event_type: 'battle_round', round: 1 }]], false);
+  it.each(['exploring', 'traveling'])('shows the summary once a round has resolved, in %s', (mode) => {
+    breakOff([[{ event_type: 'battle_round', round: 1 }]], false, mode);
     expect(useCombatStage.getState().aftermath).not.toBeNull();
     expect(region()?.textContent).toBe('');
     act(() => useCombatStage.getState().closeAftermath());

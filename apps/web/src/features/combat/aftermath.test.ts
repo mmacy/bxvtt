@@ -103,10 +103,10 @@ describe('how a fight ended', () => {
     expect(won.title).toBe('The party wins the fight');
     expect(won.sentence).toBe('');
     const fled = summarizeFight(ended('battle.ended.fled'), emptyContext());
-    expect(fled.title).toBe('The party escaped');
+    expect(fled.title).toBe('The party escapes');
     expect(fled.sentence).toBe('');
     const quiet = summarizeFight([], emptyContext());
-    expect(quiet.title).toBe('Encounter ended');
+    expect(quiet.title).toBe('The encounter ends');
     expect(quiet.sentence).toBe('');
   });
 

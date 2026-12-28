@@ -3,6 +3,7 @@ export { ExploreActions } from './ExploreActions';
 export { ScenePanel } from './ScenePanel';
 export { isReadersInput, messageDuration, useMapFeedback, useMessageLife } from './feedback';
 export { mapCanvas } from './mapFocus';
+export { useWalk, walkableWayOut } from './useWalk';
 export { ThingsMenu } from './ThingsMenu';
 export { contextAfter, outcomeText, useExploreSend } from './useExploreSend';
 export { TownPeople } from './TownPeople';

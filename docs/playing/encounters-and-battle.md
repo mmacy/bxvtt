@@ -1,6 +1,6 @@
 ---
 title: Encounters and battle
-description: Parley, evade, or fight monsters in encounters, fight a battle on a grid or without a map, declare actions, and review combat playback.
+description: Parley, evade, or fight monsters in encounters, fight a battle on a grid or by range, declare actions, and review combat playback.
 sidebar_position: 5
 ---
 
@@ -11,9 +11,9 @@ When the party meets monsters in a room or corridor, the mode switches to **Enco
 A table fights a battle in a dungeon one of two ways, and the badge reads **Battle** in both. To tell which one your table plays, look at the stage and the first tab in the dock:
 
 - **On a grid:** The stage shows a map of the room drawn in squares, with an order strip across the top, and the first tab in the dock is **Battle**. Read [Fight a battle on a grid](#fight-a-battle-on-a-grid).
-- **Without a map:** The stage shows a range track with distances in feet, and the first tab in the dock is **Party**. Read [Declare actions in a battle without a map](#declare-actions-in-a-battle-without-a-map) and the sections after it.
+- **By range:** The stage shows a range track with distances in feet, and the first tab in the dock is **Party**. Read [Declare actions in a battle by range](#declare-actions-in-a-battle-by-range) and the sections after it.
 
-The referee chooses **Battles in dungeons** under **Rules of play**. The default is **On a grid**. In a game with no referee, anyone can select **Change rules** on the party page before the adventure begins. [Respond to an encounter](#respond-to-an-encounter) and [Aftermath and end of the game](#aftermath-and-end-of-the-game) apply to both kinds of battle.
+The referee chooses **Battles** under **Rules of play**. The default is **On a grid**. In a game with no referee, anyone can select **Change rules** on the party page before the adventure begins. [Respond to an encounter](#respond-to-an-encounter) and [Aftermath and end of the game](#aftermath-and-end-of-the-game) apply to both kinds of battle.
 
 ## Respond to an encounter
 
@@ -314,13 +314,13 @@ Touch has no hover, so the board takes two taps. Tap a square or a monster once 
 
 ### End of the battle
 
-When the battle ends, the last monsters' turns finish or you skip them, and then the summary appears over the board, as it does without a map (see [Aftermath and end of the game](#aftermath-and-end-of-the-game)). A summary of a battle on a grid has no range track and no **Replay last round**. When you close the summary, the dungeon map returns, the map tools come back, and the **Battle** tab turns back into **Party**.
+When the battle ends, the last monsters' turns finish or you skip them, and then the summary appears over the board, as it does by range (see [Aftermath and end of the game](#aftermath-and-end-of-the-game)). A summary of a battle on a grid has no range track and no **Replay last round**. When you close the summary, the dungeon map returns, the map tools come back, and the **Battle** tab turns back into **Party**.
 
-## Declare actions in a battle without a map
+## Declare actions in a battle by range
 
 Choose an action for each of your characters who can act this round. The game saves each choice as you make it. You can change it until the round resolves. With automatic resolution on, the round resolves once everyone has declared and the game accepts all the actions. Otherwise, the caller or the referee resolves the round.
 
-Without a map, each side acts as a whole. On the party's turn, the characters move, shoot, cast spells, then fight in melee.
+By range, each side acts as a whole. On the party's turn, the characters move, shoot, cast spells, then fight in melee.
 
 - With **side initiative**, each side rolls once.
 - With **individual initiative**, each party member who declares rolls for the party. Each monster group rolls for its side. The best roll wins initiative for the whole side. The side with more rolls tends to go first. For example, four party members roll four dice against one die for a group of twelve goblins.
@@ -355,7 +355,7 @@ Each of your characters' rows offers an action or says **Not declared** until yo
 3. When two or more of your rows offer an action, select **Declare all** and the number of offers (`Shift+A`), such as **Declare all 5**, in the board's footer to declare them all at once. The button's tooltip lists each person and their action.
 4. To change an action before the round resolves, select **Change** on the character's row. The composer highlights the saved choice, and choosing another one replaces it. Select the clear button (`X`) to remove the action.
 
-You also declare for a confused character in a battle without a map. Their row has a **Confused** badge beside the name. The composer starts with "What you declare for Wren might not happen.", because the confusion can take over the character's round.
+You also declare for a confused character in a battle by range. Their row has a **Confused** badge beside the name. The composer starts with "What you declare for Wren might not happen.", because the confusion can take over the character's round.
 
 ### Declare for retainers, and wait for a companion
 
@@ -429,7 +429,7 @@ If you reduce motion (see [Sound and motion](table-and-town.md#sound-and-motion)
 
 When the last round of a battle resolves, your screen stays in the battle until your own playback of that round ends: the board keeps its size, the top bar still shows the battle, and the action bar offers only **Skip playback**. Nothing on screen names the result before the round shows it. The rows drop their controls while the round plays, and the footer goes away. Nobody waits for anyone else's playback, and if anyone acts in the game meanwhile, your screen moves on at once. Skipping (`Esc`) shows the result straight away.
 
-When the playback ends, a summary takes the board's place, with the range track as the fight ended, except after a chase, when it has no track. A battle that turned into a chase gets its summary when the chase ends. An encounter that ends with no battle, or before any round of the battle resolves, has no summary. Its title says how the fight ended, for example **The goblins are beaten**, **The goblins are driven off** when every monster ran away or was turned, **The party escaped**, or **The party and the goblins part ways** when the referee ended the battle. It lists defeated monsters, experience earned, fallen party members, who deserted, joined, or left the party in the fight, and what was left behind when the pick up row doesn't already list it. When the adventure adds a journal entry during the fight, such as a note that a slain monster got back up and fled, the entry shows on parchment at the top of the summary. An entry that the adventure added when the party first met the creatures stays in the story and the Journal, and the summary leaves it out. A screen reader hears that entry when the party meets the creatures. A character who gained a level in the fight gets a gold row below the journal entries, with the hit points the level added and the character's new title when the class has one. A summary stays until you close it or the party moves. A screen reader hears the levels after the summary's title. If you open the table, or reload it, just after a battle ended, the same summary shows at rest, track included, with **Replay last round**. In a game with no referee, you pick up dropped goods and treasure from the summary while it's open, and from the room's list after you close it. On a phone, the scene panel folds to its title bar while the summary is open, because the summary has the same rows. Expand the panel to show it above the summary.
+When the playback ends, a summary takes the board's place, with the range track as the fight ended, except after a chase, when it has no track. A battle that turned into a chase gets its summary when the chase ends. An encounter that ends with no battle, or before any round of the battle resolves, has no summary. Its title says how the fight ended, for example **The goblins are beaten**, **The goblins are driven off** when every monster ran away or was turned, **The party escapes**, or **The party and the goblins part ways** when the referee ended the battle. It lists defeated monsters, experience earned, fallen party members, who deserted, joined, or left the party in the fight, and what was left behind when the pick up row doesn't already list it. When the adventure adds a journal entry during the fight, such as a note that a slain monster got back up and fled, the entry shows on parchment at the top of the summary. An entry that the adventure added when the party first met the creatures stays in the story and the Journal, and the summary leaves it out. A screen reader hears that entry when the party meets the creatures. A character who gained a level in the fight gets a gold row below the journal entries, with the hit points the level added and the character's new title when the class has one. A summary stays until you close it or the party moves. A screen reader hears the levels after the summary's title. If you open the table, or reload it, just after a battle ended, the same summary shows at rest, track included, with **Replay last round**. In a game with no referee, you pick up dropped goods and treasure from the summary while it's open, and from the room's list after you close it. On a phone, the scene panel folds to its title bar while the summary is open, because the summary has the same rows. Expand the panel to show it above the summary.
 
 In the summary:
 
@@ -440,7 +440,7 @@ In the summary:
 
 At a table with a referee, the game goes on while anyone in the party stands, even when no player can give that person orders. A member who dies or turns to stone no longer stands. A notice names the last person standing and says what the party can do.
 
-- **A retainer in a dungeon:** The party can still travel. When it stands where it can leave for town, the caller and the referee have a **Return to town** button.
+- **A retainer in a dungeon:** The party can still travel. When it stands where it can leave for town, the caller and the referee have a **Return to town** button. In an adventure with a map, the button reads **Walk to exit**, or **Leave dungeon** when the party stands at the entrance.
 - **A retainer in town:** When the town has a temple and the party can pay it to raise someone, the notice names who, and **Go to** followed by the temple's name opens its page. Otherwise the referee decides what happens next.
 - **A companion whom the referee controls:** The referee acts for the party.
 

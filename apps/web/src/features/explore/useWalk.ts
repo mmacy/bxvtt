@@ -30,7 +30,7 @@ import { useMapFeedback } from './feedback';
 import { useLoreStore } from './lore';
 import { knownDoors } from './doorMarks';
 import { isPlainStep } from './plainStep';
-import { findRoute, partyLevel, walkLine, type Place, type RouteOptions } from './route';
+import { findRoute, partyLevel, walkLine, wayOut, type Place, type RouteOptions } from './route';
 import { useExploreSend, type ExploreSendOptions } from './useExploreSend';
 import { trappedDoorText } from './useMoveParty';
 
@@ -53,6 +53,12 @@ export function routeOptions(store: TableStore): RouteOptions {
     history: current?.history.map((entry) => entry.location),
     doors: (edge) => doors[`${level}:${edge}`],
   };
+}
+
+/** The way out of the dungeon when the party knows a route to it, or `null`. */
+export function walkableWayOut(store: TableStore, view: PlayerView): Place | null {
+  const out = wayOut(view);
+  return out !== null && findRoute(view, out.goals, routeOptions(store)) !== null ? out : null;
 }
 
 /** The walk of each table that is under way or just ending. A new walk waits for the step on its way. */

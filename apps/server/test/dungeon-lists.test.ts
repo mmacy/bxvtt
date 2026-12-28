@@ -154,6 +154,8 @@ describe("the dungeon list of a table's game", () => {
     const document = JSON.parse(marsh) as { payload: Record<string, unknown> };
     delete document.payload.setting;
     delete document.payload.placement;
+    // Its one trigger fires on a hex.
+    delete document.payload.triggers;
     Object.assign(document.payload, more);
     return JSON.stringify(document);
   };

@@ -294,7 +294,7 @@ Players never receive any of this. bxvtt sends the adventure document and the re
 
 ## Run a battle on a grid
 
-At a table whose **Battles in dungeons** rule is **On a grid** (see [Rules of play](lobby-and-setup.md#rules-of-play)), a battle in a dungeon plays out on a map of squares. Players read the screen in [Fight a battle on a grid](../playing/encounters-and-battle.md#fight-a-battle-on-a-grid). `bxapi` still applies every rule and runs the monsters' turns inside the party's commands, so you don't move or roll for the monsters. This section covers what you do differently.
+At a table whose **Battles** rule is **On a grid** (see [Rules of play](lobby-and-setup.md#rules-of-play)), a battle in a dungeon plays out on a map of squares. Players read the screen in [Fight a battle on a grid](../playing/encounters-and-battle.md#fight-a-battle-on-a-grid). `bxapi` still applies every rule and runs the monsters' turns inside the party's commands, so you don't move or roll for the monsters. This section covers what you do differently.
 
 ### Read the board with the lens
 
@@ -310,7 +310,7 @@ The **Battle** tab adds the **Referee lens** badge to its heading, and the **Ref
 
 ### Start the rounds
 
-Each round begins at the declare step, and a round never starts by itself. You can start any round, as the caller can, with **Start round** and its number in the action bar (`Ctrl+Enter`, or `Cmd+Enter` on macOS). **Resolve rounds automatically** applies only to battles without a map, so the table settings show it disabled and keep its value. The button is unavailable while a declaration that a player saved would be refused, and the row says why, so the player or you can change it.
+Each round begins at the declare step, and a round never starts by itself. You can start any round, as the caller can, with **Start round** and its number in the action bar (`Ctrl+Enter`, or `Cmd+Enter` on macOS). **Resolve rounds automatically** applies only to battles fought by range, so the table settings show it disabled and keep its value. The button is unavailable while a declaration that a player saved would be refused, and the row says why, so the player or you can change it.
 
 If another player still has a choice to make, **Start round** asks you to confirm. The question names the players who haven't finished giving orders and lists what each character gives up if you start. You can wait for their orders or start the round. The game skips seats you control, characters who **Declared nothing** and characters whose only choice is a guard against a gaze.
 
@@ -322,7 +322,7 @@ You control every character, with the lens on or off. Select a character in the 
 
 You give the orders of a companion unless you hand them to a player's character. Turn on the **Referee lens** (`Shift+L`) to declare for the companion and take their turn, because their choices show what the players mustn't know, such as a thief whom the party takes for a fighter. With the lens on, the companion has the same controls as anyone else. With it off, your screen shows what the players see and reminds you to turn it on.
 
-This works in a battle without a map too. There, the companion has a row with **Actions**, and the round waits for you to declare. Both with and without a map, the players see whether you have declared, but not what. Without a map, the range track also shows them where the companion will stand once the declared moves are made, so a companion who closes in gives that away. On a grid, they see what the companion declared once the round starts.
+This works in a battle by range too. There, the companion has a row with **Actions**, and the round waits for you to declare. On a grid and by range, the players see whether you have declared, but not what. By range, the range track also shows them where the companion will stand once the declared moves are made, so a companion who closes in gives that away. On a grid, they see what the companion declared once the round starts.
 
 When the companion is confused and doesn't make the round's saving throw, the game takes their turn, and you give no order. Everyone sees the **Confused** status and what the companion does. With the lens on, their card also tells you that they act without your orders. See [When a character is confused](../playing/encounters-and-battle.md#when-a-character-is-confused).
 
@@ -400,7 +400,7 @@ What happens on arrival depends on where the party was:
 
 ### Cover for an absent player
 
-Select **Seats** in the **Table menu** and set each absent player's character to **Empty seat (referee controls)** or assign them temporarily to another player. If the absent player was the caller, select **Table settings** in the **Table menu** and pick a new **Caller** on the **Running the table** tab. During a battle round, you can also declare for any character directly. In a battle without a map, the footer of the battle board lists who still has to declare, by player and character. Select **Resolve now** to resolve the round before everyone has declared: each character without an action holds that round, except a deserting retainer, who flees. An action that someone already chose is never replaced, and bxvtt asks you to confirm first. While a character's action won't work, **Resolve now** and **Resolve round** are unavailable until someone chooses a different action for that character. In a battle on a grid, see [Act for empty seats](#act-for-empty-seats).
+Select **Seats** in the **Table menu** and set each absent player's character to **Empty seat (referee controls)** or assign them temporarily to another player. If the absent player was the caller, select **Table settings** in the **Table menu** and pick a new **Caller** on the **Running the table** tab. During a battle round, you can also declare for any character directly. In a battle by range, the footer of the battle board lists who still has to declare, by player and character. Select **Resolve now** to resolve the round before everyone has declared: each character without an action holds that round, except a deserting retainer, who flees. An action that someone already chose is never replaced, and bxvtt asks you to confirm first. While a character's action won't work, **Resolve now** and **Resolve round** are unavailable until someone chooses a different action for that character. In a battle on a grid, see [Act for empty seats](#act-for-empty-seats).
 
 ### Go on when only a retainer or a companion is left
 
@@ -422,7 +422,7 @@ Pick the lightest tool that corrects the error:
 
 ## Save, restore, and return to the lobby
 
-Any table member can create a manual save (`Ctrl+S` / `Cmd+S`, or **Saves** in the **Table menu**, up to 100 manual saves per table). When **Save automatically** is on, the server also retains the newest 10 autosaves whenever the party enters a dungeon, returns to town, changes dungeon levels, meets monsters, or enters battle from exploration. The autosave for a battle that starts while the party explores restores the moment before the action that started it.
+Any table member can create a manual save (`Ctrl+S` / `Cmd+S`, or **Saves** in the **Table menu**, up to 100 manual saves per table). When **Save automatically** is on, the server also retains the newest 10 autosaves whenever the party enters a dungeon, arrives in a town, changes dungeon levels, meets monsters, or enters battle while it explores or travels. That last autosave restores the moment before the action that started it.
 
 As a referee, you can restore saves from three places:
 

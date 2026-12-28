@@ -7,6 +7,18 @@ import type { Ruleset } from './rulesets';
 
 export type { EventPage, PlayerView, RefereeView, Rejection };
 
+const MODES_ON_THE_MOVE: ReadonlySet<string> = new Set(['town', 'exploring', 'traveling']);
+
+/**
+ * Whether the party moves about in a mode: in town, in a dungeon, or on the map of the wilderness, with no encounter and no
+ * fight. An encounter ends in one of them.
+ *
+ * @param mode - The game's mode, or `null` or `undefined` when there is no game.
+ */
+export function partyMovesAbout(mode: string | null | undefined): boolean {
+  return mode != null && MODES_ON_THE_MOVE.has(mode);
+}
+
 /** One game event exactly as bxapi serializes it. */
 type BxapiEvent = CommandOutcome['events'][number];
 
