@@ -256,6 +256,15 @@ export async function force({ client }: Actor, { tableId, game }: StartedGame, c
   await client.sendCommand(tableId, { command_type: 'rest', kind: 'turn' }).catch(() => undefined);
 }
 
+/** The commands that take every coin from these members. The game refuses one for an empty purse, so it isn't here. */
+export const takeCoins = (members: GameState['view']['party']): BxapiCommand[] =>
+  members.flatMap(({ id, inventory }) => {
+    const coins = (inventory as { purse: Record<string, number> }).purse;
+    return Object.values(coins).some((amount) => amount > 0)
+      ? [{ command_type: 'remove_coins', character_id: id, coins }]
+      : [];
+  });
+
 /** Kills the whole party. */
 export const lose = (person: Actor, started: StartedGame) =>
   force(
