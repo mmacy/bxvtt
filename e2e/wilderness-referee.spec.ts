@@ -183,10 +183,17 @@ test('the referee plans a march, rolls and brings wandering monsters into play',
   await button(planner, 'Calculate').click();
   await expect(planner).toContainText('6 hours to leave the hex. 67% crossed after 4 hours.');
   await page.screenshot({ path: info.outputPath('planner.png') });
+  crew.allowIssues(/status of 422.*\/rules\/wilderness\/march\?.*rounds=3240/);
+  await field(planner, 'Marching for').fill('9');
+  await button(planner, 'Calculate').click();
+  await expect(planner).toContainText('The party would leave this hex before the march ends.');
+  await expect(planner).not.toContainText(/rounds|6 hours to leave/);
+  await expect(field(planner, 'Marching for')).toHaveValue('9');
+  await field(planner, 'Marching for').fill('4');
   crew.allowIssues(/status of 422.*\/rules\/wilderness\/march\?.*crossed=518400/);
   await field(planner, 'Already crossed').fill('100');
   await button(planner, 'Calculate').click();
-  await expect(planner).toContainText('crossed must be');
+  await expect(planner).toContainText('The party has already crossed this hex.');
   await button(planner, 'Close').click();
   const rolls = await open('Wilderness roll');
   for (const [kind, expected] of [

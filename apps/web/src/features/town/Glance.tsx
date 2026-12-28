@@ -68,7 +68,7 @@ export function ServicesPanel() {
 }
 
 /**
- * The "ready for the dungeon?" checklist, with a button that sends you shopping for what is missing, and one for the
+ * The town checklist, with a button that sends you shopping for what is missing, and one for the
  * temple. The banner above it has the spells to prepare, so the checklist has no line for them.
  *
  * @param told - The dead whom the return card names, whom the checklist doesn't name again.
@@ -107,7 +107,7 @@ export function ChecklistPanel({ told }: { told: readonly { id: string }[] }) {
   // While something else keeps the party in town, carrying everything isn't an answer.
   const meta = missing > 0 ? `${missing} to check` : spells || dead || state !== null ? undefined : 'Ready';
   return (
-    <Panel title="Ready for the dungeon?" meta={meta}>
+    <Panel title="Health and supplies" meta={meta}>
       <ul className={styles.checklist}>
         {checklist.map((line) => (
           <li key={line.key} className={styles.check} data-covered={line.covered}>

@@ -129,7 +129,7 @@ The card at the top of the square, such as **Back in Hollin Ferry**, has up to t
 - **Experience:** How much came from treasure and from monsters, and what each member gained. A member who gained a level has a badge, such as **Level 2**. Select it to read what the level brought.
 - **Dead on arrival:** Who was dead when the party reached town.
 
-The card stays until you select **Close** or the party sets out. When the experience comes after the party has arrived, the card's title is **Expedition experience**. A return that brought no experience, with everyone alive, has no card. **Ready for the dungeon?**, lower on the square, says who is hurt or has a condition.
+The card stays until you select **Close** or the party sets out. When the experience comes after the party has arrived, the card's title is **Expedition experience**. A return that brought no experience, with everyone alive, has no card. Look under **Health and supplies** to see who is hurt or has a condition.
 
 ### Places in town
 
@@ -165,7 +165,7 @@ The town square's picture follows the time of day. By day the sky is blue with a
 
 ![The page of Ostler's store with a Town square button at the top, the characters to shop for with 4 items in Tinks's cart, and the list of items with an Add button each, with Rest and Set out in the bar below](../images/town.webp)
 
-The **Ready for the dungeon?** card lists who is hurt or has a condition. It skips anyone you can already see under **Dead on arrival**. If the **Fallen** notice offers the temple, use that button to open it. Otherwise, look for **Go to** followed by the temple's name on the card. The card also checks whether the party has prepared spells (**Spells to prepare**), a light source, a tinder box, rations, and rope. **Go to** followed by the store's name, beside a line, opens the store with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
+The **Health and supplies** card lists who is hurt or has a condition. It skips anyone you can already see under **Dead on arrival**. If the **Fallen** notice offers the temple, use that button to open it. Otherwise, look for **Go to** followed by the temple's name on the card. The card also lists a light source, a tinder box, rations, and rope. **Spells to prepare** appears separately at the top of the square. **Go to** followed by the store's name, beside a line, opens the store with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
 
 ### Heal and recover at the temple
 

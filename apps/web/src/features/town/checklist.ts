@@ -1,5 +1,5 @@
 /**
- * The "ready for the dungeon?" checklist. It reads who is hurt, who has spells to prepare, and what the party carries.
+ * The town checklist. It reads who is hurt, who has spells to prepare, and what the party carries.
  * Nothing here is a rule: the party can go without any of it.
  */
 import type { MemberView, SuppliesView } from '@bxvtt/shared/bxapi';
