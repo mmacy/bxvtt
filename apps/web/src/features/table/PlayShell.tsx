@@ -338,6 +338,8 @@ function PlayLayout({
   dockDrawerOpen,
   onDockDrawerOpenChange: setDockDrawerOpen,
 }: PlayLayoutProps) {
+  // A restored save is another session, and no choice of a round is for a battle of another one.
+  const session = useTableStore((s) => s.game?.session_id);
   const location = usePartyLocation();
   const lens = useRefereeLens();
   const dockWidth = usePreferences((s) => s.dockWidth);
@@ -437,7 +439,7 @@ function PlayLayout({
                 value: 'party',
                 label: 'Battle',
                 icon: 'battle' as const,
-                content: panel('The battle', <BattleTab />),
+                content: panel('The battle', <BattleTab key={session} />),
               }
             : {
                 value: 'party',

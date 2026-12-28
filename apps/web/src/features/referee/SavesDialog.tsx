@@ -360,6 +360,7 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
   return (
     <>
       <Dialog
+        stays
         open={open}
         onOpenChange={(next) => {
           if (!next) setRestoreProblem(null);

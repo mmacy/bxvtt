@@ -2,11 +2,11 @@ import type { PartyLocation } from '@bxvtt/shared/bxapi';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useAdventureKeyRequest, type TableStore } from '@/app';
-import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { fixtureSnapshot, restored } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { giveLoad } from '../town/testKit';
 import { RefereePanel } from './RefereePanel';
-import { commandResult, refereeApi, restored } from './testing/helpers';
+import { commandResult, refereeApi } from './testing/helpers';
 import { QuickActions } from './sections/QuickActions';
 import { SectionAlone } from './testing/SectionAlone';
 

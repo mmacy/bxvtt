@@ -32,6 +32,7 @@ import {
   useCanSend,
   useShownGame,
   useCompany,
+  useGame,
   useGameMode,
   useLegalCommand,
   usePartyLight,
@@ -153,6 +154,7 @@ export function PartyPanel() {
   const waking = useWaking();
   const [editingChoice, setEditing] = useState(false);
   const [pendingOrder, setOrder] = useState<{ base: string; ids: string[] } | null>(null);
+  const session = useGame()?.session_id;
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -180,8 +182,12 @@ export function PartyPanel() {
   // The dead come after the living, so a living person's index is their place in the marching order.
   const places = ordered.filter((person) => !person.dead).length;
   const crowded = company.length > FULL_ROWS;
-  // Someone who dies or leaves while a person drags their row has no place to take, so the drag is over.
-  if (dragging !== null && !ordered.slice(0, places).some((person) => person.id === dragging)) {
+  // Someone who dies or leaves while a person drags their row has no place to take, so the drag is over. So is a drag that
+  // began before a restored save.
+  const [draggedIn, setDraggedIn] = useState(session);
+  const restored = draggedIn !== session;
+  if (restored) setDraggedIn(session);
+  if (dragging !== null && (restored || !ordered.slice(0, places).some((person) => person.id === dragging))) {
     setDragging(null);
     setDropIndex(null);
   }

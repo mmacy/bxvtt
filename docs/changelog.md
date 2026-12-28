@@ -38,12 +38,12 @@ bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxap
 - **An adventure won in town (`@bxvtt/server`, `@bxvtt/web`).** The page of an adventure that you added says when a quest wins only once the party is in town. `PlayableAdventure.wins_on_return` has the answer, or `null` when the server hasn't read the adventure's ending.
 - **Leaving an adventure (`@bxvtt/shared`).** `GameSummary.result` can be `left`, for a party that left the adventure without winning or losing.
 - **Spells from another adventure (`@bxvtt/server`).** `GET /api/tables/{t}/game/rules/spells/{spell_id}` accepts an ID with an adventure's key in front, such as `@mines/glow`, and any characters an author chose. Encode the whole ID, so the slash is `%2F`.
-- **Winning on return (`adventures/tools`).** The checker plays a quest whose `wins_on` is `"return"` back to town. It fails an adventure that has a map of the wilderness.
+- **Winning on return (`adventures/tools`).** The checker plays a quest whose `wins_on` is `"return"` back to town. The checker plays mapped quests through the wilderness and reports routes it can't check.
 
 ### Fixed
 
 - **Reading position (`@bxvtt/web`).** When you restore a game of another adventure with the adventure module open, the module opens where you left that adventure, or at its overview. Before, it could open at a page from the last game.
-- **Referee's forms after a restore (`@bxvtt/web`).** When anyone restores a save, the forms in the referee panel start again. Before, a choice made for the last game, such as **End the expedition**, could go to the restored one. Unsaved private notes stay.
+- **Choices after a restore (`@bxvtt/web`, `@bxvtt/shared`).** When anyone restores a save, open questions, menus, and forms about the game close, and an action that hasn't been sent is dropped. Before, a choice made in the last game, such as **Leave in town** or the rest of a round of experience awards, could change the restored one. Message drafts and unsaved private notes stay. `BxvttClient.orderIn` sends an order for the game number that you name.
 - **Phone layout (`@bxvtt/web`).** The bar at the bottom of the party page no longer covers the control with the keyboard focus. The shop's **Cart** column fits a referee's phone.
 - **Set out by keyboard (`@bxvtt/web`).** While the dungeons load, and when they can't be loaded, the focus stays in the **Set out** dialog. It moves to **Set out** when they arrive.
 - **Order strip on a phone (`@bxvtt/web`).** The strip scrolls to the current turn without cutting off the start of a name. When you drag the names to the left, they fade before they reach the round number. The strip shortens long names with an ellipsis to fit the current turn and the next one. You can still see each monster's number. Your screen reader reads each name in full.

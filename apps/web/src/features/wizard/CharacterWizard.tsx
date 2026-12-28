@@ -1296,6 +1296,7 @@ function WizardDialog({ onClose, onCreated, random }: Omit<CharacterWizardProps,
 
   return (
     <Dialog
+      stays
       open
       onOpenChange={(next) => {
         if (!next) onClose();

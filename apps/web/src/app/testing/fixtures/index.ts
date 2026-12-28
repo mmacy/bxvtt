@@ -17,6 +17,7 @@
  * Sam (the player) owns Brenna and Wren and is the caller. Ruth (the referee) owns Osric and Tamsin.
  */
 import type { RestView } from '@bxvtt/shared/bxapi';
+import type { GameState } from '@bxvtt/shared/protocol';
 import {
   completeRuleset,
   SnapshotMessage,
@@ -102,4 +103,14 @@ export function fixtureSnapshot(stage: FixtureStage, role: FixtureRole): Snapsho
       rests: restViews(snapshot.game.view),
     });
   return snapshot;
+}
+
+/** The game that a restored save puts in the place of `game`: the same state, with a new ID and number. */
+export function restored(game: GameState): GameState {
+  return {
+    ...game,
+    session_id: `${game.session_id}-restored`,
+    game_number: (game.game_number ?? 0) + 1,
+    revision: 0,
+  };
 }

@@ -122,6 +122,7 @@ export { resetMyCharacters, useMyCharacters, useStoredCharacter } from './charac
 export { resetTableDefaults, useTableDefaults } from './tableDefaults';
 export type { TableDefaultsState } from './tableDefaults';
 export { useMapBus } from './mapBus';
+export { useGiveOrder } from './orders';
 export type {
   CellPick,
   EdgePick,
