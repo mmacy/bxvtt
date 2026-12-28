@@ -48,6 +48,7 @@ const adventure = {
   license_notice: '',
   document_version: '',
   town: { name: 'Sallow End', description: '' },
+  map_name: null,
   source: 'added',
   added_at: '2026-12-01T00:00:00Z',
   ignored_fields: 0,

@@ -86,6 +86,9 @@ const REFEREE_FIELDS: Record<string, (value: unknown, parent: string) => boolean
   hooks_in_journal: Array.isArray,
   // Where the party truly is on the map. The player view's `travel` has where the party believes it is.
   journey: isObject,
+  // The whole map of an adventure, and the hex of each dungeon, found or not.
+  region: isObject,
+  placement: isObject,
   // An adventure's triggers, and what each one does.
   triggers: Array.isArray,
   consequences: Array.isArray,

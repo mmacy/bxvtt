@@ -14,7 +14,7 @@ import type {
 } from '@bxvtt/shared/protocol';
 import { AdventureDocument, LIMITS, RollPlayableRequest } from '@bxvtt/shared/protocol';
 import { sampleKey } from './adventure-checks';
-import { INFO_VERSION, infoOf, infoToStore, storedInfo } from './adventures';
+import { INFO_VERSION, infoOf, infoToStore, mapNameOf, storedInfo, storedMapName } from './adventures';
 import { BxapiProblem, REFUSED_DOCUMENT, toApiError } from './bxapi';
 import type { Context } from './context';
 import type { Row } from './db';
@@ -71,6 +71,7 @@ const REFRESH_WAIT_MS = 10_000;
  * @param info - bxapi's info.
  * @param id - The ID that starts a game of the adventure.
  * @param source - Where the adventure comes from.
+ * @param mapName - The name of its map, or `null` for an adventure with no map.
  * @param own - When the person added it, how many fields of the file the game ignores, and whether the party wins only once
  *   it's back in town.
  */
@@ -78,6 +79,7 @@ function playable(
   info: AdventureInfo,
   id: string,
   source: PlayableSource,
+  mapName: string | null,
   own: { addedAt: string | null; ignoredFields: number; winsOnReturn: boolean | null } = {
     addedAt: null,
     ignoredFields: 0,
@@ -107,6 +109,7 @@ function playable(
     license_notice: license_notice ?? '',
     document_version: document_version ?? '',
     town: { name: town.name, description: town.description },
+    map_name: mapName,
     added_at: own.addedAt,
     ignored_fields: own.ignoredFields,
     wins_on_return: own.winsOnReturn,
@@ -121,7 +124,8 @@ function listed({ license_notice: _licence, check, ...adventure }: PlayableAdven
 
 /** What the file of a person's own adventure says about it. */
 function fromRow(row: Row): DescribedAdventure {
-  return playable(storedInfo(row), str(row, 'id'), str(row, 'source') as PlayableSource, {
+  const source = str(row, 'source') as PlayableSource;
+  return playable(storedInfo(row), str(row, 'id'), source, storedMapName(row), {
     addedAt: str(row, 'added_at'),
     ignoredFields: num(row, 'ignored_fields'),
     // Until the server has read the file's quests, it doesn't know.
@@ -349,7 +353,7 @@ export class PersonalAdventures {
     const own = this.ofGame(tableId);
     const found =
       own !== null
-        ? playable(own, adventureId, 'added')
+        ? playable(own, adventureId, 'added', null)
         : (await this.includedWith(adventureId).catch(() => undefined))?.adventure;
     if (found === undefined) return null;
     const { name, description, hooks, party, town } = found;
@@ -496,9 +500,9 @@ export class PersonalAdventures {
   }
 
   /**
-   * Reads bxapi's info again for each stored adventure whose copy has an older {@link INFO_VERSION}. The cleanup does so
-   * at the start and every hour, and each reader of a table's adventures before it reads them, so nobody waits an hour
-   * for a list of dungeons. Until then {@link storedInfo} has none. An older bxapi would give the older info again, so the
+   * Reads bxapi's info and the name of the map again for each stored adventure whose copy has an older
+   * {@link INFO_VERSION} or no `map_name`. The cleanup does so at the start and every hour, and each reader of a table's
+   * adventures before it reads them, so nobody waits an hour for a list of dungeons. Until then {@link storedInfo} has none. An older bxapi would give the older info again, so the
    * server checks bxapi's version before it reads anything. An adventure that bxapi no longer has keeps its copy,
    * and the log says so once while the server runs. It also reads how each file that a person added is won, where the
    * server doesn't know.
@@ -530,7 +534,9 @@ export class PersonalAdventures {
       ['samples', 'adventure_id'],
     ] as const) {
       const old = db.all(
-        `SELECT ${key} AS id, info_json FROM ${table} WHERE json_extract(info_json, '$.info_version') IS NOT ?`,
+        // A copy of an adventure with no map has a JSON null there, whose type isn't NULL.
+        `SELECT ${key} AS id, info_json FROM ${table}
+          WHERE json_extract(info_json, '$.info_version') IS NOT ? OR json_type(info_json, '$.map_name') IS NULL`,
         INFO_VERSION,
       );
       for (const row of old) {
@@ -538,10 +544,16 @@ export class PersonalAdventures {
         if (!again && this.unreadable.has(id)) continue;
         if (!(await ready())) return;
         try {
-          const info = await bxapi.get<AdventureInfo>(`/v1/adventures/${encodeURIComponent(id)}`);
+          const path = `/v1/adventures/${encodeURIComponent(id)}`;
+          const info = await bxapi.get<AdventureInfo>(path);
+          const mapName = mapNameOf(await bxapi.get<Adventure>(`${path}/parsed`));
           // The upload's answer also counted the fields that bxapi ignored, which the stored copy alone has.
           const merged = { ...json<StoredAdventure>(row, 'info_json'), ...info };
-          db.run(`UPDATE ${table} SET info_json = ? WHERE ${key} = ?`, infoToStore(merged, true), id);
+          db.run(
+            `UPDATE ${table} SET info_json = ? WHERE ${key} = ?`,
+            infoToStore(merged, mapName, true),
+            id,
+          );
         } catch (error) {
           // The cleanup comes back every hour. An adventure that bxapi has lost gives the same answer each time.
           const answered = error instanceof BxapiProblem;
@@ -641,8 +653,8 @@ export class PersonalAdventures {
       return this.includedList.items;
     }
     const items = this.ctx.adventures.serverListingsWithHashes().then((found) =>
-      found.map(({ listing: { id, info }, hash }) => ({
-        adventure: playable(info, id, 'included'),
+      found.map(({ listing: { id, info, map_name }, hash }) => ({
+        adventure: playable(info, id, 'included', map_name),
         checkKey: hash === null ? id : sampleKey(hash),
       })),
     );
@@ -677,6 +689,7 @@ export class PersonalAdventures {
     const { unknown_fields: _paths, unknown_field_count, ...info } = infoOf(stored);
     const id = info.id ?? '';
     const current = await isBxapiCurrent(this.ctx);
+    const mapName = mapNameOf((JSON.parse(document) as { payload?: unknown }).payload);
     try {
       this.ctx.db.run(
         `INSERT INTO personal_adventures (id, owner_user_id, source, content_hash, info_json, ignored_fields, added_at)
@@ -685,7 +698,7 @@ export class PersonalAdventures {
         user.id,
         source,
         hashOf(document),
-        infoToStore(info, current),
+        infoToStore(info, mapName, current),
         unknown_field_count ?? 0,
         now(),
       );

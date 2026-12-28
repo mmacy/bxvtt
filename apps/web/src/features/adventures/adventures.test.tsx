@@ -36,6 +36,7 @@ const reeds = {
   license_notice: '',
   document_version: '',
   town: { name: 'Sallow End', description: 'Nine houses on stilts.' },
+  map_name: null,
   added_at: null,
   ignored_fields: 0,
   wins_on_return: false,

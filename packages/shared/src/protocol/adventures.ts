@@ -5,6 +5,18 @@ import { Timestamp, UserId, displayString } from './common';
 export type { AdventureInfo, UnknownField };
 
 /**
+ * The most characters of a map's name. bxapi counts up to 200, and a character outside the basic plane, such as an emoji,
+ * counts twice here.
+ */
+export const MAP_NAME_MAX = 400;
+
+/**
+ * The name of the map of the wilderness that a party crosses in an adventure, which can be empty, or `null` for an
+ * adventure with no map. A copy without the field reads as `null`.
+ */
+const MapName = z.string().max(MAP_NAME_MAX).nullable().default(null);
+
+/**
  * Where an adventure comes from: `builtin` adventures come with bxapi, `sample` adventures are the documents in
  * the repository's `adventures/` directory, `uploaded` adventures are documents a referee of the table
  * uploaded, and `rolled` adventures are dungeons a referee of the table rolled with bxapi's generator.
@@ -33,6 +45,7 @@ export type RefereeTextCounts = z.infer<typeof RefereeTextCounts>;
  * bxapi ID for a built-in or uploaded adventure, and `sample:<file name>` for a sample, which the server uploads
  * to bxapi the first time a table plays it. `info` is bxapi's adventure info. A player's copy has an empty
  * description, no hooks, no party recommendation, and an empty town, and its dungeons keep only `id` and `name`.
+ * `map_name` is the name of its map, which can be empty, or `null` for an adventure with no map.
  *
  * A referee's copy of a `rolled` adventure also has `unread`, true until a referee reads its stocking or a game
  * starts on it, and `setting_name`, the rolled setting's name before any parenthesis, which is `null` while the
@@ -46,6 +59,7 @@ export const AdventureListing = z.object({
   id: z.string(),
   source: AdventureSource,
   info: z.custom<AdventureInfo>(),
+  map_name: MapName,
   uploaded_by: UserId.nullable(),
   uploaded_at: Timestamp.nullable(),
   unread: z.boolean().optional(),
@@ -254,7 +268,7 @@ export type AdventureCheck = z.infer<typeof AdventureCheck>;
 
 /**
  * An adventure that a person can start a game with no referee from, with only what a player may read before play. It
- * never says how many dungeons, levels, or rooms the adventure has. `id` is what `POST /api/tables` takes as
+ * never says how many dungeons, levels, or rooms the adventure has, or what is on its map. `id` is what `POST /api/tables` takes as
  * `adventure_id`.
  */
 export const PlayableAdventure = z.strictObject({
@@ -285,6 +299,11 @@ export const PlayableAdventure = z.strictObject({
   /** The author's version of the file, in any form, or `""`. */
   document_version: z.string(),
   town: z.strictObject({ name: z.string(), description: z.string() }),
+  /**
+   * The name of the map that the party crosses, which can be empty, or `null` for an adventure with no map and for one
+   * that the server hasn't read since it gained the field.
+   */
+  map_name: MapName,
   /** When the person added or rolled it, or `null` for an adventure that comes with the server. */
   added_at: Timestamp.nullable(),
   /** How many fields of the person's file the game ignores. 0 for an adventure that the person didn't add. */

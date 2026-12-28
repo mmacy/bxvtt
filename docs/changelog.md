@@ -33,6 +33,8 @@ bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxap
 ### Added
 
 - **Adventures with a map (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** The server and the story understand travel in the wilderness. bxvtt has no screens for it. While the party travels, the stage reads **Wilderness**.
+- **The name of a map (`@bxvtt/server`, `@bxvtt/shared`).** `AdventureListing.map_name` and `PlayableAdventure.map_name` name an adventure's map. They're `null` for an adventure with no map.
+- **Rules of the wilderness (`@bxvtt/server`, `@bxvtt/shared`).** `GET /api/rules/wilderness` returns the rules of each terrain. `GET /api/rules/wilderness/march` returns the time to leave a hex, and `GET /api/rules/wilderness/evasion` returns the chance to escape outdoors. A referee can run the generators `wilderness-roll`, `wandering-encounter`, and `high-level-party`.
 - **Who waits in town (`@bxvtt/shared`).** `GameState.waiting` and `RosterEntry.away_member_id` say who waits and who played them. Feed entries can have `waits_in_town`, `returned_from_kind`, and `dead_on_arrival`.
 - **An adventure won in town (`@bxvtt/server`, `@bxvtt/web`).** The page of an adventure that you added says when a quest wins only once the party is in town. `PlayableAdventure.wins_on_return` has the answer.
 - **Leaving an adventure (`@bxvtt/shared`).** `GameSummary.result` can be `left`, for a party that left the adventure without winning or losing.

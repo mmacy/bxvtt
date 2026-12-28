@@ -144,6 +144,7 @@ describe('the adventures that belong to a person', () => {
       license_notice: '',
       document_version: '',
       town: { name: 'Ashby', description: 'A village of potters.' },
+      map_name: null,
       added_at: expect.any(String),
       ignored_fields: 2,
       wins_on_return: false,

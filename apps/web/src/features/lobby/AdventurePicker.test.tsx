@@ -311,6 +311,7 @@ describe('an adventure card', () => {
         description: 'A cellar under the lamplighter’s shop.',
         hooks: ['The lamps went out.'],
       },
+      map_name: null,
       uploaded_by: null,
       uploaded_at: null,
       unread: true,
