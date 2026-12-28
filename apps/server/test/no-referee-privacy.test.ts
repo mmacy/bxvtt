@@ -1038,3 +1038,44 @@ describe.each([
     );
   });
 });
+
+it.each(['opening_digest', 'opened', 'published', 'placed'])(
+  '24. refuses %s in a campaign frame and route answer',
+  async (field) => {
+    const { assertNoRefereeData, RefereeDataError } = await import('../src/referee-data');
+    const campaign = { adventures: [{ [field]: field === 'opening_digest' ? 'digest' : false }] };
+    for (const value of [{ campaign }, { type: 'campaign', campaign }])
+      expect(() => assertNoRefereeData(value)).toThrow(RefereeDataError);
+  },
+);
+
+it('24. exposes the three campaign routes only with the switch on', async () => {
+  const flags = await import('../src/campaigns/switch');
+  const flag = vi.spyOn(flags, 'CAMPAIGNS_ENABLED', 'get').mockReturnValue(true);
+  const enabled = await startServer();
+  try {
+    const extra = enabled.server.routes.filter((r) => !(r in ROUTES) && !(r in OTHER_ROUTES));
+    const member = await createUser(enabled, 'Cy');
+    const table = await member.client.createTable({ kind: 'no_referee', adventure_id: 'builtin-barrow' });
+    for (const path of ['campaign/go-on', 'questions/q/answers', 'acts/a/retry']) {
+      const response = await enabled.server.app.inject({
+        method: 'POST',
+        url: '/api/tables/' + table.id + '/' + path,
+        headers: { authorization: 'Bearer ' + member.token },
+        payload: {},
+      });
+      expect(response.json()).toMatchObject({
+        code: 'bad_request',
+        detail: expect.stringContaining('protocol version'),
+      });
+    }
+    expect(extra.sort()).toEqual([
+      'POST /api/tables/:tableId/acts/:actId/retry',
+      'POST /api/tables/:tableId/campaign/go-on',
+      'POST /api/tables/:tableId/questions/:questionId/answers',
+    ]);
+  } finally {
+    await enabled.close();
+    flag.mockRestore();
+  }
+});

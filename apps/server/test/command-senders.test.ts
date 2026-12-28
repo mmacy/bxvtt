@@ -445,3 +445,28 @@ describe('a command that the server knows nothing certain about', () => {
     );
   });
 });
+
+it('24. only a player of a living member may ask while one is here', async () => {
+  const flags = await import('../src/campaigns/switch');
+  const flag = vi.spyOn(flags, 'CAMPAIGNS_ENABLED', 'get').mockReturnValue(true);
+  const game = await startServer();
+  try {
+    const a = await createUser(game, 'Ana'),
+      b = await createUser(game, 'Ben');
+    const { id, invite_code } = await a.client.createTable({ kind: 'no_referee', adventure_id: BARROW });
+    await b.client.joinTable(invite_code);
+    await a.client.addToRoster(id, (await createCharacter(a, 'Wren')).id);
+    await a.client.startGame(id, { adventure_id: BARROW, seed: SEED });
+    const state = (await b.client.getTable(id)).campaign;
+    expect(state).toMatchObject({ may_ask: false, asker: 'Ana' });
+    expect(state?.game_number).toBe((await a.client.getGame(id)).game_number);
+    await a.client.setAway(id, true);
+    expect((await b.client.getTable(id)).campaign?.may_ask).toBe(true);
+    await expect(b.client.sendCommand(id, { command_type: 'leave_adventure' })).rejects.toMatchObject({
+      problem: { code: 'forbidden' },
+    });
+  } finally {
+    await game.close();
+    flag.mockRestore();
+  }
+});
