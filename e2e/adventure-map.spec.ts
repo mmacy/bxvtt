@@ -41,6 +41,38 @@ for (const viewport of [
     await expect(page).toHaveURL(/\/tables\/tbl_/);
   });
 
+  test(`the referee sees only listed entrances at ${viewport.width}px`, async ({ crew }) => {
+    const { page, client } = await crew.person('Ruth', { viewport });
+    const table = await client.createTable({ name: 'The marsh' });
+    await client.uploadAdventure(table.id, marsh);
+    const hidden = structuredClone(marsh);
+    hidden.payload.name = 'Beyond the marsh';
+    hidden.payload.placement.dungeons.hall.charted = false;
+    await client.uploadAdventure(table.id, hidden);
+    const player = await crew.person('Sam', { viewport });
+    await player.client.joinTable(table.invite_code);
+    expect((await player.client.listAdventures(table.id)).items).toEqual([]);
+    await page.goto(`/tables/${table.id}`);
+    const listed = page.getByRole('radio', { name: 'Across the Marsh Uploaded Map', exact: true });
+    await listed.press('Space');
+    await expect(listed).toBeChecked();
+    for (const text of ['Map', 'Alder', 'A town on stilts.', 'The Long Hall']) {
+      await expect(listed.getByText(text, { exact: true })).toBeVisible();
+    }
+    await expect(listed).toHaveAccessibleDescription(/Alder.*A town on stilts.*The Long Hall/);
+    await expect(listed).not.toContainText(
+      /Sunken Vault|Crypt of Names|Rushford|punt yard|Heron Stone|0404/i,
+    );
+    await expectNoOverflow(page);
+    const unlisted = page.getByRole('radio', { name: 'Beyond the marsh Uploaded Map', exact: true });
+    await unlisted.press('Enter');
+    await expect(unlisted).toBeChecked();
+    await expect(unlisted.getByText('Map', { exact: true })).toBeVisible();
+    await expect(unlisted).toHaveAccessibleDescription('Alder A town on stilts.');
+    await expect(unlisted).not.toContainText(/dungeon|Long Hall|Sunken Vault|Crypt of Names/i);
+    await expectNoOverflow(page);
+  });
+
   test(`a referee reads the reason for an invalid entrance at ${viewport.width}px`, async ({ crew }) => {
     const { page, client } = await crew.person('Ruth', { viewport });
     const table = await client.createTable({ name: 'The marsh' });

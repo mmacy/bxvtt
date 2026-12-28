@@ -14,10 +14,8 @@ export function CheckBadge({ verdict }: { verdict: AdventureCheck['verdict'] }) 
   return <Badge tone={tone}>{label}</Badge>;
 }
 
-function sentences(check: AdventureCheck, mapped: boolean): string | null {
-  if (check.verdict === 'unfinishable') {
-    return mapped ? null : 'No party can complete a quest that ends this adventure.';
-  }
+function sentences(check: AdventureCheck): string | null {
+  if (check.verdict === 'unfinishable') return null;
   const { needs_referee: count } = check;
   const lines = [];
   if (check.verdict === 'not_checked') {
@@ -25,14 +23,13 @@ function sentences(check: AdventureCheck, mapped: boolean): string | null {
   }
   if (count > 0) {
     lines.push(count === 1 ? '1 thing needs a referee.' : `${count} things need a referee.`);
-    if (!mapped) lines.push(count === 1 ? 'The game goes on without it.' : 'The game goes on without them.');
   }
   return lines.join(' ');
 }
 
 /** The badge with its reason, for the adventure's page. */
-export function Check({ check, mapped }: { check: AdventureCheck; mapped: boolean }) {
-  const reason = sentences(check, mapped);
+export function Check({ check }: { check: AdventureCheck }) {
+  const reason = sentences(check);
   return (
     <div className={styles.check}>
       <CheckBadge verdict={check.verdict} />

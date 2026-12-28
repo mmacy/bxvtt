@@ -330,10 +330,16 @@ export function AdventurePicker({
             const recommendation = partyRecommendation(adventure.info);
             // The radio is named by the adventure's name and its badges, and described by the rest of the card.
             const cardId = `${cardIds}-${index}`;
+            const mapped = Boolean(adventure.map_name?.trim());
+            const { town, dungeons } = adventure.info;
+            const townShown = mapped && town.name.trim() !== '';
+            const dungeonsShown = mapped && dungeons.length > 0;
             const hooksShown = selected && adventure.info.hooks.length > 0;
             const describedBy = [
               recommendation ? `${cardId}-party` : null,
               adventure.info.description ? `${cardId}-description` : null,
+              townShown ? `${cardId}-town` : null,
+              dungeonsShown ? `${cardId}-dungeons` : null,
               hooksShown ? `${cardId}-hooks` : null,
             ].filter((id) => id !== null);
             const hasBook = listingHasBook(adventure);
@@ -357,6 +363,7 @@ export function AdventurePicker({
                   aria-labelledby={[
                     `${cardId}-name`,
                     `${cardId}-source`,
+                    ...(mapped ? [`${cardId}-map`] : []),
                     ...(adventure.unread === true ? [`${cardId}-unread`] : []),
                   ].join(' ')}
                   aria-describedby={describedBy.length > 0 ? describedBy.join(' ') : undefined}
@@ -379,6 +386,7 @@ export function AdventurePicker({
                       >
                         {SOURCE_LABEL[adventure.source]}
                       </Badge>
+                      {mapped && <Badge id={`${cardId}-map`}>Map</Badge>}
                       {adventure.unread === true && (
                         <Badge id={`${cardId}-unread`} tone="referee">
                           Unread
@@ -402,6 +410,19 @@ export function AdventurePicker({
                         className={cx(styles.adventureDescription, !selected && styles.clamp)}
                       >
                         {adventure.info.description}
+                      </span>
+                    )}
+                    {townShown && (
+                      <span id={`${cardId}-town`} className={styles.hooks}>
+                        <span className={styles.hooksTitle}>{town.name}</span>
+                        {town.description.trim() && (
+                          <span className={styles.adventureDescription}>{town.description}</span>
+                        )}
+                      </span>
+                    )}
+                    {dungeonsShown && (
+                      <span id={`${cardId}-dungeons`} className={styles.adventureMeta}>
+                        {dungeons.map(({ name }) => name).join(' · ')}
                       </span>
                     )}
                     {hooksShown && (
