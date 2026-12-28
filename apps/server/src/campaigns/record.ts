@@ -63,7 +63,7 @@ export function finish(
     `INSERT INTO leftovers(act_id,map_adventure_id,calls_json,made_json)
  SELECT id,(SELECT value->>'$.body.map_adventure_id' FROM json_each(calls_json)
  WHERE value->>'kind'='convert' AND value->>'result'='sent'),calls_json,made_json FROM acts WHERE id=? AND
- (made_json <> '{}' OR EXISTS(SELECT 1 FROM json_each(calls_json) WHERE value->>'result'='sent'))`,
+ (made_json <> '{}' OR EXISTS(SELECT 1 FROM json_each(calls_json) WHERE value->>'result'='sent' AND value->>'kind' IN ('save','restore','convert')))`,
     id,
   );
 }
@@ -75,6 +75,7 @@ export function recover(ctx: Context) {
     )) {
       finish(ctx, str(row, 'id'), 'cancelled', 'restart');
     }
+    ctx.db.run("UPDATE acts SET status='failed',attempt=attempt+1 WHERE status='pending' AND recovered=1");
   });
 }
 
@@ -103,7 +104,7 @@ export function send<T>(ctx: Context, c: Call, keyed = true) {
   });
 }
 
-/** A lost answer ends this act. Only the janitor may repeat a write whose outcome is unknown. */
+/** Record the send before crossing the process boundary. The caller decides how to settle an unknown result. */
 export async function perform<T>(ctx: Context, id: string, calls: Call[], c: Call): Promise<T> {
   const save = () => ctx.db.run('UPDATE acts SET calls_json=? WHERE id=?', JSON.stringify(calls), id);
   c.result = 'sent';

@@ -85,8 +85,10 @@ async function prepare(act: Visit, live: LiveGame | null) {
     command.query = { expected_revision: copy.revision, visibility: 'player' };
     act.write(2, restore, { id: copy.id, revision: copy.revision });
   }
-  if (act.subject.destination)
+  if (act.subject.destination) {
     act.subject.key = (await addDestination(act, act.subject.destination)) ?? undefined;
+    act.write(act.step);
+  }
   if (command && live) {
     const outcome = await act.run<CommandOutcome>(command);
     if (!outcome.accepted) {
@@ -98,7 +100,7 @@ async function prepare(act: Visit, live: LiveGame | null) {
     act.write(4, command, { ...act.subject.events, revision: outcome.revision });
   }
 }
-function supersede(act: Visit) {
+function supersede(act: Visit): never {
   act.ctx.db.transaction(() => act.end('superseded', 'revision_conflict'));
   throw changed();
 }
@@ -180,7 +182,7 @@ async function closeVisit(act: Visit, closing: Call, retry: boolean) {
         {
           userId: act.user,
           visibility: 'everyone',
-          body: { kind: 'system', code: 'visit_undone', params: {} },
+          body: { kind: 'system', code: 'game_ended', params: { visit_undone: true } },
         },
         act.notices,
       );
@@ -248,10 +250,12 @@ async function openRun(act: Visit, open: Call) {
       ...(s.name ? { name: s.name } : {}),
     };
   }
+  const repeated = open.result === 'sent';
   let opened: OpenedRun;
   try {
     opened = await act.run<OpenedRun>(open);
   } catch (e) {
+    if (repeated && e instanceof ApiError && e.code === 'campaign_busy') open.result = 'sent';
     if (
       e instanceof BxapiProblem &&
       (e.code === 'revision_conflict' ||
@@ -443,6 +447,7 @@ async function execute(act: Visit, retry: boolean, live: LiveGame | null) {
     const after = c?.result === 'answered';
     const uncertain =
       c?.result === 'sent' ||
+      (after && ctx.tables.game(table) !== null) ||
       open?.result === 'sent' ||
       open?.result === 'answered' ||
       (after && open?.result === 'unsent');

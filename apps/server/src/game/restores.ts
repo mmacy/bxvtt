@@ -94,6 +94,7 @@ export class RestoreQuestions {
       this.ctx.game.checkNumber(tableId, madeFor);
       this.ctx.tables.requireMember(tableId, user);
       this.ctx.campaigns?.requireFree(tableId, user.id);
+      this.saves.checkVisit(tableId, saveId);
       const save = this.saves.entry(tableId, saveId);
       if (restoreNeedsAgreement(this.ctx, tableId)) {
         const others = this.ctx.away.here(tableId).filter((id) => id !== user.id);

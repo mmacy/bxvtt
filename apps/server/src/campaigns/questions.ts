@@ -637,7 +637,7 @@ export function registerCampaignRoutes(app: FastifyInstance, ctx: Context, quest
     app.post(base + '/campaign/' + path, ORDER, async (request) => {
       const { tableId } = request.params as { tableId: string };
       const user = ctx.auth.user(request);
-      const body = schema.parse(request.body);
+      const body = parseBody(schema, request);
       return locked(tableId, user, () => questions.ask(tableId, user.id, body, kind));
     });
   }

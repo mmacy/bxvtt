@@ -50,13 +50,11 @@ export async function readParty(ctx: Context, id: string) {
   return { info, reading };
 }
 export function seats(ctx: Context, id: string) {
-  return ctx.db
-    .all('SELECT * FROM campaign_seats WHERE campaign_id=? ORDER BY rowid', id)
-    .map((r) => ({
-      ...json<PartySeat>(r, 'seat_json'),
-      user_id: strOrNull(r, 'user_id'),
-      town: strOrNull(r, 'town'),
-    }));
+  return ctx.db.all('SELECT * FROM campaign_seats WHERE campaign_id=? ORDER BY rowid', id).map((r) => ({
+    ...json<PartySeat>(r, 'seat_json'),
+    user_id: strOrNull(r, 'user_id'),
+    town: strOrNull(r, 'town'),
+  }));
 }
 export async function gameSeats(ctx: Context, live: LiveGame): Promise<PartySeat[]> {
   const records: PartySeat[] = readSeatRecords(ctx.db, live.tableId, live.sessionId);

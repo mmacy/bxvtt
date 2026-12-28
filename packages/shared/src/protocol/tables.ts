@@ -277,7 +277,8 @@ export const TableSummary = z.object({
   online_count: z.number().int().optional(),
   game: GameSummary.nullable(),
   /** What the game's card shows. Only in a `no_referee` game. */
-  card: GameCard.optional(),
+  card: GameCard.extend({ adventure_id: z.string() }).optional(),
+  between_card: GameCard.optional(),
   created_at: Timestamp,
 });
 /** A table in the list of the user's tables. */

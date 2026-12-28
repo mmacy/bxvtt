@@ -5,6 +5,10 @@ import { ProblemCodeSchema } from './problems';
 
 /** A saved game of the table. `autosave` marks a save the server made by itself. */
 export const SaveEntry = z.object({
+  current: z.boolean().optional(),
+  restore: z.enum(['game', 'visit', 'apart', 'new_game', 'busy']).optional(),
+  lobby_return: z.boolean().optional(),
+  last_for_visit: z.boolean().optional(),
   id: SaveId,
   session_id: z.string(),
   label: z.string().nullable(),

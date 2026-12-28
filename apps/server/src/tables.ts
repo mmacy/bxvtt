@@ -48,7 +48,10 @@ import { ApiError, missingGameNumber, notFound, parseBody } from './errors';
 import { requireHostKey } from './host-key';
 import { newId, newInviteCode, normalizeInviteCode, now } from './ids';
 import { cached, between } from './campaigns/party';
-import { requireIdle } from './campaigns/record';
+import { changeRules } from './campaigns/referee';
+import { ORDER, checkProtocol } from './protocol-version';
+import { GameFromSave, PROTOCOL_HEADER } from '@bxvtt/shared/protocol';
+import { changed, requireIdle } from './campaigns/record';
 import { readyMadeSize } from './ready-made';
 import { tooFast } from './auth';
 import { HEIR } from './places';
@@ -778,9 +781,16 @@ export class TableStore {
         member_count: num(row, 'member_count'),
         online_count: this.ctx.hub.presence(str(row, 'id')).online.length,
         game: this.gameSummary(row),
-        ...(kindOf(row) === 'no_referee' ? { card: this.card(row) } : {}),
+        ...(kindOf(row) === 'no_referee' ? this.summaryCard(row) : {}),
         created_at: str(row, 'created_at'),
       }));
+  }
+
+  private summaryCard(row: Row) {
+    const card = this.card(row);
+    return card.adventure_id === null
+      ? { between_card: card }
+      : { card: { ...card, adventure_id: card.adventure_id } };
   }
 
   /** What the card of a game with no referee shows, from what the server stored when it last sent the game. */
@@ -1169,6 +1179,59 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     }
   };
 
+  if (ctx.campaigns)
+    app.post('/api/tables/:tableId/saves/:saveId/new-game', ORDER, async (request, reply) => {
+      const { tableId, saveId } = request.params as { tableId: string; saveId: string };
+      const user = ctx.auth.user(request);
+      const body = parseBody(GameFromSave, request);
+      return ctx.game.locked(tableId, async () => {
+        tables.requireMember(tableId, user);
+        if (tables.isRefereed(tableId)) throw changed();
+        const old = ctx.db.get(
+          'SELECT destination FROM games_from_saves WHERE source=? AND user_id=? AND request_id=?',
+          tableId,
+          user.id,
+          body.request_id,
+        );
+        if (old) {
+          const target = str(old, 'destination');
+          tables.requireMember(target, user);
+          return tables.detailFor(target, user.id);
+        }
+        requireIdle(ctx, tableId);
+        ctx.game.checkNumber(tableId, body.game_number);
+        requireHostKey(ctx, request, body.host_key, 'start_game');
+        const save = ctx.game.saves.row(tableId, saveId);
+        const adventureId =
+          strOrNull(save, 'started_on') ?? strOrNull(tables.row(tableId) ?? {}, 'adventure_id');
+        if (!adventureId) throw changed();
+        const others = tables
+          .people(tableId)
+          .map((p) => p.user_id)
+          .filter((u) => u !== user.id);
+        if (others.length) requireName(ctx, user);
+        requireRoom(user, true);
+        const id = tables.create(str(save, 'adventure_name'), user, tables.settings(tableId), {
+          adventureId,
+          readyMadeSize: Number(tables.row(tableId)?.ready_made_size),
+          others,
+        });
+        try {
+          await ctx.game.locked(id, () => ctx.game.saves.fromSave(id, user, save, tableId));
+        } catch (e) {
+          if (!tables.game(id)) ctx.db.run('DELETE FROM tables WHERE id=?', id);
+          throw e;
+        }
+        ctx.db.run(
+          'INSERT INTO games_from_saves(source,user_id,request_id,destination) VALUES(?,?,?,?)',
+          tableId,
+          user.id,
+          body.request_id,
+          id,
+        );
+        return reply.status(201).send(tables.detailFor(id, user.id));
+      });
+    });
   app.post('/api/tables/:tableId/again', async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
@@ -1199,7 +1262,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       const old = tables.row(tableId) ?? {};
       const adventureId = str(old, 'adventure_id');
       // The adventure of a person's own stays while this game refers to it, even one the person removed.
-      if (ctx.personalAdventures.ofGame(tableId) === null) await ctx.adventures.serverAdventure(adventureId);
+      const adventure =
+        ctx.personalAdventures.ofGame(tableId) ?? (await ctx.adventures.serverAdventure(adventureId));
       // Someone may have left during the wait. Nothing waits from here on.
       tables.requireMember(tableId, user);
       // Someone who left the next game, or was removed from it, starts one of their own. The people who play the next
@@ -1214,7 +1278,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       requireRoom(user, true);
       const id = tables.create(str(old, 'name'), user, tables.settings(tableId), {
         adventureId,
-        readyMadeSize: num(old, 'ready_made_size'),
+        readyMadeSize: ctx.campaigns ? readyMadeSize(adventure.party ?? null) : num(old, 'ready_made_size'),
         others,
       });
       if (!open) {
@@ -1246,6 +1310,18 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     checkMayManage(ctx, tableId, user, 'change_rules');
     const body = parseBody(UpdateTableRequest, request);
     if (tables.isRefereed(tableId)) {
+      if (ctx.campaigns && tables.row(tableId)?.campaign_id && body.settings?.ruleset) {
+        checkProtocol(request.headers[PROTOCOL_HEADER]);
+        const number = body.game_number;
+        if (number === undefined) throw missingGameNumber();
+        const settings = body.settings;
+        const patch = body.settings.ruleset;
+        return ctx.game.locked(tableId, async () => {
+          tables.requireReferee(tableId, user);
+          const ruleset = await changeRules(ctx, tableId, number, patch);
+          return updateTable(tableId, user, { ...body, settings: { ...settings, ruleset } });
+        });
+      }
       if (body.settings?.auto_resolve !== true) return updateTable(tableId, user, body);
       // This can resolve a round, so it's an order for the game that the referee saw.
       const { game_number: madeFor } = body;

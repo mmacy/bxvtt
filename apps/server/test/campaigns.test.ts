@@ -15,6 +15,7 @@ import {
   commandFor,
   connect,
   createCharacter,
+  createTable,
   createGame,
   createUser,
   startServer,
@@ -87,7 +88,12 @@ async function post(user: TestUser, path: string, payload: object, status = 200)
     payload,
   });
   expect(r.statusCode, r.statusCode === 200 ? '' : r.body).toBe(status);
-  if (status === 200) TableDetail.parse(r.json());
+  if (
+    status === 200 &&
+    path !== 'campaign/carry-on/preview' &&
+    !(path === 'campaign/carry-on' && 'character_ids' in r.json<Record<string, unknown>>())
+  )
+    TableDetail.parse(r.json());
   return r;
 }
 async function body(user = ben, adventure = next) {
@@ -2026,101 +2032,374 @@ it.each([
   expect(row()).toEqual({});
 });
 
-async function later(users=[ben]){
- await play(users)
- await ask()
- for(const user of users.slice(1))await answer(user)
- expect((await campaign()).lasting).toBe(true)
+async function later(users = [ben]) {
+  await play(users);
+  await ask();
+  for (const user of users.slice(1)) await answer(user);
+  expect((await campaign()).lasting).toBe(true);
 }
-function fault(step:string,work:(send:()=>Promise<BxapiRawResponse>,options?:Parameters<BxapiClient['raw']>[2])=>Promise<BxapiRawResponse>){
- const raw=bx().raw.bind(bx())
- return vi.spyOn(bx(),'raw').mockImplementation(async(m,p,o)=>{
- const send=()=>raw(m,p,o)
- return m==='POST'&&p.endsWith('/'+step)?work(send,o):send()
- })
+function fault(
+  step: string,
+  work: (
+    send: () => Promise<BxapiRawResponse>,
+    options?: Parameters<BxapiClient['raw']>[2],
+  ) => Promise<BxapiRawResponse>,
+) {
+  const raw = bx().raw.bind(bx());
+  return vi.spyOn(bx(), 'raw').mockImplementation(async (m, p, o) => {
+    const send = () => raw(m, p, o);
+    return m === 'POST' && p.endsWith('/' + step) ? work(send, o) : send();
+  });
 }
-async function retry(user=ben,status=200){
- const {act,game_number}=await campaign(user)
- if(!act)throw Error('missing act')
- return post(user,'acts/'+act.id+'/retry',{game_number,attempt:act.attempt},status)
+async function retry(user = ben, status = 200) {
+  const { act, game_number } = await campaign(user);
+  if (!act) throw Error('missing act');
+  return post(user, 'acts/' + act.id + '/retry', { game_number, attempt: act.attempt }, status);
 }
-it('Stage 2.2. both members go on after winning the second adventure',async()=>{
- await later([ben,cy])
- await win('silence_the_bell')
- const previous=await ben.client.getGame(id)
- await ask(ben,barrow)
- await answer(cy)
- const visit=await ben.client.getGame(id)
- expect(visit.view.party.map(m=>m.name)).toEqual(previous.view.party.map(m=>m.name))
- expect(visit.seats.map(s=>s.user_id)).toEqual([ben.id,cy.id])
- expect(db().all("SELECT * FROM feed WHERE data_json->>'code'='game_started' AND data_json->>'params'->>'session_id'=?",visit.session_id)).toHaveLength(1)
- expect(db().all("SELECT * FROM saves WHERE session_id=?",visit.session_id)).toEqual([])
-})
-it.each(['adventures','commands','close'])('Stage 2.3. a refused %s leaves the game in play',async(step)=>{
- await later()
- await ben.client.createSave(id,'Before')
- const before=async()=>[await ben.client.getGame(id),db().all('SELECT * FROM saves'),db().all('SELECT * FROM feed')]
- const old=await before()
- fault(step,async()=>step==='commands'?{status:200,headers:new Headers(),body:{accepted:false,rejections:[{code:'session.command.wrong_mode'}]}}:problem(409,'campaign_conflict'))
- await ask(ben,barrow,409)
- expect(await before()).toEqual(old)
- expect(row().status).toBe('refused')
-})
-it('Stage 2.5. a busy repeat cannot settle an unanswered close',async()=>{
- await later()
- let sends=0
- const close=fault('close',async()=>{
- if(!sends++)throw lost()
- const b=problem(409,'campaign_busy')
- b.headers.set('Retry-After','0.001')
- return b
- })
- await ask(ben,barrow,409)
- expect((await campaign()).act?.status).toBe('failed')
- expect(sends).toBe(5)
- close.mockRestore()
- await retry()
- expect(row().status).toBe('done')
-})
-it('Stage 2.6. an open that has since closed never installs its old session',async()=>{
- await later()
- const open=fault('runs',async send=>{await send();throw lost()})
- await ask(ben,barrow,409)
- open.mockRestore()
- const root='/v1/campaigns/'+String(row().campaign_id)
- const info=await bx().get<CampaignInfo>(root)
- await bx().request('POST',root+'/runs/'+info.open_run?.number+'/abandon')
- await campaign()
- expect(row().status).toBe('superseded')
- expect(ctx().tables.phase(id)).toBe('between')
-})
-it('Stage 2.12. a restore closes with a copy after the original session goes',async()=>{
- await later()
- const save=await ben.client.createSave(id,'Here')
- await ben.client.askToRestore(id,save.id)
- await gone('sessions/'+save.session_id)
- await ask(ben,barrow)
- const calls=json<Call[]>(row(),'calls_json')
- expect(calls.find(c=>c.kind==='close')?.body?.session_id).toBe((calls.find(c=>c.kind==='restore')?.answer as {id:string}).id)
- expect(row().status).toBe('done')
-})
-it('Stage 2.28. a missing campaign releases the game and preserves its link',async()=>{
- await later()
- const old=ctx().tables.game(id)?.sessionId??''
- const link=ctx().tables.row(id)?.campaign_id
- await bx().request('DELETE','/v1/campaigns/'+link)
- expect((await campaign()).lasting).toBe(false)
- expect(ctx().tables.row(id)).toMatchObject({campaign_id:null,run:null})
- expect(db().get('SELECT * FROM table_sessions WHERE session_id=?',old)).toMatchObject({campaign_id:link,run:2})
- await ask(ben,barrow)
- expect(row().status).toBe('done')
-})
-it('Stage 2.31. the first adventure resumes without a second add',async()=>{
- await later()
- await ask(ben,start)
- const calls=json<Call[]>(row(),'calls_json')
- expect(calls.some(c=>c.kind==='add')).toBe(false)
- expect(calls.find(c=>c.kind==='open')?.body?.key).toBe('a1')
- expect(calls.find(c=>c.kind==='resume')?.result).toBe('answered')
- expect((await ben.client.getGame(id)).mode).toBe('town')
-})
+it('Stage 2.2. both members go on after winning the second adventure', async () => {
+  await later([ben, cy]);
+  await win('silence_the_bell');
+  const previous = await ben.client.getGame(id);
+  await ask(ben, barrow);
+  await answer(cy);
+  const visit = await ben.client.getGame(id);
+  expect(visit.view.party.map((m) => m.name)).toEqual(previous.view.party.map((m) => m.name));
+  expect(visit.seats.map((s) => s.user_id)).toEqual([ben.id, cy.id]);
+  expect(
+    db().all(
+      "SELECT * FROM feed WHERE data_json->>'code'='game_started' AND data_json->>'params'->>'session_id'=?",
+      visit.session_id,
+    ),
+  ).toHaveLength(1);
+  expect(db().all('SELECT * FROM saves WHERE session_id=?', visit.session_id)).toEqual([]);
+});
+it.each(['adventures', 'commands', 'close'])(
+  'Stage 2.3. a refused %s leaves the game in play',
+  async (step) => {
+    await later();
+    await ben.client.createSave(id, 'Before');
+    const before = async () => [
+      await ben.client.getGame(id),
+      db().all('SELECT * FROM saves'),
+      db().all('SELECT * FROM feed'),
+    ];
+    const old = await before();
+    fault(step, async () =>
+      step === 'commands'
+        ? {
+            status: 200,
+            headers: new Headers(),
+            body: { accepted: false, rejections: [{ code: 'session.command.wrong_mode' }] },
+          }
+        : problem(409, 'campaign_conflict'),
+    );
+    await ask(ben, barrow, 409);
+    expect(await before()).toEqual(old);
+    expect(row().status).toBe('refused');
+  },
+);
+it('Stage 2.5. a busy repeat cannot settle an unanswered close', async () => {
+  await later();
+  let sends = 0;
+  const close = fault('close', async () => {
+    if (!sends++) throw lost();
+    const b = problem(409, 'campaign_busy');
+    b.headers.set('Retry-After', '0.001');
+    return b;
+  });
+  await ask(ben, barrow, 409);
+  expect((await campaign()).act?.status).toBe('failed');
+  expect(sends).toBe(5);
+  close.mockRestore();
+  await retry();
+  expect(row().status).toBe('done');
+});
+it('Stage 2.6. an open that has since closed never installs its old session', async () => {
+  await later();
+  const open = fault('runs', async (send) => {
+    await send();
+    throw lost();
+  });
+  await ask(ben, barrow, 409);
+  open.mockRestore();
+  const root = '/v1/campaigns/' + String(row().campaign_id);
+  const info = await bx().get<CampaignInfo>(root);
+  await bx().request('POST', root + '/runs/' + info.open_run?.number + '/abandon');
+  await campaign();
+  expect(row().status).toBe('superseded');
+  expect(ctx().tables.phase(id)).toBe('between');
+});
+it('Stage 2.12. a restore closes with a copy after the original session goes', async () => {
+  await later();
+  const save = await ben.client.createSave(id, 'Here');
+  await ben.client.askToRestore(id, save.id);
+  await gone('sessions/' + save.session_id);
+  await ask(ben, barrow);
+  const calls = json<Call[]>(row(), 'calls_json');
+  expect(calls.find((c) => c.kind === 'close')?.body?.session_id).toBe(
+    (calls.find((c) => c.kind === 'restore')?.answer as { id: string }).id,
+  );
+  expect(row().status).toBe('done');
+});
+it('Stage 2.28. a missing campaign releases the game and preserves its link', async () => {
+  await later();
+  const old = ctx().tables.game(id)?.sessionId ?? '';
+  const link = ctx().tables.row(id)?.campaign_id;
+  await bx().request('DELETE', '/v1/campaigns/' + link);
+  expect((await campaign()).lasting).toBe(false);
+  expect(ctx().tables.row(id)).toMatchObject({ campaign_id: null, run: null });
+  expect(db().get('SELECT * FROM table_sessions WHERE session_id=?', old)).toMatchObject({
+    campaign_id: link,
+    run: 2,
+  });
+  await ask(ben, barrow);
+  expect(row().status).toBe('done');
+});
+it('Stage 2.31. the first adventure resumes without a second add', async () => {
+  await later();
+  await ask(ben, start);
+  const calls = json<Call[]>(row(), 'calls_json');
+  expect(calls.some((c) => c.kind === 'add')).toBe(false);
+  expect(calls.find((c) => c.kind === 'open')?.body?.key).toBe('a1');
+  expect(calls.find((c) => c.kind === 'resume')?.result).toBe('answered');
+  expect((await ben.client.getGame(id)).mode).toBe('town');
+});
+async function refereeGame(adventure_id = start) {
+  id = (await createTable(ben, [cy])).id;
+  await cy.client.addToRoster(id, (await createCharacter(cy, 'Wren')).id);
+  await ben.client.startGame(id, { adventure_id, seed: 5 });
+}
+async function stop() {
+  const state = await campaign();
+  return post(ben, 'campaign/go-on', { game_number: state.game_number, version: state.going_on?.version });
+}
+async function visitFile(file = next) {
+  return post(ben, 'campaign/visits', await body(ben, file));
+}
+async function undo() {
+  const state = await campaign();
+  return post(ben, 'campaign/undo', { game_number: state.game_number, version: state.visit?.version });
+}
+async function rawOrder(
+  method: 'PUT' | 'DELETE' | 'PATCH' | 'POST',
+  path: string,
+  payload: object,
+  user = ben,
+) {
+  return server.server.app.inject({
+    method,
+    url: '/api/tables/' + id + path,
+    headers: { ...ORDER_HEADERS, authorization: 'Bearer ' + user.token },
+    payload,
+  });
+}
+async function damage(character_id: string) {
+  const result = await ctx().game.command(
+    id,
+    await ben.client.me(),
+    'referee',
+    commandFor(server, id, { command_type: 'damage_member', character_id, amount: 1000 } as const),
+    'hit_' + character_id,
+  );
+  expect(result.accepted).toBe(true);
+  return result.game;
+}
+async function fallOnVale(immediate = false) {
+  id = (await createGame(ben, valeStart)).id;
+  if (immediate)
+    await ben.client.updateTable(id, { settings: { ruleset: { xp_award_timing: 'immediate' } } });
+  for (const name of ['Ben', 'Pim'])
+    await ben.client.addToRoster(id, (await createCharacter(ben, name, 'fighter', 11, id)).id);
+  await ben.client.startGame(id, { adventure_id: valeStart, seed: 5 });
+  expect(
+    (await ben.client.sendCommand(id, { command_type: 'leave_behind', character_id: 'character-0002' }))
+      .accepted,
+  ).toBe(true);
+  expect((await ben.client.sendCommand(id, { command_type: 'set_out' })).accepted).toBe(true);
+  const game = await damage('character-0001');
+  expect(game.view.party_fallen).toBe(true);
+  expect(game.ended).toBe(true);
+  return { game_number: game.game_number, revision: game.revision, character_ids: ['character-0002'] };
+}
+type Selection = {
+  revision: number;
+  character_ids: string[];
+  losses: { code: string }[];
+  version: string;
+  rejections: string[];
+};
+async function preview(order: object) {
+  return (await post(ben, 'campaign/carry-on/preview', order)).json<Selection>();
+}
+async function carry(order: object) {
+  const choice = await preview(order);
+  expect(choice.rejections).toEqual([]);
+  return post(ben, 'campaign/carry-on', { ...order, version: choice.version });
+}
+it.each([false, true])(
+  'Stage 2.1. the roster stays closed between adventures, referee %s',
+  async (referee) => {
+    if (referee) {
+      await refereeGame();
+      await stop();
+    } else {
+      await carry(await fallOnVale());
+    }
+    const table = await ben.client.getTable(id);
+    expect(table.phase).toBe('between');
+    const r = table.roster[0];
+    if (!r) throw Error();
+    const requests = [
+      ['POST', '/game', { game_number: table.game_number, adventure_id: start }],
+      ['POST', '/again', {}],
+      ['POST', '/roster', { character_id: r.character_id }],
+      ['DELETE', '/roster/' + r.id, {}],
+      ['PUT', '/roster', { entry_ids: table.roster.map((e) => e.id) }],
+      ['PUT', '/roster/' + r.id + '/name', { name: 'Gina' }],
+      ['PUT', '/roster/' + r.id + '/player', { user_id: ben.id }],
+      ['POST', '/roster/roll', {}],
+      ['POST', '/roster/roll-again', {}],
+    ] as const;
+    for (const [method, path, data] of requests) {
+      const reply = await rawOrder(method, path, data);
+      expect([403, 404, 409], path + reply.body).toContain(reply.statusCode);
+    }
+    await expect((referee ? cy : ben).client.deleteCharacter(r.character_id)).rejects.toMatchObject({
+      problem: { code: 'game_active' },
+    });
+    if (!referee)
+      expect(
+        (await rawOrder('PATCH', '', { settings: { ruleset: { xp_award_timing: 'immediate' } } })).statusCode,
+      ).toBe(409);
+    const target = await body(ben, referee ? next : valeNext);
+    id = referee ? (await createTable(ben, [cy])).id : (await createGame(ben, start)).id;
+    await post(ben, 'campaign/visits', { ...target, game_number: ctx().tables.gameNumber(id) }, 409);
+  },
+);
+it('Stage 2.8. Home learns who can carry on without anyone asking', async () => {
+  const raw = vi.spyOn(bx(), 'raw');
+  await fallOnVale();
+  expect((await ben.client.listTables()).items.find((t) => t.id === id)?.carry_on).toBe('ready');
+  expect(raw.mock.calls.filter(([m, p]) => m === 'POST' && /\/(close|campaign)$/.test(p))).toEqual([]);
+});
+it.each([false, true])(
+  'Stage 2.9. Pim carries on in Millford with immediate awards %s',
+  async (immediate) => {
+    const order = await fallOnVale(immediate);
+    const old = await ben.client.getGame(id);
+    const selection = await preview(order);
+    expect(selection.losses.map((l) => l.code).filter((c) => c !== 'autosaves')).toEqual(
+      immediate ? ['goods'] : ['goods', 'award'],
+    );
+    const hold = gate<void>(),
+      reached = gate<void>();
+    fault('campaign', async (send, o) => {
+      expect(o?.body).toMatchObject({ keep: 'adventure' });
+      const result = await send();
+      reached.resolve();
+      await hold.promise;
+      return result;
+    });
+    const pending = post(ben, 'campaign/carry-on', { ...order, version: selection.version });
+    await reached.promise;
+    try {
+      expect(ctx().tables.game(id)?.sessionId).toBe(old.session_id);
+      expect((await bx().get<{ revision: number }>('/v1/sessions/' + old.session_id)).revision).toBe(
+        old.revision,
+      );
+    } finally {
+      hold.resolve();
+    }
+    await pending;
+    const state = await campaign();
+    expect(state.last?.outcome).toBe('fallen');
+    expect(state.party?.members.map((m) => m.name)).toEqual(['Pim']);
+    expect(state.map?.town_name).toBe('Millford');
+    expect(state.map?.at).toBeTruthy();
+    expect(state.adventures.find((a) => a.listing.id === valeStart)?.starts_over).toBe(false);
+    expect(db().get('SELECT * FROM campaign_adventures')).toMatchObject({ key: 'a1', state: 'opened' });
+    const info = await bx().get<CampaignInfo>('/v1/campaigns/' + ctx().tables.row(id)?.campaign_id);
+    expect(info.over).toBe(false);
+    await visitFile(valeNext);
+    expect(ctx().tables.row(id)?.run).toBe(2);
+  },
+);
+it('Stage 2.11. a timed out lookup stays unknown until the next load', async () => {
+  const spy = fault('commands/preview', async (send, o) => {
+    if ((o?.body as { command_type: string }).command_type === 'carry_on') throw lost();
+    return send();
+  });
+  await fallOnVale();
+  expect((await ben.client.listTables()).items.find((t) => t.id === id)?.carry_on).toBe('unknown');
+  spy.mockRestore();
+  expect((await campaign()).carry_on?.status).toBe('ready');
+});
+it('Stage 2.14. return saves once and the roster can restore the visit', async () => {
+  await refereeGame();
+  await stop();
+  await visitFile();
+  const before = await ben.client.getGame(id);
+  const refuse = fault('saves', async () => problem(507, 'storage_full'));
+  await expect(ben.client.endGame(id)).rejects.toBeDefined();
+  expect(await ben.client.getGame(id)).toEqual(before);
+  refuse.mockRestore();
+  const results = await Promise.allSettled(
+    [1, 2].map(() => ben.client.orderIn(before.game_number, () => ben.client.endGame(id))),
+  );
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  expect(ctx().tables.phase(id)).toBe('lobby');
+  const saves = ctx().game.saves.list(id);
+  expect(saves).toHaveLength(1);
+  const save = saves[0];
+  if (!save) throw Error();
+  expect(save.lobby_return).toBe(true);
+  await ben.client.restoreSave(id, save.id);
+  expect((await campaign()).lasting).toBe(true);
+});
+it('Stage 2.16. an independent restored game survives removal of its source', async () => {
+  await play();
+  const save = await ben.client.createSave(id, 'Old');
+  await ask();
+  const payload = { game_number: ctx().tables.gameNumber(id), request_id: 'one' };
+  const begin = () => rawOrder('POST', '/saves/' + save.id + '/new-game', payload);
+  const response = await begin();
+  expect(response.statusCode, response.body).toBe(201);
+  const target = response.json<{ id: string }>().id;
+  expect((await begin()).json()).toMatchObject({ id: target });
+  await ben.client.deleteTable(id);
+  id = target;
+  expect((await ben.client.getGame(id)).seats[0]?.user_id).toBe(ben.id);
+  expect(db().get('SELECT character_id FROM seats WHERE table_id=?', id)?.character_id).toBeNull();
+  await ask();
+  expect((await campaign()).lasting).toBe(true);
+});
+it('Stage 2.22. a failed restore commit leaves no save or session', async () => {
+  await later();
+  const save = await ben.client.createSave(id, 'Here');
+  const old = () => [db().all('SELECT * FROM saves'), db().all('SELECT * FROM feed'), ctx().tables.game(id)];
+  const before = old();
+  const set = vi.spyOn(ctx().tables, 'setGame').mockImplementationOnce(() => {
+    throw Error('commit failed');
+  });
+  await expect(ben.client.askToRestore(id, save.id)).rejects.toBeDefined();
+  set.mockRestore();
+  expect(old()).toEqual(before);
+  const made = json<{ save: string; copy: string }>(row(), 'made_json');
+  expect(made.save).toBeTruthy();
+  await sweep();
+  await gone('saves/' + made.save);
+  await gone('sessions/' + made.copy);
+});
+it('Stage 2.33. a referee leaves the Vale on the road and the next visit starts there', async () => {
+  await refereeGame(valeStart);
+  const { game } = await ben.client.sendCommand(id, { command_type: 'set_out' });
+  expect(game.mode).toBe('traveling');
+  await stop();
+  const state = await campaign();
+  expect(state.map?.at).toBeTruthy();
+  expect(json<Call[]>(row(), 'calls_json').find((c) => c.kind === 'convert')?.body?.keep).toBe('adventure');
+  await visitFile(valeNext);
+  const visit = await ben.client.getGame(id);
+  expect(visit.mode).toBe('traveling');
+  expect(visit.view.travel?.at).toEqual(state.map?.at);
+});

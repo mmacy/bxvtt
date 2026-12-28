@@ -373,7 +373,6 @@ export const SystemNoticeCode = z.enum([
   'role_changed',
   'game_started',
   'game_ended',
-  'visit_undone',
   'save_created',
   'save_restored',
   'seat_changed',

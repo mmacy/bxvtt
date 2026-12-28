@@ -1047,7 +1047,7 @@ it.each(['opening_digest', 'opened', 'published', 'placed'])(
   },
 );
 
-it('24. exposes the three campaign routes only with the switch on', async () => {
+it('Stage 2.30. exposes the campaign routes only with the switch on', async () => {
   const flags = await import('../src/campaigns/switch');
   const flag = vi.spyOn(flags, 'CAMPAIGNS_ENABLED', 'get').mockReturnValue(true);
   const enabled = await startServer();
@@ -1067,11 +1067,40 @@ it('24. exposes the three campaign routes only with the switch on', async () => 
         detail: expect.stringContaining('protocol version'),
       });
     }
-    expect(extra.sort()).toEqual([
-      'POST /api/tables/:tableId/acts/:actId/retry',
-      'POST /api/tables/:tableId/campaign/go-on',
-      'POST /api/tables/:tableId/questions/:questionId/answers',
-    ]);
+    const permissions = {
+      'DELETE /api/tables/:tableId/campaign': 'referee',
+      'GET /api/tables/:tableId/campaign/adventures/:adventure/journal': 'member',
+      'GET /api/tables/:tableId/campaign/carry-on': 'member',
+      'POST /api/tables/:tableId/campaign/carry-on': 'agreement',
+      'POST /api/tables/:tableId/campaign/carry-on/preview': 'member',
+      'POST /api/tables/:tableId/campaign/visits': 'agreement',
+      'POST /api/tables/:tableId/campaign/undo': 'agreement',
+      'POST /api/tables/:tableId/saves/:saveId/new-game': 'member',
+      'PUT /api/tables/:tableId/campaign/adventures/:adventure': 'referee',
+      'PUT /api/tables/:tableId/campaign/seats/:memberId': 'member',
+    };
+    for (const route of Object.keys(permissions)) {
+      const [method, path] = route.split(' ');
+      if (method === 'GET' || !path) continue;
+      const response = await enabled.server.app.inject({
+        method: method as 'POST' | 'PUT' | 'DELETE',
+        url: path.replace(':tableId', table.id),
+        headers: { authorization: 'Bearer ' + member.token },
+        payload: {},
+      });
+      expect(response.json(), route).toMatchObject({
+        code: 'bad_request',
+        detail: expect.stringContaining('protocol version'),
+      });
+    }
+    expect(extra.sort()).toEqual(
+      [
+        ...Object.keys(permissions),
+        'POST /api/tables/:tableId/acts/:actId/retry',
+        'POST /api/tables/:tableId/campaign/go-on',
+        'POST /api/tables/:tableId/questions/:questionId/answers',
+      ].sort(),
+    );
   } finally {
     await enabled.close();
     flag.mockRestore();

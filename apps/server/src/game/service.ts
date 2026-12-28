@@ -65,7 +65,7 @@ import { invalidWalk } from '../activities';
 import type { Context } from '../context';
 import { num, str, strOrNull } from '../db';
 import { ApiError, notFound } from '../errors';
-import { BUSY, CHANGED_BEFORE } from '../game-words';
+import { BUSY, CHANGED_BEFORE, NOT_OFFERED } from '../game-words';
 import { checkHealth } from '../health';
 import { now } from '../ids';
 import type { GameRecord } from '../tables';
@@ -1296,7 +1296,12 @@ export class GameService {
     await this.lockedOrder(tableId, user.id, madeFor, async () => {
       const game = this.ctx.tables.game(tableId);
       if (game === null) throw new ApiError('no_game', 'No game is in progress at this table.');
-      this.ctx.tables.setGame(tableId, null);
+      if (this.ctx.campaigns && this.ctx.tables.row(tableId)?.campaign_id)
+        await this.saves.returnToLobby(tableId, user);
+      else {
+        this.ctx.tables.setGame(tableId, null);
+        if (this.ctx.campaigns) this.ctx.db.run('UPDATE tables SET apart_from=NULL WHERE id=?', tableId);
+      }
       this.live.delete(tableId);
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
       this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
@@ -1330,14 +1335,17 @@ export class GameService {
   async moveToRestoredLocked(
     tableId: string,
     session: SessionInfo,
-    restoredFrom: string,
+    restoredFrom: string | null,
     user: User,
     record: Omit<GameRecord, 'mode' | 'ended' | 'started_at'>,
     parts: SessionParts,
     signInId: string | null = null,
+    commit?: () => void,
+    after?: () => Promise<SessionParts>,
   ): Promise<LiveGame> {
     const replaced = this.ctx.tables.game(tableId)?.sessionId;
     this.ctx.db.transaction(() => {
+      commit?.();
       this.ctx.tables.setGame(tableId, {
         sessionId: session.id,
         record: { ...record, mode: session.mode, ended: session.ended, started_at: now() },
@@ -1354,6 +1362,7 @@ export class GameService {
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
       this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
     });
+    if (after) parts = await after();
     const live = this.hold(tableId, session.id, this.ctx.tables.gameNumber(tableId), parts);
     this.ctx.tables.notePlayed(tableId, null);
     // The session the restore replaced is unreachable now. Its saves are documents of their own, so they stay.
@@ -1874,6 +1883,8 @@ export class GameService {
     entry: CatalogOrder,
     command: Command,
   ): string | null {
+    if (this.ctx.campaigns && command.command_type === 'resume_adventure' && live.mode !== 'returning')
+      throw new ApiError('forbidden', NOT_OFFERED);
     checkOffered(command.command_type, live.view);
     if (role === 'referee') return null;
     const refereed = this.ctx.tables.isRefereed(live.tableId);

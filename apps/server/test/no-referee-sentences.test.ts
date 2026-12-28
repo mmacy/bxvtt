@@ -735,7 +735,7 @@ describe('what a connection to a game with no referee hears', () => {
   });
 });
 
-it('24. a stale campaign request has the game’s refusal and no private detail', async () => {
+it('Stage 2.30. a stale campaign request has the game’s refusal and no private detail', async () => {
   const flags = await import('../src/campaigns/switch');
   const flag = vi.spyOn(flags, 'CAMPAIGNS_ENABLED', 'get').mockReturnValue(true);
   const enabled = await startServer();
@@ -746,6 +746,11 @@ it('24. a stale campaign request has the game’s refusal and no private detail'
     await player.client.addToRoster(id, wren.id);
     await player.client.startGame(id, { adventure_id: BARROW, seed: SEED });
     for (const [path, payload] of [
+      ['campaign/visits', { game_number: 100, adventure: 'absent', version: 'old' }],
+      ['campaign/carry-on', { game_number: 100, character_ids: ['absent'], revision: 0, version: 'old' }],
+      ['campaign/carry-on/preview', { game_number: 100, character_ids: ['absent'], revision: 0 }],
+      ['campaign/undo', { game_number: 100, version: 'old' }],
+      ['saves/absent/new-game', { game_number: 100, request_id: 'test' }],
       ['campaign/go-on', { game_number: 100, adventure: 'absent', version: 'old' }],
       ['questions/absent/answers', { version: 'old', answer: 'agree' }],
     ] as const) {

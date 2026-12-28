@@ -610,8 +610,13 @@ const MAKER = `coalesce(
  * @param seats - The restored session's seat records.
  * @returns The ready-made characters that left the roster.
  */
-export function rosterFollowsSeats(db: Database, tableId: string, seats: readonly SeatRecord[]): string[] {
-  return db.transaction(() => {
+export function rosterFollowsSeats(
+  db: Database,
+  tableId: string,
+  seats: readonly SeatRecord[],
+  inTransaction = false,
+): string[] {
+  const update = () => {
     const inParty = JSON.stringify(seats.map((seat) => seat.character_id));
     const gone = db
       .all(
@@ -661,7 +666,8 @@ export function rosterFollowsSeats(db: Database, tableId: string, seats: readonl
       );
     }
     return gone;
-  });
+  };
+  return inTransaction ? update() : db.transaction(update);
 }
 
 /**
