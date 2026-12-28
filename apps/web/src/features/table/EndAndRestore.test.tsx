@@ -224,7 +224,7 @@ describe('restoring a save during a game with no referee', () => {
       api: api(),
     });
     expect(await screen.findByRole('button', { name: /^Restore.*At the font/ })).toHaveAccessibleDescription(
-      'Ben has already asked to restore a save.',
+      'Ben already asked to restore a save.',
     );
   });
 

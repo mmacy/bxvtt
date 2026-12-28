@@ -29,7 +29,13 @@ When a save or restore gets no answer, bxvtt retries for up to 23 hours from the
 
 After a bxapi update, replay a save to check whether the same orders produce the same result. Replay leaves the save and the live game alone.
 
-<!-- Release agent, PR 439. Insert the invocation and report format for scripts/replay-saves.sh here. -->
+To check every save, run `scripts/replay-saves.sh` from the bxvtt directory with the server's `BXAPI_URL`, `BXAPI_KEY` (if you use one) and `BXVTT_DATA_DIR` (default `.data`).
+
+```sh
+scripts/replay-saves.sh
+```
+
+The script prints nothing for a match. For each other result, it prints the table name, save ID and outcome (`differs` or `stopped`), separated by tabs. If the save has no entry in `bxvtt.db`, the table name is `Unknown table`. The script writes errors to standard error and exits with status 1 if a request fails.
 
 For one save, send `POST /v1/saves/{save_id}/replay` with no body to bxapi as a referee. Check `outcome` in the response.
 

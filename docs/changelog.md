@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-28
+
 **Back up both databases together before you update.** From 0.30.0, bxvtt still uses layout 28 and bxapi 0.28.0 still uses layout 6. Neither file needs conversion. [Going on](hosting/campaigns.md#what-going-on-costs-the-host) can take room for an extra save and session while the party leaves.
 
 ### Added
@@ -22,10 +24,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **[Saves](playing/going-on.md#which-saves-bring-the-party-back) (`@bxvtt/web`, `@bxvtt/server`).** Restore a save from this visit. With no referee, **New game** opens an earlier save in a separate game. If a visit won't load or close, the group can agree to **Undo visit**.
 - **[Referee's lobby](refereeing/between-adventures.md) (`@bxvtt/web`, `@bxvtt/server`).** Show adventures to players, assign characters and change rules between adventures. **Return to lobby** saves an open visit and brings back the roster. **New party** gives up the party's progress across adventures and leaves its saves.
 - **[Campaigns and visits](reference/http-and-websocket.md#campaigns-and-visits) (`@bxvtt/server`, `@bxvtt/shared`).** Table details and snapshots include `campaign`. The server sends each member a `campaign` frame when their choices change. Between adventures, `phase` is `between` and `card.adventure_id` is `null` for a game with no referee.
-- **[The Second Ram](adventures/included-adventures.md#the-second-ram) (adventures).** A party of 4 to 6 characters of levels 1 to 2 sets out from Staddon to find a false wool stamp in Aske's Wood. The adventure shares the Kingsway with The Toll at Crookback Bridge. You can play either one without a referee.
+- **[The Second Ram](adventures/included-adventures.md#the-second-ram) (`adventures`).** A party of 4 to 6 characters of levels 1 to 2 sets out from Staddon to find a false wool stamp in Aske's Wood. The adventure shares the Kingsway with The Toll at Crookback Bridge. You can play either one without a referee.
+- **[Replay saves](hosting/campaigns.md#replay-a-save) (`scripts/replay-saves.sh`).** After a bxapi update, the host can replay every save. The script lists the table name, save ID and outcome for each replay that differs or stops.
+- **Two pairs of adventures (`e2e`).** Browser tests take a party from the Bell to the barrow and back, and another between the Toll and The Second Ram on the Kingsway.
 
 ### Fixed
 
+- **The last save (`@bxvtt/server`).** When you set a party aside, the server keeps the last save that brings it back. Another party's autosaves can no longer replace it.
+- **Adventure credit (`adventures`).** The Toll at Crookback Bridge lists Slophaus Games and the AI assistants that helped produce it.
 - **Fleeing through a door (`@bxvtt/shared`).** The story reports when the door closes. Pursuers can catch the party before anyone drives in the spike.
 - **Adventure rumours (`@bxvtt/web`).** Friends can read **Why go** on the invitation. During play with no referee, **Game menu** includes **Adventure page** for adventures you can open from **Home**.
 - **Hex map (`@bxvtt/web`).** When you open a hex on a phone, the terrain appears once. Select its name to read the rules.
@@ -1465,7 +1471,8 @@ This release needs a `bxapi` built on `osrlib` 2.8, which is `bxapi` `main` from
 - **Bundled adventures, authoring builder, and automated verifier (`adventures/`):** Every server offers two original `osrlib` modules compiled from `adventures/src/*.mjs` (*The Drowned Bell*, a 3-level, 36-area campaign dungeon, and *The Toll at Crookback Bridge*, a 1-level, 13-area single-session module) alongside `bxapi`'s built-in *The Barrow of the Forgotten King*, plus per-table custom `.json` upload validation (up to 8 MiB) and live `adventures/` directory scanning. Zero-dependency scripts in `adventures/tools/` provide an ASCII grid compiler (`LevelBuilder` in `build.mjs`) and an automated static and live `bxapi` verifier (`check.mjs`) that checks schema validity, entrance reachability, level transitions, keyed encounters, triggers, and quests. See [Included and custom adventures](adventures/included-adventures.md) and [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Design system, verification suites, and documentation site:** `@bxvtt/web` builds on a token-driven UI kit (`apps/web/src/ui`, with component galleries at `/kit` and `/kit/table`) using Radix UI primitives, self-hosted Fraunces, Atkinson Hyperlegible Next, and Rokkitt variable fonts, custom B/X class, equipment, and die SVGs, full keyboard navigation, code-split client bundles, and in-memory Brotli and gzip asset serving. Automated checks cover TypeScript, ESLint, Prettier, Vitest unit and live-`bxapi` server integration suites (including scans ensuring player responses never include referee data), multi-browser Playwright end-to-end game and `axe-core` accessibility suites (`e2e/`), GitHub Actions CI against production bundles, and a Docusaurus 3.10 documentation site (`website/` and `docs/`) with light and dark torch-ember themes.
 
-[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/mmacy/bxvtt/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/mmacy/bxvtt/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/mmacy/bxvtt/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/mmacy/bxvtt/compare/v0.27.0...v0.28.0
