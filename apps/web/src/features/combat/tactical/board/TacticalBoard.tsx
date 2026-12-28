@@ -199,7 +199,7 @@ export function TacticalBoard(props: TacticalBoardProps) {
         className={styles.canvas}
         tabIndex={0}
         role="application"
-        aria-roledescription="battle board"
+        aria-roledescription={field.wilderness ? 'battlefield' : 'battle board'}
         aria-label={props.ariaLabel ?? DEFAULT_LABEL}
       />
       <div aria-live="polite" className={styles.hidden} data-testid="board-announcement">

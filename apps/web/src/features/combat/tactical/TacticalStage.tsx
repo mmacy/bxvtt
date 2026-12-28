@@ -12,6 +12,7 @@ import {
   usePreferences,
   useRefereeState,
   useShownMode,
+  useTableStore,
   useTableStoreApi,
   useTextContext,
 } from '@/app';
@@ -21,6 +22,7 @@ import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
 import { useBoardRoom } from './boardRoom';
 import { centreOnParty, centreOnSelected, toggleFollow, useTurnCamera } from './camera';
+import { FieldFoes } from './FieldFoes';
 import { boardField } from './field';
 import { useKeepOrders, useOrdersReturn } from './friendOrders';
 import {
@@ -154,9 +156,33 @@ function BoardView({
   const [marks, setMarks] = useState({ selected, targets });
   if (settled && (marks.selected !== selected || marks.targets !== targets)) setMarks({ selected, targets });
 
+  const wilderness = shownGame?.view.location.kind === 'wilderness';
+  // A supplied field may have the same shape as open ground. A restore may have no field event at all.
+  const fieldName = useTableStore(({ feed }) => {
+    if (!wilderness || !shownGame) return undefined;
+    for (let i = feed.length - 1; i >= 0; i--) {
+      const entry = feed[i];
+      if (
+        entry?.kind !== 'game' ||
+        entry.session_id !== shownGame.session_id ||
+        entry.revision > shownGame.revision
+      )
+        continue;
+      const field = entry.events.findLast(
+        (e) => e.event_type === 'battlefield_set' && e.visibility !== 'referee',
+      );
+      if (field) return field.code === 'tactical.field.open' ? 'Battlefield, open ground' : 'Battlefield';
+      if (entry.events.some((e) => e.event_type === 'battle_started')) break;
+    }
+    return 'Battlefield';
+  });
   const field = useMemo(
-    () => boardField(scene.view, scene.referee?.battle?.grid ?? null),
-    [scene.view, scene.referee],
+    () => ({
+      ...boardField(scene.view, scene.referee?.battle?.grid ?? null),
+      wilderness,
+      reachableExits: wilderness ? turn?.exits.map((option) => option.exit) : undefined,
+    }),
+    [scene.view, scene.referee, wilderness, turn],
   );
   const tokens = useMemo(
     () =>
@@ -180,7 +206,20 @@ function BoardView({
       board.patchToken(id, { selected: id === selected, target: targets.has(id) });
   }, [settled, board, tokens, selected, targets]);
   useLensFraming(scene.referee?.battle?.grid != null, tokens);
-  useTurnCamera(scene.view, settled, mine);
+  useTurnCamera(scene.view, settled, mine, wilderness);
+  const exitSquare =
+    useTacticalUi((s) => s.previewSquare) ?? (input.pointer?.fromCursor ? input.pointer.place.square : null);
+  const member = scene.view.combatants.find((c) => c.id === selected);
+  useEffect(() => {
+    if (
+      wilderness &&
+      board &&
+      member &&
+      exitSquare &&
+      turn?.exits.some((option) => option.square[0] === exitSquare[0] && option.square[1] === exitSquare[1])
+    )
+      board.frameOn([member.square, exitSquare], board.camera.scale);
+  }, [board, member, exitSquare, turn, wilderness]);
   const bodies = useMemo(
     () => scene.view.bodies.map((body) => ({ square: body.square, name: entityName(body.id, ctx) })),
     [scene.view.bodies, ctx],
@@ -209,6 +248,8 @@ function BoardView({
       <div ref={boardArea} className={frame.boardArea} data-sheet={compact || undefined}>
         <div
           className={styles.stage}
+          role={wilderness ? 'region' : undefined}
+          aria-label={fieldName}
           style={{ '--covered-bottom': `${coveredBottom}px` } as React.CSSProperties}
         >
           <TacticalBoard
@@ -238,6 +279,9 @@ function BoardView({
             onCursor={input.onCursor}
             cursorStart={input.cursorStart}
           />
+          {wilderness && (
+            <FieldFoes board={board} scene={scene} covered={covered} coveredBottom={coveredBottom} />
+          )}
           {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
           <TurnControls key={turnKey}>
             <SquareMenu menu={input.menu} />

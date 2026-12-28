@@ -447,6 +447,8 @@ export class Board {
       field.blocked,
       field.walls,
       field.exits,
+      field.wilderness,
+      field.reachableExits,
       field.seen ?? null,
       field.unseen ?? null,
       field.doors ?? [],
@@ -814,6 +816,28 @@ export class Board {
 
   // Camera
 
+  private viewers = new Set<() => void>();
+
+  /** Notify controls at the edge of the canvas after a pan, zoom or resize. */
+  watchView(listener: () => void): () => void {
+    this.viewers.add(listener);
+    return () => {
+      this.viewers.delete(listener);
+    };
+  }
+
+  get clearSize() {
+    const { width, height } = this.#viewport();
+    return { width: width - this.covered, height: height - this.coveredBottom };
+  }
+
+  /** Frame the party between rounds or follow a turn on a wide outdoor field. */
+  showField(squares: readonly Square[]): void {
+    if (!this.field || !this.field.wilderness) return;
+    if (fitScale(this.field, this.#viewport()) * TILE_W >= 20) this.fit();
+    else this.frameOn(squares, CLOSE_SCALE);
+  }
+
   #viewport(): Viewport {
     const { covered, coveredBottom } = this;
     return { width: this.canvas.clientWidth, height: this.canvas.clientHeight, covered, coveredBottom };
@@ -959,6 +983,11 @@ export class Board {
   startTurn(id: string | null, margin = 0, glide = true): void {
     this.subject = id === null ? null : { id, margin };
     if (id === null) return;
+    if (this.field?.wilderness && this.following) {
+      const square = this.#squareOf(id);
+      if (square) this.showField([square]);
+      return;
+    }
     if (!this.following) this.opening = false;
     else if (this.view.kind === 'squares') this.#showSubject(glide);
     else if (!this.opening || (this.scaled && !this.whole)) {
@@ -1662,7 +1691,9 @@ export class Board {
   }
 
   #draw(now: number): void {
+    const moved = this.painted !== this.cam;
     this.painted = this.cam;
+    if (moved) for (const listener of this.viewers) listener();
     const main = this.context;
     const ratio = window.devicePixelRatio || 1;
     const { width: clientWidth, height: clientHeight } = this.#viewport();

@@ -90,6 +90,39 @@ describe('the board view', () => {
   const press = (name: string) => act(() => screen.getByRole('button', { name }).click());
   const control = (name: string) => screen.getByRole('button', { name });
 
+  it('keeps the fight open with only chips and does not locate a group with no public figure', () => {
+    const { api, snapshot } = round();
+    const view = snapshot.game?.view;
+    const encounter = view?.encounter;
+    const group = encounter?.groups[0];
+    if (!view || !encounter?.tactical || !group) throw new Error('Missing battle');
+    view.location = { kind: 'wilderness' };
+    encounter.tactical.combatants = encounter.tactical.combatants.filter((c) => c.side === 'party');
+    encounter.groups = [
+      { ...group, label: 'orc', label_plural: 'orcs', count: 2, distance_feet: null, approaching: false },
+      {
+        ...group,
+        id: 'far',
+        label: 'wolf',
+        label_plural: 'wolves',
+        count: 2,
+        distance_feet: 160,
+        approaching: true,
+      },
+      { ...group, id: 'gone', count: 0 },
+    ];
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    const list = screen.getByRole('list', { name: 'Foes' });
+    expect(list.children).toHaveLength(2);
+    expect(screen.getByRole('listitem', { name: '2 orcs' })).toHaveTextContent(/^Orcs ×2$/);
+    expect(
+      screen.getByRole('listitem', {
+        name: '2 wolves, approaching, 160 feet from where the party formed up',
+      }),
+    ).toHaveTextContent('Approaching');
+    expect(screen.getByRole('region', { name: 'Battlefield' })).toBeVisible();
+  });
+
   it('starts close in on whoever acts when the browser opens in the middle of a battle', async () => {
     sizeCanvas();
     const { api, snapshot } = round();

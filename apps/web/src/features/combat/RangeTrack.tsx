@@ -9,6 +9,7 @@ import {
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { tokenClass, useTextContext } from '@/app';
 import { breakpoints, cx, Icon, TokenPortrait, useMediaQuery } from '@/ui';
+import { linePosition } from './model';
 import { groupStateText } from './lane';
 import { useCombatMemory } from './memory';
 import { useMemorySession } from './useSnapshots';
@@ -18,6 +19,7 @@ import { fitTray, LEAVER_ROW, splitLeavers } from './tray';
 import styles from './track.module.css';
 
 export interface RangeTrackProps {
+  wilderness?: boolean;
   track: TrackState;
   /** The color of each member's seat owner, by member ID. */
   colors: Record<string, string>;
@@ -563,7 +565,11 @@ function groupLabel(group: TrackGroup, nearest: number | null): string {
  * right at their distance, members in a group's front rank joined to it, and the fallen, the fled, and the deserters who
  * have run far from the fight set aside.
  */
-export function RangeTrack({
+export function RangeTrack(props: RangeTrackProps) {
+  return props.wilderness ? <WildernessTrack {...props} /> : <DungeonTrack {...props} />;
+}
+
+function DungeonTrack({
   track,
   colors,
   focus = [],
@@ -1171,5 +1177,160 @@ function Pops({ pops, popKey }: { pops: readonly Pop[]; popKey?: string | number
         </span>
       ))}
     </span>
+  );
+}
+
+/** Put overlapping marks in separate rows without shifting any mark along the scale. */
+function stackMarks(positions: number[], clearance: number): number[] {
+  const rows: number[][] = [];
+  return positions.map((x) => {
+    let i = 0;
+    while (rows[i]?.some((other) => Math.abs(other - x) < clearance)) i++;
+    (rows[i] ??= []).push(x);
+    return i;
+  });
+}
+
+function WildernessTrack({
+  track,
+  colors,
+  focus = [],
+  pops = [],
+  popKey,
+  selected,
+  animate,
+  planned,
+}: RangeTrackProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(240);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observe = new ResizeObserver(() => setWidth(node.clientWidth));
+    observe.observe(node);
+    return () => observe.disconnect();
+  }, []);
+  const members = track.memberOrder.flatMap((id) => track.members[id] ?? []);
+  const marks = members.flatMap((member) => {
+    const at = member.advance;
+    if (at == null || member.down) return [];
+    const end = planned?.[member.id];
+    return [
+      { member, at, ghost: false },
+      ...(end == null || end === at ? [] : [{ member, at: end, ghost: true }]),
+    ];
+  });
+  const groups = track.groupOrder
+    .flatMap((id) => track.groups[id] ?? [])
+    .filter((g) => !g.fled && g.count > 0);
+  const positions = marks.map((mark) => mark.at);
+  const lo = Math.min(0, ...positions);
+  const hi = Math.max(0, ...positions, ...groups.map((g) => g.distance));
+  const fraction = (feet: number) => (feet - lo) / Math.max(1, hi - lo);
+  const left = (feet: number) => `${fraction(feet) * 100}%`;
+  const ticks = [lo];
+  const step = tickStep(hi - lo);
+  for (let t = Math.ceil(lo / step) * step; t < hi; t += step)
+    if ((fraction(t) - fraction(ticks.at(-1) ?? lo)) * width >= 36 && (1 - fraction(t)) * width >= 54)
+      ticks.push(t);
+  if (hi !== lo) ticks.push(hi);
+  const size = width < 360 ? 24 : TOKEN;
+  const rowHeight = size + 8;
+  const centres = positions.map((p) => fraction(p) * width);
+  const rows = stackMarks(centres, size + 4);
+  const groupCentres = groups.map((g) => fraction(g.distance) * width);
+  const groupRows = stackMarks(groupCentres, 104);
+  // Shorten the track when the two sides have room to stand beside each other.
+  const partyHeight = (Math.max(0, ...rows) + 1) * rowHeight;
+  const clearance = centres.reduce(
+    (highest, x, i) =>
+      groupCentres.some((other) => Math.abs(other - x) < 52 + size / 2)
+        ? Math.max(highest, ((rows[i] ?? 0) + 1) * rowHeight)
+        : highest,
+    0,
+  );
+  const groupHeight = (Math.max(0, ...groupRows) + 1) * 52;
+  const height = Math.max(partyHeight, clearance + groupHeight) + 16;
+  const onLine = marks.every((mark) => mark.ghost || mark.at === 0);
+  const floats = (id: string) => <Pops pops={pops.filter((pop) => pop.tokenId === id)} popKey={popKey} />;
+  return (
+    <figure
+      className={cx(styles.track, !animate && styles.still)}
+      aria-label={`Range track, ${lo} to ${hi} feet`}
+    >
+      <div className={styles.outdoors} style={{ height }} ref={ref}>
+        <span className={styles.line} style={{ left: left(0) }} aria-hidden="true" />
+        {ticks.map((t) => (
+          <span key={t} className={styles.scale} style={{ left: left(t) }} aria-hidden="true">
+            {t === hi ? formatFeet(t) : t}
+          </span>
+        ))}
+        {groups.map((g, i) => {
+          const label = trackLabels(g);
+          const distance = formatFeet(g.distance);
+          const name = `${countedGroup(label)}, ${distance} from the party line`;
+          const detail = groupLabel(g, onLine ? g.distance : null);
+          return (
+            <span
+              key={g.id}
+              className={cx(styles.outdoorGroup, focus.includes(g.id) && styles.activeMark)}
+              style={{ left: left(g.distance), bottom: 8 + clearance + (groupRows[i] ?? 0) * 52 }}
+              role="img"
+              aria-label={name}
+              title={detail}
+            >
+              <strong>
+                {groupHeading(label)} {countBadge(label)}
+              </strong>
+              {distance}
+              {floats(g.id)}
+            </span>
+          );
+        })}
+        {marks.map(({ member: m, at, ghost }, i) => {
+          const label = `${m.name}${ghost ? ' after the move' : ''}, ${linePosition(at)}`;
+          const rank = track.ranks?.findIndex((row) => row.includes(m.id));
+          return (
+            <span
+              key={m.id + String(ghost)}
+              className={cx(
+                styles.outdoorMember,
+                ghost && styles.plannedMark,
+                !ghost && rank === 0 && styles.frontMark,
+                focus.includes(m.id) && styles.activeMark,
+              )}
+              style={{ left: left(at), bottom: 8 + (rows[i] ?? 0) * rowHeight }}
+              role="img"
+              aria-label={label}
+              title={ghost ? label : memberLabel(m, [], null, rank == null || rank < 0 ? null : rank)}
+            >
+              <TokenPortrait
+                name={m.name}
+                color={colors[m.id]}
+                characterClass={tokenClass(m.classId)}
+                size={size}
+                decorative
+                selected={selected === m.id}
+              />
+              {!ghost && floats(m.id)}
+            </span>
+          );
+        })}
+      </div>
+      {members
+        .filter((m) => m.down)
+        .map((m) => (
+          <span key={m.id} title={memberLabel(m)}>
+            <TokenPortrait
+              name={m.name}
+              size={24}
+              state={m.conditions.includes('dead') ? 'dead' : undefined}
+              color={colors[m.id]}
+              decorative
+            />
+            {floats(m.id)}
+          </span>
+        ))}
+    </figure>
   );
 }

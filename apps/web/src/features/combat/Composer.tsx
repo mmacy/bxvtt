@@ -26,6 +26,7 @@ import {
   useMonsterCatalog,
   useNoReferee,
   useRevision,
+  usePlayerView,
   useSendDeclaration,
   useRulesEntry,
   useSpellDetail,
@@ -66,6 +67,7 @@ import {
   carries,
   castBody,
   currentProjection,
+  rangeFacts,
   declaredItem,
   indefiniteItem,
   liveGroups,
@@ -1157,7 +1159,39 @@ function groupTitle(group: EncounterGroupView): string {
 }
 
 /** The tile's meta line: the count, when the group isn't one named individual, and the distance. */
-function groupMeta(group: EncounterGroupView, distance: number): string {
+function GroupMeta({
+  group,
+  memberId,
+  move = false,
+}: {
+  group: EncounterGroupView;
+  memberId: string;
+  move?: boolean;
+}) {
+  const view = usePlayerView();
+  const declarations = useDeclarations();
+  const projection = currentProjection(declarations, useRevision());
+  const distance = memberDistance(group, memberId);
+  if (view?.location.kind === 'wilderness') {
+    const advance =
+      declarations?.declarations[memberId]?.target_group_id === group.id
+        ? projection?.advance_feet[memberId]
+        : undefined;
+    const facts = rangeFacts(
+      group.member_distance_feet[memberId],
+      view.encounter?.advance_feet[memberId],
+      advance,
+    );
+    return (
+      <span className={styles.rangeFacts}>
+        {countBadge(viewLabels(group))}
+        {facts.map((fact) => (
+          <span key={fact}>{fact}</span>
+        ))}
+      </span>
+    );
+  }
+  if (move) return formatFeet(distance, 'short');
   const badge = countBadge(viewLabels(group));
   return badge ? `${badge} · ${formatFeet(distance, 'short')}` : formatFeet(distance, 'short');
 }
@@ -1343,7 +1377,7 @@ function AttackChoices({
               }
               icon={manner === 'throw' ? 'target' : manner === 'shoot' ? 'weapon-bow' : 'weapon-sword'}
               title={groupTitle(group)}
-              meta={groupMeta(group, distance)}
+              meta={<GroupMeta group={group} memberId={member.id} />}
               note={
                 note && conditions
                   ? `${note} ${capitalize(conditions)}.`
@@ -1550,7 +1584,6 @@ function SpellTargets({
       {byGroup && (
         <div className={styles.tiles}>
           {liveGroups(encounter).map((group) => {
-            const distance = memberDistance(group, member.id);
             const verdict = rowVerdict(
               judged.rejections(member.id, base, 'target_group_id', group.id),
               ctx,
@@ -1561,7 +1594,7 @@ function SpellTargets({
                 key={group.id}
                 icon="spell"
                 title={groupTitle(group)}
-                meta={groupMeta(group, distance)}
+                meta={<GroupMeta group={group} memberId={member.id} />}
                 disabledReason={verdict.disabledReason}
                 position={verdict.position}
                 refusal={refusal}
@@ -1804,6 +1837,7 @@ function MoveChoices({
   pending,
   onSubmit,
 }: ChoiceProps & { ctx: TextContext; judged: JudgementLookup }) {
+  const wilderness = usePlayerView()?.location.kind === 'wilderness';
   const moving = current?.action === 'move' ? current.move : null;
   const [replacement, setReplacement] = useState('none');
   const immobile = encounter.immobile.includes(member.id);
@@ -1818,7 +1852,6 @@ function MoveChoices({
     <div className={styles.choiceStack}>
       <div className={styles.tiles}>
         {liveGroups(encounter).map((group) => {
-          const distance = memberDistance(group, member.id);
           // bxapi's preview judges each close, so the tile is disabled only on its refusal.
           const verdict = rowVerdict(
             judged.rejections(member.id, CLOSE_BODY, 'target_group_id', group.id),
@@ -1830,7 +1863,7 @@ function MoveChoices({
               key={group.id}
               icon="footprints"
               title={`Close in on ${theGroup(viewLabels(group))}`}
-              meta={formatFeet(distance, 'short')}
+              meta={<GroupMeta group={group} memberId={member.id} move />}
               disabledReason={verdict.disabledReason}
               position={verdict.position}
               refusal={refusal}
@@ -1855,7 +1888,7 @@ function MoveChoices({
         <Tile
           icon="footprints"
           title="Retreat"
-          note="Turn and run."
+          note={wilderness ? 'A failed attempt to escape can cost the party a day.' : 'Turn and run.'}
           disabledReason={stuck}
           refusal={refusal}
           label="Retreat"
@@ -2024,7 +2057,7 @@ function ItemChoices({
                       ) : undefined
                     }
                     title={groupTitle(group)}
-                    meta={groupMeta(group, distance)}
+                    meta={<GroupMeta group={group} memberId={member.id} />}
                     disabledReason={verdict.disabledReason}
                     position={verdict.position}
                     note={

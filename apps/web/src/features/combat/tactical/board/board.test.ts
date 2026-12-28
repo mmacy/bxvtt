@@ -1388,3 +1388,28 @@ describe('what the referee lens adds', () => {
     expect(board['unseen']).toEqual([]);
   });
 });
+
+describe('the outdoor camera', () => {
+  it('frames a turn on a wide field and keeps a small field whole', () => {
+    const board = new Board(sizedCanvas(390, 600));
+    board.setField(hall({ wilderness: true, width: 37, height: 25 }));
+    board.setTokens([token('Wren', [5, 12])]);
+    board.setFollow(true);
+    board.startTurn('Wren', 0, false);
+    expect(board.whole).toBe(false);
+    expect(board.pointOf([5, 12])?.[0]).toBeCloseTo(195);
+    board.frameOn(
+      [
+        [5, 12],
+        [0, 12],
+      ],
+      board.camera.scale,
+    );
+    expect(board.pointOf([0, 12])?.[0]).toBeGreaterThan(0);
+    expect(board.pointOf([5, 12])?.[0]).toBeLessThan(390);
+    board.setField(hall({ wilderness: true, width: 10, height: 14 }));
+    board.startTurn('Wren', 0, false);
+    expect(board.whole).toBe(true);
+    board.destroy();
+  });
+});

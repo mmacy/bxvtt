@@ -167,6 +167,30 @@ describe('leftBehind', () => {
 });
 
 describe('doorways', () => {
+  it('names one way out per side even when the preview reaches only the west edge', () => {
+    const view = {
+      origin: [3, 7] as [number, number],
+      width: 2,
+      height: 2,
+      seen: null,
+      blocked: [],
+      combatants: [],
+      exits: [
+        '3,7:west',
+        '3,8:west',
+        '5,7:west',
+        '5,8:west',
+        '3,7:north',
+        '4,7:north',
+        '3,9:north',
+        '4,9:north',
+      ],
+    };
+    const reachable: TacticalExitOption[] = [{ exit: '3,8:west', square: [3, 8], cost: 1, movement_left: 0 }];
+    const ends = exitEnds(view, { exits: reachable });
+    expect([...ends.values()]).toEqual(Array(8).fill(null));
+    expect(doorways(reachable, ends)).toMatchObject([{ side: 'west', end: null }]);
+  });
   const exits: TacticalExitOption[] = [
     { exit: '0,3:west', square: [0, 3], cost: 7, movement_left: 1 },
     { exit: '0,4:west', square: [0, 4], cost: 6, movement_left: 2 },

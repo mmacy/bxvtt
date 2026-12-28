@@ -352,6 +352,28 @@ describe('shoot, throw, or attack', () => {
 });
 
 describe('the sentences that say what Enter does', () => {
+  it('walks on a click and lists both exits at a corner', () => {
+    const turn = preview({
+      moves: [
+        {
+          square: [0, 0],
+          path: [
+            [1, 0],
+            [0, 0],
+          ],
+        },
+      ],
+      exits: ['0,0:west', '0,0:north'].map((exit) => ({ exit, square: [0, 0], cost: 2, movement_left: 4 })),
+    });
+    const options = choicesAt(turn, at({ square: [0, 0] }), [], party);
+    expect(clickChoice(options)?.kind).toBe('move');
+    expect(menuChoices(options, ctx).map((row) => row.label)).toEqual([
+      'Move here',
+      'Leave by the west exit',
+      'Leave by the north exit',
+    ]);
+  });
+
   it('takes an exit, and strikes a body', () => {
     const turn = preview({
       exits: [{ exit: '0,3:west', square: [0, 3], cost: 2, movement_left: 4 }],

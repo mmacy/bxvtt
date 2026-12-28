@@ -67,7 +67,7 @@ export function exitAtPlace(preview: TacticalTurnPreview, place: Place): Tactica
 /**
  * Every choice at a place, in the order a click takes the first. A figure of the party takes a gift or a wake, a monster
  * takes an attack, and the menu of either adds a blow at each body under it. A square takes a move, then a blow at each
- * body on it, or an exit when no move ends there. The move comes before the blow, because a person who points at a
+ * body on it, then each exit on that square. The move comes before the blow, because a person who points at a
  * highlighted square wants to walk there.
  */
 export function choicesAt(
@@ -93,13 +93,18 @@ export function choicesAt(
         else if (option.action === 'wake') choices.push({ kind: 'wake', option, target: token });
       }
     }
-    return [...choices, ...blows.map((option): Choice => ({ kind: 'body', option, under: true }))];
+    for (const option of blows) choices.push({ kind: 'body', option, under: true });
+  } else {
+    const move = preview.moves.find((entry) => same(entry.square, place.square));
+    if (move) choices.push({ kind: 'move', option: move });
+    for (const option of blows) choices.push({ kind: 'body', option });
   }
-  const move = place.square ? preview.moves.find((entry) => same(entry.square, place.square)) : undefined;
-  if (move) choices.push({ kind: 'move', option: move });
-  if (fallen.length > 0) return [...choices, ...blows.map((option): Choice => ({ kind: 'body', option }))];
-  const exit = move ? undefined : exitAtPlace(preview, place);
-  if (exit) choices.push({ kind: 'exit', option: exit, end: ends?.get(exit.exit) ?? null });
+  const exits = preview.exits.filter((option) => same(option.square, place.square));
+  if (!exits.length && !choices.length) {
+    const beyond = exitAtPlace(preview, place);
+    if (beyond) exits.push(beyond);
+  }
+  for (const option of exits) choices.push({ kind: 'exit', option, end: ends?.get(option.exit) ?? null });
   return choices;
 }
 

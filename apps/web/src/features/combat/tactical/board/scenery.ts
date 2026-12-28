@@ -676,6 +676,12 @@ export function buildScenery(plan: ScenePlan): Scenery {
         continue;
       }
       if (!seen(lx, ly)) continue;
+      if (field.wilderness) {
+        floor.rect(x0, y0, TILE_W, TILE_H, at(STONE.bricks, 1).base);
+        floor.rect(x0, y0, TILE_W, 1, shade(ly % 5 === 0 ? 0.46 : 0.22));
+        floor.rect(x0, y0, 1, TILE_H, shade(lx % 5 === 0 ? 0.46 : 0.22));
+        continue;
+      }
       paintFloorTile(floor, lx, ly);
       if (blocked(lx, ly)) continue;
       // Rock stands against a side of the floor, or a hall's blocked square does.
@@ -723,6 +729,16 @@ export function buildScenery(plan: ScenePlan): Scenery {
       paintTopDoor(floor, far ? lx * TILE_W : lx * TILE_W - WALL_TOP, cy - 10, WALL_TOP, 20, stands);
     }
   }
+  if (plan.openBoundary) {
+    for (let x = 0; x < east; x += 12) {
+      floor.rect(x, 0, 8, 2, STONE.exit);
+      floor.rect(x, south - 2, 8, 2, STONE.exit);
+    }
+    for (let y = 0; y < south; y += 12) {
+      floor.rect(0, y, 2, 8, STONE.exit);
+      floor.rect(east - 2, y, 2, 8, STONE.exit);
+    }
+  }
   for (const { lx, ly, dx, dy } of exitMarks) {
     paintExitMark(floor, lx, ly, dx, dy);
     lights.push({
@@ -735,7 +751,7 @@ export function buildScenery(plan: ScenePlan): Scenery {
   }
 
   // Around a hall: the tall wall behind it, the low walls at its sides, and the low wall in front of it.
-  for (let lx = 0; lx < width && !derived; lx++) {
+  for (let lx = 0; lx < width && !derived && !field.wilderness; lx++) {
     const x0 = lx * TILE_W;
     if (seen(lx, 0)) {
       const left = lx === 0 ? x0 - RIM : x0;
@@ -770,7 +786,7 @@ export function buildScenery(plan: ScenePlan): Scenery {
     [0, -RIM, -RIM, -1, -1],
     [width - 1, east, east + RIM - 1, east, 1],
   ];
-  for (let ly = 0; ly < height && !derived; ly++) {
+  for (let ly = 0; ly < height && !derived && !field.wilderness; ly++) {
     const y0 = ly * TILE_H;
     for (const [lx, x, outer, inner, dx] of sideWalls) {
       if (!seen(lx, ly)) continue;

@@ -2,7 +2,7 @@
  * Plays each new game entry's events on the board, in order, for every client: its own commands and everyone
  * else's. The board holds the figures from before the entry until the playback has finished, then takes the settled
  * ones. A reload or a late join draws the board from the view and replays nothing, because only entries that arrive
- * after the screen mounts play. The one exception is the entry that opened the battle with the monsters' turns
+ * after the screen mounts play. The exception is an entry that opened the grid with the monsters' turns
  * already played, as when the monsters surprise the party: it arrives before the screen mounts, and the screen
  * plays it once, from the scene that `playbackOpening` rebuilds.
  *
@@ -42,6 +42,7 @@ import {
   usePreferences,
   useReduceMotion,
   useRefereeLens,
+  useTableStore,
   useTableStoreApi,
   useTextContext,
   type PlaybackSpeed,
@@ -60,6 +61,8 @@ import { monsterBadges, monsterLook, type TokenInput } from './tokens';
 import { gameSoFar } from './order';
 import { actingAfter, eventsPassTurn, turnPasses } from './turnHold';
 import {
+  gridOpening,
+  playedOpening,
   markOpeningPlayed,
   opensWithMonstersActing,
   openingToPlay,
@@ -186,11 +189,31 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
   const setUiPlayback = useCombatUi((s) => s.setPlayback);
 
   const partyIds = partyIdsOf(game?.view);
+  const left = useTableStore((s) => s.modeLeft);
   // The entry that opened this battle with the monsters' turns already played, which plays from the scene before it.
   const [opening] = useState(() => {
-    const entry = openingToPlay(feed, sessionId, revision, (candidate) =>
-      viewerEvents(candidate, lens, partyIds.all, partyIds.hidden),
-    );
+    const see = (entry: GameEntry) => viewerEvents(entry, lens, partyIds.all, partyIds.hidden);
+    // A live switch has a scene by range immediately before it. A snapshot on reload has none.
+    if (
+      !reduce &&
+      left?.mode === 'battle' &&
+      left.session_id === sessionId &&
+      left.revision + 1 === revision
+    ) {
+      const move = feed.findLast(
+        (item): item is GameEntry =>
+          item.kind === 'game' && item.session_id === sessionId && item.revision === revision,
+      );
+      if (move && !playedOpening(move)) {
+        const grid = gridOpening(move);
+        if (grid) {
+          const events = see(grid);
+          const placed = events.findIndex((event) => event.event_type === 'combatant_placed');
+          return placed >= 0 && events.slice(placed + 1).some(monsterActed) ? { entry: grid, events } : null;
+        }
+      }
+    }
+    const entry = openingToPlay(feed, sessionId, revision, see);
     return entry === null
       ? null
       : { entry, events: viewerEvents(entry, lens, partyIds.all, partyIds.hidden) };

@@ -1,0 +1,346 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { AdventureDocument } from '@bxvtt/shared/protocol';
+import { battleBoard, boardOf, declarationRow } from './support/combat';
+import { REPO_ROOT } from './support/env';
+import { expect, readFeedLines, test, type Crew } from './support/fixtures';
+import { openTable, send, setupTable } from './support/table';
+
+const marsh = JSON.parse(
+  readFileSync(resolve(REPO_ROOT, 'apps/server/test/fixtures/marsh.adventure.json'), 'utf8'),
+) as AdventureDocument;
+const openGround = 'The fight continues on open ground.';
+const phone = { width: 390, height: 844 };
+const grid = { combat_mode: 'tactical', individual_initiative: true } as const;
+
+for (const seed of [5, 6]) {
+  test(`the march opens a fight without a referee, seed ${seed}`, async ({ crew }, info) => {
+    const { client, page } = await crew.person('Wren', {
+      suggestActions: false,
+      playbackSpeed: 'fastest',
+      viewport: seed === 6 ? phone : undefined,
+    });
+    const { adventure } = await client.addPlayableAdventure(marsh);
+    const { id } = await client.createTable({ kind: 'no_referee', adventure_id: adventure.id });
+    await client.rollParty(id, { size: 1, seed: 7 });
+    await client.startGame(id, { adventure_id: adventure.id, seed });
+    await send(client, id, { command_type: 'set_out' });
+    let game = await send(client, id, { command_type: 'travel', direction: 'south' });
+    expect(game.mode).toBe('battle');
+    expect(game.view.encounter?.battle_round).toBe(seed === 5 ? 0 : 1);
+    await openTable(page, `/tables/${id}`);
+    await expect(battleBoard(page)).toBeVisible();
+    await expect(page.getByRole('figure', { name: 'Range track, 0 to 520 feet' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Declare all/ })).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('range.png') });
+    await battleBoard(page)
+      .getByRole('button', { name: /^Actions for / })
+      .first()
+      .press('Enter');
+    await expect(page.getByRole('region', { name: /^Declare for / })).toBeVisible();
+    await page.keyboard.press('Escape');
+    const hold = async () => {
+      for (const member of game.view.encounter?.declarers ?? [])
+        await client.declare(id, member, { action: 'hold' });
+      game = await client.getGame(id);
+    };
+    if (seed === 5) {
+      expect(game.view.encounter?.groups.map((g) => g.distance_feet)).toEqual([300, 520]);
+      await hold();
+      expect(game.view.encounter?.groups.map((g) => g.distance_feet)).toEqual([180, 340]);
+    }
+    // Keep the first grid scene in view even if this party has nothing to declare.
+    let resume!: () => void;
+    const nextRound = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    await page.route('**/game/tactical/round', async (route) => {
+      await nextRound;
+      await route.continue();
+    });
+    await hold();
+    expect(game.mode).toBe('tactical');
+    const feet = seed === 5 ? 160 : 340;
+    expect(game.view.encounter?.battle_round).toBe(2);
+    expect(game.view.encounter?.groups.find((g) => g.approaching)).toMatchObject({
+      count: 2,
+      distance_feet: feet,
+    });
+    await expect(boardOf(page)).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Other foes' })).toContainText(`Wolves ×2 · ${feet} feet`);
+    resume();
+  });
+}
+
+async function refereeGame(crew: Crew, narrow = false) {
+  const ref = await crew.person('Ruth');
+  const sam = await crew.person('Sam', {
+    viewport: narrow ? phone : undefined,
+    playbackSpeed: 'fastest',
+    suggestActions: false,
+  });
+  const { path, table } = await setupTable({
+    name: 'Across the marsh',
+    referee: ref,
+    players: [sam],
+    party: [
+      { owner: sam, name: 'Wren', classId: 'fighter' },
+      { owner: sam, name: 'Maud', classId: 'magic_user' },
+      { owner: sam, name: 'Osk', classId: 'fighter' },
+      { owner: sam, name: 'Corin', classId: 'cleric' },
+    ],
+    settings: { ruleset: grid, auto_resolve: false },
+    start: false,
+  });
+  const { id } = table;
+  const uploaded = await ref.client.uploadAdventure(id, marsh);
+  await ref.client.startGame(id, { adventure_id: uploaded.id, seed: 5 });
+  await send(sam.client, id, { command_type: 'set_out' });
+  const spawn = (template_id: string, count_fixed: number, distance_feet: number) =>
+    send(ref.client, id, {
+      command_type: 'spawn_monsters',
+      template_id,
+      count_fixed,
+      distance_feet,
+      stance: 'attacks',
+    });
+  const round = async () => (await ref.client.resolveRound(id, true)).game;
+  return { id, path, ref: ref.client, sam, page: sam.page, spawn, round };
+}
+
+for (const narrow of [false, true]) {
+  test(`the last range round and the approaching zombies at ${narrow ? 390 : 1440}`, async ({
+    crew,
+  }, info) => {
+    const { id, path, page, ref, spawn, round, sam } = await refereeGame(crew, narrow);
+    await spawn('skeleton', 4, 300);
+    await spawn('zombie', 2, 520);
+    await openTable(page, path);
+    await expect(page.getByRole('figure', { name: 'Range track, 0 to 520 feet' })).toBeVisible();
+    await expect(page.getByRole('img', { name: /4 skeletons, 300 feet/i })).toBeVisible();
+    await page.screenshot({ path: info.outputPath('groups.png') });
+    await round();
+    const before = await round();
+    expect(before.mode).toBe('battle');
+    const range = await ref.createSave(id);
+    await expect(page.getByRole('figure', { name: 'Range track, 0 to 400 feet' })).toBeVisible();
+    const placed = await round();
+    expect(placed.mode).toBe('tactical');
+    const closed = await ref.createSave(id);
+    await expect(boardOf(page)).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole('region', { name: 'Battlefield, open ground' })).toBeVisible();
+    const chip = page.getByRole('listitem', { name: /2 zombies, approaching/i });
+    await expect(chip).toContainText('340 feet');
+    await page.screenshot({ path: info.outputPath('approach.png') });
+    if (!narrow) {
+      const story = await page.getByRole('region', { name: 'Story' }).innerText();
+      expect(story).toContain(openGround);
+      expect(story.match(/340 feet/g)).toHaveLength(1);
+      expect(story.indexOf('340 feet')).toBeGreaterThan(story.indexOf(openGround));
+    } else {
+      const show = page.getByRole('button', { name: /Show .*skeletons.*of the view/i });
+      await expect(show).toBeVisible();
+      await show.press('Enter');
+      await expect(show).toHaveCount(0);
+      await page.keyboard.press('c');
+      await expect(show).toBeVisible();
+    }
+    for (const feet of [280, 220, 160, 120, null]) {
+      expect((await sam.client.openTacticalRound(id)).accepted).toBe(true);
+      let game = await sam.client.getGame(id);
+      if (feet !== null) await expect(chip).toContainText(`${feet} feet`, { timeout: 30000 });
+      else {
+        await expect(chip).toHaveCount(0, { timeout: 30000 });
+        const group = game.view.encounter?.groups.find((g) => g.label === 'zombie');
+        expect(group?.approaching).toBe(false);
+        expect(
+          game.view.encounter?.tactical?.combatants.filter((c) => c.group_id === group?.id),
+        ).toHaveLength(2);
+        break;
+      }
+      if (!narrow && feet === 280) {
+        const opened = await ref.createSave(id);
+        for (const save of [range, closed, opened]) {
+          const restored = await ref.restoreSave(id, save.id);
+          await sam.client.getGame(id);
+          if (save === range) await expect(battleBoard(page)).toBeVisible();
+          else {
+            await expect(chip).toContainText(save === closed ? '340 feet' : '280 feet');
+            expect(restored.view.encounter?.tactical?.round_open).toBe(save === opened);
+            if (save === closed)
+              await expect(page.getByRole('button', { name: 'Start round 4' })).toBeVisible();
+            else await expect(page.getByRole('button', { name: /^End .+'s turn$/ })).toBeVisible();
+          }
+        }
+        game = await sam.client.getGame(id);
+      }
+      for (let i = 0; i < 4 && game.view.encounter?.tactical?.round_open; i++) {
+        const [character_id] = game.view.encounter.tactical.acting;
+        game = await send(sam.client, id, { command_type: 'end_tactical_turn', character_id });
+      }
+    }
+  });
+}
+
+test('a join opens a stored field without a round and the referee replaces it', async ({ crew }) => {
+  const { id, page, path, ref, spawn } = await refereeGame(crew);
+  await spawn('orc', 3, 400);
+  await openTable(page, path);
+  await expect(page.getByRole('figure', { name: 'Range track, 0 to 400 feet' })).toBeVisible();
+  const field = (width: number) =>
+    send(ref, id, {
+      command_type: 'set_battlefield',
+      battlefield: {
+        width,
+        height: 12,
+        blocked: [
+          [9, 5],
+          [9, 6],
+        ],
+        exits: ['0,5:west', '0,6:west'],
+      },
+      party_anchor: [3, 6],
+      monster_anchor: [16, 6],
+    });
+  await field(20);
+  expect((await readFeedLines(page)).join('\n')).not.toContain('field');
+  await battleBoard(page).getByRole('button', { name: 'Actions for Wren' }).press('Enter');
+  const placed = await spawn('zombie', 2, 60);
+  expect(placed.view.encounter?.tactical).toMatchObject({ round: 0, width: 20 });
+  await expect(boardOf(page)).toBeVisible();
+  await expect(battleBoard(page)).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Battlefield', exact: true })).toBeVisible();
+  const story = (await readFeedLines(page)).join('\n');
+  expect(story).toMatch(
+    /zombies join the encounter.*60 feet[\s\S]*The fight continues on the referee's field\./i,
+  );
+  expect((await field(21)).view.encounter?.tactical?.width).toBe(21);
+  await expect(
+    page.getByRole('region', { name: 'Story' }).getByText('The referee lays out the battlefield again.'),
+  ).toBeVisible();
+  await spawn('orc', 2, 90);
+  const neutral = page.getByRole('listitem', { name: '2 orcs', exact: true });
+  await expect(neutral).toHaveText('Orcs ×2');
+});
+
+test('fight at 30 feet and leave through the west edge with the keyboard', async ({ crew }) => {
+  const referee = await crew.person('Ruth');
+  const sam = await crew.person('Sam', { playbackSpeed: 'fastest', suggestActions: false });
+  const { page } = sam;
+  const {
+    path,
+    table: { id },
+  } = await setupTable({
+    referee,
+    players: [sam],
+    party: [{ owner: sam, name: 'Wren', classId: 'fighter' }],
+    settings: { ruleset: grid, auto_resolve: false },
+    start: false,
+  });
+  const uploaded = await referee.client.uploadAdventure(id, marsh);
+  await referee.client.startGame(id, { adventure_id: uploaded.id, seed: 5 });
+  await send(sam.client, id, { command_type: 'set_out' });
+  await send(referee.client, id, {
+    command_type: 'spawn_monsters',
+    template_id: 'goblin',
+    count_fixed: 1,
+    distance_feet: 30,
+  });
+  await openTable(page, path);
+  const entered = await send(sam.client, id, { command_type: 'engage_battle' });
+  expect(entered.mode).toBe('tactical');
+  await expect(boardOf(page)).toBeVisible();
+  expect(await readFeedLines(page)).not.toContain(openGround);
+  if (!entered.view.encounter?.tactical?.round_open) {
+    expect((await sam.client.openTacticalRound(id)).accepted).toBe(true);
+  }
+  const game = await sam.client.getGame(id);
+  const wren = game.view.encounter?.tactical?.combatants.find((c) => c.side === 'party');
+  if (!wren) throw new Error('Wren is missing from the field');
+  let column = wren.square[0];
+  const row = wren.square[1];
+  for (let round = 0; round < 3; round++) {
+    const turn = (await sam.client.getTactical(id))?.turns[wren.id];
+    if (!turn) throw new Error('Wren has no turn');
+    if (turn.exits.some((e) => e.square[0] === 0 && e.square[1] === row)) break;
+    const west = turn.moves
+      .filter((m) => m.square[1] === row && m.square[0] < column)
+      .sort((a, b) => a.square[0] - b.square[0])[0];
+    if (!west) throw new Error('No move towards the edge from ' + column);
+    const path = [west.square];
+    let previous = west.via;
+    while (previous[0] !== column) {
+      path.unshift(previous);
+      const step = turn.moves.find((m) => m.square[0] === previous[0] && m.square[1] === previous[1]);
+      if (!step) throw new Error('Missing step');
+      previous = step.via;
+    }
+    path.unshift(previous);
+    column = west.square[0];
+    const moved = await send(sam.client, id, { command_type: 'move_combatant', character_id: wren.id, path });
+    if (moved.view.encounter?.tactical?.round_open)
+      await send(sam.client, id, { command_type: 'end_tactical_turn', character_id: wren.id });
+    expect((await sam.client.openTacticalRound(id)).accepted).toBe(true);
+  }
+  const name = 'Leave by the west exit';
+  const exit = page.getByRole('button', { name, exact: true });
+  await expect(exit).toBeVisible();
+  await exit.focus();
+  await exit.press('Enter');
+  await expect(page.getByText(/A failed attempt to escape can cost the party a day/)).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+  await boardOf(page).focus();
+  for (let i = 0; i < column; i++) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Shift+F10');
+  const menu = page.getByRole('menu', { name: 'This square' });
+  await expect(menu.getByRole('menuitem').first()).toHaveText(/Move here/);
+  await menu.getByRole('menuitem', { name }).press('Enter');
+  await page.getByRole('button', { name: 'Leave battle', exact: true }).press('Enter');
+  // The goblin pursues the party in this game. The summary waits for the encounter to end.
+  await expect(page.getByRole('region', { name: 'Encounter', exact: true })).toBeVisible();
+  expect((await sam.client.getGame(id)).mode).toBe('encounter');
+  const summary = page
+    .getByRole('region')
+    .filter({ has: page.getByRole('button', { name: 'Close', exact: true }) });
+  await expect(summary).toHaveCount(0);
+  const ended = await send(referee.client, id, { command_type: 'end_encounter', outcome: 'departed' });
+  expect(ended.mode).toBe('traveling');
+  await expect(summary).toHaveCount(1);
+  await expect(boardOf(page)).toHaveCount(0);
+});
+
+test('the range rows keep two refused attacks and a retreat goes behind the line', async ({ crew }) => {
+  const { id, path, sam, page, spawn } = await refereeGame(crew);
+  await spawn('skeleton', 4, 300);
+  await spawn('zombie', 2, 520);
+  const game = await sam.client.getGame(id);
+  const member = (name: string) => game.seats.find((s) => s.name === name)?.member_id ?? '';
+  const target_group_id = game.view.encounter?.groups[0]?.id ?? '';
+  // The composer disables a choice the preview already refuses. Store the whole plan first.
+  await sam.client.declare(id, member('Osk'), {
+    action: 'attack',
+    move: 'close',
+    weapon_id: 'sword',
+    target_group_id,
+  });
+  await sam.client.declare(id, member('Maud'), { action: 'attack', weapon_id: 'dagger', target_group_id });
+  await sam.client.declare(id, member('Corin'), { action: 'hold' });
+  await sam.client.declare(id, member('Wren'), { action: 'move', move: 'close', target_group_id });
+  await openTable(page, path);
+  for (const name of ['Osk', 'Maud']) {
+    const row = declarationRow(page, name);
+    await expect(row.getByText('Too far', { exact: true })).toBeVisible();
+    await expect(row.getByText('Distance 300 feet')).toBeVisible();
+    await expect(row.getByText(/would be/)).toHaveClass(/visually-hidden/);
+  }
+  await expect(
+    battleBoard(page).getByText(/(Osk and Maud|Maud and Osk) need different actions/),
+  ).toBeVisible();
+  await expect(declarationRow(page, 'Osk').getByText(/^Advance to /)).toBeVisible();
+  await declarationRow(page, 'Osk').getByRole('button', { name: "Change Osk's action" }).press('Enter');
+  const composer = page.getByRole('region', { name: 'Declare for Osk' });
+  await expect(composer.getByText('Distance 300 feet')).toBeVisible();
+  await composer.getByRole('radio', { name: 'Move' }).press('Space');
+  await composer.getByRole('button', { name: 'Retreat', exact: true }).press('Enter');
+  await expect(page.getByRole('figure', { name: /^Range track, -\d+ to 520 feet$/ })).toBeVisible();
+});
