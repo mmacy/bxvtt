@@ -498,7 +498,7 @@ CREATE TABLE campaigns (
 );
 CREATE TABLE campaign_visits (
  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
- run INTEGER NOT NULL, key TEXT NOT NULL, session_id TEXT NOT NULL, entry_json TEXT NOT NULL,
+ run INTEGER NOT NULL, key TEXT NOT NULL, session_id TEXT NOT NULL, entry_json TEXT,
  outcome TEXT, closing_session TEXT, PRIMARY KEY(campaign_id,run)
 );
 CREATE TABLE campaign_adventures (

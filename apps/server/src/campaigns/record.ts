@@ -107,6 +107,7 @@ export async function perform<T>(ctx: Context, id: string, calls: Call[], c: Cal
   c.result = 'sent';
   c.firstSend = ctx.config.clock.now();
   save();
+  let inProgress = false;
   for (let n = 0; ; n++) {
     try {
       return await send<T>(ctx, c);
@@ -114,6 +115,7 @@ export async function perform<T>(ctx: Context, id: string, calls: Call[], c: Cal
       const result = classify(error);
       if (result === 'unknown')
         throw error instanceof BxapiUnreachable ? error : new BxapiUnreachable('unknown', true);
+      if (error instanceof BxapiProblem && error.code === 'idempotency_key_in_progress') inProgress = true;
       if (result === 'busy' && error instanceof BxapiProblem && n < 3) {
         const delay = (error.retryAfter ?? 1) * 1000;
         if (ctx.config.clock.now() + delay < c.firstSend + KEY_LIFETIME) {
@@ -121,7 +123,7 @@ export async function perform<T>(ctx: Context, id: string, calls: Call[], c: Cal
           if (ctx.config.clock.now() < c.firstSend + KEY_LIFETIME) continue;
         }
       }
-      c.result = 'refused';
+      if (result !== 'busy' || !inProgress) c.result = 'refused';
       c.code = error instanceof BxapiProblem ? error.code : 'unknown';
       save();
       if (result === 'busy') throw new ApiError('campaign_busy', BUSY.campaign);

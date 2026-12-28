@@ -22,6 +22,7 @@ import { CampaignCleanup } from './cleanup';
 import { AdventureMaps } from './maps';
 import { Offers, mayAsk, type FileChoice } from './offers';
 import { changed, membership, requireIdle, unresolved } from './record';
+import { ORDER } from '../protocol-version';
 import { goOn } from './go-on';
 
 interface Open {
@@ -275,8 +276,13 @@ export class TableQuestions {
     const choice = state.adventures.find((a) => a.listing.id === id && !a.current);
     const source = offers.origin(),
       destination = offers.file(id);
-    if (!source || !destination || !choice || state.lasting || !state.going_on?.can) return null;
-    return { choice, source, destination, leave: state.going_on.leave };
+    if (!source || !destination || !choice || state.lasting || !state.going_on) return null;
+    return {
+      choice,
+      source,
+      destination,
+      leave: [...new Set([...state.going_on.leave, ...(choice.leave ?? [])])],
+    };
   }
   async ask(table: string, user: string, body: GoOnRequest) {
     const { ctx } = this;
@@ -335,7 +341,8 @@ export class TableQuestions {
       await this.end(table, q, 'withdrawn');
       return;
     }
-    if (!q.confirmed || user === q.user) throw forbidden();
+    if (!q.confirmed) throw changed();
+    if (user === q.user) throw forbidden();
     if (body.answer === 'refuse') {
       await this.end(table, q, 'refused');
       return;
@@ -464,19 +471,19 @@ export function registerCampaignRoutes(app: FastifyInstance, ctx: Context, quest
       await work();
       return ctx.tables.detailFor(table, user.id);
     });
-  app.post(base + '/campaign/go-on', async (request) => {
+  app.post(base + '/campaign/go-on', ORDER, async (request) => {
     const { tableId } = request.params as { tableId: string };
     const user = ctx.auth.user(request);
     return locked(tableId, user, () => questions.ask(tableId, user.id, parseBody(GoOnRequest, request)));
   });
-  app.post(base + '/questions/:questionId/answers', async (request) => {
+  app.post(base + '/questions/:questionId/answers', ORDER, async (request) => {
     const { tableId, questionId } = request.params as { tableId: string; questionId: string };
     const user = ctx.auth.user(request);
     return locked(tableId, user, () =>
       questions.answer(tableId, user.id, questionId, parseBody(QuestionAnswer, request)),
     );
   });
-  app.post(base + '/acts/:actId/retry', async (request) => {
+  app.post(base + '/acts/:actId/retry', ORDER, async (request) => {
     const { tableId, actId } = request.params as { tableId: string; actId: string };
     const user = ctx.auth.user(request);
     return locked(tableId, user, async () => {

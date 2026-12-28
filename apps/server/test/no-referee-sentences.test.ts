@@ -752,7 +752,7 @@ it('24. a stale campaign request has the game’s refusal and no private detail'
       const response = await enabled.server.app.inject({
         method: 'POST',
         url: '/api/tables/' + id + '/' + path,
-        headers: { authorization: 'Bearer ' + player.token },
+        headers: { ...ORDER_HEADERS, authorization: 'Bearer ' + player.token },
         payload,
       });
       expect(response.json()).toMatchObject({

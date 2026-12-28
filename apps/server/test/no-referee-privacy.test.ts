@@ -1053,6 +1053,20 @@ it('24. exposes the three campaign routes only with the switch on', async () => 
   const enabled = await startServer();
   try {
     const extra = enabled.server.routes.filter((r) => !(r in ROUTES) && !(r in OTHER_ROUTES));
+    const member = await createUser(enabled, 'Cy');
+    const table = await member.client.createTable({ kind: 'no_referee', adventure_id: 'builtin-barrow' });
+    for (const path of ['campaign/go-on', 'questions/q/answers', 'acts/a/retry']) {
+      const response = await enabled.server.app.inject({
+        method: 'POST',
+        url: '/api/tables/' + table.id + '/' + path,
+        headers: { authorization: 'Bearer ' + member.token },
+        payload: {},
+      });
+      expect(response.json()).toMatchObject({
+        code: 'bad_request',
+        detail: expect.stringContaining('protocol version'),
+      });
+    }
     expect(extra.sort()).toEqual([
       'POST /api/tables/:tableId/acts/:actId/retry',
       'POST /api/tables/:tableId/campaign/go-on',

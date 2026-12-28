@@ -365,6 +365,12 @@ function textForReason(problem: Problem): ProblemText | null {
   const refused = (cause: string): ProblemText => ({ title: "This adventure can't be added", detail: cause });
   if (problem.code === 'name_required' && problem.act === 'create_table')
     return { title: 'Choose your name first', detail: 'Your players see this name.' };
+  if (
+    problem.act === 'go_on' &&
+    problem.code === 'bxapi_unavailable' &&
+    problem.detail === 'The result is unknown.'
+  )
+    return { title: problem.detail, detail: '' };
   if (problem.act === 'go_on' && problem.code === 'bxapi_unavailable')
     return {
       title: "The server can't reach the game service.",
@@ -379,6 +385,10 @@ function textForReason(problem: Problem): ProblemText | null {
     switch (problem.reason) {
       case 'state_invalid':
         return { title: "The game can't record this visit.", detail: '' };
+      case 'other_map':
+        return { title: 'This adventure is on another map.', detail: '' };
+      case 'no_map':
+        return { title: 'This party has no map.', detail: '' };
       case 'adventures_full':
         return { title: "The party's adventure list is full.", detail: '' };
       case 'document_full':

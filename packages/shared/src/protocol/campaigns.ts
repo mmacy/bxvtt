@@ -33,6 +33,7 @@ const Adventure = z.object({
   private: z.boolean(),
   journal: z.boolean(),
   fits: z.literal(false).optional(),
+  leave: z.array(z.string()).optional(),
   cause: z.enum(['no_map', 'other_map', 'unplaced']).optional(),
   ...facts,
 });

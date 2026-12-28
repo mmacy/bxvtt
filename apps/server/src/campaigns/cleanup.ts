@@ -1,4 +1,4 @@
-import type { CampaignInfo, PageSessionInfo } from '@bxvtt/shared/bxapi';
+import type { CampaignInfo, PageSessionInfo, SessionInfo } from '@bxvtt/shared/bxapi';
 import { BxapiProblem } from '../bxapi';
 import type { Context } from '../context';
 import { json, str } from '../db';
@@ -57,27 +57,40 @@ async function deleteCampaign(ctx: Context, table: string, id: string) {
   return sessions();
 }
 
-async function learnCampaign(ctx: Context, id: string, c: Call): Promise<string | undefined> {
+async function learnCampaign(ctx: Context, id: string, copy: string, c: Call): Promise<string | undefined> {
+  try {
+    const info = await ctx.bxapi.get<SessionInfo>('/v1/sessions/' + copy);
+    if (info.promoted_to !== null) return info.promoted_to;
+  } catch (error) {
+    if (missing(error)) return;
+    throw error;
+  }
+  return repeatConversion(ctx, id, c);
+}
+
+async function repeatConversion(ctx: Context, id: string, c: Call): Promise<string | undefined> {
   try {
     return (await send<CampaignInfo>(ctx, c, false)).id;
-  } catch (e) {
-    if (e instanceof BxapiProblem && e.status === 404) {
-      if (e.body.resource === 'session') return;
-      if (e.body.resource === 'adventure' && c.body?.map_adventure_id)
-        return learnCampaign(ctx, id, { ...c, body: { name: c.body.name } });
+  } catch (error) {
+    if (!(error instanceof BxapiProblem)) throw error;
+    const { status, code, body } = error;
+    if (status === 404 && body.resource === 'session') return;
+    if (status === 404 && body.resource === 'adventure' && c.body?.map_adventure_id) {
+      const request = { ...c.body };
+      delete request.map_adventure_id;
+      return repeatConversion(ctx, id, { ...c, body: request });
     }
-    if (e instanceof BxapiProblem && e.code === 'hand_off_refused') return;
-    if (
-      !(e instanceof BxapiProblem) ||
-      e.code !== 'session_in_campaign' ||
-      typeof e.body.campaign_id !== 'string'
-    )
-      throw e;
-    const campaign = e.body.campaign_id;
-    const info = await ctx.bxapi.get<CampaignInfo>('/v1/campaigns/' + encodeURIComponent(campaign));
-    if (info.name.startsWith(id + ' ') && !ctx.db.get('SELECT 1 FROM campaigns WHERE id=?', campaign))
-      return campaign;
-    ctx.log.error({ act: id, campaign }, 'campaign belongs to another game');
+    if (status === 422 || code === 'version_unsupported') {
+      ctx.log.error({ act: id, code }, 'bxapi refused the conversion during cleanup');
+      return;
+    }
+    if (code === 'hand_off_refused') return;
+    if (code !== 'session_in_campaign' || typeof body.campaign_id !== 'string') throw error;
+    if (body.relation === 'promoted') return body.campaign_id;
+    ctx.log.error(
+      { act: id, campaign: body.campaign_id, relation: body.relation },
+      'campaign belongs to another game',
+    );
   }
 }
 
@@ -131,7 +144,8 @@ async function clean(ctx: Context, id: string) {
         }
       }
     } else if (c.kind === 'convert') {
-      const campaign = await learnCampaign(ctx, id, c);
+      if (!made.copy) throw Error('Missing copy for a pending conversion');
+      const campaign = await learnCampaign(ctx, id, made.copy, c);
       if (campaign) made.campaign = campaign;
       map = null;
     }

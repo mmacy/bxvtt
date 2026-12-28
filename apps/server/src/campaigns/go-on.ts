@@ -1,5 +1,12 @@
-import type { CampaignInfo, CommandOutcome, OpenedRun, SaveInfo, SessionInfo } from '@bxvtt/shared/bxapi';
-import { BxapiProblem, campaignReason, toApiError } from '../bxapi';
+import type {
+  Adventure,
+  CampaignInfo,
+  CommandOutcome,
+  OpenedRun,
+  SaveInfo,
+  SessionInfo,
+} from '@bxvtt/shared/bxapi';
+import { BxapiUnreachable, BxapiProblem, campaignReason, toApiError } from '../bxapi';
 import type { Context } from '../context';
 import { ApiError } from '../errors';
 import { BUSY, NOT_OFFERED } from '../game-words';
@@ -8,7 +15,10 @@ import { copySeats, snapshotSeats } from '../game/seats';
 import { partyTests, playerEvents, type LiveGame, type SessionParts } from '../game/service';
 import { newId, now } from '../ids';
 import type { GameRecord } from '../tables';
-import type { FileChoice } from './offers';
+import { departureReason, forgetPreview, type FileChoice } from './offers';
+import { conversionGame, conversionRequest } from './conversion';
+import { mapHash } from './maps';
+import { describeRejection } from '@bxvtt/shared/text';
 import { call, changed, finish, membership, perform, type Call, type Made } from './record';
 
 interface Approval {
@@ -20,18 +30,66 @@ interface Approval {
   version: string;
 }
 
-function refusal(error: unknown) {
+function handOffCodes(error: BxapiProblem): string[] {
+  const reasons = error.body.rejections;
+  if (error.code !== 'hand_off_refused' || !Array.isArray(reasons)) return [];
+  return reasons.flatMap((r: unknown) =>
+    r && typeof r === 'object' && 'code' in r && typeof r.code === 'string' ? [r.code] : [],
+  );
+}
+
+const conflictText = new Map([
+  ['state_invalid', "The game can't record this visit."],
+  ['adventures_full', "The party's adventure list is full."],
+  [
+    'document_full',
+    "The party's record is too large. Ask the server host to raise the game service's document size limit.",
+  ],
+  ['no_map', 'This party has no map.'],
+  ['other_map', 'This adventure is on another map.'],
+]);
+
+function refusal(error: unknown, adventure: string, reason?: string) {
+  if (error instanceof BxapiUnreachable && error.maybeApplied)
+    return new ApiError('bxapi_unavailable', 'The result is unknown.');
   if (error instanceof BxapiProblem) {
+    if (error.code === 'campaign_conflict') {
+      const reason = error.body.reason;
+      if (typeof reason === 'string') {
+        const text = conflictText.get(reason);
+        if (text) return new ApiError(error.code, text, { reason });
+      }
+    }
+    if (error.code === 'party_invalid') {
+      const reasons = error.body.rejections;
+      if (Array.isArray(reasons)) {
+        for (const rejection of reasons) {
+          const text = campaignReason([rejection]);
+          if (text && text !== NOT_OFFERED) return new ApiError('campaign_refused', text);
+        }
+      }
+      return new ApiError('campaign_refused', NOT_OFFERED);
+    }
+    if (error.code === 'hand_off_refused') {
+      if (reason) return new ApiError(error.code, describeRejection({ code: reason, params: { adventure } }));
+      if (
+        handOffCodes(error).some((code) =>
+          [
+            'session.hand_off.still_playing',
+            'session.start.party_fallen',
+            'campaign.party.can_carry_on',
+            'campaign.ruleset.field_fixed',
+          ].includes(code),
+        )
+      )
+        return new ApiError(error.code, NOT_OFFERED);
+    }
     if (error.code === 'content_invalid')
       return new ApiError(error.code, campaignReason([{ code: 'session.start.placement_invalid' }]));
     if (
-      [
-        'validation_error',
-        'party_invalid',
-        'version_unsupported',
-        'character_invalid',
-        'adventure_read_only',
-      ].includes(error.code)
+      ['validation_error', 'version_unsupported', 'character_invalid', 'adventure_read_only'].includes(
+        error.code,
+      )
     )
       return new ApiError('campaign_refused', NOT_OFFERED);
   }
@@ -83,22 +141,29 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
     start_hour: live.view.start_hour,
     seats: JSON.parse(snapshotSeats(db, table, sessionId)) as unknown,
   };
-  let map = destination.map
-    ? source.map === destination.map
-      ? (source.bxapiId ?? destination.bxapiId)
-      : destination.bxapiId
-    : null;
-  let keyNumber = 1;
-  const key = () => 'a' + keyNumber;
+  const game = conversionGame(ctx, live);
+  let firstNumber = 1;
+  const request = () => ({ name, ...conversionRequest(game, destination, firstNumber) });
+  const conversion = request();
+  const { keep, map_adventure_id: map = null } = conversion;
+  let nextNumber = keep === 'adventure' ? firstNumber + 1 : 1;
+  const key = () => 'a' + nextNumber;
   const save = call('save', '/v1/sessions/' + sessionId + '/saves', {});
   const restore = call('restore');
   const departure = call('leave', '', { command_type: 'leave_adventure' });
-  let convert = call('convert', '', { name, ...(map ? { map_adventure_id: map } : {}) });
+  let convert = call('convert', '', conversion);
   let add = call('add', '', { key: key(), adventure_id: destination.bxapiId, published: true });
   const open = call('open', '', { key: key() });
   const calls = [save, restore, ...(live.ended ? [] : [departure]), convert, add, open];
   const subject = () =>
-    JSON.stringify({ destination, key: key(), map_adventure_id: map, entry, version: approval.version });
+    JSON.stringify({
+      destination,
+      keep,
+      key: key(),
+      map_adventure_id: map,
+      entry,
+      version: approval.version,
+    });
   const made: Made = {};
   db.transaction(() => {
     if (
@@ -139,6 +204,22 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
       id,
     );
   }
+  function note(update: { map: string | null } | { refusal: string }) {
+    const previous = tables.game(table)?.record.conversion;
+    const facts = {
+      session: sessionId,
+      ...(previous?.session === sessionId ? previous : {}),
+      ...update,
+    };
+    db.run(
+      "UPDATE tables SET game_json=json_set(game_json,'$.conversion',json(?)) WHERE id=? AND session_id=? AND game_number=?",
+      JSON.stringify(facts),
+      table,
+      sessionId,
+      number,
+    );
+    forgetPreview(live);
+  }
   const run = <T>(c: Call) => perform<T>(ctx, id, calls, c);
   const notices: Array<() => void> = [];
   let parts: SessionParts;
@@ -162,45 +243,60 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
         departure.result = 'refused';
         departure.code = left.rejections[0]?.code ?? 'campaign_refused';
         write(3);
-        throw new ApiError('campaign_refused', campaignReason(left.rejections));
+        throw new ApiError('campaign_refused', departureReason(left.rejections[0]?.code ?? '', live.mode));
       }
       write(4, departure, { events: left.events, messages: left.messages, revision: left.revision });
     }
     let campaign: CampaignInfo;
-    try {
-      campaign = await run<CampaignInfo>(convert);
-    } catch (e) {
-      if (!(
-        e instanceof BxapiProblem &&
-        e.status === 404 &&
-        e.body.resource === 'adventure' &&
-        map &&
-        map !== destination.bxapiId
-      ))
-        throw e;
-      map = destination.bxapiId;
-      convert = call('convert', convert.path, { name, map_adventure_id: map });
-      calls.splice(calls.indexOf(add), 0, convert);
-      write(4);
-      campaign = await run<CampaignInfo>(convert);
+    for (;;) {
+      try {
+        campaign = await run<CampaignInfo>(convert);
+        break;
+      } catch (error) {
+        if (!(error instanceof BxapiProblem)) throw error;
+        if (error.status === 404 && error.body.resource === 'adventure' && map) {
+          ctx.campaigns?.maps.forget(map);
+          throw changed();
+        }
+        const codes = handOffCodes(error);
+        if (
+          keep !== 'adventure' ||
+          !codes.includes('session.hand_off.key_in_use') ||
+          codes.includes('session.hand_off.reserved_id')
+        )
+          throw error;
+        firstNumber++;
+        nextNumber = firstNumber + 1;
+        convert = call('convert', convert.path, request());
+        calls.splice(calls.indexOf(add), 0, convert);
+        add.body = { ...add.body, key: key() };
+        open.body = { key: key() };
+        write(4);
+      }
     }
     made.campaign = campaign.id;
+    write(5, convert, campaign);
     const root = '/v1/campaigns/' + campaign.id;
     add.path = root + '/adventures';
     open.path = root + '/runs';
-    write(5, convert, campaign);
+    let campaignMap = destination.map;
+    if (keep === 'adventure') {
+      const doc = await ctx.bxapi.get<{ payload: Pick<Adventure, 'setting'> }>(root + '/document');
+      campaignMap = mapHash(doc.payload);
+      if (campaignMap !== game.map)
+        ctx.log.error({ table, act: id, campaign: campaign.id }, 'campaign map differs from the game');
+      note({ map: campaignMap });
+      await ctx.campaigns?.refresh(table, live, true);
+    }
     for (;;) {
       try {
         const added = await run(add);
         write(6, add, added);
         break;
       } catch (e) {
-        if (
-          !(e instanceof BxapiProblem && e.code === 'campaign_conflict' && e.body.reason === 'key_taken') ||
-          keyNumber >= 100
-        )
+        if (!(e instanceof BxapiProblem && e.code === 'campaign_conflict' && e.body.reason === 'key_taken'))
           throw e;
-        keyNumber++;
+        nextNumber++;
         add = call('add', add.path, { ...add.body, key: key() });
         calls.splice(calls.indexOf(open), 0, add);
         write(5);
@@ -246,11 +342,30 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
  VALUES (?,?,?,?,?,?,'live')`,
         campaign.id,
         table,
-        destination.map,
+        campaignMap,
         map,
         JSON.stringify(kept),
-        keyNumber + 1,
+        nextNumber + 1,
       );
+      const last = campaign.last_run;
+      if (keep === 'adventure') {
+        if (
+          !last ||
+          campaign.run_count !== 1 ||
+          last.key !== convert.body?.key ||
+          last.session_id !== copy.id
+        )
+          throw changed();
+        db.run(
+          'INSERT INTO campaign_visits(campaign_id,run,key,session_id,outcome,closing_session) VALUES (?,?,?,?,?,?)',
+          campaign.id,
+          last.number,
+          last.key,
+          last.session_id,
+          last.outcome,
+          last.session_id,
+        );
+      } else if (last || campaign.run_count !== 0) throw changed();
       db.run(
         'INSERT INTO campaign_visits(campaign_id,run,key,session_id,entry_json) VALUES (?,?,?,?,?)',
         campaign.id,
@@ -262,8 +377,8 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
       storeAdventure(
         ctx,
         campaign.id,
-        source,
-        campaign.run_count ? (campaign.last_run?.key ?? null) : null,
+        last ? { ...source, map: campaignMap } : source,
+        last?.key ?? null,
         live,
       );
       storeAdventure(ctx, campaign.id, destination, key());
@@ -339,11 +454,30 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
     });
     if (!committed) throw changed();
   } catch (error) {
-    const problem = refusal(error);
+    const codes = error instanceof BxapiProblem ? handOffCodes(error) : [];
+    const reserved = 'session.hand_off.reserved_id';
+    const reason = codes.includes(reserved)
+      ? reserved
+      : codes.find((code) =>
+          [
+            'campaign.game.inconsistent',
+            'campaign.game.in_campaign',
+            'campaign.game.earlier_runs',
+            'session.start.setting_invalid',
+          ].includes(code),
+        );
+    const problem = refusal(error, live.view.adventure_name, reason);
     const cause = error instanceof BxapiProblem ? error.code : problem.code;
     if (db.get("SELECT 1 FROM acts WHERE id=? AND status='pending'", id))
-      db.transaction(() => finish(ctx, id, 'refused', cause));
-    ctx.log.error({ table, act: id, campaign: made.campaign, cause }, 'party could not go on');
+      db.transaction(() => {
+        if (keep === 'adventure' && reason && reason !== reserved) note({ refusal: reason });
+        finish(ctx, id, 'refused', cause);
+      });
+    const link =
+      error instanceof BxapiProblem && error.code === 'session_in_campaign'
+        ? { relation: error.body.relation, campaign_id: error.body.campaign_id }
+        : {};
+    ctx.log.error({ table, act: id, campaign: made.campaign, cause, ...link }, 'party could not go on');
     throw problem;
   } finally {
     void ctx.campaigns?.cleanup

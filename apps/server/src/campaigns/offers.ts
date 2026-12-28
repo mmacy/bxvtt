@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { conversionGame, conversionRequest } from './conversion';
 import type { AdventureMaps } from './maps';
 import type { CampaignView, CommandPreview } from '@bxvtt/shared/bxapi';
 import {
@@ -16,7 +17,7 @@ import { json, str, strOrNull } from '../db';
 import { readSeats } from '../game/seats';
 import type { LiveGame } from '../game/service';
 import { ApiError } from '../errors';
-import { BUSY } from '../game-words';
+import { BUSY, NOT_OFFERED } from '../game-words';
 import { fromRow, listed, playable } from '../personal-adventures';
 import { personName } from '../game/authority';
 
@@ -57,8 +58,8 @@ export function mayAsk(ctx: Context, table: string, live: LiveGame | null) {
   return present.length ? present : here;
 }
 
-function conversionKeeps() {
-  return { party: true, adventure: false, map: false };
+function conversionKeeps(game: ReturnType<typeof conversionGame>, file?: FileChoice) {
+  return conversionRequest(game, file ?? { map: game.map, bxapiId: null }).keep === 'adventure';
 }
 async function waitingInTown(ctx: Context, live: LiveGame): Promise<CampaignLoss[]> {
   const places = live.source?.towns;
@@ -73,21 +74,22 @@ async function waitingInTown(ctx: Context, live: LiveGame): Promise<CampaignLoss
 
 function losses(
   live: LiveGame,
-  source: string | null,
-  destination: string | null,
+  game: ReturnType<typeof conversionGame>,
+  file: FileChoice | undefined,
   lasting: boolean,
   saves: boolean[],
   share: string | undefined,
-  next: boolean,
   waiting: CampaignLoss[],
 ) {
   const list: CampaignLoss[] = [];
   const { view } = live;
   const adventure = view.adventure_name;
-  const kept = conversionKeeps();
+  const kept = lasting || conversionKeeps(game, file);
+  const source = game.map;
+  const destination = file ? file.map : source;
   if (share) list.push({ code: 'shares', adventure: share });
-  if (!live.ended) list.push({ code: 'leaves', adventure, resumes: lasting || kept.adventure });
-  if (!lasting && !kept.adventure) {
+  if (!live.ended) list.push({ code: 'leaves', adventure, resumes: kept });
+  if (!kept) {
     list.push({ code: 'starts_over', adventure });
     const names = Object.entries(view.town_sell_rejections).flatMap(([id, rejections]) => {
       const name = view.valuable_names[id];
@@ -95,9 +97,9 @@ function losses(
     });
     if (names.length) list.push({ code: 'unsold', names });
   }
-  if (!lasting && source && !kept.map) {
+  if (source && !kept) {
     list.push({ code: 'chart' });
-    if (destination) list.push({ code: 'place', next });
+    if (destination) list.push({ code: 'place', next: !!file });
     if (source === destination) list.push(...waiting);
   }
   if (saves.includes(false)) list.push({ code: 'saves', adventure });
@@ -107,7 +109,26 @@ function losses(
 
 const previews = new WeakMap<LiveGame, { revision: number; reasons: string[] }>();
 
-export async function leave(ctx: Context, live: LiveGame) {
+export function departureReason(code: string, mode: string) {
+  if (code === 'session.command.wrong_mode') {
+    switch (mode) {
+      case 'exploring':
+        return 'The party is exploring a dungeon.';
+      case 'encounter':
+        return 'The party is in an encounter.';
+      case 'battle':
+      case 'tactical':
+        return 'The party is in a battle.';
+      case 'returning':
+        return "The adventure hasn't resumed.";
+      default:
+        return NOT_OFFERED;
+    }
+  }
+  return campaignReason([{ code }]);
+}
+
+async function previewLeave(ctx: Context, live: LiveGame) {
   if (live.ended || live.view.party_fallen) return [];
   const preview = previews.get(live);
   if (preview?.revision === live.revision) return preview.reasons;
@@ -117,11 +138,16 @@ export async function leave(ctx: Context, live: LiveGame) {
   );
   if (result.revision !== live.revision) throw new ApiError('campaign_busy', BUSY.campaign);
   const codes = result.rejections.map((r) => r.code);
-  if (live.view.expedition_open) codes.push('session.start.expedition_open');
-  const reasons = [...new Set(codes)].map((code) => campaignReason([{ code }])).filter(Boolean);
+  const reasons = [...new Set(codes)].map((code) => departureReason(code, live.mode)).filter(Boolean);
   previews.set(live, { revision: result.revision, reasons });
   return reasons;
 }
+
+export function forgetPreview(live: LiveGame) {
+  previews.delete(live);
+}
+
+const road = campaignReason([{ code: 'session.start.expedition_open' }]);
 
 export class Offers {
   private readonly files = new Map<string, FileChoice>();
@@ -145,7 +171,7 @@ export class Offers {
   }
   private async readMap(id: string, required: boolean) {
     try {
-      return await this.maps.read(id);
+      return await this.maps.read(id, required);
     } catch (error) {
       if (required) throw error;
       this.ctx.log.warn({ err: error, adventure: id }, 'could not read adventure');
@@ -161,15 +187,11 @@ export class Offers {
     const link = strOrNull(row, 'apart_from') ?? live?.source?.campaign?.id;
     this.apart = !!link && !this.campaign && !!ctx.db.get('SELECT 1 FROM campaigns WHERE id=?', link);
     if (this.apart) return;
-    this.source = live?.source?.map ?? null;
+    const game = live ? conversionGame(ctx, live) : { map: null, refused: false };
+    this.source = game.map;
     const originalId = live?.source?.adventure_id;
-    if (this.source && originalId) {
-      const original = await this.readMap(originalId, true);
-      if (original) this.source = original.map;
-    }
     const campaign = this.campaign;
     const map = campaign ? ctx.db.get('SELECT map_hash FROM campaigns WHERE id=?', campaign)?.map_hash : null;
-    const needMaps = !!this.source || !!campaign;
     for (const {
       listing: { info, id },
       hash,
@@ -185,10 +207,12 @@ export class Offers {
       let bxapiId = stored ? str(stored, 'adventure_id') : hash ? null : id;
       const required = id === destination;
       let map: Pick<FileChoice, 'map' | 'placed'> | null = { map: null, placed: false };
-      if ((needMaps || required || (bxapiId && this.maps.has(bxapiId))) && id !== this.current) {
+      if (id !== this.current) {
         if (!bxapiId) {
           try {
-            bxapiId = (await ctx.adventures.resolve(table, id)).bxapiId;
+            if (!hash) continue;
+            bxapiId = await this.maps.sample(table, id, hash, required);
+            if (!bxapiId) continue;
           } catch (error) {
             if (required) throw error;
             ctx.log.warn({ err: error, adventure: id }, 'could not upload sample');
@@ -219,7 +243,7 @@ export class Offers {
       const owner = strOrNull(r, 'owner_user_id');
       if (!owner && listing.id !== this.current) continue;
       const map =
-        (needMaps || listing.id === destination || this.maps.has(listing.id)) && listing.id !== this.current
+        listing.id !== this.current
           ? await this.readMap(listing.id, listing.id === destination)
           : { map: null, placed: false };
       if (!map) continue;
@@ -285,17 +309,16 @@ export class Offers {
       .filter((s) =>
         campaign ? s.campaign_id === campaign && s.run === row.run : sessions.includes(str(s, 'session_id')),
       );
-    const waiting = live && !campaign ? await waitingInTown(ctx, live) : [];
-    const facts = (dest: string | null, file?: FileChoice) => {
+    const waiting = live && !campaign && game.refused ? await waitingInTown(ctx, live) : [];
+    const facts = (file?: FileChoice) => {
       const lines = live
         ? losses(
             live,
-            this.source,
-            dest,
+            game,
+            file,
             !!campaign,
             saves.map((s) => s.autosave === 1),
             campaign && file?.owner ? file.listing.name : undefined,
-            !!file,
             waiting,
           )
         : [];
@@ -313,7 +336,7 @@ export class Offers {
       ]);
       return { losses: lines, version };
     };
-    this.noDestination = facts(this.source);
+    this.noDestination = facts();
     for (const [id, f] of this.files) {
       const current = id === this.current;
       if (current && !campaign) continue;
@@ -334,10 +357,15 @@ export class Offers {
                 map === null ? ('no_map' as const) : !f.map ? ('unplaced' as const) : ('other_map' as const),
             }
           : {}),
-        ...facts(f.map, f),
+        ...(live?.view.expedition_open && !campaign && !conversionKeeps(game, f) ? { leave: [road] } : {}),
+        ...facts(f),
       });
     }
-    if (live) this.reasons = await leave(ctx, live);
+    if (live) {
+      this.reasons = await previewLeave(ctx, live);
+      if (live.view.expedition_open && !campaign && game.refused)
+        this.reasons = [...new Set([...this.reasons, road])];
+    }
   }
 
   forUser(
@@ -386,7 +414,7 @@ export class Offers {
               can:
                 !this.apart &&
                 (this.ctx.tables.isRefereed(this.table) ||
-                  adventures.some((a) => !a.current && a.fits !== false)),
+                  adventures.some((a) => !a.current && a.fits !== false && !a.leave)),
               leave: this.reasons,
               ...this.noDestination,
             }

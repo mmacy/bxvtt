@@ -54,6 +54,7 @@ import { addressKey, countOf } from './util';
 
 /** What the server remembers about a table's current game, in the `game_json` column. */
 export interface GameRecord {
+  conversion?: { session: string; map?: string | null; refusal?: string };
   adventure_id: string | null;
   adventure_name: string;
   started_at: string;

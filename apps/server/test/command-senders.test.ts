@@ -457,7 +457,9 @@ it('24. only a player of a living member may ask while one is here', async () =>
     await b.client.joinTable(invite_code);
     await a.client.addToRoster(id, (await createCharacter(a, 'Wren')).id);
     await a.client.startGame(id, { adventure_id: BARROW, seed: SEED });
-    expect((await b.client.getTable(id)).campaign).toMatchObject({ may_ask: false, asker: 'Ana' });
+    const state = (await b.client.getTable(id)).campaign;
+    expect(state).toMatchObject({ may_ask: false, asker: 'Ana' });
+    expect(state?.game_number).toBe((await a.client.getGame(id)).game_number);
     await a.client.setAway(id, true);
     expect((await b.client.getTable(id)).campaign?.may_ask).toBe(true);
     await expect(b.client.sendCommand(id, { command_type: 'leave_adventure' })).rejects.toMatchObject({

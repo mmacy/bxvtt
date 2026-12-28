@@ -14,7 +14,18 @@ export function campaignReason(rejections: unknown) {
     if (!value || typeof value !== 'object' || !('code' in value) || typeof value.code !== 'string')
       return [];
     const { code } = value;
-    if (code === 'session.start.party_fallen' || code === 'session.hand_off.still_playing') {
+    if (
+      [
+        'session.start.party_fallen',
+        'session.hand_off.still_playing',
+        'campaign.party.can_carry_on',
+        'campaign.ruleset.field_fixed',
+        'campaign.run.open',
+        'session.hand_off.key_fixed',
+        'session.hand_off.key_in_use',
+        'session.start.key_in_use',
+      ].includes(code)
+    ) {
       loggedOnly = true;
       return [];
     }
@@ -530,7 +541,9 @@ export async function callBxapiWithDocument<T>(
   try {
     return await fn();
   } catch (error) {
-    throw toDocumentError(error, sentence, options);
+    const problem = toDocumentError(error, sentence, options);
+    if (problem instanceof ApiError && error instanceof BxapiProblem) problem.cause = error;
+    throw problem;
   }
 }
 

@@ -38,15 +38,36 @@ export class AdventureMaps {
     return placement;
   }
 
-  has(id: string) {
-    return this.entries.has(id);
+  private readonly uploads = new Map<string, Promise<string> | number>();
+
+  async sample(table: string, id: string, hash: string, required: boolean) {
+    const previous = this.uploads.get(hash);
+    if (typeof previous === 'number') {
+      if (!required && previous > this.ctx.config.clock.now()) return null;
+    } else if (previous) return previous;
+    const upload = this.ctx.adventures.resolve(table, id).then(({ bxapiId }) => bxapiId);
+    this.uploads.set(hash, upload);
+    try {
+      const result = await upload;
+      this.uploads.delete(hash);
+      return result;
+    } catch (error) {
+      const cause = error instanceof Error ? error.cause : undefined;
+      const retry = cause instanceof BxapiProblem ? cause.retryAfter : null;
+      this.uploads.set(hash, this.ctx.config.clock.now() + (retry ?? 60) * 1000);
+      throw error;
+    }
   }
 
-  async read(id: string) {
+  forget(id: string) {
+    this.entries.delete(id);
+  }
+
+  async read(id: string, required = false) {
     const known = this.entries.get(id);
     if (known) {
       if (!('retryAt' in known)) return known;
-      if (known.retryAt > this.ctx.config.clock.now()) return null;
+      if (!required && known.retryAt > this.ctx.config.clock.now()) return null;
     }
     const read = this.load(id);
     this.entries.set(id, read);
