@@ -215,6 +215,7 @@ test('a player on a phone lightens a pack, and then the party can run', async ({
   const flarg = view.party.find((member) => member.name === 'Flarg');
   if (flarg === undefined) throw new Error('No party.');
   await send(sam.client, table.id, { command_type: 'set_out' });
+  await send(sam.client, table.id, { command_type: 'travel', direction: 'south' });
   await send(ruth.client, table.id, { ...WOLF, stance: 'uncertain' });
   await send(ruth.client, table.id, {
     command_type: 'grant_coins',
@@ -226,6 +227,14 @@ test('a player on a phone lightens a pack, and then the party can run', async ({
 
   await expect(encounterPanel(page)).toBeVisible();
   expect(await layoutProblems(page)).toEqual([]);
+  // The map fits the space over the encounter, so the party's hex isn't under it.
+  await expect
+    .poll(async () => {
+      const party = await page.getByRole('img', { name: 'The party' }).boundingBox();
+      const card = await encounterPanel(page).boundingBox();
+      return party !== null && card !== null && party.y + party.height <= card.y;
+    })
+    .toBe(true);
   await flee(page).click();
   await expect(row(page, /^Run/)).toContainText('Flarg is carrying too much to run.');
   await expect(row(page, 'Scatter coins')).not.toHaveAttribute('aria-disabled', 'true');
