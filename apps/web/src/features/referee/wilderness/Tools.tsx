@@ -1,7 +1,7 @@
 import type { EvasionChance, MarchResponse, operations, Terrain, WildernessRules } from '@bxvtt/shared/bxapi';
 import { formatFeet, SECONDS_PER_ROUND } from '@bxvtt/shared/text';
 import { useState } from 'react';
-import { getApi, useApiAction, useRulesEntry } from '@/app';
+import { getApi, useApiAction, useRulesEntry, type ProblemMessage } from '@/app';
 import { marchTime } from '@/hexmap';
 import { columnAndRow } from '@/hexmap/geometry';
 import { Banner, Button, Checkbox, Dialog, Field, NumberInput, Select, Skeleton } from '@/ui';
@@ -78,6 +78,15 @@ interface ToolProps {
   terrain: string;
 }
 
+function marchRefusal({ code, detail }: ProblemMessage): string {
+  if (code !== 'content_invalid') return detail;
+  // bxapi names the field only in the detail of a refused march.
+  if (detail.startsWith('rounds ')) return 'The party would leave this hex before the march ends.';
+  if (detail.startsWith('crossed ')) return 'The party has already crossed this hex.';
+  if (detail.startsWith('rate ')) return "The slowest member can't move.";
+  return "The party can't march across this terrain.";
+}
+
 function Planner({
   rules,
   terrain,
@@ -107,7 +116,7 @@ function Planner({
     );
     if (!response.ok) {
       setResult('');
-      setError(response.problem.engineDetail ?? response.problem.detail);
+      setError(marchRefusal(response.problem));
       return;
     }
     setError('');

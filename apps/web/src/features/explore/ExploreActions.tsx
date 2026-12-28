@@ -38,7 +38,7 @@ import { useMapFeedback } from './feedback';
 import { doorLoreKey } from './levels';
 import { livingMembers } from './party';
 import { levelKey } from '@/map';
-import { placesToGo, wayOut } from './route';
+import { placesToGo } from './route';
 import { useExploreSend } from './useExploreSend';
 import { routeOptions, useWalk } from './useWalk';
 
@@ -250,9 +250,19 @@ function WayOutKey({
   reason?: string | null;
   run: () => void;
 }) {
-  const definition = { id: 'explore.town', label, group: 'Party' };
-  useShortcut({ ...definition, keys: 'shift+r', enabled, disabledReason: reason, onPage: true, run });
-  useAction({ ...definition, icon, shortcut: 'shift+r', disabled: !enabled, disabledReason: reason, run });
+  const disabledReason = enabled ? null : reason;
+  const definition = { id: 'explore.town', label, group: 'Party', disabledReason };
+  useShortcut({
+    ...definition,
+    keys: 'shift+r',
+    enabled: enabled || disabledReason !== null,
+    onPage: true,
+    run: () => {
+      if (disabledReason !== null) useMapFeedback.getState().say(disabledReason);
+      else run();
+    },
+  });
+  useAction({ ...definition, icon, shortcut: 'shift+r', disabled: !enabled, run });
   return null;
 }
 
@@ -357,15 +367,13 @@ export function ExploreActions() {
   const exit = wayOutHere(ctx);
   const canLeave = exit !== null && exit.reason === null && ctx.can(exit.command);
   const canWalk = ctx.here?.exploring === true && ctx.can('move_party');
-  const options = canWalk ? routeOptions(store) : {};
-  const places: MenuEntry[] = canWalk
-    ? placesToGo(ctx.view, options).map((place) => ({
-        label: place.label,
-        description: place.room,
-        onSelect: () => walkTo(place),
-      }))
-    : [];
-  const out = canWalk ? wayOut(ctx.view) : null;
+  const destinations = canWalk ? placesToGo(ctx.view, routeOptions(store)) : [];
+  const places: MenuEntry[] = destinations.map((place) => ({
+    label: place.label,
+    description: place.room,
+    onSelect: () => walkTo(place),
+  }));
+  const out = destinations.find((place) => place.to.kind === 'way_out');
 
   const search = searchEntries(ctx);
   const { items: listen, reason: listenReason } = listenEntries(ctx, doorLore);
@@ -446,7 +454,7 @@ export function ExploreActions() {
       <WayOutKey
         label={exit?.label ?? (ctx.view.travel == null ? 'Return to town' : 'Walk to exit')}
         icon={exit?.icon ?? (ctx.view.travel == null ? 'town' : 'door')}
-        enabled={canLeave || (exit === null && out !== null)}
+        enabled={canLeave || (exit === null && out !== undefined)}
         reason={
           exit === null
             ? canWalk
@@ -456,7 +464,7 @@ export function ExploreActions() {
         }
         run={() => {
           if (exit !== null) void send({ command_type: exit.command });
-          else if (out !== null && store.getState().walk?.to.kind !== 'way_out') walkTo(out);
+          else if (out !== undefined && store.getState().walk?.to.kind !== 'way_out') walkTo(out);
         }}
       />
       <ActionBarDivider />

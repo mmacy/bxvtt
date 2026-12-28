@@ -21,12 +21,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Autosaves (`@bxvtt/server`).** If a march starts a battle, **Before the battle** takes you back to the moment before you gave the order. The autosave for a town reads "Arrived in" and the town's name on every visit.
 - **Battles (`@bxvtt/web`).** **Battles in dungeons** becomes **Battles**. Choose **On a grid** or **By range** (formerly **Without a map**). The choice applies outdoors too.
 - **The last one standing (`@bxvtt/web`).** The notice names the survivor outdoors too. In a dungeon on a wilderness map, a lone retainer can **Walk to exit** along a known route or **Leave dungeon** at the entrance.
+- **Town square (`@bxvtt/web`).** Look under **Health and supplies** for injuries and provisions. **Spells to prepare** appears separately at the top of the square.
 - **Rest and supplies (`@bxvtt/web`).** Each rest shows its kind and duration, such as **Night · 8 hours**. **Meals** counts how often the party eats. The tips for food and light omit what the badges already show.
 - **The story (`@bxvtt/shared`, `@bxvtt/web`).** The story names rolls such as surprise and reports meals for the party together when everyone eats. A refused melee attack shows how far the attacker would be from the target. Encounter summaries include **The party escapes** and **The encounter ends**.
 - **Panels and shortcuts (`@bxvtt/web`).** Both kinds of table call the drawer **Panels**. In **More**, choose **Equip** or **Unequip**. **Keyboard shortcuts** shows why you can't use an action. At a dungeon exit you can see why you can't lead the party out.
 
 ### Fixed
 
+- **Walk to exit (`@bxvtt/web`).** The party keeps walking when it grows fatigued. If the party knows no way out or a closed door bars the way, `Shift+R` tells you why the party stops.
+- **Journal (`@bxvtt/web`).** Restoring a save closes the card over the map and clears the entries waiting for a fight to end.
+- **Rules reference (`@bxvtt/web`).** On the road, **Enter town** and **Enter dungeon** show **Available now** only when the party can enter on this hex.
+- **March planner (`@bxvtt/web`).** The planner explains when the party would leave the hex before the march ends, has already crossed it or can't move.
 - **Orders on the grid (`@bxvtt/web`).** The browser drops queued orders and held presses when you restore a save or the game moves on. Keyboard focus stays on the battle control you were using when the board updates.
 - **Shortcuts over the map (`@bxvtt/web`).** Map tools, rest, stairs and exit keys no longer act through an open card, battle summary or dialog.
 - **Places in the story (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** Earlier entries still name the right town after you visit another one and the right room after you restore a save. The referee panel shows the town the party is in.

@@ -14,9 +14,10 @@ async function march(page: Page, direction: string, destination: string) {
 
 /** Follow the road until the bandits and wolves attack. */
 export async function marchToGibbet(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Health and supplies' })).toBeVisible();
   await partyActions(page).getByRole('button', { name: 'Set out' }).click();
   const confirm = page.getByRole('dialog', { name: 'Set out?' });
-  await expect(confirm.getByText('Ready for the dungeon?')).toHaveCount(0);
+  await expect(confirm).not.toContainText(/dungeon/i);
   await confirm.getByRole('button', { name: 'Set out' }).click();
   await expect(hex(page)).toContainText('Wethercote');
   await march(page, 'Southeast', '0203');

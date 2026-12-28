@@ -16,6 +16,7 @@ import {
   useGameMode,
   useReduceMotion,
   useTableId,
+  useTableStore,
   useTableUser,
   useTextContext,
 } from '@/app';
@@ -34,6 +35,7 @@ const FIGHT_MODES: ReadonlySet<string> = new Set(['encounter', 'battle', 'tactic
 /** Reads new feed entries into the moments store as they arrive. */
 function useTrackMoments(storyShown: boolean): void {
   const tableId = useTableId();
+  const session = useTableStore((s) => s.game?.session_id);
   const feed = useFeed();
   const ctx = useTextContext();
   const selfId = useTableUser()?.id ?? null;
@@ -41,9 +43,9 @@ function useTrackMoments(storyShown: boolean): void {
   const company = useCompany();
   const fighting = FIGHT_MODES.has(useGameMode() ?? '');
   const update = useMoments((s) => s.update);
-  // A stage that mounts starts after the newest entry, so a reload or a new page never brings a moment back.
-  useEffect(() => useMoments.getState().reset(), []);
-  useEffect(() => useMoments.getState().remember(company), [company]);
+  // A restore starts a new session at the same table. Drop open cards and anything waiting for a fight to end.
+  useEffect(() => useMoments.getState().reset(), [session]);
+  useEffect(() => useMoments.getState().remember(company), [company, session]);
   useEffect(() => {
     if (!fighting) return;
     useMoments.getState().closeLevels();
@@ -51,7 +53,7 @@ function useTrackMoments(storyShown: boolean): void {
   }, [fighting]);
   useEffect(() => {
     update({ tableId, feed, ctx, selfId, playing, storyShown });
-  }, [update, tableId, feed, ctx, selfId, playing, storyShown]);
+  }, [update, tableId, session, feed, ctx, selfId, playing, storyShown]);
   // The story shows every entry that the card has, so the card goes once the reader has the story in view.
   useEffect(() => {
     if (storyShown) useMoments.getState().closeJournals();

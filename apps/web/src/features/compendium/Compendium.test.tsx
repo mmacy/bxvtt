@@ -1,9 +1,10 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CompendiumEntry } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable, type FakeApi } from '@/app/testing/renderWithTable';
+import { onHex, travelView } from '@/app/testing/views';
 import { resetBookStore } from './bookStore';
 import { resetFullCatalogs } from './catalogs';
 import { Compendium } from './Compendium';
@@ -23,7 +24,8 @@ const lists: Lists = {
   tables: rules.tableNames,
   commands: [
     { command_type: 'search', kind: 'play', allowed_modes: ['exploring'], summary: 'Search.' },
-    { command_type: 'enter_dungeon', kind: 'play', allowed_modes: ['town'], summary: 'Enter.' },
+    { command_type: 'enter_dungeon', kind: 'play', allowed_modes: ['town', 'traveling'], summary: 'Enter.' },
+    { command_type: 'enter_town', kind: 'play', allowed_modes: ['traveling'], summary: 'Enter.' },
     { command_type: 'move_party', kind: 'play', allowed_modes: ['exploring'], summary: 'Move.' },
     { command_type: 'grant_coins', kind: 'referee', allowed_modes: ['town', 'exploring'], summary: 'Grant.' },
   ],
@@ -259,6 +261,47 @@ describe('Compendium pages', () => {
 });
 
 describe('Compendium actions', () => {
+  it('marks only the places the party can enter on its hex', async () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = onHex(fixtureSnapshot('town', 'player'), '0202');
+    const { game } = snapshot;
+    if (!game) throw new Error('No game.');
+    game.commands.push({ command_type: 'enter_town', kind: 'play', class: 'party', member_field: null });
+    const { user, store } = renderWithTable(<Compendium open entry={null} onOpenChange={vi.fn()} />, {
+      snapshot,
+      api,
+    });
+    await user.click(screen.getByRole('tab', { name: 'Actions' }));
+    await user.click(await screen.findByRole('radio', { name: 'Wilderness' }));
+    const town = await screen.findByRole('row', { name: /Enter the town/ });
+    const dungeon = screen.getByRole('row', { name: /Enter the dungeon/ });
+    expect(town).not.toHaveTextContent('Available now');
+    expect(dungeon).not.toHaveTextContent('Available now');
+
+    const visit = (travel: ReturnType<typeof travelView>) =>
+      act(() => store.setState({ game: { ...game, view: { ...game.view, travel } } }));
+    const entrance = { name: 'Barrow', dungeon_id: 'barrow', rejections: [] };
+    const blocked = [{ code: 'travel.party.immobile', params: {} }];
+    visit(
+      travelView('0303', {
+        town_id: 'mill',
+        enter_town_rejections: blocked,
+        entrances: [{ ...entrance, rejections: blocked }],
+      }),
+    );
+    expect(town).not.toHaveTextContent('Available now');
+    expect(dungeon).not.toHaveTextContent('Available now');
+    visit(travelView('0303', { town_id: 'mill' }));
+    expect(town).toHaveTextContent('Available now');
+    visit(travelView('0403', { entrances: [entrance] }));
+    expect(town).not.toHaveTextContent('Available now');
+    expect(dungeon).toHaveTextContent('Available now');
+    await user.click(screen.getByRole('radio', { name: 'Available now' }));
+    expect(screen.queryByRole('button', { name: 'Enter the town' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enter the dungeon' })).toBeInTheDocument();
+  });
+
   it('lists the party actions and hides the referee actions from a player', async () => {
     const { user } = setup({ role: 'player' });
     await user.click(screen.getByRole('tab', { name: 'Actions' }));
