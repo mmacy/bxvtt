@@ -14,12 +14,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Save replay (`scripts/replay-saves.sh`).** After a bxapi update, the host can replay every save. The script lists the table name, save ID and outcome for each replay that differs or stops.
+- **The Bell and the barrow (`e2e`).** A browser test plays both adventures without a referee. It checks that the Bell stays won and the party returns to the barrow with its map.
 - **Campaigns with a referee (switched off).** The referee can take the party on to another adventure, show adventures to the players and assign seats in the lobby. **Return to lobby** saves the visit and brings back the roster. **New party** ends the campaign and keeps the saves. The story marks where each visit begins.
 - **Later adventures (switched off).** With the campaign screens on, you can leave an adventure and choose the next one later. Everyone present can vote to resume an adventure, carry on with characters who waited in town or undo a visit the game can't load or close. A save from an earlier visit starts a separate game.
 - **Going on with the party (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`).** The campaign screens stay switched off. With them on, a table with no referee can choose another adventure after a win or during play. Everyone present sees what the party gives up and decides whether to go on. The party can read the journal of its previous adventure.
 
 ### Fixed
 
+- **Campaign saves (switched off).** After you return to the lobby, you can restore the party from an autosave even if another party makes ten newer autosaves or goes on to another adventure.
 - **Hex map (`@bxvtt/web`).** When you open a hex on a phone, the terrain appears once. Select its name to read the rules.
 - **Tactical board test (`@bxvtt/web`).** The test moves a goblin into view instantly and checks that the button at the edge of the board disappears. It no longer depends on two clocks that can disagree in CI.
 

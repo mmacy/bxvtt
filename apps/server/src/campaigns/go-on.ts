@@ -12,7 +12,7 @@ import { ApiError } from '../errors';
 import { BUSY, NOT_OFFERED } from '../game-words';
 import { gameProgress } from '../game/progress';
 import { gameSeats, saveSeats } from './party';
-import { leaveGame, announce } from './visits';
+import { leaveGame, announce, discardAutosaves } from './visits';
 import { copySeats } from '../game/seats';
 import { partyTests, playerEvents, type LiveGame, type SessionParts } from '../game/service';
 import { newId, now } from '../ids';
@@ -537,12 +537,7 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
       );
       for (const name of ['declarations', 'tactical_declarations', 'previous_declarations'])
         db.run('DELETE FROM ' + name + ' WHERE table_id=?', table);
-      db.run(
-        "INSERT OR IGNORE INTO bxapi_garbage(kind,id,added_at) SELECT 'save',id,? FROM saves WHERE table_id=? AND autosave=1",
-        time(),
-        table,
-      );
-      db.run('DELETE FROM saves WHERE table_id=? AND autosave=1', table);
+      discardAutosaves(ctx, table);
       db.run("UPDATE acts SET made_json=json_remove(made_json,'$.campaign','$.session') WHERE id=?", id);
       finish(ctx, id, 'done');
       return true;

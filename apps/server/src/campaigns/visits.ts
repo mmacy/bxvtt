@@ -39,22 +39,29 @@ interface Plan {
 type Visit = Act<Plan>;
 const busy = () => new ApiError('campaign_busy', BUSY.campaign);
 
+/** A return to the lobby can leave another party's open visit in an autosave. */
+export function discardAutosaves(ctx: Context, table: string) {
+  const removed = ctx.db.all(
+    `DELETE FROM saves WHERE table_id=? AND autosave=1 AND
+     (campaign_id IS NULL OR (campaign_id,run)=(SELECT campaign_id,run FROM tables WHERE id=?))
+     RETURNING id`,
+    table,
+    table,
+  );
+  const time = now(ctx.config.clock.now());
+  for (const row of removed)
+    ctx.db.run(
+      "INSERT OR IGNORE INTO bxapi_garbage(kind,id,added_at) VALUES ('save',?,?)",
+      str(row, 'id'),
+      time,
+    );
+}
+
 export function leaveGame(ctx: Context, table: string) {
   const { tables, db } = ctx;
   for (const name of ['declarations', 'tactical_declarations', 'previous_declarations'])
     db.run('DELETE FROM ' + name + ' WHERE table_id=?', table);
-  db.run(
-    `INSERT OR IGNORE INTO bxapi_garbage(kind,id,added_at) SELECT 'save',id,? FROM saves WHERE table_id=? AND autosave=1 AND
- (campaign_id IS NULL OR (campaign_id,run)=(SELECT campaign_id,run FROM tables WHERE id=?))`,
-    now(ctx.config.clock.now()),
-    table,
-    table,
-  );
-  db.run(
-    'DELETE FROM saves WHERE table_id=? AND autosave=1 AND id IN (SELECT id FROM bxapi_garbage WHERE kind=?)',
-    table,
-    'save',
-  );
+  discardAutosaves(ctx, table);
   db.run(
     'UPDATE tables SET run=NULL,next_table_id=NULL,adventure_id=CASE WHEN refereed=0 THEN NULL ELSE adventure_id END WHERE id=?',
     table,
