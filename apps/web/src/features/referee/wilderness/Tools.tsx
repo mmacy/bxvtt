@@ -1,5 +1,5 @@
 import type { EvasionChance, MarchResponse, operations, Terrain, WildernessRules } from '@bxvtt/shared/bxapi';
-import { formatFeet } from '@bxvtt/shared/text';
+import { formatFeet, SECONDS_PER_ROUND } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import { getApi, useApiAction, useRulesEntry } from '@/app';
 import { marchTime } from '@/hexmap';
@@ -93,7 +93,7 @@ function Planner({
   const [error, setError] = useState('');
   const calculate = async () => {
     if (rate === null || crossed === null) return;
-    const rounds = hours === null ? undefined : hours * 360;
+    const rounds = hours === null ? undefined : (hours * 3600) / SECONDS_PER_ROUND;
     const response = await run(
       () =>
         getApi().rules<MarchResponse>('wilderness/march', {
@@ -293,7 +293,7 @@ export function WildernessTools({ data }: { data: RefereeData }) {
   return (
     <div className={styles.form}>
       {['March planner', 'Wilderness roll', 'Wandering monsters'].map((tool) => (
-        <div className={styles.rowHead} key={tool}>
+        <div className={styles.monsterHead} key={tool}>
           <span className={styles.rowTitle}>{tool}</span>
           <Dialog
             title={tool}

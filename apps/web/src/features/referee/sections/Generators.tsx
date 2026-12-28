@@ -551,10 +551,11 @@ const GENERATORS: ReadonlyArray<{ value: Kind; label: string; icon: IconName }> 
 ];
 
 /** The four generators behind one switch. */
-export function Generators({ data }: { data: RefereeData }) {
+export function Generators({ data, children }: { data: RefereeData; children?: ReactNode }) {
   const [kind, setKind] = useState<Kind>('treasure');
   return (
     <div className={styles.section}>
+      {children}
       <div className={styles.generatorSwitch} role="group" aria-label="Generator">
         {GENERATORS.map((g) => (
           <Button
