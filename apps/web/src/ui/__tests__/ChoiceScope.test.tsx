@@ -125,4 +125,34 @@ describe('a press that is held while the game changes', () => {
     fireEvent.click(button, { detail: 0 });
     expect(onClick).toHaveBeenCalledOnce();
   });
+
+  it.each([' ', 'Enter'])('ends the press of %j when the window loses focus, until a new press', (key) => {
+    const { button, change, onClick } = held();
+    fireEvent.keyDown(button, { key });
+    fireEvent.blur(window);
+    change('game 2');
+    fireEvent.focus(window);
+    expect(fireEvent.keyDown(button, { key, repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(button, { key, repeat: true })).toBe(false);
+    expect(fireEvent.keyUp(button, { key })).toBe(key !== ' ');
+    expect(fireEvent.keyDown(button, { key })).toBe(true);
+    expect(fireEvent.keyDown(button, { key, repeat: true })).toBe(true);
+    expect(fireEvent.keyUp(button, { key })).toBe(true);
+    // The key comes up in the other window, so the page never hears it.
+    fireEvent.keyDown(button, { key });
+    fireEvent.blur(window);
+    fireEvent.click(button, { detail: 0 });
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(fireEvent.keyDown(button, { key })).toBe(true);
+    expect(fireEvent.keyUp(button, { key })).toBe(true);
+  });
+
+  it('takes a held key in the same game, and when only the focus inside the page moves', () => {
+    const { button, change } = held();
+    fireEvent.keyDown(button, { key: ' ' });
+    fireEvent.blur(button);
+    change('game 1');
+    expect(fireEvent.keyDown(button, { key: ' ', repeat: true })).toBe(true);
+    expect(fireEvent.keyUp(button, { key: ' ' })).toBe(true);
+  });
 });

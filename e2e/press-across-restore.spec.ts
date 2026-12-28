@@ -83,6 +83,24 @@ test('Space held across a restore clicks nothing', async ({ crew }) => {
   await returnToTown(table);
 });
 
+test('Space held through another tab and a restore clicks nothing as it repeats', async ({ crew }) => {
+  const table = await atTheEntrance(crew);
+  const { page, restore } = table;
+  const button = page.getByRole('button', { name: 'Return to town' });
+  await button.focus();
+  await page.keyboard.down('Space');
+  // Playwright keeps the focus on every page, whichever tab is in front, so the page hears of the other tab this way.
+  await page.evaluate(() => window.dispatchEvent(new FocusEvent('blur')));
+  await restore();
+  await page.evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
+  await expect(button).toBeFocused();
+  // The key is still down, so each of these is a repeat.
+  await page.keyboard.down('Space');
+  await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  await returnToTown(table);
+});
+
 /** Opens the marching order for changes, and returns the button that moves Flarg back from the front. */
 async function moveFlarg(page: Page) {
   if (page.viewportSize()?.width === PHONE.width)
