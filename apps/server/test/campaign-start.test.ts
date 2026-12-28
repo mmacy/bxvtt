@@ -1,3 +1,4 @@
+import { TableDetail } from '@bxvtt/shared/protocol';
 import { readFile } from 'node:fs/promises';
 import * as flags from '../src/campaigns/switch';
 import { vi, it, expect } from 'vitest';
@@ -84,7 +85,14 @@ it.each([
       await readFile(new URL('./fixtures/before-campaigns.json', import.meta.url), 'utf8'),
     ) as typeof trace;
     expect(trace.calls).toEqual(before.calls);
-    if (!enabled) expect(trace).toEqual(before);
+    if (!enabled) {
+      // The recording predates the game number in table details.
+      if ('game_number' in TableDetail.shape) {
+        expect(detail).toHaveProperty('game_number', ctx.tables.gameNumber(id));
+        before.detail = [...before.detail.split(','), 'game_number'].sort().join(',');
+      }
+      expect(trace).toEqual(before);
+    }
     expect(detail.phase).toBe('finished');
   } finally {
     await server.close();

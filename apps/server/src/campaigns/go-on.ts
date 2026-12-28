@@ -7,6 +7,7 @@ import { gameProgress } from '../game/progress';
 import { copySeats, snapshotSeats } from '../game/seats';
 import { partyTests, playerEvents, type LiveGame, type SessionParts } from '../game/service';
 import { newId, now } from '../ids';
+import type { GameRecord } from '../tables';
 import type { FileChoice } from './offers';
 import { call, changed, finish, membership, perform, type Call, type Made } from './record';
 
@@ -224,7 +225,7 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
     const committed = db.transaction(() => {
       if (
         !db.run(
-          `UPDATE tables SET campaign_id=?,run=?,adventure_id=?,name=?,game_number=game_number+1,next_table_id=NULL
+          `UPDATE tables SET campaign_id=?,run=?,adventure_id=?,name=?,next_table_id=NULL
  WHERE id=? AND game_number=? AND session_id=? AND campaign_id IS NULL`,
           campaign.id,
           opened.run,
@@ -275,19 +276,22 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
         opened.run,
       );
       copySeats(db, table, { sessionId, seatsJson: null }, info.id, view, true);
-      tables.setGame(table, {
-        sessionId: info.id,
-        record: {
-          sessions: [info.id],
-          adventure_id: destination.listing.id,
-          started_on: destination.listing.id,
-          adventure_name: info.adventure_name,
-          started_at: time(),
-          mode: info.mode,
-          ended: info.ended,
-          progress: gameProgress(info.mode, view, undefined, time()),
-        },
-      });
+      const record: GameRecord = {
+        sessions: [info.id],
+        adventure_id: destination.listing.id,
+        started_on: destination.listing.id,
+        adventure_name: info.adventure_name,
+        started_at: time(),
+        mode: info.mode,
+        ended: info.ended,
+        progress: gameProgress(info.mode, view, undefined, time()),
+      };
+      db.run(
+        'UPDATE tables SET session_id=?,game_json=?,game_number=game_number+1 WHERE id=?',
+        info.id,
+        JSON.stringify(record),
+        table,
+      );
       tables.notePlayed(table, user);
       if (left) {
         const events = playerEvents(left.events, left.messages, ...partyTests(live.view));
