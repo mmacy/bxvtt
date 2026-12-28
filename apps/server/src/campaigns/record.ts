@@ -8,7 +8,7 @@ import { str } from '../db';
 
 export const KEY_LIFETIME = 23 * 60 * 60 * 1000;
 export interface Call {
-  kind: 'save' | 'restore' | 'leave' | 'convert' | 'add' | 'open';
+  kind: 'save' | 'restore' | 'leave' | 'convert' | 'add' | 'open' | 'close' | 'undo' | 'resume' | 'carry_on';
   method: 'POST';
   path: string;
   body?: Record<string, unknown>;
@@ -51,7 +51,7 @@ export function finish(
   const { db } = ctx;
   db.run(
     `UPDATE acts SET status=?,cause=?,ended_at=?,recovered=?,step=CASE WHEN ?='done' THEN 9 ELSE step END
- WHERE id=? AND status='pending'`,
+ WHERE id=? AND status IN ('pending','failed')`,
     status,
     cause,
     now(ctx.config.clock.now()),
@@ -70,7 +70,9 @@ export function finish(
 
 export function recover(ctx: Context) {
   ctx.db.transaction(() => {
-    for (const row of ctx.db.all("SELECT id FROM acts WHERE kind='go_on' AND status='pending'")) {
+    for (const row of ctx.db.all(
+      "SELECT id FROM acts WHERE status='pending' AND NOT EXISTS (SELECT 1 FROM json_each(calls_json) WHERE value->>'kind' IN ('close','open','undo') AND value->>'result' IN ('sent','answered') AND acts.campaign_id IS NOT NULL)",
+    )) {
       finish(ctx, str(row, 'id'), 'cancelled', 'restart');
     }
   });
@@ -83,7 +85,7 @@ const busy = new Set([
   'session_busy',
   'database_busy',
 ]);
-function classify(error: unknown) {
+export function classify(error: unknown) {
   if (
     !(error instanceof BxapiProblem) ||
     error.code === 'unknown' ||
@@ -97,7 +99,7 @@ export function send<T>(ctx: Context, c: Call, keyed = true) {
   return ctx.bxapi.request<T>(c.method, c.path, {
     body: c.body,
     query: c.query,
-    idempotencyKey: keyed ? c.key : undefined,
+    idempotencyKey: keyed && c.kind !== 'close' && c.kind !== 'undo' ? c.key : undefined,
   });
 }
 
@@ -105,7 +107,7 @@ export function send<T>(ctx: Context, c: Call, keyed = true) {
 export async function perform<T>(ctx: Context, id: string, calls: Call[], c: Call): Promise<T> {
   const save = () => ctx.db.run('UPDATE acts SET calls_json=? WHERE id=?', JSON.stringify(calls), id);
   c.result = 'sent';
-  c.firstSend = ctx.config.clock.now();
+  c.firstSend ??= ctx.config.clock.now();
   save();
   let inProgress = false;
   for (let n = 0; ; n++) {
@@ -113,6 +115,10 @@ export async function perform<T>(ctx: Context, id: string, calls: Call[], c: Cal
       return await send<T>(ctx, c);
     } catch (error) {
       const result = classify(error);
+      if (result === 'unknown' && error instanceof BxapiProblem) {
+        c.code = error.code;
+        save();
+      }
       if (result === 'unknown')
         throw error instanceof BxapiUnreachable ? error : new BxapiUnreachable('unknown', true);
       if (error instanceof BxapiProblem && error.code === 'idempotency_key_in_progress') inProgress = true;

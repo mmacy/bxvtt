@@ -1,6 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import {
   GoOnRequest,
+  VisitRequest,
+  UndoRequest,
+  CarryPreviewRequest,
+  CarryRequest,
   QuestionAnswer,
   RetryActRequest,
   type CampaignState,
@@ -23,9 +27,16 @@ import { AdventureMaps } from './maps';
 import { Offers, mayAsk, type FileChoice } from './offers';
 import { changed, membership, requireIdle, unresolved } from './record';
 import { ORDER } from '../protocol-version';
+import { between, reconcile } from './party';
+import { recoverVisit, visit } from './visits';
+import { lookup, selection, leaving } from './carry';
 import { goOn } from './go-on';
 
+type Action = 'go_on' | 'visit' | 'undo' | 'carry_on';
+type Order = GoOnRequest & { name?: string; seed?: number; character_ids?: string[]; revision?: number };
 interface Open {
+  kind: Action;
+  body: Order;
   id: string;
   user: string;
   askedAs: string;
@@ -45,6 +56,10 @@ interface Inspection {
   leave: string[];
 }
 type End = NonNullable<CampaignMessage['ended']>;
+function leavingFor(ctx: Context, table: string) {
+  const live = ctx.game.held(table);
+  return live ? leaving(live) : [];
+}
 function forbidden() {
   return new ApiError('forbidden', NOT_OFFERED);
 }
@@ -107,7 +122,19 @@ export class TableQuestions {
     const { listing, version, losses, added_by } = q.choice;
     return {
       id: q.id,
-      kind: 'go_on',
+      kind: q.kind,
+      ...(q.body.character_ids
+        ? {
+            character_ids: q.body.character_ids,
+            names: q.body.character_ids.map(
+              (id) => this.ctx.game.held(table)?.view.away.find((m) => m.id === id)?.name ?? '',
+            ),
+            leaving: this.ctx.game.held(table) ? leavingFor(this.ctx, table) : [],
+          }
+        : {}),
+      ...(q.kind === 'undo'
+        ? { entry: this.offers.get(table)?.forUser(user, this.ctx.game.held(table)).visit?.entry }
+        : {}),
       asker: personName(this.ctx, q.user) ?? '',
       ends_at: now(q.expires),
       waiting: this.waiting(table, q).map((id) => personName(this.ctx, id) ?? ''),
@@ -133,23 +160,28 @@ export class TableQuestions {
     const act: CampaignState['act'] = visible
       ? {
           id: str(record, 'id'),
-          kind: 'go_on',
+          kind: str(record, 'kind') as Action,
           attempt: num(record, 'attempt'),
           asker: personName(ctx, asker) ?? '',
-          title: json<{ destination: FileChoice }>(record, 'subject_json').destination.listing.name,
+          title:
+            json<{ destination?: FileChoice }>(record, 'subject_json').destination?.listing.name ??
+            ctx.tables.game(table)?.record.adventure_name ??
+            '',
           status: record.status === 'pending' ? 'pending' : 'failed',
-          cause: record.cause ? NOT_OFFERED : null,
+          cause: record.cause ? BUSY.campaign : null,
           may_retry: record.status === 'failed' && canRetry,
         }
       : null;
+    const row = ctx.tables.row(table);
     return {
+      ...(row?.campaign_id && !row.session_id ? between(ctx, str(row, 'campaign_id')) : {}),
       game_number: ctx.tables.gameNumber(table),
       ...(this.offers.get(table) ?? new Offers(ctx, table, this.maps)).forUser(user, live),
       may_ask: may,
       asker: may || !eligible[0] ? null : personName(ctx, eligible[0]),
       question: this.card(table, user),
       act,
-      carry_on: null,
+      carry_on: ctx.tables.game(table)?.record.carry_on?.answer ?? null,
     };
   }
   private push(table: string, { ended, q, only }: { ended?: End; q?: Open; only?: string } = {}) {
@@ -249,11 +281,27 @@ export class TableQuestions {
       })
       .catch((err: unknown) => this.ctx.log.warn({ err, table }, 'could not update campaign'));
   }
+  async load(table: string) {
+    const pending = unresolved(this.ctx, table);
+    if (pending?.status === 'pending' && pending.campaign_id && !pending.recovered) {
+      try {
+        await recoverVisit(this.ctx, pending);
+      } catch (err) {
+        this.ctx.log.warn({ err, table }, 'visit recovery stopped');
+      }
+    }
+    await reconcile(this.ctx, table);
+    const live = await this.ctx.game.current(table).catch(() => null);
+    if (live) await lookup(this.ctx, live, true);
+    await this.refresh(table, live);
+  }
   async refresh(table: string, live: LiveGame | null, push = false) {
     if (this.open.has(table)) {
       if (push) this.changed(table);
       return;
     }
+    if (live) await lookup(this.ctx, live, false);
+    if (!live && this.ctx.tables.phase(table) === 'between') await reconcile(this.ctx, table);
     await this.rebuild(table, live);
     if (push) this.push(table);
   }
@@ -266,58 +314,120 @@ export class TableQuestions {
       this.ctx.log.warn({ table, err }, 'could not read campaign');
     }
   }
-  private async inspect(table: string, live: LiveGame, user: string, id: string): Promise<Inspection | null> {
+  private async inspect(
+    table: string,
+    live: LiveGame | null,
+    user: string,
+    kind: Action,
+    body: Order,
+  ): Promise<Inspection | null> {
     const offers = new Offers(this.ctx, table, this.maps);
     try {
-      await offers.read(live, id);
+      await offers.read(live, body.adventure);
     } catch (error) {
       throw readError(error);
     }
     this.offers.set(table, offers);
     const state = offers.forUser(user, live);
-    const choice = state.adventures.find((a) => a.listing.id === id && !a.current);
-    const source = offers.origin(),
-      destination = offers.file(id);
-    if (!source || !destination || !choice || state.lasting || !state.going_on) return null;
-    return {
-      choice,
-      source,
-      destination,
-      leave: [...new Set([...state.going_on.leave, ...(choice.leave ?? [])])],
+    const origin = offers.origin();
+    if (kind === 'visit' || body.adventure) {
+      const choice = state.adventures.find(
+        (a) => a.listing.id === body.adventure && !a.current && a.fits !== false,
+      );
+      const destination = choice && offers.file(choice.listing.id);
+      if (!choice || !destination) return null;
+      if (kind === 'visit') {
+        if (!state.lasting || this.ctx.tables.phase(table) !== 'between') return null;
+        return { choice, source: destination, destination, leave: [] };
+      }
+      if (!live || !origin || !state.going_on) return null;
+      return {
+        choice,
+        source: origin,
+        destination,
+        leave: [...new Set([...state.going_on.leave, ...(choice.leave ?? [])])],
+      };
+    }
+    if (!origin) return null;
+    const base = {
+      listing: origin.listing,
+      current: true,
+      status: 'new' as const,
+      added_by: null,
+      private: false,
+      journal: false,
+      starts_over: false,
     };
+    const files = { source: origin, destination: origin, leave: [] };
+    if (kind === 'undo') {
+      if (!state.visit?.may_undo) return null;
+      return { ...files, choice: { ...base, losses: state.visit.losses, version: state.visit.version } };
+    }
+    if (!live) return null;
+    if (kind === 'carry_on' && body.character_ids && body.revision !== undefined) {
+      const answer = await selection(this.ctx, live, offers, body.character_ids, body.revision);
+      if (!answer.version || !answer.losses)
+        throw new ApiError('campaign_refused', answer.rejections.join(' ') || NOT_OFFERED);
+      return { ...files, choice: { ...base, version: answer.version, losses: answer.losses } };
+    }
+    if (!state.going_on?.can) return null;
+    return { ...files, choice: { ...base, ...state.going_on }, leave: state.going_on.leave };
   }
-  async ask(table: string, user: string, body: GoOnRequest) {
+  async ask(table: string, user: string, body: Order, kind: Action = 'go_on') {
     const { ctx } = this;
-    if (ctx.tables.isRefereed(table)) throw forbidden();
+    const referee = ctx.tables.isRefereed(table);
+    if (referee && ctx.tables.roleOf(table, user) !== 'referee') throw forbidden();
+    if (kind === 'go_on' && referee === !!body.adventure) throw forbidden();
+    if (!referee && (body.name || (!ctx.config.allowGameSeeds && body.seed !== undefined))) throw forbidden();
     requireIdle(ctx, table);
     const prior = this.open.get(table);
     const restore = ctx.game.restores.question(table);
     if (restore) throw this.pending(user, restore.user_id, true);
-    if (prior && (prior.user !== user || prior.confirmed || prior.choice.listing.id !== body.adventure))
+    if (
+      prior &&
+      (prior.user !== user ||
+        prior.confirmed ||
+        prior.body.adventure !== body.adventure ||
+        prior.kind !== kind)
+    )
       throw this.pending(user, prior.user);
     if (ctx.tables.gameNumber(table) !== body.game_number) throw changed();
-    const live = await ctx.game.require(table).catch((error: unknown) => {
-      if (
-        error instanceof ApiError &&
-        !['bxapi_error', 'bxapi_unavailable', 'session_busy'].includes(error.code)
-      )
-        throw error;
-      throw readError(error);
-    });
-    if (live.number !== body.game_number) throw changed();
+    const live =
+      kind === 'visit' || kind === 'undo'
+        ? ctx.game.held(table)
+        : await ctx.game.require(table).catch((error: unknown) => {
+            if (
+              error instanceof ApiError &&
+              !['bxapi_error', 'bxapi_unavailable', 'session_busy'].includes(error.code)
+            )
+              throw error;
+            throw readError(error);
+          });
+    if (live && live.number !== body.game_number) throw changed();
     const askedAs = membership(ctx, table, user);
     if (!askedAs || !mayAsk(ctx, table, live).includes(user)) throw forbidden();
-    const facts = await this.inspect(table, live, user, body.adventure);
+    const facts = await this.inspect(table, live, user, kind, body);
     if (!facts) throw changed();
     const { choice, leave } = facts;
-    if (choice.version !== body.version) return;
+    if (choice.version !== body.version)
+      return kind === 'carry_on'
+        ? {
+            character_ids: body.character_ids,
+            revision: body.revision,
+            rejections: [],
+            version: choice.version,
+            losses: choice.losses,
+          }
+        : undefined;
     if (leave.length) throw new ApiError('campaign_refused', leave.join(' '));
     const q: Open = {
       id: newId('ask'),
       user,
       askedAs,
-      number: live.number,
-      ended: live.ended,
+      kind,
+      body,
+      number: body.game_number,
+      ended: live?.ended ?? false,
       choice,
       expires: this.time() + QUESTION_MS,
       confirmed: true,
@@ -325,6 +435,10 @@ export class TableQuestions {
       since: new Map(),
       lastCheck: '',
     };
+    if (referee) {
+      await this.run(table, q, live, facts, []);
+      return;
+    }
     this.open.set(table, q);
     await this.review(table, q, { facts });
   }
@@ -365,7 +479,12 @@ export class TableQuestions {
     const ctx = this.ctx;
     const live = ctx.game.held(table);
     if (this.open.get(table) !== q || unresolved(ctx, table)) throw changed();
-    if (!live || live.number !== q.number || live.ended !== q.ended || live.view.party_fallen) {
+    if (
+      ctx.tables.gameNumber(table) !== q.number ||
+      (q.kind !== 'undo' &&
+        q.kind !== 'visit' &&
+        (!live || live.ended !== q.ended || live.view.party_fallen !== (q.kind === 'carry_on')))
+    ) {
       await this.end(table, q, 'changed', CHANGED_BEFORE);
       if (answer) throw changed();
       return;
@@ -374,8 +493,8 @@ export class TableQuestions {
       await this.end(table, q, 'lapsed');
       return;
     }
-    const inputs = this.inputs(table, live, q);
-    if (!facts && !answer && q.lastCheck === inputs) return;
+    const inputs = live ? this.inputs(table, live, q) : '';
+    if (live && !facts && !answer && q.lastCheck === inputs) return;
     q.lastCheck = inputs;
     const valid = () =>
       membership(ctx, table, q.user) === q.askedAs && mayAsk(ctx, table, live).includes(q.user);
@@ -384,10 +503,10 @@ export class TableQuestions {
       return;
     }
     // A failed read leaves the question and every earlier answer intact.
-    const checked = facts ?? (await this.inspect(table, live, q.user, q.choice.listing.id));
+    const checked = facts ?? (await this.inspect(table, live, q.user, q.kind, q.body));
     try {
       if (!checked) throw changed();
-      const { source, destination, choice, leave } = checked;
+      const { destination, choice, leave } = checked;
       if (choice.version !== q.choice.version || leave.length) {
         q.confirmed = false;
         q.choice = choice;
@@ -412,7 +531,7 @@ export class TableQuestions {
         update();
         return;
       }
-      if (destination.listing.id.startsWith('sample:')) {
+      if (q.body.adventure && !destination.stored && destination.listing.id.startsWith('sample:')) {
         const resolved = await ctx.adventures.resolve(table, destination.listing.id);
         if (
           !ctx.db.get(
@@ -424,7 +543,7 @@ export class TableQuestions {
           throw changed();
         destination.bxapiId = resolved.bxapiId;
       }
-      if (!destination.bxapiId) throw changed();
+      if (q.body.adventure && !destination.stored?.key && !destination.bxapiId) throw changed();
       if (!valid()) {
         await this.end(table, q, 'withdrawn');
         return;
@@ -438,24 +557,7 @@ export class TableQuestions {
         return;
       }
       const people = [...q.agreed].filter(([id, as]) => as === membership(ctx, table, id)).map(([id]) => id);
-      await goOn(
-        ctx,
-        live,
-        {
-          user: q.user,
-          membershipId: q.askedAs,
-          version: choice.version,
-          authority: people.length
-            ? { kind: 'agreement', id: q.id, version: choice.version, people: [q.user, ...people] }
-            : { kind: 'member' },
-          source,
-          destination,
-        },
-        () => {
-          this.open.delete(table);
-          this.push(table);
-        },
-      );
+      await this.run(table, q, live, checked, people);
     } catch (e) {
       if (!q.confirmed && answer) throw e;
       const error = inGame(campaignError(e));
@@ -463,20 +565,103 @@ export class TableQuestions {
       throw error;
     }
   }
+  private async run(
+    table: string,
+    q: Open,
+    live: LiveGame | null,
+    { choice, source, destination }: Inspection,
+    people: string[],
+  ) {
+    const ctx = this.ctx;
+    const who: import('./act').Consent = {
+      user: q.user,
+      membershipId: q.askedAs,
+      authority: ctx.tables.isRefereed(table)
+        ? { kind: 'referee' }
+        : people.length
+          ? { kind: 'agreement', id: q.id, version: choice.version, people: [q.user, ...people] }
+          : { kind: 'member' },
+    };
+    const start = () => {
+      this.open.delete(table);
+      this.push(table);
+    };
+    const { seed, name, character_ids, adventure } = q.body;
+    if (ctx.tables.row(table)?.campaign_id) {
+      await visit(
+        ctx,
+        table,
+        live,
+        who,
+        q.kind,
+        {
+          destination: adventure ? destination : undefined,
+          version: choice.version,
+          seed,
+          name,
+          character_ids,
+        },
+        start,
+      );
+    } else {
+      if (!live || q.kind === 'undo' || q.kind === 'visit') throw changed();
+      await goOn(
+        ctx,
+        live,
+        { ...who, source, destination, stop: !adventure, character_ids, version: choice.version },
+        start,
+      );
+    }
+    await this.refresh(table, ctx.game.held(table), true);
+  }
 }
 
 export function registerCampaignRoutes(app: FastifyInstance, ctx: Context, questions: TableQuestions) {
   const base = '/api/tables/:tableId';
-  const locked = (table: string, user: User, work: () => Promise<void>) =>
+  const locked = (table: string, user: User, work: () => Promise<unknown>) =>
     ctx.game.locked(table, async () => {
       ctx.tables.requireMember(table, user);
-      await work();
-      return ctx.tables.detailFor(table, user.id);
+      const response = await work();
+      return response ?? ctx.tables.detailFor(table, user.id);
     });
   app.post(base + '/campaign/go-on', ORDER, async (request) => {
     const { tableId } = request.params as { tableId: string };
     const user = ctx.auth.user(request);
     return locked(tableId, user, () => questions.ask(tableId, user.id, parseBody(GoOnRequest, request)));
+  });
+  for (const [path, kind, schema] of [
+    ['visits', 'visit', VisitRequest],
+    ['undo', 'undo', UndoRequest],
+    ['carry-on', 'carry_on', CarryRequest],
+  ] as const) {
+    app.post(base + '/campaign/' + path, ORDER, async (request) => {
+      const { tableId } = request.params as { tableId: string };
+      const user = ctx.auth.user(request);
+      const body = schema.parse(request.body);
+      return locked(tableId, user, () => questions.ask(tableId, user.id, body, kind));
+    });
+  }
+  app.get(base + '/campaign/carry-on', async (request) => {
+    const { tableId } = request.params as { tableId: string };
+    const user = ctx.auth.user(request);
+    return ctx.game.locked(tableId, async () => {
+      ctx.tables.requireMember(tableId, user);
+      return lookup(ctx, await ctx.game.require(tableId), true);
+    });
+  });
+  app.post(base + '/campaign/carry-on/preview', ORDER, async (request) => {
+    const { tableId } = request.params as { tableId: string };
+    const user = ctx.auth.user(request);
+    const body = parseBody(CarryPreviewRequest, request);
+    return locked(tableId, user, async () => {
+      requireIdle(ctx, tableId);
+      if (ctx.tables.isRefereed(tableId)) ctx.tables.requireReferee(tableId, user);
+      ctx.game.checkNumber(tableId, body.game_number);
+      const live = await ctx.game.require(tableId);
+      const offers = new Offers(ctx, tableId, questions.maps);
+      await offers.read(live);
+      return selection(ctx, live, offers, body.character_ids, body.revision);
+    });
   });
   app.post(base + '/questions/:questionId/answers', ORDER, async (request) => {
     const { tableId, questionId } = request.params as { tableId: string; questionId: string };
@@ -496,8 +681,10 @@ export function registerCampaignRoutes(app: FastifyInstance, ctx: Context, quest
       if (act.status === 'pending') throw new ApiError('campaign_busy', BUSY.campaign);
       if (act.status !== 'failed' || act.attempt !== body.attempt) return;
       if (!questions.state(tableId, user.id).act?.may_retry) throw forbidden();
-      // A first visit commits the game and ends the act together. It has no later step to retry.
-      throw new ApiError('campaign_busy', BUSY.campaign);
+      const current = unresolved(ctx, tableId);
+      if (!current || current.id !== actId) throw changed();
+      await recoverVisit(ctx, current);
+      await questions.load(tableId);
     });
   });
 }

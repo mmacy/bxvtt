@@ -3,6 +3,7 @@ import { BxapiProblem } from '../bxapi';
 import type { Context } from '../context';
 import { json, str } from '../db';
 import { now } from '../ids';
+import { free } from './party';
 import { KeyedMutex } from '../util';
 import { KEY_LIFETIME, send, type Call, type Made } from './record';
 
@@ -45,15 +46,10 @@ async function deleteCampaign(ctx: Context, table: string, id: string) {
   if (!(await sessions())) return false;
   await remove(ctx, '/v1/campaigns/' + id);
   const descendants = ctx.db.transaction(() => {
-    const tables = ctx.db.all('SELECT id FROM tables WHERE apart_from=?', id);
-    ctx.db.run(
-      "UPDATE tables SET apart_from=NULL, game_json=json_set(game_json,'$.carry_on','unknown') WHERE apart_from=?",
-      id,
-    );
-    ctx.db.run('UPDATE saves SET apart_from=NULL WHERE apart_from=?', id);
-    return tables;
+    ctx.db.run('UPDATE campaigns SET lost=1 WHERE id=?', id);
+    return free(ctx, id);
   });
-  for (const t of descendants) ctx.campaigns?.changed(str(t, 'id'));
+  for (const t of descendants) ctx.campaigns?.changed(t);
   return sessions();
 }
 
@@ -189,6 +185,9 @@ export class CampaignCleanup {
           ctx.log.warn({ act, err }, 'campaign cleanup waits for the next sweep');
         }
       }
+      ctx.db.run(
+        `UPDATE campaigns SET state='deleting' WHERE state='live' AND NOT EXISTS(SELECT 1 FROM tables WHERE campaign_id=campaigns.id) AND NOT EXISTS(SELECT 1 FROM saves s JOIN campaign_visits v ON v.campaign_id=s.campaign_id AND v.run=s.run WHERE s.campaign_id=campaigns.id AND v.outcome IS NULL AND campaigns.lost=0)`,
+      );
       for (const row of ctx.db.all("SELECT id,table_id FROM campaigns WHERE state='deleting'")) {
         const id = str(row, 'id');
         try {
@@ -200,7 +199,7 @@ export class CampaignCleanup {
         }
       }
       ctx.db.run(
-        'DELETE FROM acts WHERE ended_at<=? AND id NOT IN (SELECT act_id FROM leftovers)',
+        'DELETE FROM acts WHERE ended_at<=? AND id NOT IN (SELECT act_id FROM leftovers) AND id NOT IN (SELECT reserved_by FROM campaign_adventures WHERE reserved_by IS NOT NULL)',
         now(ctx.config.clock.now() - 30 * 86400000),
       );
     });

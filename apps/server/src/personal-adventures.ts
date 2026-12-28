@@ -29,6 +29,18 @@ import { finishUpload } from './web';
 /**
  * What bxapi answers for a stored adventure: its info, the fields of the document that the game ignores, and its review.
  */
+export function ignoredPlacement(fields: unknown) {
+  return Array.isArray(fields)
+    ? fields.filter(
+        (f: unknown) =>
+          f &&
+          typeof f === 'object' &&
+          'path' in f &&
+          Array.isArray(f.path) &&
+          (f.path[0] === 'placement' || (f.path[0] === 'payload' && f.path[1] === 'placement')),
+      )
+    : [];
+}
 type StoredAdventure = AdventureInfo & {
   unknown_fields?: unknown;
   unknown_field_count?: number;
@@ -699,8 +711,8 @@ export class PersonalAdventures {
     const current = await isBxapiCurrent(this.ctx);
     try {
       this.ctx.db.run(
-        `INSERT INTO personal_adventures (id, owner_user_id, source, content_hash, info_json, ignored_fields, added_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO personal_adventures (id, owner_user_id, source, content_hash, info_json, ignored_fields, added_at,placement_fields)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         id,
         user.id,
         source,
@@ -708,6 +720,7 @@ export class PersonalAdventures {
         infoToStore(info, current),
         unknown_field_count ?? 0,
         now(),
+        JSON.stringify(ignoredPlacement(_paths)),
       );
     } catch (error) {
       // The person deleted their profile while bxapi stored the document, so nothing else would delete it.

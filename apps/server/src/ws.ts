@@ -64,6 +64,7 @@ export async function buildSnapshot(
   return ctx.game.locked(tableId, async () => {
     const role = ctx.tables.roleOf(tableId, user.id);
     if (role === null) throw new ApiError('not_found', "You aren't in this game.");
+    if (ctx.campaigns) await ctx.campaigns.load(tableId);
     const refereed = ctx.tables.isRefereed(tableId);
     const live = await ctx.game.current(tableId).catch((error: unknown) => {
       // The people in a game that bxapi lost or can't read stay together here, to agree on a save to restore.
@@ -77,7 +78,7 @@ export async function buildSnapshot(
     });
     const game = live === null ? null : await ctx.game.project(live, role);
     const location = live?.view.location;
-    if (ctx.campaigns) await ctx.campaigns.refresh(tableId, live);
+
     return {
       type: 'snapshot',
       ...(ctx.campaigns ? { campaign: ctx.campaigns.state(tableId, user.id) } : {}),

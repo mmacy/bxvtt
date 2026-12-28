@@ -7,7 +7,13 @@ export function conversionGame(ctx: Context, live: LiveGame) {
   const current = note?.session === live.sessionId ? note : undefined;
   return {
     map: current?.map !== undefined ? current.map : (live.source?.map ?? null),
-    refused: !!current?.refusal,
+    refused:
+      !!current?.refusal ||
+      !!live.source?.campaign ||
+      !!ctx.db.get(
+        'SELECT 1 FROM table_sessions WHERE session_id=? AND campaign_id IS NOT NULL',
+        live.sessionId,
+      ),
   };
 }
 

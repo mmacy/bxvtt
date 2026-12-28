@@ -47,6 +47,7 @@ import { newTableSettings } from './rulesets';
 import { ApiError, missingGameNumber, notFound, parseBody } from './errors';
 import { requireHostKey } from './host-key';
 import { newId, newInviteCode, normalizeInviteCode, now } from './ids';
+import { cached, between } from './campaigns/party';
 import { requireIdle } from './campaigns/record';
 import { readyMadeSize } from './ready-made';
 import { tooFast } from './auth';
@@ -55,6 +56,7 @@ import { addressKey, countOf } from './util';
 
 /** What the server remembers about a table's current game, in the `game_json` column. */
 export interface GameRecord {
+  carry_on?: { session: string; answer: import('@bxvtt/shared/protocol').CarryLookup };
   conversion?: { session: string; map?: string | null; refusal?: string };
   adventure_id: string | null;
   adventure_name: string;
@@ -479,6 +481,16 @@ export class TableStore {
   party(tableId: string): PartyMemberSummary[] {
     const game = this.game(tableId);
     if (game !== null) return game.record.progress?.party ?? [];
+    const campaign = this.ctx.campaigns && this.row(tableId)?.campaign_id;
+    if (typeof campaign === 'string')
+      return (
+        cached(this.ctx, campaign)?.view.party.members.map((m) => ({
+          name: m.name,
+          class_id: m.class_id,
+          class_name: m.class_name,
+          dead: m.conditions.includes('dead'),
+        })) ?? []
+      );
     return this.roster(tableId).map(({ name, class_id }) => ({
       name,
       class_id,
@@ -754,6 +766,15 @@ export class TableStore {
         kind: kindOf(row),
         role: kindOf(row) === 'no_referee' ? 'player' : (str(row, 'my_role') as Role),
         phase: phaseOf(row),
+        ...(this.ctx.campaigns
+          ? {
+              lasting: !!row.campaign_id,
+              adventure_name: row.run ? (this.gameSummary(row)?.adventure_name ?? null) : null,
+              carry_on: row.session_id
+                ? json<GameRecord>(row, 'game_json').carry_on?.answer.status
+                : undefined,
+            }
+          : {}),
         member_count: num(row, 'member_count'),
         online_count: this.ctx.hub.presence(str(row, 'id')).online.length,
         game: this.gameSummary(row),
@@ -766,13 +787,14 @@ export class TableStore {
   private card(row: Row): GameCard {
     const tableId = str(row, 'id');
     const record = strOrNull(row, 'session_id') === null ? null : json<GameRecord>(row, 'game_json');
+    const party = !record && row.campaign_id ? between(this.ctx, str(row, 'campaign_id')) : null;
     return {
       adventure_id: strOrNull(row, 'adventure_id'),
       people: this.people(tableId),
       party: this.party(tableId),
-      place: record?.progress?.place ?? null,
-      clock_rounds: record?.progress?.clock_rounds ?? null,
-      start_hour: record?.start_hour ?? null,
+      place: record?.progress?.place ?? party?.map?.town_name ?? party?.map?.chart.name ?? null,
+      clock_rounds: record?.progress?.clock_rounds ?? party?.clock_rounds ?? null,
+      start_hour: record?.start_hour ?? party?.start_hour ?? null,
       last_played_at: strOrNull(row, 'my_last_played_at'),
     };
   }
@@ -808,6 +830,10 @@ export class TableStore {
     this.ctx.campaigns?.changed(tableId);
     if (this.row(tableId) === undefined) return;
     if (!this.isRefereed(tableId)) {
+      this.ctx.hub.send(tableId, ({ userId }) => ({ type: 'table', table: this.detailFor(tableId, userId) }));
+      return;
+    }
+    if (this.ctx.campaigns) {
       this.ctx.hub.send(tableId, ({ userId }) => ({ type: 'table', table: this.detailFor(tableId, userId) }));
       return;
     }
@@ -871,6 +897,7 @@ export class TableStore {
       ended: record.ended,
       started_at: record.started_at,
       missing: record.missing === true,
+      ...(row.campaign_id ? { unreadable: this.isUnreadable(str(row, 'id'), sessionId) } : {}),
       ...(kindOf(row) === 'no_referee'
         ? {
             result: finishedOf(record)?.result ?? null,
@@ -1207,8 +1234,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     if (ctx.campaigns)
       return ctx.game.locked(tableId, async () => {
         tables.requireMember(tableId, user);
-        const live = await ctx.game.current(tableId).catch(() => null);
-        await ctx.campaigns?.refresh(tableId, live);
+        await ctx.campaigns?.load(tableId);
         return tables.detailFor(tableId, user.id);
       });
     return tables.detailFor(tableId, user.id);

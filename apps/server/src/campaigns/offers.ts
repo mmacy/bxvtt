@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { conversionGame, conversionRequest } from './conversion';
 import type { AdventureMaps } from './maps';
-import type { CampaignView, CommandPreview } from '@bxvtt/shared/bxapi';
+import type { CommandPreview } from '@bxvtt/shared/bxapi';
 import {
   orderedBy,
   type ListedAdventure,
@@ -18,7 +18,9 @@ import { readSeats } from '../game/seats';
 import type { LiveGame } from '../game/service';
 import { ApiError } from '../errors';
 import { BUSY, NOT_OFFERED } from '../game-words';
-import { fromRow, listed, playable } from '../personal-adventures';
+import { apart, cached, seats as partySeats } from './party';
+import { settle } from './reservations';
+import { fromRow, listed, playable, ignoredPlacement } from '../personal-adventures';
 import { personName } from '../game/authority';
 
 export interface FileChoice {
@@ -29,9 +31,12 @@ export interface FileChoice {
   bxapiId: string | null;
   map: string | null;
   placed: boolean;
+  opened?: boolean;
+  published?: boolean;
+  refereeOnly?: boolean;
   stored?: { key: string | null; startsOver: boolean; journal: boolean; status: CampaignAdventure['status'] };
 }
-function digest(value: unknown) {
+export function digest(value: unknown) {
   return createHash('sha256')
     .update(
       JSON.stringify(value, (_, v: unknown) => {
@@ -47,7 +52,28 @@ export function mayAsk(ctx: Context, table: string, live: LiveGame | null) {
       .all("SELECT user_id FROM members WHERE table_id=? AND role='referee'", table)
       .map((row) => str(row, 'user_id'));
   const here = ctx.away.here(table);
-  if (!live) return here;
+  if (!live) {
+    const row = ctx.tables.row(table);
+    const game = ctx.tables.game(table);
+    const party = game?.record.progress?.party;
+    const occupied =
+      row?.campaign_id && !game
+        ? partySeats(ctx, str(row, 'campaign_id')).filter(
+            (s) =>
+              s.player_character &&
+              !s.waits &&
+              cached(ctx, str(row, 'campaign_id'))?.view.party.members.some(
+                (m) => m.id === s.member_id && !m.conditions.includes('dead'),
+              ),
+          )
+        : game && party
+          ? readSeats(ctx.db, table, game.sessionId).filter((s) =>
+              party.some((m) => m.name === s.name && !m.dead),
+            )
+          : [];
+    const present = here.filter((id) => occupied.some((s) => s.user_id === id));
+    return present.length ? present : here;
+  }
   const seats = readSeats(ctx.db, table, live.sessionId);
   const players = new Set(
     live.view.party
@@ -183,15 +209,35 @@ export class Offers {
     const row = ctx.tables.row(table);
     if (!row) return;
     this.campaign = strOrNull(row, 'campaign_id');
-    this.current = strOrNull(row, 'adventure_id');
-    const link = strOrNull(row, 'apart_from') ?? live?.source?.campaign?.id;
-    this.apart = !!link && !this.campaign && !!ctx.db.get('SELECT 1 FROM campaigns WHERE id=?', link);
+    this.current = ctx.tables.game(table)?.record.adventure_id ?? strOrNull(row, 'adventure_id');
+    this.apart = apart(ctx, table, live);
     if (this.apart) return;
     const game = live ? conversionGame(ctx, live) : { map: null, refused: false };
     this.source = game.map;
     const originalId = live?.source?.adventure_id;
     const campaign = this.campaign;
     const map = campaign ? ctx.db.get('SELECT map_hash FROM campaigns WHERE id=?', campaign)?.map_hash : null;
+    if (campaign && destination) await settle(ctx, campaign, destination);
+    const refereed = ctx.tables.isRefereed(table);
+    if (refereed)
+      for (const listing of await ctx.adventures.list(table)) {
+        if (listing.source === 'sample' || listing.source === 'builtin') continue;
+        const id = listing.id;
+        const placement =
+          id === this.current
+            ? { map: this.source, placed: !!this.source }
+            : await this.readMap(id, destination === id);
+        if (placement)
+          this.files.set(id, {
+            listing: listed({ ...playable(listing.info, id, 'included'), check: null }),
+            hash: null,
+            bxapiId: id,
+            owner: null,
+            addedBy: null,
+            ...placement,
+            refereeOnly: true,
+          });
+      }
     for (const {
       listing: { info, id },
       hash,
@@ -241,7 +287,24 @@ export class Offers {
     )) {
       const listing = listed({ ...fromRow(r), check: null });
       const owner = strOrNull(r, 'owner_user_id');
-      if (!owner && listing.id !== this.current) continue;
+      if ((!owner || refereed) && listing.id !== this.current) continue;
+      if (listing.id !== this.current) {
+        if (r.placement_fields === null) {
+          try {
+            const doc = await ctx.bxapi.get('/v1/adventures/' + encodeURIComponent(listing.id) + '/document');
+            const fields = ignoredPlacement((await ctx.adventures.validate(doc)).unknown_fields);
+            ctx.db.run(
+              'UPDATE personal_adventures SET placement_fields=? WHERE id=?',
+              JSON.stringify(fields),
+              listing.id,
+            );
+            if (fields.length) continue;
+          } catch (e) {
+            if (destination === listing.id) throw e;
+            continue;
+          }
+        } else if (r.placement_fields !== '[]') continue;
+      }
       const map =
         listing.id !== this.current
           ? await this.readMap(listing.id, listing.id === destination)
@@ -282,9 +345,12 @@ export class Offers {
       old.bxapiId = live.source?.adventure_id ?? old.bxapiId;
     }
     if (campaign) {
-      const view = await ctx.bxapi.get<CampaignView>('/v1/campaigns/' + campaign + '/view');
+      const reading = cached(ctx, campaign);
+      const view = reading?.view;
       for (const r of ctx.db.all('SELECT * FROM campaign_adventures WHERE campaign_id=?', campaign)) {
-        const key = strOrNull(r, 'key');
+        if (r.state === 'reserved' && !r.starts_over) continue;
+        const key = r.state === 'reserved' ? null : strOrNull(r, 'key');
+        const item = reading?.entries.find((e) => e.key === key);
         const listing = json<ListedAdventure>(r, 'listing_json');
         this.files.set(listing.id, {
           listing,
@@ -293,12 +359,15 @@ export class Offers {
           hash: null,
           bxapiId: strOrNull(r, 'bxapi_id'),
           map: strOrNull(r, 'map_hash'),
-          placed: true,
+          placed: item?.placed ?? true,
+          opened: r.state === 'opened',
+          published: r.published === 1,
+          refereeOnly: r.state !== 'opened' && !r.published,
           stored: {
             key,
             startsOver: r.starts_over === 1,
             journal: r.journal_json !== null && r.journal_json !== '[]',
-            status: view.adventures.find((a) => a.key === key)?.status ?? 'new',
+            status: view?.adventures.find((a) => a.key === key)?.status ?? 'new',
           },
         });
       }
@@ -321,7 +390,9 @@ export class Offers {
             campaign && file?.owner ? file.listing.name : undefined,
             waiting,
           )
-        : [];
+        : file?.owner && campaign
+          ? [{ code: 'shares' as const, adventure: file.listing.name }]
+          : [];
       const version = digest([
         lines,
         live?.view.party.map((m) => m.id),
@@ -340,8 +411,11 @@ export class Offers {
     for (const [id, f] of this.files) {
       const current = id === this.current;
       if (current && !campaign) continue;
-      const fits = !campaign || (map === f.map && (!map || f.placed));
-      if (!fits && !f.stored) continue;
+      const fits =
+        !campaign ||
+        (map === f.map && (!map || f.placed)) ||
+        (refereed && !!f.stored?.key && (!map || f.placed));
+      if (!fits && !f.stored && !refereed) continue;
       this.choices.set(id, {
         listing: f.listing,
         added_by: f.addedBy,
@@ -349,7 +423,7 @@ export class Offers {
         private: !!f.owner,
         status: f.stored?.status ?? 'new',
         starts_over: f.stored?.startsOver ?? false,
-        journal: f.stored?.journal ?? false,
+        journal: !current && (f.stored?.journal ?? false),
         ...(!fits
           ? {
               fits: false as const,
@@ -368,13 +442,33 @@ export class Offers {
     }
   }
 
+  async selection(live: LiveGame, ids: string[]) {
+    const losses: CampaignLoss[] = [{ code: 'goods' }];
+    if (live.view.expedition_open && live.ruleset.xp_award_timing === 'on_return')
+      losses.push({ code: 'award' });
+    const waiting = new Set(live.view.away.filter((m) => !ids.includes(m.id)).map((m) => m.name));
+    for (const line of this.noDestination.losses) {
+      if (line.code === 'waiting') {
+        const characters = line.characters.filter((n) => waiting.has(n));
+        if (characters.length) losses.push({ ...line, characters });
+      } else if (line.code !== 'leaves') losses.push(line);
+    }
+    return { losses, version: digest([ids, losses]) };
+  }
   forUser(
     id: string,
     live: LiveGame | null,
   ): Pick<CampaignState, 'going_on' | 'adventures' | 'lasting' | 'visit'> {
     const checks = this.ctx.adventureChecks;
     const mode = checks.query(id).combat_mode;
+    const referee = this.ctx.tables.roleOf(this.table, id) === 'referee';
     const adventures = [...this.choices.values()]
+      .filter(
+        (a) =>
+          referee ||
+          !this.ctx.tables.isRefereed(this.table) ||
+          (!this.file(a.listing.id)?.refereeOnly && (!this.campaign || !!this.file(a.listing.id)?.stored)),
+      )
       .filter(
         (a) =>
           !a.private ||
@@ -387,6 +481,13 @@ export class Offers {
       )
       .map((a) => {
         const file = this.file(a.listing.id);
+        if (referee && file)
+          return {
+            ...a,
+            opened: file.opened ?? false,
+            published: file.published ?? false,
+            placed: file.placed,
+          };
         if (!file || file.stored) return a;
         const key = file.hash && a.listing.id.startsWith('sample:') ? sampleKey(file.hash) : a.listing.id;
         const verdict = checks.read(key, mode, false)?.verdict;
@@ -395,18 +496,34 @@ export class Offers {
     const current = adventures.find((a) => a.current);
     const row = this.campaign
       ? this.ctx.db.get(
-          'SELECT entry_json FROM campaign_visits WHERE campaign_id=? AND run=(SELECT run FROM tables WHERE id=?)',
+          'SELECT entry_json,stuck FROM campaign_visits WHERE campaign_id=? AND run=(SELECT run FROM tables WHERE id=?)',
           this.campaign,
           this.table,
         )
       : undefined;
-    const entry = row ? json<{ party: string[]; clock_rounds: number }>(row, 'entry_json') : null;
+    const entry = row?.entry_json
+      ? json<{ party: string[]; clock_rounds: number; start_hour?: number }>(row, 'entry_json')
+      : null;
+    const game = this.ctx.tables.game(this.table);
+    const may_undo =
+      referee ||
+      row?.stuck === 1 ||
+      !!game?.record.missing ||
+      !!(game && this.ctx.tables.isUnreadable(this.table, game.sessionId));
+    const undoLosses = current?.losses.filter((l) => l.code === 'saves' || l.code === 'autosaves') ?? [];
     return {
       adventures,
       lasting: !!this.ctx.tables.row(this.table)?.campaign_id,
       visit:
         current && entry
-          ? { adventure: current, entry: { party: entry.party, clock_rounds: entry.clock_rounds } }
+          ? {
+              adventure: current,
+              entry: { party: entry.party, clock_rounds: entry.clock_rounds, start_hour: entry.start_hour },
+              may_undo,
+              stuck: row?.stuck === 1,
+              losses: undoLosses,
+              version: digest([entry.party, entry.clock_rounds, undoLosses, current.version]),
+            }
           : null,
       going_on:
         live && !live.view.party_fallen

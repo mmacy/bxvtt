@@ -11,7 +11,9 @@ import type { Context } from '../context';
 import { ApiError } from '../errors';
 import { BUSY, NOT_OFFERED } from '../game-words';
 import { gameProgress } from '../game/progress';
-import { copySeats, snapshotSeats } from '../game/seats';
+import { gameSeats, saveSeats } from './party';
+import { leaveGame, announce } from './visits';
+import { copySeats } from '../game/seats';
 import { partyTests, playerEvents, type LiveGame, type SessionParts } from '../game/service';
 import { newId, now } from '../ids';
 import type { GameRecord } from '../tables';
@@ -21,10 +23,15 @@ import { mapHash } from './maps';
 import { describeRejection } from '@bxvtt/shared/text';
 import { call, changed, finish, membership, perform, type Call, type Made } from './record';
 
-interface Approval {
+export interface Approval {
   user: string;
   membershipId: string;
-  authority: { kind: 'member' } | { kind: 'agreement'; id: string; version: string; people: string[] };
+  authority:
+    | { kind: 'referee' }
+    | { kind: 'member' }
+    | { kind: 'agreement'; id: string; version: string; people: string[] };
+  stop?: boolean;
+  character_ids?: string[];
   source: FileChoice;
   destination: FileChoice;
   version: string;
@@ -58,7 +65,7 @@ export async function verify<T>(read: Promise<T>): Promise<T> {
   }
 }
 
-function refusal(error: unknown, adventure: string, reason?: string) {
+export function refusal(error: unknown, adventure: string, reason?: string) {
   if (error instanceof BxapiUnreachable && error.maybeApplied)
     return new ApiError('bxapi_unavailable', 'The result is unknown.');
   if (error instanceof BxapiProblem) {
@@ -106,7 +113,7 @@ function refusal(error: unknown, adventure: string, reason?: string) {
   return problem instanceof ApiError ? problem : new ApiError('bxapi_error', NOT_OFFERED);
 }
 
-function storeAdventure(
+export function storeAdventure(
   ctx: Context,
   campaign: string,
   file: FileChoice,
@@ -144,11 +151,14 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
   const name = Array.from(id + ' ' + tables.detail(table, 'player').name)
     .slice(0, 200)
     .join('');
+  const stop = approval.stop,
+    ids = approval.character_ids;
+  const records = await gameSeats(ctx, live);
   const entry = {
     party: live.view.party.map((m) => m.name),
     clock_rounds: live.view.clock_rounds,
     start_hour: live.view.start_hour,
-    seats: JSON.parse(snapshotSeats(db, table, sessionId)) as unknown,
+    seats: { seats: records, left: [] },
   };
   const game = conversionGame(ctx, live);
   let firstNumber = 1;
@@ -159,14 +169,23 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
   const key = () => 'a' + nextNumber;
   const save = call('save', '/v1/sessions/' + sessionId + '/saves', {});
   const restore = call('restore');
-  const departure = call('leave', '', { command_type: 'leave_adventure' });
+  const departure = ids
+    ? call('carry_on', '', { command_type: 'carry_on', character_ids: ids })
+    : call('leave', '', { command_type: 'leave_adventure' });
   let convert = call('convert', '', conversion);
   let add = call('add', '', { key: key(), adventure_id: destination.bxapiId, published: true });
   const open = call('open', '', { key: key() });
-  const calls = [save, restore, ...(live.ended ? [] : [departure]), convert, add, open];
+  const calls = [
+    save,
+    restore,
+    ...(live.ended && !ids ? [] : [departure]),
+    convert,
+    ...(stop ? [] : [add, open]),
+  ];
   const subject = () =>
     JSON.stringify({
-      destination,
+      destination: stop ? undefined : destination,
+      character_ids: ids,
       keep,
       key: key(),
       map_adventure_id: map,
@@ -177,14 +196,15 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
   db.transaction(() => {
     if (
       membership(ctx, table, user) !== membershipId ||
-      (destination.owner && !ctx.personalAdventures.owned(user, destination.listing.id))
+      (!stop && destination.owner && !ctx.personalAdventures.owned(user, destination.listing.id))
     )
       throw changed();
     const inserted = db.run(
       `INSERT INTO acts(id,kind,table_id,asked_by,asked_as,authority,game_number,session_id,revision,adventure_id,subject_json,calls_json,made_json,step,status,created_at)
- VALUES (?,'go_on',?,?,?,?,?,?,?,?,?,?,'{}',1,'pending',?)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'{}',1,'pending',?)
  ON CONFLICT(table_id) WHERE status IN ('pending','failed') DO NOTHING`,
       id,
+      ids ? 'carry_on' : 'go_on',
       table,
       user,
       membershipId,
@@ -246,7 +266,7 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
     convert.path = path + '/campaign';
     write(3, restore, { id: copy.id, revision: copy.revision });
     let left: CommandOutcome | undefined;
-    if (!live.ended) {
+    if (!live.ended || ids) {
       left = await run<CommandOutcome>(departure);
       if (!left.accepted) {
         departure.result = 'refused';
@@ -277,7 +297,7 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
         firstNumber++;
         nextNumber = firstNumber + 1;
         convert = call('convert', convert.path, request());
-        calls.splice(calls.indexOf(add), 0, convert);
+        calls.splice(stop ? calls.length : calls.indexOf(add), 0, convert);
         add.body = { ...add.body, key: key() };
         open.body = { key: key() };
         write(4);
@@ -296,6 +316,99 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
         ctx.log.error({ table, act: id, campaign: campaign.id }, 'campaign map differs from the game');
       note({ map: campaignMap });
       await ctx.campaigns?.refresh(table, live, true);
+    }
+    const recordCampaign = (campaign: CampaignInfo, next: number) => {
+      const kept = { last_run: campaign.last_run, run_count: campaign.run_count, setting: campaign.setting };
+      db.run(
+        `INSERT INTO campaigns(id,table_id,map_hash,map_adventure_id,kept_json,next_key,state)
+ VALUES (?,?,?,?,?,?,'live')`,
+        campaign.id,
+        table,
+        campaignMap,
+        map,
+        JSON.stringify(kept),
+        next,
+      );
+      const last = campaign.last_run;
+      if (keep === 'adventure') {
+        if (
+          !last ||
+          campaign.run_count !== 1 ||
+          last.key !== convert.body?.key ||
+          last.session_id !== copy.id
+        )
+          throw changed();
+        db.run(
+          'INSERT INTO campaign_visits(campaign_id,run,key,session_id,outcome,closing_session) VALUES (?,?,?,?,?,?)',
+          campaign.id,
+          last.number,
+          last.key,
+          last.session_id,
+          last.outcome,
+          last.session_id,
+        );
+      } else if (last || campaign.run_count !== 0) throw changed();
+
+      storeAdventure(
+        ctx,
+        campaign.id,
+        last ? { ...source, map: campaignMap } : source,
+        last?.key ?? null,
+        live,
+      );
+    };
+    if (stop) {
+      db.transaction(() => {
+        if (
+          membership(ctx, table, user) !== membershipId ||
+          !db.run(
+            'UPDATE tables SET campaign_id=? WHERE id=? AND session_id=? AND game_number=? AND campaign_id IS NULL',
+            campaign.id,
+            table,
+            sessionId,
+            number,
+          )
+        )
+          throw changed();
+        recordCampaign(campaign, nextNumber);
+        saveSeats(
+          ctx,
+          table,
+          campaign.id,
+          ids
+            ? records
+                .filter((r) => r.waits)
+                .map((r) => (ids.includes(r.member_id) ? { ...r, waits: false, town: null } : r))
+            : records,
+        );
+        if (left)
+          ctx.feed.append(
+            table,
+            {
+              userId: user,
+              visibility: 'everyone',
+              body: {
+                kind: 'game',
+                command_type: ids ? 'carry_on' : 'leave_adventure',
+                session_id: sessionId,
+                revision: live.revision,
+                clock_rounds: live.view.clock_rounds,
+                start_hour: live.view.start_hour ?? null,
+                ...playerEvents(left.events, left.messages, ...partyTests(live.view)),
+              },
+            },
+            notices,
+          );
+        leaveGame(ctx, table);
+        db.run("UPDATE acts SET made_json=json_remove(made_json,'$.campaign') WHERE id=?", id);
+        finish(ctx, id, 'done');
+      });
+      ctx.game.release(table);
+      for (const send of notices) send();
+      await announce(ctx, table).catch((err: unknown) =>
+        ctx.log.warn({ err, table }, 'could not announce the party'),
+      );
+      return;
     }
     for (;;) {
       try {
@@ -353,36 +466,7 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
         return false;
       }
       if (membership(ctx, table, user) !== membershipId) throw changed();
-      const kept = { last_run: campaign.last_run, run_count: campaign.run_count, setting: campaign.setting };
-      db.run(
-        `INSERT INTO campaigns(id,table_id,map_hash,map_adventure_id,kept_json,next_key,state)
- VALUES (?,?,?,?,?,?,'live')`,
-        campaign.id,
-        table,
-        campaignMap,
-        map,
-        JSON.stringify(kept),
-        nextNumber + 1,
-      );
-      const last = campaign.last_run;
-      if (keep === 'adventure') {
-        if (
-          !last ||
-          campaign.run_count !== 1 ||
-          last.key !== convert.body?.key ||
-          last.session_id !== copy.id
-        )
-          throw changed();
-        db.run(
-          'INSERT INTO campaign_visits(campaign_id,run,key,session_id,outcome,closing_session) VALUES (?,?,?,?,?,?)',
-          campaign.id,
-          last.number,
-          last.key,
-          last.session_id,
-          last.outcome,
-          last.session_id,
-        );
-      } else if (last || campaign.run_count !== 0) throw changed();
+      recordCampaign(campaign, nextNumber + 1);
       db.run(
         'INSERT INTO campaign_visits(campaign_id,run,key,session_id,entry_json) VALUES (?,?,?,?,?)',
         campaign.id,
@@ -390,13 +474,6 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
         key(),
         info.id,
         JSON.stringify(entry),
-      );
-      storeAdventure(
-        ctx,
-        campaign.id,
-        last ? { ...source, map: campaignMap } : source,
-        last?.key ?? null,
-        live,
       );
       storeAdventure(ctx, campaign.id, destination, key());
       db.run(

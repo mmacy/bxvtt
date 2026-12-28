@@ -424,6 +424,11 @@ export class GameService {
    * @param tableId - The table ID.
    * @returns The game, or `null` in the lobby and before the server has read the game.
    */
+  release(tableId: string) {
+    this.live.delete(tableId);
+    this.battle.forgetTable(tableId);
+    this.tactical.forgetTable(tableId);
+  }
   held(tableId: string): LiveGame | null {
     const live = this.live.get(tableId);
     return live !== undefined && this.ctx.tables.game(tableId)?.sessionId === live.sessionId ? live : null;
@@ -878,7 +883,8 @@ export class GameService {
   private sessionUnreadable(tableId: string, sessionId: string, error: unknown): unknown {
     this.ctx.log.error({ err: error, table: tableId, session: sessionId }, 'bxapi cannot read the session');
     const learned = this.ctx.tables.markUnreadable(tableId, sessionId, true);
-    if (this.ctx.tables.isRefereed(tableId)) return toApiError(error);
+    if (this.ctx.tables.isRefereed(tableId) && !this.ctx.tables.row(tableId)?.campaign_id)
+      return toApiError(error);
     this.live.delete(tableId);
     const game = this.ctx.tables.game(tableId);
     if (learned && game?.sessionId === sessionId) {
