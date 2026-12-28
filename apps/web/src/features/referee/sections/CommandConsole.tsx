@@ -4,7 +4,7 @@
  */
 import { COMMAND_TYPES, commandInfo } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
-import { useCommandCatalog, useLegalCommands } from '@/app';
+import { useCommandCatalog, useLegalCommands, usePartyLocation } from '@/app';
 import { Accordion, Banner, Button, SearchInput, Skeleton } from '@/ui';
 import { CommandForm } from '../schema/CommandForm';
 import { changesEndedStory, useGameEnded } from '../endedGuard';
@@ -18,6 +18,7 @@ function plainSummary(summary: string): string {
 
 export function CommandConsole() {
   const catalog = useCommandCatalog();
+  const outdoors = usePartyLocation()?.kind === 'wilderness';
   const legal = useLegalCommands();
   const ended = useGameEnded();
   const [query, setQuery] = useState('');
@@ -33,7 +34,12 @@ export function CommandConsole() {
         return {
           type: c.command_type,
           label: info.label,
-          description: known.has(c.command_type) ? info.description : plainSummary(c.summary),
+          description:
+            outdoors && c.command_type === 'set_battlefield'
+              ? 'Choose the ground for this fight.'
+              : known.has(c.command_type)
+                ? info.description
+                : plainSummary(c.summary),
         };
       })
       .filter((c) => {
@@ -44,7 +50,7 @@ export function CommandConsole() {
         (a, b) =>
           Number(legalSet.has(b.type)) - Number(legalSet.has(a.type)) || a.label.localeCompare(b.label),
       );
-  }, [catalog.data, query, known, legalSet]);
+  }, [catalog.data, query, known, legalSet, outdoors]);
 
   if (catalog.loading) return <Skeleton lines={8} />;
   if (catalog.error) {

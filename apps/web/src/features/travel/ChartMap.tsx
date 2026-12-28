@@ -1,6 +1,7 @@
+import { CountryMap } from '@/features/referee/wilderness/RefereeMap';
 import { useEffect, useRef } from 'react';
 import { useShownGame } from '@/app';
-import { HexMap } from '@/hexmap';
+
 import styles from './travel.module.css';
 
 /** The party's map of the country for reading, with no order on it, for a dialog in town or underground. */
@@ -17,7 +18,7 @@ export function ChartMap() {
   if (travel == null) return null;
   return (
     <div ref={box} className={styles.chart}>
-      <HexMap
+      <CountryMap
         // The dialog's title is the map's name.
         untitled
         chart={travel.chart}
