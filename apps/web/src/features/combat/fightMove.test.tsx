@@ -89,8 +89,11 @@ interface Fight {
 }
 
 /** A battle by range, and what the server sends when its next command moves it to the grid. */
-function fight(events: readonly object[] = [...ROUND, ...FIELD]): Fight {
-  const snapshot = fixtureSnapshot('battle', 'player');
+function fight(
+  events: readonly object[] = [...ROUND, ...FIELD],
+  role: 'player' | 'referee' = 'player',
+): Fight {
+  const snapshot = fixtureSnapshot('battle', role);
   const later = fixtureSnapshot('tactical-round', 'player');
   if (!snapshot.game || !later.game || !later.tactical) throw new Error('A fixture has no game.');
   snapshot.game = { ...snapshot.game, session_id: RANGE_SESSION };
@@ -193,8 +196,31 @@ afterEach(() => {
 });
 
 describe('the last round by range', () => {
+  it('clears the last plan and closes the referee drawer as the grid arrives', async () => {
+    const { snapshot, grid, entry } = fight(undefined, 'referee');
+    if (!snapshot.game) throw new Error('Missing game');
+    snapshot.game.view.location = { kind: 'wilderness' };
+    grid.view.location = { kind: 'wilderness' };
+    const { user, game, feed } = mount(snapshot);
+    const mark = () => screen.queryByRole('img', { name: /Brenna after the move/ });
+    expect(mark()).toBeVisible();
+    expect(screen.getByText('Distance 30 feet')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Monsters' }));
+    expect(useCombatUi.getState().refereeOpen).toBe(true);
+    game(grid);
+    expect(mode()).toBe('battle');
+    expect(mark()).toBeNull();
+    expect(screen.queryByText('Distance 30 feet')).toBeNull();
+    expect(screen.queryByText(/Advance to /)).toBeNull();
+    expect(useCombatUi.getState().refereeOpen).toBe(false);
+    feed(entry);
+    await screen.findByRole('button', { name: 'Step forward' });
+    expect(mark()).toBeNull();
+  });
+
   it('plays when the entry comes first, and the grid opens with the rest of the entry after it', async () => {
     const { snapshot, grid, tactical, entry } = fight();
+    grid.view.location = { kind: 'wilderness' };
     const { feed, game, orders: send, told, field, user } = mount(snapshot);
     feed(entry);
     // The board has the entry and waits for its game. The story tells nothing of it.
@@ -218,6 +244,8 @@ describe('the last round by range', () => {
     expect(told()).toEqual(['1', '2']);
     expect(field()).toBe(true);
     expect(ordersOpen()).toBe(true);
+    expect(screen.getByText('Battlefield. 2 foes in sight.')).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByRole('application')).toHaveFocus();
   });
 
   it('plays when the game comes first, once the entry is here', async () => {
@@ -309,6 +337,7 @@ describe('the last round by range', () => {
 
   it('gives way to the round on the grid when someone acts while the viewer has paused', async () => {
     const { snapshot, grid, tactical, entry } = fight();
+    grid.view.location = { kind: 'wilderness' };
     const { feed, game, orders: send, told, field, user } = mount(snapshot);
     feed(entry);
     game(grid);
@@ -334,6 +363,7 @@ describe('the last round by range', () => {
     });
     game({ ...grid, revision });
     expect(mode()).toBe('tactical');
+    expect(screen.getByText('Battlefield. 2 foes in sight.')).toHaveAttribute('aria-live', 'polite');
     // The orders on hand are for the game before this one.
     expect(ordersOpen()).toBe(false);
     send({ ...tactical, revision });

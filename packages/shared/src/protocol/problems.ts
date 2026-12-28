@@ -122,6 +122,13 @@ export const PROBLEM_CODES = {
   version_unsupported: 409,
   /** 409: bxapi kept the session locked, or the command's outcome is unknown after retries. Read the game state again. */
   session_busy: 409,
+  campaign_refused: 409,
+  campaign_conflict: 409,
+  campaign_busy: 409,
+  hand_off_refused: 409,
+  session_in_campaign: 409,
+  campaign_unreadable: 500,
+  question_pending: 409,
   /** 403 (from bxapi): an adventure that comes with bxapi can't be deleted. */
   adventure_read_only: 403,
   /** 409: the rolled dungeon is unread, so a referee confirms reading its stocking first. */
@@ -262,6 +269,7 @@ export type ProblemReason = z.infer<typeof ProblemReason>;
 export const ProblemAct = z.enum([
   'create_table',
   'start_game',
+  'go_on',
   'add_adventure',
   'roll_dungeon',
   'remove_person',

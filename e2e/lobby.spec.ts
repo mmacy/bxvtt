@@ -411,7 +411,7 @@ test.describe('first run and lobby', () => {
     };
 
     await choose(broken);
-    const refused = ruth.page.getByRole('alert').filter({ hasText: "This file isn't a valid adventure" });
+    const refused = ruth.page.getByRole('alert').filter({ hasText: "Couldn't add the adventure" });
     await expect(refused.getByText('broken.json has problems.')).toBeVisible();
     await expect(refused.getByRole('list', { name: 'Problems' }).getByRole('listitem')).toHaveText([
       'Town: Field required',
@@ -469,7 +469,7 @@ test.describe('first run and lobby', () => {
     const chooser = ruth.page.waitForEvent('filechooser');
     await ruth.page.getByRole('button', { name: 'Upload an adventure' }).click();
     await (await chooser).setFiles(path);
-    const banner = ruth.page.getByRole('alert').filter({ hasText: "This file isn't a valid adventure" });
+    const banner = ruth.page.getByRole('alert').filter({ hasText: "Couldn't add the adventure" });
     await expect(banner.getByRole('listitem')).toHaveCount(2);
     for (const width of [1440, 390]) {
       await ruth.page.setViewportSize({ width, height: 900 });

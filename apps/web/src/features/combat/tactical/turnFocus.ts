@@ -10,12 +10,12 @@ import type { Square } from './board';
 import { keyOfSquare } from './board/util';
 import { useHeldGame, useMyCombatants, useTacticalSlice, useTacticalView } from './hooks';
 import { usePickState } from './pick';
+import { BATTLE_LAYER } from '../useBattleShortcut';
 import { useCombatUi } from '../state';
 import { useTacticalUi } from './state';
 
 /** The board, the action bar, and the Battle tab. */
 const BATTLE_CONTROLS = '[data-tactical-stage], [data-battle-panel], [role="toolbar"]';
-const LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 const TYPING = 'input, textarea, select, [contenteditable="true"]';
 /** How often, and how many times, focus waits for a menu or a dialog to close. */
 const RETRY_MS = 30;
@@ -95,7 +95,7 @@ export function useTurnFocusOnBoard(): void {
         const { board, selected: member } = useTacticalUi.getState();
         if (!byKeys || board === null || now.current.view === null) return;
         const closing = layer;
-        layer = document.querySelector(LAYER) !== null;
+        layer = document.querySelector(BATTLE_LAYER) !== null;
         if (layer || closing) {
           if (tries < RETRIES || !layer) takeFocus(tries + 1);
           return;
@@ -133,7 +133,7 @@ export function useTurnFocusOnBoard(): void {
     };
     const onFocus = ({ target }: FocusEvent) => {
       // A menu or a dialog gives focus back to what opened it, which can be gone by then.
-      if (!(target instanceof Element) || target.closest(LAYER) !== null) return;
+      if (!(target instanceof Element) || target.closest(BATTLE_LAYER) !== null) return;
       last = target.closest(BATTLE_CONTROLS) === null ? null : target;
     };
     look.current = () => {

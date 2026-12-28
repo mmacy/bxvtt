@@ -1693,3 +1693,9 @@
     max-width: none;
   }
 }
+
+.rangeFacts {
+  display: grid;
+  gap: var(--space-0-5);
+  text-align: end;
+}

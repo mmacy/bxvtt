@@ -236,11 +236,11 @@ describe('what the players see of a refused companion', () => {
     const seen = row('Mirel').className;
     unmount();
     const withLens = board(refused('referee'));
-    expect(row('Mirel')).toHaveTextContent("Won't work:");
+    expect(row('Mirel')).toHaveTextContent(/front rank/);
     expect(row('Mirel').className).toMatch(/memberRefused/);
     withLens.unmount();
     board(refused('referee'), { refereeLens: false });
-    expect(row('Mirel')).not.toHaveTextContent("Won't work:");
+    expect(row('Mirel')).not.toHaveTextContent(/front rank/);
     expect(row('Mirel').className).toMatch(/memberMine/);
     expect(row('Mirel').className).not.toMatch(/memberRefused/);
     expect(seen).not.toMatch(/memberRefused/);
@@ -358,7 +358,7 @@ describe('Declare all', () => {
     });
     await user.click(all);
     await waitFor(() => expect(declaredFor(api)).toEqual([BRENNA, WREN, HILD]));
-    await waitFor(() => expect(row('Wren')).toHaveTextContent("Won't work: Hold"));
+    await waitFor(() => expect(row('Wren')).toHaveTextContent('Hold'));
     expect(row('Wren')).toHaveTextContent(/front rank/);
     expect(row('Hild')).toHaveTextContent('Declared: Hold');
   });

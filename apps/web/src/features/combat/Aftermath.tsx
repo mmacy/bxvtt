@@ -98,6 +98,7 @@ export function Aftermath({
   // Below the phone breakpoint the summary fills the phone battle view, with touch-sized controls.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const mode = useGameMode();
+  const wilderness = usePlayerView()?.location.kind === 'wilderness';
   // The board of a battle on the grid stays in sight above its summary.
   const onGrid = useTacticalUi((s) => s.ended !== false);
   const pile = usePileHere();
@@ -222,6 +223,7 @@ export function Aftermath({
       </header>
       {track && (
         <RangeTrack
+          wilderness={wilderness}
           track={track}
           colors={people.colors}
           focus={playback.beat?.focus}

@@ -713,6 +713,66 @@ describe('BattleBoard', () => {
     expect(line).toHaveAttribute('aria-live', 'polite');
   });
 
+  it('separates the gaps from the advances and announces each range refusal once', async () => {
+    const snapshot = everyoneDeclared('player', false);
+    const view = snapshot.game?.view;
+    const declarations = snapshot.declarations;
+    const encounter = view?.encounter;
+    const group = encounter?.groups[0];
+    if (!view || !group || !encounter || !declarations?.projection) throw new Error('Missing battle');
+    view.location = { kind: 'wilderness' };
+    const first = 'character-0001',
+      second = 'character-0002';
+    group.distance_feet = 360;
+    group.member_distance_feet = { [first]: 300, [second]: 420 };
+    encounter.advance_feet = { [first]: 60, [second]: -60 };
+    declarations.projection.advance_feet = { [first]: 120, [second]: -60 };
+    Object.assign(declarations.declarations[second] ?? {}, {
+      action: 'attack',
+      weapon_id: 'dagger',
+      target_group_id: group.id,
+    });
+    declarations.refusals = [
+      {
+        member_id: first,
+        code: 'combat.attack.out_of_reach',
+        params: { character: first, distance_feet: 240 },
+      },
+      {
+        member_id: second,
+        code: 'combat.attack.out_of_range',
+        params: { character: second, distance_feet: 420 },
+      },
+    ];
+    const api = createFakeApi();
+    stubRules(api);
+    const { user } = renderWithTable(<BattleBoard />, { snapshot, api });
+    expect(screen.getByRole('figure', { name: 'Range track, -60 to 360 feet' })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Wren, 60 feet behind the party line' })).toBeVisible();
+    expect(
+      screen.getByRole('img', { name: 'Brenna after the move, 120 feet ahead of the party line' }),
+    ).toBeVisible();
+    for (const [name, gap] of [
+      ['Brenna', 300],
+      ['Wren', 420],
+    ] as const) {
+      const action = within(row(name));
+      expect(action.getByText('Too far')).toBeVisible();
+      expect(action.getByText(`Distance ${gap} feet`)).toBeVisible();
+      expect(action.getByText(/would be/)).toHaveClass('visually-hidden');
+    }
+    expect(within(row('Brenna')).getByText('Advance to 120 feet')).toBeVisible();
+    expect(footer()).toHaveTextContent('Brenna and Wren need different actions');
+    await user.click(within(row('Brenna')).getByRole('button', { name: "Change Brenna's action" }));
+    const composer = within(screen.getByRole('region', { name: 'Declare for Brenna' }));
+    expect(composer.getByText('Distance 300 feet')).toBeVisible();
+    expect(composer.getByText('Advance to 120 feet')).toBeVisible();
+    await user.click(composer.getByRole('radio', { name: 'Move' }));
+    expect(composer.getByRole('button', { name: 'Retreat' })).toHaveAccessibleDescription(
+      'A failed attempt to escape can cost the party a day.',
+    );
+  });
+
   it('keeps the round from resolving while the preview refuses a declaration, and says who has to change', () => {
     const api = createFakeApi();
     stubRules(api);
@@ -732,7 +792,7 @@ describe('BattleBoard', () => {
     expect(footer()).toHaveTextContent('Brenna needs a different action before the round can resolve.');
   });
 
-  it("marks a refused member's row as won't work, with the reason as the Change button's description", () => {
+  it('shows the refused action and describes the Change button with the reason', () => {
     const api = createFakeApi();
     stubRules(api);
     const snapshot = fixtureSnapshot('battle', 'player');
@@ -746,7 +806,7 @@ describe('BattleBoard', () => {
     ];
     renderWithTable(<BattleBoard />, { snapshot, api });
     const brenna = row('Brenna');
-    expect(brenna).toHaveTextContent(/Won't work: Close in and attack the goblins/);
+    expect(brenna).toHaveTextContent(/Close in and attack the goblins/);
     expect(within(brenna).queryByText(/Declared:/)).not.toBeInTheDocument();
     const change = within(brenna).getByRole('button', { name: "Change Brenna's action" });
     expect(change).toHaveAccessibleDescription(/Brenna isn't in the front rank/);
@@ -879,7 +939,7 @@ describe('BattleBoard', () => {
     ];
     const { user, store } = renderWithTable(<BattleBoard />, { snapshot, api });
     // The row names the hide as the button did, not as "An action", and says why it won't work.
-    expect(row('Wren')).toHaveTextContent(/Won't work: Hide in shadows/);
+    expect(row('Wren')).toHaveTextContent(/Hide in shadows/);
     expect(
       within(row('Wren')).getAllByText(/Wren will be in the front rank this round/).length,
     ).toBeGreaterThan(0);

@@ -49,9 +49,15 @@ export function toggleFollow(): void {
  *
  * @param view - The view of the scene on the board.
  * @param settled - Whether the scene is the settled one with nothing playing.
+ * @param wilderness - Whether the party fights on a hex.
  * @param mine - The members the person commands.
  */
-export function useTurnCamera(view: TacticalView, settled: boolean, mine: readonly string[]): void {
+export function useTurnCamera(
+  view: TacticalView,
+  settled: boolean,
+  mine: readonly string[],
+  wilderness = false,
+): void {
   const board = useTacticalUi((s) => s.board);
   const selected = useTacticalUi((s) => s.selected);
   /** The round and the acting members of the last settled scene that this board showed. */
@@ -61,7 +67,9 @@ export function useTurnCamera(view: TacticalView, settled: boolean, mine: readon
     const before = last.current?.board === board ? last.current : null;
     const { acting, round } = view;
     let next: string | undefined;
-    if (before === null && round > 0) {
+    if (before === null && acting.length === 0 && wilderness) {
+      board.showField(partySquares());
+    } else if (before === null && round > 0) {
       // The selection comes a moment after the board. Between rounds it is what a board that has just opened shows.
       if (selected === null) return;
       next = acting.length === 0 || acting.includes(selected) ? selected : acting[0];
@@ -72,5 +80,5 @@ export function useTurnCamera(view: TacticalView, settled: boolean, mine: readon
     last.current = { board, round, acting };
     if (next !== undefined) board.startTurn(next, turnMargin(next, mine), before !== null || round === 0);
     if (!view.round_open) board.startTurn(null);
-  }, [board, settled, view, mine, selected]);
+  }, [board, settled, view, mine, selected, wilderness]);
 }

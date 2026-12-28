@@ -40,7 +40,7 @@ function Room() {
   const board = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLElement>(null);
   const controls = useRef<HTMLDivElement>(null);
-  const room = useBoardRoom({ compact: true, phone: true, board, sheet, controls });
+  const room = useBoardRoom({ compact: true, board, sheet, controls });
   return (
     <>
       <div ref={board}>

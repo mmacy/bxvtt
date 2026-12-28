@@ -14,7 +14,7 @@ import { useCompactBattle } from './BattleSheet';
 import { useDelayResult, type ScrollTarget } from './delayResult';
 import { useFrame } from './frame';
 import { useSideTurns } from './frameHooks';
-import { useIndividualInitiative, useShownEncounter } from './hooks';
+import { useShownGame, useIndividualInitiative, useShownEncounter } from './hooks';
 import {
   buildStrip,
   clipOf,
@@ -282,6 +282,7 @@ function SegmentPlace({ segment, free }: { segment: Segment; free: boolean }) {
  * @param props.referee - The referee's state, for a referee with the lens on, and `null` for everyone else.
  */
 export function OrderStrip({ view: shown, referee }: { view: TacticalView; referee: RefereeState | null }) {
+  const wilderness = useShownGame()?.view.location.kind === 'wilderness';
   const played = useFrame((s) => (s.before === null ? null : s.played));
   const view = useMemo(() => viewSoFar(shown, played), [shown, played]);
   const ctx = useTextContext();
@@ -356,14 +357,22 @@ export function OrderStrip({ view: shown, referee }: { view: TacticalView; refer
           {freeBadge && <Badge tone="info">Free round</Badge>}
         </span>
         {strip.kind === 'order' && (
-          <ol className={styles.places} data-strip-places aria-label={`Turn order, round ${view.round}`}>
+          <ol
+            className={styles.places}
+            data-strip-places
+            aria-label={wilderness ? 'Order of turns' : `Turn order, round ${view.round}`}
+          >
             {strip.entries.map((entry) => (
               <Entry key={entry.id} entry={entry} name={nameOf(entry.id)} />
             ))}
           </ol>
         )}
         {strip.kind === 'sides' && (
-          <ol className={styles.places} data-strip-places aria-label={`Turn order, round ${view.round}`}>
+          <ol
+            className={styles.places}
+            data-strip-places
+            aria-label={wilderness ? 'Order of turns' : `Turn order, round ${view.round}`}
+          >
             {strip.segments.map((segment) => (
               <SegmentPlace key={segment.side} segment={segment} free={free && segment.side === 'party'} />
             ))}

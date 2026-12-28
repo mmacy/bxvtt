@@ -78,9 +78,10 @@ export class AdventureChecks {
    *
    * @param key - bxapi's ID of the adventure, or {@link sampleKey}.
    * @param mode - How the battles of the person's games run.
+   * @param refresh - Whether to request a missing or stale review.
    * @returns The verdict, or `null` for an adventure with nothing to say, or with no review yet.
    */
-  read(key: string, mode: CombatMode): AdventureCheck | null {
+  read(key: string, mode: CombatMode, refresh = true): AdventureCheck | null {
     const row = this.ctx.db.get(
       'SELECT * FROM adventure_checks WHERE adventure_key = ? AND combat_mode = ?',
       key,
@@ -88,7 +89,7 @@ export class AdventureChecks {
     );
     const { version } = this.ctx.engine;
     const current = row !== undefined && (version === null || str(row, 'engine_version') === version);
-    if (!current) this.ask(key, mode);
+    if (!current && refresh) this.ask(key, mode);
     return row === undefined ? null : verdictOf(row);
   }
 
@@ -98,8 +99,12 @@ export class AdventureChecks {
    * @param key - bxapi's ID of the adventure, or {@link sampleKey}.
    * @param mode - The `combat_mode` of the review.
    * @param summary - The review's counts.
+   * @returns False for an incomplete review. The upload still succeeds and the next read asks again.
    */
-  keep(key: string, mode: CombatMode, summary: ReviewSummary): void {
+  keep(key: string, mode: CombatMode, summary: ReviewSummary): boolean {
+    if (!summary) return false;
+    const counts = [summary.unfinishable, summary.not_checked, summary.never_happens, summary.needs_referee];
+    if (!counts.every((count) => Number.isSafeInteger(count) && count >= 0)) return false;
     this.ctx.db.run(
       `INSERT OR REPLACE INTO adventure_checks
          (adventure_key, combat_mode, engine_version, unfinishable, not_checked, never_happens, needs_referee)
@@ -107,11 +112,9 @@ export class AdventureChecks {
       key,
       mode,
       this.ctx.engine.version ?? '',
-      summary.unfinishable,
-      summary.not_checked,
-      summary.never_happens,
-      summary.needs_referee,
+      ...counts,
     );
+    return true;
   }
 
   /** Waits until the server has asked for every review that it was going to ask for. */
@@ -142,7 +145,9 @@ export class AdventureChecks {
         try {
           const summary = await this.review(key, { referee: 'absent', combat_mode: mode });
           if (this.closed) break;
-          if (summary !== null) this.keep(key, mode, summary);
+          if (summary !== null && !this.keep(key, mode, summary)) {
+            throw new Error('bxapi returned an incomplete adventure review.');
+          }
           this.retryAt.delete(id);
         } catch (error) {
           if (this.closed) break;

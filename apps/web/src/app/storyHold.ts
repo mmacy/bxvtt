@@ -24,6 +24,8 @@ export interface StoryHold {
   plays: (entry: GameEntry) => boolean;
   /** The newest entry the board has played or skipped. It and every entry before it show in full. */
   done: number;
+  /** The grid can continue the entry past the cut where the range board stopped. */
+  onGrid?: boolean;
   /** The entry that plays now, and how many of its events the story has, or `null` before a beat plays. */
   partial: { seq: number; events: number } | null;
 }
@@ -42,6 +44,7 @@ export const useStoryHold = create<StoryHoldState>()((set) => ({
     set((state) =>
       state.hold?.plays === hold?.plays &&
       state.hold?.done === hold?.done &&
+      state.hold?.onGrid === hold?.onGrid &&
       state.hold?.partial?.seq === hold?.partial?.seq &&
       state.hold?.partial?.events === hold?.partial?.events
         ? state
@@ -100,7 +103,8 @@ export function storyFeed(feed: readonly FeedEntry[], hold: StoryHold | null): S
     }
     if (heldFrom === null && hold.partial?.seq === entry.seq) {
       partial = entry.seq;
-      entries.push(firstEvents(entry, Math.min(hold.partial.events, moveToGrid(entry) ?? Infinity)));
+      const end = hold.onGrid ? null : moveToGrid(entry);
+      entries.push(firstEvents(entry, Math.min(hold.partial.events, end ?? Infinity)));
     }
     heldFrom ??= entry.seq;
   }

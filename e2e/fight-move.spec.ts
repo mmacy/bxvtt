@@ -28,7 +28,7 @@ const watch = (page: Page) =>
     const look = () => {
       const board = document.querySelector('[data-battle-board]');
       if (board === null) return;
-      const feet = /(\d+) feet from the nearest party member/.exec(board.innerHTML)?.[1];
+      const feet = /(\d+) feet from the party line/.exec(board.innerHTML)?.[1];
       if (feet !== undefined && watched.distances.at(-1) !== Number(feet))
         watched.distances.push(Number(feet));
       if (document.body.textContent?.includes(line)) watched.early = true;

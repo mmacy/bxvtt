@@ -155,9 +155,10 @@ export function monsterLook(
   groups: readonly EncounterGroupView[] | undefined,
   groupId: string | null | undefined,
   hitDiceOf?: TokenInput['hitDiceOf'],
-): Pick<BoardToken, 'sprite' | 'size'> {
+): Pick<BoardToken, 'sprite' | 'size' | 'groupId'> {
   const group = groups?.find((entry) => entry.id === groupId);
   return {
+    groupId,
     sprite: spriteFor({
       side: 'monsters',
       familyId: group?.family_id ?? undefined,

@@ -255,7 +255,7 @@ export function useTurnActions(memberId: string, preview: TacticalTurnPreview | 
           const others = field.combatants.filter(
             (entry) => entry.side === 'party' && entry.id !== memberId && entry.able,
           );
-          return confirm.leaveBattle(name, others.length === 0);
+          return confirm.leaveBattle(name, others.length === 0, playerView?.location.kind === 'wilderness');
         };
         const path = pathTo(preview, option.square);
         ask({ memberIds: [memberId], words, run: () => void commands.move(memberId, path, option.exit) });

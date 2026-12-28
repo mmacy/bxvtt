@@ -1,0 +1,49 @@
+{
+  "calls": [
+    "DELETE /v1/sessions/ses",
+    "GET /v1/sessions/ses",
+    "GET /v1/sessions/ses",
+    "GET /v1/sessions/ses/commands",
+    "GET /v1/sessions/ses/commands",
+    "GET /v1/sessions/ses/commands",
+    "GET /v1/sessions/ses/commands",
+    "GET /v1/sessions/ses/referee-view",
+    "GET /v1/sessions/ses/referee-view",
+    "GET /v1/sessions/ses/referee-view",
+    "GET /v1/sessions/ses/view",
+    "GET /v1/sessions/ses/view",
+    "GET /v1/sessions/ses/view",
+    "GET /v1/sessions/ses/view",
+    "POST /v1/adventures",
+    "POST /v1/saves/sav/restore",
+    "POST /v1/sessions",
+    "POST /v1/sessions/ses/commands",
+    "POST /v1/sessions/ses/commands",
+    "POST /v1/sessions/ses/commands",
+    "POST /v1/sessions/ses/saves",
+    "POST /v1/sessions/ses/saves"
+  ],
+  "detail": "adventure_id,created_at,created_by,game,id,invite_code,kind,members,name,next_game,phase,ready_made_party,roster,settings",
+  "messages": [
+    [
+      "declarations declarations,type",
+      "feed entry,type",
+      "game game,type",
+      "notice code,detail,type",
+      "presence presence,type",
+      "restore_question ended,question,type",
+      "snapshot activities,annotations,declarations,feed,game,notes,order_questions,presence,rejoin_requests,restore_question,role,server_time,table,tactical,type,user",
+      "table table,type"
+    ],
+    [
+      "declarations declarations,type",
+      "feed entry,type",
+      "game game,type",
+      "notice code,detail,type",
+      "presence presence,type",
+      "restore_question ended,question,type",
+      "snapshot activities,annotations,declarations,feed,game,notes,order_questions,presence,rejoin_requests,restore_question,role,server_time,table,tactical,type,user",
+      "table table,type"
+    ]
+  ]
+}
