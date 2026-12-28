@@ -1,5 +1,5 @@
 {
-  "osrlib_version": "4.0.0",
+  "osrlib_version": "4.1.0",
   "rejections": {
     "battle.declaration.ammunition_not_attack": {
       "params": ["character"],
@@ -198,37 +198,57 @@
     "campaign.adventure.unknown": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/campaign.py:559"]
+      "sources": ["crawl/campaign.py:889"]
     },
     "campaign.adventure.unplaced": {
       "params": ["key"],
       "param_sets": [["key"]],
-      "sources": ["crawl/campaign.py:562"]
+      "sources": ["crawl/campaign.py:892"]
+    },
+    "campaign.game.earlier_runs": {
+      "params": ["adventures"],
+      "param_sets": [["adventures"]],
+      "sources": ["crawl/campaign.py:193"]
+    },
+    "campaign.game.in_campaign": {
+      "params": ["campaign", "run"],
+      "param_sets": [["campaign", "run"]],
+      "sources": ["crawl/campaign.py:191"]
+    },
+    "campaign.game.inconsistent": {
+      "params": [],
+      "param_sets": [[]],
+      "sources": ["crawl/campaign.py:488"]
     },
     "campaign.over": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/campaign.py:552"]
+      "sources": ["crawl/campaign.py:882"]
     },
     "campaign.party.can_carry_on": {
       "params": [],
       "param_sets": [[]],
       "sources": ["crawl/_away.py:324"]
     },
+    "campaign.ruleset.field_fixed": {
+      "params": ["fields"],
+      "param_sets": [["fields"]],
+      "sources": ["crawl/campaign.py:204"]
+    },
     "campaign.run.limit": {
       "params": ["limit"],
       "param_sets": [["limit"]],
-      "sources": ["crawl/campaign.py:556"]
+      "sources": ["crawl/campaign.py:886"]
     },
     "campaign.run.mismatch": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/campaign.py:733"]
+      "sources": ["crawl/campaign.py:1063"]
     },
     "campaign.run.open": {
       "params": ["run"],
       "param_sets": [["run"]],
-      "sources": ["crawl/campaign.py:554"]
+      "sources": ["crawl/campaign.py:884"]
     },
     "combat.attack.ammunition_spent": {
       "params": ["attacker", "item"],
@@ -1605,12 +1625,12 @@
     "session.start.party_fallen": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/_start.py:208"]
+      "sources": ["crawl/_start.py:208", "crawl/campaign.py:199"]
     },
     "session.start.party_invalid": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/_start.py:124", "crawl/campaign.py:305"]
+      "sources": ["crawl/_start.py:124", "crawl/campaign.py:407"]
     },
     "session.start.placement_invalid": {
       "params": [],
@@ -1620,7 +1640,7 @@
     "session.start.setting_invalid": {
       "params": [],
       "param_sets": [[]],
-      "sources": ["crawl/_start.py:76"]
+      "sources": ["crawl/_start.py:76", "crawl/campaign.py:446"]
     },
     "session.start.wrong_adventure": {
       "params": [],
