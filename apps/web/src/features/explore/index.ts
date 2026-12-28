@@ -7,3 +7,4 @@ export { ThingsMenu } from './ThingsMenu';
 export { contextAfter, outcomeText, useExploreSend } from './useExploreSend';
 export { TownPeople } from './TownPeople';
 export { PlaceNewsAnnouncer, RoomBlock } from './RoomBlock';
+export { dungeonListKey, loadDungeonList, resetDungeonCache, type ListedDungeon } from './dungeonList';

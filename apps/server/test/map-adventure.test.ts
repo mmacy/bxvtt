@@ -39,11 +39,14 @@ describe('a game on a map', () => {
 
   it('names no dungeon that the party has to find, from a list that an older bxapi made', async () => {
     const { db, bxapi, personalAdventures } = server.server.ctx;
-    const names = async () => {
-      const { items } = await alice.client.listAdventures(tableId);
-      return items.flatMap(({ info }) => info.dungeons.map((dungeon) => dungeon.name));
+    // The lobby of another table lists the adventure from the stored copy, and a game never does.
+    const { id: lobbyId } = await createTable(referee, []);
+    const names = async (user: TestUser, id: string) => {
+      const { items } = await user.client.listAdventures(id);
+      const listing = items.find((item) => item.id === 'sample:marsh');
+      return listing?.info.dungeons.map((dungeon) => dungeon.name);
     };
-    expect(await names()).toEqual(['The Long Hall']);
+    expect(await names(referee, lobbyId)).toEqual(['The Long Hall']);
     const all = ['The Long Hall', 'The Sunken Vault', 'The Crypt of Names'];
     const listed = JSON.stringify(all.map((name, index) => ({ id: `dungeon-${index}`, name })));
     // bxapi 0.25.1 listed every dungeon of an adventure with a map.
@@ -53,10 +56,15 @@ describe('a game on a map', () => {
       listed,
     );
     const away = vi.spyOn(bxapi, 'request').mockRejectedValue(new BxapiUnreachable('No answer.', false));
-    await expect(names()).rejects.toMatchObject({ problem: { code: 'bxapi_unavailable' } });
-    away.mockRestore();
+    try {
+      expect(await names(referee, lobbyId)).toEqual([]);
+      await expect(names(alice, tableId)).rejects.toMatchObject({ problem: { code: 'bxapi_unavailable' } });
+    } finally {
+      away.mockRestore();
+    }
+    expect(await names(alice, tableId)).toEqual(['The Long Hall']);
     await personalAdventures.refreshInfo({ again: true });
-    expect(await names()).toEqual(['The Long Hall']);
+    expect(await names(referee, lobbyId)).toEqual(['The Long Hall']);
   });
 
   it('goes by road from town, and says so to everyone', async () => {

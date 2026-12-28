@@ -1142,9 +1142,6 @@ export class GameService {
         started_at: now(),
         mode: session.mode,
         ended: session.ended,
-        dungeon_names: Object.fromEntries(
-          adventure.info.dungeons.map((dungeon) => [dungeon.id, dungeon.name]),
-        ),
         sessions: [session.id],
         started_on: request.adventure_id,
       };

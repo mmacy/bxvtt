@@ -23,7 +23,9 @@ bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxap
 - **Left behind in town (`@bxvtt/shared`, `@bxvtt/web`).** A character whom the party leaves behind waits in town. No screen brings them back.
 - **Purchases (`@bxvtt/shared`).** `item_acquired` lists one ID for each unit bought. `describeEvent` reads `item_quantities` for the totals.
 - **Refused parties (`@bxvtt/server`, `@bxvtt/web`).** When the rules refuse to start a game with a party, you see each reason. A referee also sees each reason when the game service refuses an adventure or a save.
-- **Dungeons on a map (`@bxvtt/server`).** An adventure with a map names only the dungeons on the players' chart. The server reads the dungeon list of each stored adventure again after the upgrade, and lists no dungeons until it has. When bxapi no longer has the adventure of a game, the server reads the list from the game's own copy.
+- **Dungeons on a map (`@bxvtt/server`).** An adventure with a map names only the dungeons on the players' chart. The server reads the dungeon list of each stored adventure again after the upgrade, and lists no dungeons until it has. During a game, the list comes from the game's own copy of the adventure, also when the table's copy is gone or changed.
+- **Restored games (`@bxvtt/server`, `@bxvtt/web`).** A save restored after the table played another adventure keeps its own adventure and dungeons. Before, **Set out** offered the other adventure's dungeons. `GameState.adventure_id` is `null` when the server can't tell which adventure an older save started on.
+- **Map marks (`@bxvtt/server`).** Players no longer receive an empty `annotations` message when a referee marks a level that isn't on the party's map. The message named the dungeon.
 
 ### Added
 
