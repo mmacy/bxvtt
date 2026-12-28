@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Save replay (`scripts/replay-saves.sh`).** After a bxapi update, the host can replay every save. The script lists the table name, save ID and outcome for each replay that differs or stops.
+- **The Bell and the barrow (`e2e`).** A browser test plays both adventures without a referee. It checks that the Bell stays won and the party returns to the barrow with its map.
 - **[The Second Ram](adventures/included-adventures.md#the-second-ram) (adventures).** A party of 4 to 6 characters of levels 1 to 2 sets out from Staddon to find a false wool stamp in Aske's Wood. The adventure shares the Kingsway with The Toll at Crookback Bridge. You can play either one without a referee.
 - **Campaigns with a referee (switched off).** The referee can take the party on to another adventure, show adventures to the players and assign seats in the lobby. **Return to lobby** saves the visit and brings back the roster. **New party** ends the campaign and keeps the saves. The story marks where each visit begins.
 - **Later adventures (switched off).** With the campaign screens on, you can leave an adventure and choose the next one later. Everyone present can vote to resume an adventure, carry on with characters who waited in town or undo a visit the game can't load or close. A save from an earlier visit starts a separate game.
@@ -21,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Campaign saves (switched off).** After you return to the lobby, you can restore the party from an autosave even if another party makes ten newer autosaves or goes on to another adventure.
 - **Fleeing through a door (`@bxvtt/shared`).** The story reports when the door closes without saying the party crossed it. The players' guide explains how pursuers can catch the party before the spike goes in.
 - **Adventure rumours (`@bxvtt/web`).** Friends can read **Why go** on the invitation. During play with no referee, **Game menu** includes **Adventure page** for adventures you can open from Home.
 - **Hex map (`@bxvtt/web`).** When you open a hex on a phone, the terrain appears once. Select its name to read the rules.

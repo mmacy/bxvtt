@@ -233,6 +233,7 @@ it('4. the act restores and leaves a copy of the numbered game after a restore',
   });
   await ask();
   const visit = await ben.client.getGame(id);
+  expect((await ben.client.listSaves(id)).items.map((s) => s.id)).toEqual([save.id]);
   expect(visit.game_number).toBe(first.game_number + 2);
   expect(changes).toEqual([visit.session_id]);
   expect(row()).toMatchObject({ game_number: game?.game_number, session_id: game?.session_id });
@@ -2402,6 +2403,98 @@ it('Stage 2.14. return saves once and the roster can restore the visit', async (
   await ben.client.restoreSave(id, save.id);
   expect((await campaign()).lasting).toBe(true);
 });
+async function leavePartyInAutosave() {
+  await refereeGame();
+  await stop();
+  await visitFile();
+  const party = campaignPath();
+  await ben.client.getGame(id);
+  const entered = await ben.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'priory' });
+  expect(entered.accepted).toBe(true);
+  await ben.client.endGame(id);
+  const saves = (await ben.client.listSaves(id)).items;
+  const lobby = saves.find((save) => save.lobby_return);
+  const autosave = saves.find((save) => save.autosave);
+  if (!lobby || !autosave) throw Error('Missing save of the priory');
+  expect(lobby.last_for_visit).toBe(false);
+  await ben.client.deleteSave(id, lobby.id);
+  await ben.client.getTable(id);
+  await ben.client.startGame(id, { adventure_id: start, seed: 5 });
+  return { party, autosave, location: entered.game.view.location };
+}
+
+async function restoreParty(saved: Awaited<ReturnType<typeof leavePartyInAutosave>>) {
+  await sweep();
+  const saves = (await ben.client.listSaves(id)).items;
+  expect(saves.find((s) => s.id === saved.autosave.id)?.last_for_visit).toBe(true);
+  await ben.client.getGame(id);
+  await ben.client.endGame(id);
+  await ben.client.restoreSave(id, saved.autosave.id);
+  expect(campaignPath()).toBe(saved.party);
+  expect((await ben.client.getGame(id)).view.location).toEqual(saved.location);
+}
+
+it("keeps the first party's last save after ten newer autosaves", async () => {
+  const saved = await leavePartyInAutosave();
+  for (let trip = 0; trip < 5; trip++) {
+    expect(
+      (await ben.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'bridge' })).accepted,
+    ).toBe(true);
+    expect((await ben.client.sendCommand(id, { command_type: 'travel_to_town' })).accepted).toBe(true);
+  }
+  expect((await ben.client.listSaves(id)).items.filter((s) => s.current && s.autosave)).toHaveLength(10);
+  await restoreParty(saved);
+});
+
+it("keeps the first party's last save when the next party goes on", async () => {
+  const saved = await leavePartyInAutosave();
+  await stop();
+  await visitFile(barrow);
+  expect((await campaign()).lasting).toBe(true);
+  await restoreParty(saved);
+});
+
+it("restores the first party's autosave when only the second party goes on", async () => {
+  await refereeGame(next);
+  const entered = await ben.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'priory' });
+  expect(entered.accepted).toBe(true);
+  await ben.client.endGame(id);
+  const saves = (await ben.client.listSaves(id)).items;
+  expect(saves).toMatchObject([{ autosave: true }]);
+  const [save] = saves;
+  if (!save) throw Error('Missing save of the priory');
+
+  const [wren] = (await ben.client.getTable(id)).roster;
+  if (!wren) throw Error('Missing Wren');
+  await cy.client.removeFromRoster(id, wren.id);
+  await cy.client.addToRoster(id, (await createCharacter(cy, 'Pim')).id);
+  await ben.client.startGame(id, { adventure_id: barrow, seed: 5 });
+  await stop();
+  const saveIds = async () => (await ben.client.listSaves(id)).items.map((s) => s.id);
+  expect(await saveIds()).toEqual([save.id]);
+
+  for (const endVisit of [stop, undo]) {
+    await visitFile(start);
+    await ben.client.getGame(id);
+    expect(
+      (await ben.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'bridge' })).accepted,
+    ).toBe(true);
+    expect((await ben.client.sendCommand(id, { command_type: 'travel_to_town' })).accepted).toBe(true);
+    expect(await saveIds()).toHaveLength(3);
+    await endVisit();
+    expect(await saveIds()).toEqual([save.id]);
+  }
+
+  const { game_number } = await campaign();
+  expect((await rawOrder('DELETE', '/campaign', { game_number })).statusCode).toBe(200);
+  await sweep();
+  await ben.client.getTable(id);
+  await ben.client.restoreSave(id, save.id);
+  const restored = await ben.client.getGame(id);
+  expect(restored.view.party).toEqual(entered.game.view.party);
+  expect(restored.view.location).toEqual(entered.game.view.location);
+});
+
 it("warns when deleting the other party's last save during a visit", async () => {
   await refereeGame();
   await stop();
