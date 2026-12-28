@@ -83,17 +83,23 @@ The party forms up at 0. Each portrait marks a character's position. A dashed ri
 
 Choose **Actions** to [declare an action](#declare-actions-in-a-battle-by-range). **Distance** gives the gap between your character and the group you aim at. **Advance to** shows where you plan to stand, measured from the party line. For example, if you start on the line and the skeletons stand 300 feet away, you might see **Distance 300 feet** and **Advance to 60 feet**. **Too far** means the attack would still fall short. Choose **Change** to pick another action.
 
+![At the Gibbet, Varek plans to advance 60 feet towards three bandits 180 feet away. Hedda's attack shows Too far. Two wolves stand 520 feet away.](../images/range-hex.webp)
+
 ### Find the foes on the field
 
 If your table fights **On a grid**, the last round by range plays out on the track as the sides close. Choose **Skip** to go to the battlefield. The round count continues. A group that joins nearby can bring the fight onto the grid before anyone finishes a round.
 
 A group without a visible figure appears at the top left. **Approaching** gives its distance from where the party formed up. Keep playing rounds even if you see no foes on the grid. A name and a count alone tell you how many foes belong to the group. You don't know where they stand.
 
+![The party and three bandits on open ground at the Gibbet, with two wolves still approaching](../images/battlefield.webp)
+
 When every visible figure of a group lies beyond the edge of your view, select the group's name to see it. The distance on the button measures from the nearest party member. Press `C` to return to your character or `0` to see the whole field.
 
 ### Leave by an edge
 
 On open ground, you can leave by any edge. A referee can supply a field with fewer exits. A corner square can offer two ways out. [Choose an exit](#use-doors-and-exits) or choose **Move here** to stay on the field.
+
+![On a phone, a square on the west edge offers Move here and Leave by the west exit](../images/field-exit.webp)
 
 If the party flees, it can run in a different direction from the exit you chose. See [Run from monsters](wilderness-travel.md#run-from-monsters).
 
@@ -357,7 +363,7 @@ Select **Collapse** at the top right of the board to fold it to its header, one 
 
 On a phone, the battle fills the screen between the top bar and the action bar, and the view scrolls as one. During playback the strip sticks to the bottom of the screen, so the beat stays in sight wherever you scroll. Select **Map** to look at the map, and **Back to the battle** to return where you left off. The party panel, the story, and the journal open from the top bar's dock button, as they do elsewhere on a phone.
 
-![The battle board in round 1, with faded portraits on the range track where Flarg and Tinks will stand, and Clarence's row saying his attack won't work](../images/battle.webp)
+![The battle board in round 1, with faded portraits on the range track where Flarg and Tinks will stand, and Clarence's row showing that he would be 20 feet from the goblins, too far to attack in melee](../images/battle.webp)
 
 ### Declare with last round's action or the full choices
 

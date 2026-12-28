@@ -76,6 +76,10 @@ Open **Roll** before the party sets out or during the journey.
 - **Wilderness roll** covers losing direction, foraging, the hour and result of an encounter check, encounter distance, evasion, catching up and the direction roll for flight. For evasion, enter the numbers and rates of both sides and mark who is surprised.
 - **Wandering monsters** lets you roll by terrain, dungeon level or the table for the party's hex. Choose **Show table** to read the entries. After a roll, **Add monsters** fills in the monster and its number appearing. For a leader with followers, **Roll the party** lists the members and their treasure.
 
+![The march planner shows that a party with a rate of 60 feet takes 6 hours to cross a forest hex and covers 67% in 4 hours](../images/march-planner.webp)
+
+![The wandering monster table for this hex's zone gives 1d3 brigands, with Add monsters below the result](../images/wandering.webp)
+
 ## Read the adventure module
 
 The adventure module is your copy of the adventure's text, laid out as a book. With the **Referee lens** on, open it in any of these ways:
@@ -362,6 +366,8 @@ Fill in the form and select **Set battlefield**.
 - **Battlefield:** The map to fight on. Give its **Width** and **Height** in squares, the **Northwest corner**, the **Solid squares** that nobody can enter or see through, such as pillars, the **Walls** (the edges between squares that block movement and sight), and the **Exits** (the edges a combatant crosses to leave the battle).
 - **Party's square:** The square the party forms up around, facing the monsters.
 - **Monsters' square:** The square the monsters gather around.
+
+![The referee sets a field 20 squares wide and 12 high and chooses starting squares for the party and the monsters](../images/set-battlefield.webp)
 
 You can replace the field until the first round on the grid begins, including a surprise round. The game places the combatants again. Groups still approaching stay at their current distance. A field you supply has no doors. Only the exits you list lead out. A day of flight clears the field.
 

@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-28
+
 **Back up both databases before you update.** On the first start after 0.29.0, bxvtt upgrades `bxvtt.db` in place from layout 26 through 27 to 28. Both releases use bxapi 0.28.0 and the same layout 6 database. There's no bxapi conversion. **bxvtt 0.29.0 refuses the upgraded file.** To go back, restore both databases from the same backup. You lose all play and table changes since that copy. See the steps for [containers](hosting/containers.md#update-from-bxvtt-0290) or [a server you run from source](hosting/running-a-server.md#update-bxapi-and-bxvtt).
 
 ### Changed
@@ -30,7 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Walk to exit (`@bxvtt/web`).** The party keeps walking when it grows fatigued. If the party knows no way out or a closed door bars the way, `Shift+R` tells you why the party stops.
 - **Journal (`@bxvtt/web`).** Restoring a save closes the card over the map and clears the entries waiting for a fight to end.
-- **Rules reference (`@bxvtt/web`).** On the road, **Enter town** and **Enter dungeon** show **Available now** only when the party can enter on this hex.
+- **Rules reference (`@bxvtt/web`).** On the road, **Enter the town** and **Enter the dungeon** show **Available now** only when the party can enter on this hex.
 - **March planner (`@bxvtt/web`).** The planner explains when the party would leave the hex before the march ends, has already crossed it or can't move.
 - **Orders on the grid (`@bxvtt/web`).** The browser drops queued orders and held presses when you restore a save or the game moves on. Keyboard focus stays on the battle control you were using when the board updates.
 - **Shortcuts over the map (`@bxvtt/web`).** Map tools, rest, stairs and exit keys no longer act through an open card, battle summary or dialog.
@@ -1444,7 +1446,8 @@ This release needs a `bxapi` built on `osrlib` 2.8, which is `bxapi` `main` from
 - **Bundled adventures, authoring builder, and automated verifier (`adventures/`):** Every server offers two original `osrlib` modules compiled from `adventures/src/*.mjs` (*The Drowned Bell*, a 3-level, 36-area campaign dungeon, and *The Toll at Crookback Bridge*, a 1-level, 13-area single-session module) alongside `bxapi`'s built-in *The Barrow of the Forgotten King*, plus per-table custom `.json` upload validation (up to 8 MiB) and live `adventures/` directory scanning. Zero-dependency scripts in `adventures/tools/` provide an ASCII grid compiler (`LevelBuilder` in `build.mjs`) and an automated static and live `bxapi` verifier (`check.mjs`) that checks schema validity, entrance reachability, level transitions, keyed encounters, triggers, and quests. See [Included and custom adventures](adventures/included-adventures.md) and [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Design system, verification suites, and documentation site:** `@bxvtt/web` builds on a token-driven UI kit (`apps/web/src/ui`, with component galleries at `/kit` and `/kit/table`) using Radix UI primitives, self-hosted Fraunces, Atkinson Hyperlegible Next, and Rokkitt variable fonts, custom B/X class, equipment, and die SVGs, full keyboard navigation, code-split client bundles, and in-memory Brotli and gzip asset serving. Automated checks cover TypeScript, ESLint, Prettier, Vitest unit and live-`bxapi` server integration suites (including scans ensuring player responses never include referee data), multi-browser Playwright end-to-end game and `axe-core` accessibility suites (`e2e/`), GitHub Actions CI against production bundles, and a Docusaurus 3.10 documentation site (`website/` and `docs/`) with light and dark torch-ember themes.
 
-[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/mmacy/bxvtt/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/mmacy/bxvtt/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/mmacy/bxvtt/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/mmacy/bxvtt/compare/v0.26.0...v0.27.0

@@ -160,7 +160,7 @@ The town square's **Town services** card lists the places where the party can do
 
 Some towns have people to talk to and things to use. They're listed under **People and places**, below the town's description. Each thing the party can do has a button with its price, such as "Buy Wat a drink, 5 sp" in Hollin Ferry, the town of The Drowned Bell. When the party can't do it, the button is unavailable, and hover or keyboard focus shows the reason. A person or a use that appears during play is marked **New**.
 
-![The town square of Hollin Ferry. Under Town services, Ostler's store has a Buy button, the temple of the Lantern Heal, Widow Marl Exchange as the moneychanger and Sell as the gem buyer, and The Smoked Eel Hire. The town's description, with Buy Wat a drink, 5 sp, is at the left, and Rest and Set out are in the bar below](../images/town-square.webp)
+![The town square of Hollin Ferry with Spells to prepare above Town services and Health and supplies below. Under Town services, Ostler's store has a Buy button, the temple of the Lantern Heal, Widow Marl Exchange as the moneychanger and Sell as the gem buyer, and The Smoked Eel Hire. The town's description, with Buy Wat a drink, 5 sp, is at the left, and Rest and Set out are in the bar below](../images/town-square.webp)
 
 ### Day and night in town
 
@@ -207,7 +207,7 @@ A referee can exchange coins for any member. A player can exchange coins only fo
 
 ### Rest and prepare spells
 
-When a caster in the party has nothing memorized and could prepare spells, the town square shows a **Spells to prepare** banner. It names who needs a night's rest before preparing spells and who can prepare spells now. **Rest 8 hours** rests the party for a night and then prepares the spells of the casters you play. The button shows the length of the rest, as the rest card does. A caster with more spells than slots has a choice to make, so a dialog asks you which spells to prepare. If you play none of the casters, the button only rests the party. A caster who can prepare spells now has an **Open** button (such as **Open Mazpar's spells**). While the banner shows, the **Spells to prepare** line of the readiness checklist shows only its status.
+When a caster in the party has nothing memorized and could prepare spells, the town square shows a **Spells to prepare** banner. It names who needs a night's rest before preparing spells and who can prepare spells now. **Rest 8 hours** rests the party for a night and then prepares the spells of the casters you play. The button shows the length of the rest, as the rest card does. A caster with more spells than slots has a choice to make, so a dialog asks you which spells to prepare. If you play none of the casters, the button only rests the party. A caster who can prepare spells now has an **Open** button (such as **Open Mazpar's spells**).
 
 ![The rest card over the town square, with 8 hours chosen: the rest ends on Day 1 at 16:00, and spell casters can prepare spells. Under that are the Rest and Spells and gear buttons](../images/rest.webp)
 
@@ -269,6 +269,8 @@ Only the caller or a referee can settle up, unless anyone with a character can a
 Select **Dismiss** beside a retainer on the **Employers** card. The dialog says what the party pays them first, or what happens if it can't pay. A dismissed retainer leaves for good with their own gear, and the party keeps any coins, treasure, and magic items they carry. You can dismiss the retainers of the characters you play, and a referee can dismiss any retainer.
 
 ### Set out
+
+![The town square in Wethercote with Hear the miller out on the left and Map beside Set out below the shops](../images/town-map.webp)
 
 1. Select **Set out** in the bar under the town (`G`).
 2. If the adventure has a map, you leave town on foot. Otherwise, choose a dungeon if the dialog lists more than one.

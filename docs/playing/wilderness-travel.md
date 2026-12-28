@@ -32,11 +32,15 @@ Read about the party's hex beside the map. On a phone, tap the name above the ma
 - Look under **Here** for dungeon entrances and dropped goods. Choose **Pick up** to collect the goods. After a fight, look in the summary while it's open.
 - **In sight** lists landmarks and the directions that lead towards them.
 
+![The open place bar on a phone shows Crookback Bridge on hex 0503, with Enter beside the bridge and the Gibbet in sight to the southwest](../images/hex-phone.webp)
+
 ## March
 
 1. Choose a direction. Select a hex next to the party, open the **Direction** menu in the action bar, or press `8`, `9`, `3`, `2`, `1`, or `7`. The digits lie around the `5` of a number pad the way the six hexes lie around the party.
 2. Read the line above the action bar. It says how long the march takes, and what it follows or leads toward, such as "2 hours 40 minutes · along the Mill Road".
 3. Select **March** or press `G`. With no direction chosen, `G` opens the **Direction** menu.
+
+![The party in Wethercote with southeast selected and a bracket on the day's march for 2 hours 40 minutes along the Kingsway](../images/march.webp)
 
 The party can't march while a member carries too much to move. The line above the action bar says so, and **More** has **Drop items**.
 
@@ -57,6 +61,8 @@ Look for **Rest owed** in the top bar when you march past 8 hours or sleep after
 1. Select **Rest** (`Z`). Choose **Turn** for a short stop, **Night** to sleep or **Full day** to clear **Rest owed**. Outdoors a night lasts at least 8 hours and can last until dawn.
 2. Check **Ends** and **Meals** on the [rest card](table-and-town.md#rest-and-prepare-spells). Select **Rest** to begin. Monsters can interrupt a rest.
 
+![Rest owed at Crookback Bridge after a forced march, with Full day selected and the end time, meals and marching days on the rest card](../images/camp.webp)
+
 The party forages once per marching day without slowing down. Check the story at the next meal outside town. Each member who eats food the party found saves a ration. A meal in town cancels any foraging rolls you have left. The food badge counts only the rations in your packs.
 
 To light a torch or lantern, open **More** and choose **Light**, or press `T`.
@@ -74,6 +80,8 @@ If you escape straight away, you can march on from the same hex. A failed attemp
 - **The monsters still follow.** The panel shows the day of the flight, and each group that follows has a **Pursuing** badge. You can flee again. Any order that takes a round, such as **Wait**, stops the party, and the monsters can attack.
 - **The monsters catch the party.** The party can't run again. You can still select **Fight**.
 - **The party reaches a town.** The encounter ends on the town's hex. Select **Enter town** to go in.
+
+![A dire wolf still pursuing Wren on day 1 of the flight, with Flee and Wait below the map on a phone](../images/flight.webp)
 
 A member who carries too much to run keeps the whole party from running, and **Flee** or **Run** names that member. Open their sheet, select the **Inventory** tab, and drop or give away part of the load. In an encounter, that takes a round.
 

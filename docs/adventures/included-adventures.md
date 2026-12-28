@@ -42,6 +42,8 @@ Mag Corrie's bandits have seized the toll tower on Crookback Bridge. The first t
 
 Start a new game to play on the Kingsway. A game or save from before the update still uses the old adventure.
 
+![The Toll at Crookback Bridge with Wethercote under Why go and The Kingsway listed as the map under About](../images/kingsway.webp)
+
 1. In Wethercote, choose **Hear the miller out**. With **Hunger and thirst** on, pack food and a waterskin. Select **Set out**.
 2. [March](../playing/wilderness-travel.md#march) southeast, northeast and southeast along the Kingsway. Three bandits and two wolves attack at the Gibbet. The patrol attacks only once. To avoid it, leave the road before the Gibbet and go round by the fell to the north.
 3. From the Gibbet, march northeast to Crookback Bridge. Allow a night in [camp](../playing/wilderness-travel.md#camp) if anyone wears chainmail or plate. Select **Enter** beside the bridge. On a phone, tap the name above the map to find the entrance.
