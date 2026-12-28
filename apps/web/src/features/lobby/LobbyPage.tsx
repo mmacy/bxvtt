@@ -10,6 +10,7 @@ import {
   useIsReferee,
   useMembers,
   useTableDetail,
+  useTableStoreApi,
   useTableUi,
 } from '@/app';
 import {
@@ -27,6 +28,8 @@ import {
 import { lobbyBookRoom, useWindowSize } from '@/ui/layout/bookRoom';
 import { ProfileMenu, RulesReference } from '@/features/home';
 import { SavesDialog } from '@/features/referee';
+import { BetweenParty, PartyUnavailable } from '@/features/campaign/Between';
+import { NewParty, PlayerAdventures } from './CampaignLobby';
 import { AdventurePicker } from './AdventurePicker';
 import { InvitePanel } from './InvitePanel';
 import { MembersPanel } from './MembersPanel';
@@ -94,6 +97,9 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
   const [selected, setSelected] = useState<string | null>(null);
   const tableId = table?.id ?? null;
   const menu = useTableMenu('lobby');
+  const campaign = table?.phase === 'between' ? table.campaign : undefined;
+  const [newParty, setNewParty] = useState(false);
+  const store = useTableStoreApi();
   const savesOpen = useTableUi((s) => s.savesOpen);
   const setSavesOpen = useTableUi((s) => s.setSavesOpen);
   const phone = useMediaQuery(PHONE_QUERY);
@@ -120,7 +126,13 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
   const layoutNow = fresh || held === null ? wantedLayout : held;
 
   const [reload, setReload] = useState(0);
-  const loadAdventures = useCallback(async () => setReload((n) => n + 1), []);
+  const loadAdventures = useCallback(async () => {
+    if (campaign && tableId) {
+      const detail = await getApi().getTable(tableId);
+      store.getState().receiveTable(detail);
+    }
+    setReload((n) => n + 1);
+  }, [campaign, store, tableId]);
 
   useEffect(() => {
     if (!referee || tableId === null) return;
@@ -148,9 +160,36 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
   }, [referee, tableId, reload]);
 
   if (table === null) return null;
-  const adventure = adventures?.find((a) => a.id === selected) ?? null;
+  const available = campaign
+    ? adventures?.filter((item) =>
+        campaign.adventures.some((a) => a.listing.id === item.id && a.fits !== false),
+      )
+    : adventures;
+  const adventure =
+    available?.find((a) => a.id === selected) ??
+    (campaign && available ? available.find((a) => a.id === suggested(available)) : null) ??
+    null;
   const online = members.filter((m) => m.online).length;
 
+  const picker = referee && (
+    <Panel title="Adventure" meta="Referees only">
+      <AdventurePicker
+        tableId={table.id}
+        campaign={campaign}
+        adventures={adventures}
+        error={adventureError}
+        selectedId={adventure?.id ?? null}
+        onSelect={setSelected}
+        onChanged={loadAdventures}
+      />
+    </Panel>
+  );
+  const newPartyItem = {
+    label: 'New party',
+    danger: true,
+    icon: 'users' as const,
+    onSelect: () => setNewParty(true),
+  };
   const blocks = {
     main: (
       <div key="main" className={styles.main}>
@@ -159,18 +198,7 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
         </Panel>
         {/* Every member reads the settings early, and a referee sets them before the players create characters. */}
         <TableSettingsPanel />
-        {referee && (
-          <Panel title="Adventure" meta="Referees only">
-            <AdventurePicker
-              tableId={table.id}
-              adventures={adventures}
-              error={adventureError}
-              selectedId={selected}
-              onSelect={setSelected}
-              onChanged={loadAdventures}
-            />
-          </Panel>
-        )}
+        {picker}
       </div>
     ),
     start: (
@@ -229,7 +257,7 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
           <DropdownMenu
             align="end"
             trigger={<IconButton icon="menu" label="Table menu" size="sm" />}
-            items={menu.items}
+            items={campaign && referee ? [...menu.items, newPartyItem] : menu.items}
           />
           <ProfileMenu />
         </>
@@ -257,8 +285,47 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
 
         {/* The blocks keep one parent and a key each, so changing their order on a resize moves them and keeps
             their state. Their order in the page is the order on screen, so the tab order follows it. */}
-        <div className={styles.columns}>{order.map((block) => blocks[block])}</div>
+        {campaign ? (
+          campaign.unavailable ? (
+            <Panel title="Party unavailable">
+              <PartyUnavailable lost={campaign.lost} />
+              {referee && (
+                <Button variant="danger" onClick={newPartyItem.onSelect}>
+                  New party
+                </Button>
+              )}
+            </Panel>
+          ) : (
+            <div className={styles.campaignColumns}>
+              <Panel title="Party">
+                <BetweenParty state={campaign} />
+              </Panel>
+              <div className={styles.campaignStack}>
+                {referee ? (
+                  <>
+                    {picker}
+                    <Panel title="Start game">
+                      <StartGamePanel key={adventure?.id} table={table} adventure={adventure} />
+                    </Panel>
+                  </>
+                ) : (
+                  <>
+                    <PlayerAdventures state={campaign} />
+                    <Banner tone="neutral" icon="hourglass" title="Waiting for the referee to start" />
+                  </>
+                )}
+              </div>
+              <div className={styles.campaignStack}>
+                <TableSettingsPanel />
+                {blocks.rest}
+              </div>
+            </div>
+          )
+        ) : (
+          <div className={styles.columns}>{order.map((block) => blocks[block])}</div>
+        )}
       </div>
+      {newParty && campaign && <NewParty state={campaign} close={() => setNewParty(false)} />}
       {menu.dialogs}
       <TableSettingsDialog />
       <SavesDialog open={savesOpen} onOpenChange={setSavesOpen} />

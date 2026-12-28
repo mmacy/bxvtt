@@ -1,5 +1,6 @@
 import type {
   AdventureListing,
+  CampaignState,
   AdventureProblem,
   AdventureValidation,
   RefereeTextCounts,
@@ -24,6 +25,8 @@ import {
   Skeleton,
   cx,
 } from '@/ui';
+import { historyBadge, Publish } from './CampaignLobby';
+import { mapReasons } from '@/features/campaign/choices';
 import { partyRecommendation } from './partyLine';
 import { RefusedAdventure } from './RefusedAdventure';
 import { RollDungeonDialog, StockingDialog } from './RollDungeon';
@@ -132,6 +135,7 @@ export interface AdventurePickerProps {
   adventures: AdventureListing[] | null;
   error: string | null;
   selectedId: string | null;
+  campaign?: CampaignState;
   onSelect: (id: string) => void;
   /** Reloads the list, after an upload or a delete. */
   onChanged: () => Promise<void>;
@@ -146,6 +150,7 @@ export function AdventurePicker({
   adventures,
   error,
   selectedId,
+  campaign,
   onSelect,
   onChanged,
 }: AdventurePickerProps) {
@@ -312,6 +317,7 @@ export function AdventurePicker({
       {error !== null && (
         <Banner tone="warning" title="Couldn't load the adventures">
           {error}
+          {campaign && <Button onClick={() => void onChanged()}>Try again</Button>}
         </Banner>
       )}
       {adventures === null && error === null && (
@@ -326,7 +332,10 @@ export function AdventurePicker({
       {adventures !== null && adventures.length > 0 && (
         <div className={styles.adventureList} role="radiogroup" aria-label="Adventure">
           {adventures.map((adventure, index) => {
-            const selected = adventure.id === selectedId;
+            const choice = campaign?.adventures.find((a) => a.listing.id === adventure.id);
+            const history = choice && historyBadge(choice);
+            const reason = choice?.cause ? mapReasons[choice.cause] : null;
+            const selected = adventure.id === selectedId && !reason;
             const recommendation = partyRecommendation(adventure.info);
             // The radio is named by the adventure's name and its badges, and described by the rest of the card.
             const cardId = `${cardIds}-${index}`;
@@ -336,13 +345,17 @@ export function AdventurePicker({
             const townShown = mapped && town.name.trim() !== '';
             const dungeonsShown = mapped && dungeons.length > 0;
             const hooksShown = selected && adventure.info.hooks.length > 0;
-            const describedBy = [
-              recommendation ? `${cardId}-party` : null,
-              adventure.info.description ? `${cardId}-description` : null,
-              townShown ? `${cardId}-town` : null,
-              dungeonsShown ? `${cardId}-dungeons` : null,
-              hooksShown ? `${cardId}-hooks` : null,
-            ].filter((id) => id !== null);
+            const describedBy = campaign
+              ? reason
+                ? [`${cardId}-reason`]
+                : []
+              : [
+                  recommendation ? `${cardId}-party` : null,
+                  adventure.info.description ? `${cardId}-description` : null,
+                  townShown ? `${cardId}-town` : null,
+                  dungeonsShown ? `${cardId}-dungeons` : null,
+                  hooksShown ? `${cardId}-hooks` : null,
+                ].filter((id) => id !== null);
             const hasBook = listingHasBook(adventure);
             const actions =
               (hasBook ? 1 : 0) +
@@ -361,15 +374,19 @@ export function AdventurePicker({
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  aria-disabled={!!reason || undefined}
                   aria-labelledby={[
                     `${cardId}-name`,
-                    `${cardId}-source`,
-                    ...(showMapBadge ? [`${cardId}-map`] : []),
+                    ...(history ? [`${cardId}-history`] : []),
+                    ...(campaign ? [] : [`${cardId}-source`]),
+                    ...(!campaign && showMapBadge ? [`${cardId}-map`] : []),
                     ...(adventure.unread === true ? [`${cardId}-unread`] : []),
                   ].join(' ')}
                   aria-describedby={describedBy.length > 0 ? describedBy.join(' ') : undefined}
                   className={styles.adventureButton}
-                  onClick={() => onSelect(adventure.id)}
+                  onClick={() => {
+                    if (!reason) onSelect(adventure.id);
+                  }}
                 >
                   <span className={styles.radioDot} aria-hidden="true" />
                   <span className={styles.adventureBody}>
@@ -377,71 +394,90 @@ export function AdventurePicker({
                       <span id={`${cardId}-name`} className={styles.adventureName}>
                         {adventure.info.name}
                       </span>
-                      <Badge
-                        id={`${cardId}-source`}
-                        tone={
-                          adventure.source === 'uploaded' || adventure.source === 'rolled'
-                            ? 'info'
-                            : 'neutral'
-                        }
-                      >
-                        {SOURCE_LABEL[adventure.source]}
-                      </Badge>
-                      {showMapBadge && <Badge id={`${cardId}-map`}>Map</Badge>}
+                      {history && (
+                        <Badge id={`${cardId}-history`} tone={history === 'Won' ? 'success' : 'warning'}>
+                          {history}
+                        </Badge>
+                      )}
+                      {!campaign && (
+                        <Badge
+                          id={`${cardId}-source`}
+                          tone={
+                            adventure.source === 'uploaded' || adventure.source === 'rolled'
+                              ? 'info'
+                              : 'neutral'
+                          }
+                        >
+                          {SOURCE_LABEL[adventure.source]}
+                        </Badge>
+                      )}
+                      {!campaign && showMapBadge && <Badge id={`${cardId}-map`}>Map</Badge>}
                       {adventure.unread === true && (
                         <Badge id={`${cardId}-unread`} tone="referee">
                           Unread
                         </Badge>
                       )}
                     </span>
-                    {recommendation && (
-                      <span id={`${cardId}-party`} className={styles.adventureMeta}>
-                        {recommendation}
+                    {reason && (
+                      <span id={`${cardId}-reason`} className={styles.adventureMeta}>
+                        {reason}
                       </span>
                     )}
-                    {adventure.source === 'rolled' &&
-                      adventure.setting_name !== null &&
-                      adventure.setting_name !== undefined &&
-                      adventure.setting_name !== adventure.info.name && (
-                        <span className={styles.adventureDescription}>{adventure.setting_name}</span>
-                      )}
-                    {adventure.info.description && (
-                      <span
-                        id={`${cardId}-description`}
-                        className={cx(styles.adventureDescription, !selected && styles.clamp)}
-                      >
-                        {adventure.info.description}
-                      </span>
-                    )}
-                    {townShown && (
-                      <span id={`${cardId}-town`} className={styles.hooks}>
-                        <span className={styles.hooksTitle}>{town.name}</span>
-                        {town.description.trim() && (
-                          <span className={cx(styles.adventureDescription, !selected && styles.clamp)}>
-                            {town.description}
+                    {!campaign && (
+                      <>
+                        {recommendation && (
+                          <span id={`${cardId}-party`} className={styles.adventureMeta}>
+                            {recommendation}
                           </span>
                         )}
-                      </span>
-                    )}
-                    {dungeonsShown && (
-                      <span id={`${cardId}-dungeons`} className={styles.adventureMeta}>
-                        {dungeons.map(({ name }) => name).join(' · ')}
-                      </span>
-                    )}
-                    {hooksShown && (
-                      <span id={`${cardId}-hooks`} className={styles.hooks}>
-                        <span className={styles.hooksTitle}>Hooks</span>
-                        <span className={styles.hookList}>
-                          {adventure.info.hooks.map((hook) => (
-                            <span key={hook} className={styles.hook}>
-                              {hook}
+                        {adventure.source === 'rolled' &&
+                          adventure.setting_name !== null &&
+                          adventure.setting_name !== undefined &&
+                          adventure.setting_name !== adventure.info.name && (
+                            <span className={styles.adventureDescription}>{adventure.setting_name}</span>
+                          )}
+                        {adventure.info.description && (
+                          <span
+                            id={`${cardId}-description`}
+                            className={cx(styles.adventureDescription, !selected && styles.clamp)}
+                          >
+                            {adventure.info.description}
+                          </span>
+                        )}
+                        {townShown && (
+                          <span id={`${cardId}-town`} className={styles.hooks}>
+                            <span className={styles.hooksTitle}>{town.name}</span>
+                            {town.description.trim() && (
+                              <span className={cx(styles.adventureDescription, !selected && styles.clamp)}>
+                                {town.description}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                        {dungeonsShown && (
+                          <span id={`${cardId}-dungeons`} className={styles.adventureMeta}>
+                            {dungeons.map(({ name }) => name).join(' · ')}
+                          </span>
+                        )}
+                        {hooksShown && (
+                          <span id={`${cardId}-hooks`} className={styles.hooks}>
+                            <span className={styles.hooksTitle}>Hooks</span>
+                            <span className={styles.hookList}>
+                              {adventure.info.hooks.map((hook) => (
+                                <span key={hook} className={styles.hook}>
+                                  {hook}
+                                </span>
+                              ))}
                             </span>
-                          ))}
-                        </span>
-                      </span>
+                          </span>
+                        )}
+                      </>
                     )}
                   </span>
                 </button>
+                {campaign && selected && choice && !choice.opened && (
+                  <Publish state={campaign} choice={choice} />
+                )}
                 {actions > 0 && (
                   <span className={styles.adventureDelete}>
                     {hasBook && (

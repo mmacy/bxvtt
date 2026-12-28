@@ -1,10 +1,10 @@
 import type { AdventureInfo, AdventureListing, RosterEntry, TableDetail } from '@bxvtt/shared/protocol';
 import { joinList } from '@bxvtt/shared/text';
 import { useId, useState } from 'react';
-import { describeProblem, useGiveOrder, useTableStoreApi, type ProblemMessage } from '@/app';
-import { Banner, Button, FullMessage, Icon } from '@/ui';
+import { describeProblem, getApi, useGiveOrder, useTableStoreApi, type ProblemMessage } from '@/app';
+import { Badge, Banner, Button, FullMessage, Icon } from '@/ui';
 import { levelsText, sizeText } from './partyLine';
-import { hasStandardPlayRules } from './rules';
+import { CHANGEABLE_RULES, hasStandardPlayRules } from './rules';
 import { useStartingRulesets } from './startingRulesets';
 import styles from './lobby.module.css';
 
@@ -49,17 +49,22 @@ export function sizeWarnings(
 export function startChecks(table: TableDetail, adventure: AdventureListing | null): StartChecks {
   const blockers: string[] = [];
   const warnings: string[] = [];
-  const roster = table.roster;
-  if (roster.length === 0) blockers.push('Add at least one character to the party.');
+  const state = table.phase === 'between' ? table.campaign : undefined;
+  const roster = state?.party?.members ?? table.roster;
+  if (!state && roster.length === 0) blockers.push('Add at least one character to the party.');
   if (adventure === null) blockers.push('Choose an adventure.');
   if (adventure !== null) warnings.push(...sizeWarnings(adventure.info, roster));
-  const owners = new Set(roster.map((entry) => entry.owner_user_id));
+  const owners = new Set(
+    state
+      ? [...(state.party?.members ?? []), ...(state.waiting ?? [])].map((m) => m.user_id)
+      : table.roster.map((entry) => entry.owner_user_id),
+  );
   const without = table.members
     .filter((m) => m.role === 'player' && !owners.has(m.user_id))
     .map((m) => m.name);
   if (without.length > 0) {
     warnings.push(
-      `${joinList(without)} ${without.length === 1 ? 'has no character' : 'have no characters'}. You can seat them later.`,
+      `${joinList(without)} ${without.length === 1 ? 'has no character' : 'have no characters'}.${state ? '' : ' You can seat them later.'}`,
     );
   }
   return { blockers, warnings };
@@ -82,15 +87,36 @@ export function StartGamePanel({ table, adventure }: StartGamePanelProps) {
   const [problem, setProblem] = useState<ProblemMessage | null>(null);
   const { blockers, warnings } = startChecks(table, adventure);
   const starting = useStartingRulesets();
+  const campaign = table.phase === 'between' ? table.campaign : undefined;
+  const choice = campaign?.adventures.find((a) => a.listing.id === adventure?.id);
+  const count = campaign?.party?.members.length ?? table.roster.length;
+  const hintId = useId();
+  const hint = choice && !choice.opened;
+  const resume = choice && choice.status !== 'new' && !choice.starts_over;
   // Only the rules of play reach the game, so only they name the rules here.
-  const standard =
-    starting.items === null ? undefined : hasStandardPlayRules(table.settings.ruleset, starting.items);
+  const standard = !starting.items?.some((item) => item.id === 'standard')
+    ? undefined
+    : hasStandardPlayRules(table.settings.ruleset, starting.items, campaign ? CHANGEABLE_RULES : undefined);
 
   const start = async () => {
-    if (adventure === null) return;
+    if (adventure === null || (campaign && !choice)) return;
     setBusy(true);
     setProblem(null);
     try {
+      if (campaign && choice) {
+        const result = await order(() =>
+          getApi().request<TableDetail>(
+            'POST',
+            `/api/tables/${encodeURIComponent(table.id)}/campaign/visits`,
+            {
+              body: { game_number: campaign.game_number, adventure: adventure.id, version: choice.version },
+            },
+          ),
+        );
+        store.getState().receiveTable(result);
+        setBusy(false);
+        return;
+      }
       const game = await order((api) => api.startGame(table.id, { adventure_id: adventure.id }));
       store.getState().receiveGame(game);
     } catch (error) {
@@ -102,13 +128,22 @@ export function StartGamePanel({ table, adventure }: StartGamePanelProps) {
   return (
     <div className={styles.start}>
       <div className={styles.startSummary}>
-        <p className={styles.startAdventure}>{adventure?.info.name ?? 'No adventure chosen'}</p>
+        {(adventure || !campaign) && (
+          <p className={styles.startAdventure}>{adventure?.info.name ?? 'No adventure chosen'}</p>
+        )}
         <p className={styles.metaLine}>
           <span>
-            {table.roster.length === 1 ? '1 character' : `${table.roster.length} characters`}
+            {count === 1 ? '1 character' : `${count} characters`}
             {standard !== undefined && <span className="visually-hidden-inline">,</span>}
           </span>
-          {standard !== undefined && <span>{standard ? 'Default rules' : 'Custom rules'}</span>}
+          {standard !== undefined &&
+            (campaign ? (
+              <span>
+                Other rules <Badge>{standard ? 'Default' : 'Custom'}</Badge>
+              </span>
+            ) : (
+              <span>{standard ? 'Default rules' : 'Custom rules'}</span>
+            ))}
         </p>
       </div>
       {blockers.length > 0 && (
@@ -146,11 +181,18 @@ export function StartGamePanel({ table, adventure }: StartGamePanelProps) {
         disabled={blockers.length > 0}
         // The list above says what is missing, so the button gives no second reason. A screen reader still
         // reads the list as the button's description.
-        aria-describedby={blockers.length > 0 ? blockersId : undefined}
+        aria-describedby={blockers.length > 0 ? blockersId : hint ? hintId : undefined}
         onClick={() => void start()}
       >
-        Start game
+        {resume ? 'Resume adventure' : 'Start game'}
       </Button>
+      {hint && (
+        <p id={hintId} className={styles.note}>
+          {campaign?.map
+            ? "Once you start, you can't move this adventure or take it off the players' list."
+            : "Once you start, this adventure stays on the players' list."}
+        </p>
+      )}
     </div>
   );
 }

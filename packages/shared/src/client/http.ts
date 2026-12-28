@@ -529,7 +529,10 @@ export class BxvttClient {
    * @param body - The new name, settings, or both.
    */
   updateTable(tableId: string, body: Omit<UpdateTableRequest, 'game_number'>): Promise<TableDetail> {
-    const order = body.settings?.auto_resolve === true ? this.orderFor(tableId) : {};
+    const order =
+      body.settings?.auto_resolve === true || body.settings?.ruleset !== undefined
+        ? this.orderFor(tableId)
+        : {};
     return this.request('PATCH', `/api/tables/${enc(tableId)}`, { body: { ...body, ...order } });
   }
 

@@ -480,6 +480,9 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
                 {saveGroups(shown, lasting).map(({ title, items }) => (
                   <div key={title}>
                     {title && <h3 className={styles.title}>{title}</h3>}
+                    {lasting && referee && items[0]?.restore === 'new_game' && (
+                      <p>You can restore these saves from the roster.</p>
+                    )}
                     <ol className={styles.timeline} aria-label={title || 'Saved games'}>
                       {items.map((save) => (
                         <SaveRow
