@@ -15,6 +15,7 @@ import {
   importSave,
   startServer,
   commandFor,
+  ORDER_HEADERS,
 } from './helpers';
 
 const BARROW = 'builtin-barrow';
@@ -254,7 +255,11 @@ describe('a fallen party in town with no referee', () => {
     const post = async (body: object) => {
       const response = await fetch(`${server.url}/api/tables/${id}/game/commands`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${alice.token}` },
+        headers: {
+          ...ORDER_HEADERS,
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${alice.token}`,
+        },
         body: JSON.stringify(body),
       });
       return `${response.status} ${((await response.json()) as { code?: string }).code ?? ''}`.trim();
