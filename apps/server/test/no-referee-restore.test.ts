@@ -250,7 +250,7 @@ describe('a question to the others', () => {
     await alice.client.answerRestore(game.id, question.id, 'withdraw');
     expect(await ended(game.tabs.bob)).toMatchObject({ reason: 'withdrawn', user_id: alice.id });
     expect(await outcome(bob.client.answerRestore(game.id, question.id, 'agree'))).toBe(
-      'not_found: Alice cancelled the question.',
+      'not_found: Alice cancels the question.',
     );
     expect(await mode(game.id)).toBe('exploring');
   });

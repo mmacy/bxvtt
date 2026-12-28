@@ -12,10 +12,10 @@ const said = (seq: number, command_type: string) => ({
 it('folds waits that say the same thing one after another, and nothing else', () => {
   const parts = [said(1, 'wait'), said(2, 'wait'), said(3, 'parley'), said(4, 'wait'), said(5, 'wait')];
   const lines: Record<number, string> = {
-    1: 'The party waits.',
-    2: 'The party waits.',
-    3: 'The party waits.',
-    4: 'The party waits.',
+    1: 'The party waits a round.',
+    2: 'The party waits a round.',
+    3: 'The party waits a round.',
+    4: 'The party waits a round.',
     5: 'The goblins attack.',
   };
   const folded = foldWaits(parts, (entry) => lines[entry.seq] ?? '');

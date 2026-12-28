@@ -414,6 +414,7 @@ function transmit(
       if (!result.accepted) {
         const sentences = describeRejections(result.rejections, ctx.current, {
           command: command.command_type,
+          hex: 'hex' in command && command.hex != null,
         });
         if (display === 'toast') refusalToast(sentences);
         return {

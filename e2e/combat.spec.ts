@@ -131,7 +131,7 @@ test.describe('encounters', () => {
     const menu = sam.page.getByRole('dialog', { name: 'Flee' });
     const food = menu.getByRole('option', { name: /^Drop food\b/ });
     await expect(food).toHaveAttribute('aria-disabled', 'true');
-    await expect(food).toContainText('No living party member carries food.');
+    await expect(food).toContainText('No rations to drop.');
     await expect(menu.getByRole('option', { name: 'Scatter every coin' })).not.toHaveAttribute(
       'aria-disabled',
       'true',
@@ -401,7 +401,7 @@ test.describe('waiting on indifferent monsters', () => {
     await waitForGame(sam.client, tableId, (game) => game.revision > before, 'the wait to apply');
     for (const actor of [sam, ann])
       await expect(
-        actor.page.getByRole('region', { name: 'Story' }).getByText(/The party waits\. \S/),
+        actor.page.getByRole('region', { name: 'Story' }).getByText(/The party waits a round\./),
       ).toBeVisible();
     await shot(ann.page, 'wait-indifferent');
   });
@@ -414,7 +414,7 @@ test.describe('waiting on indifferent monsters', () => {
       .getByRole('button', { name: 'Wait' })
       .click();
     await waitForGame(sam.client, tableId, (game) => game.revision > before, 'the wait to apply');
-    await expect(await openFeed(ann.page)).toContainText(/The party waits\./);
+    await expect(await openFeed(ann.page)).toContainText(/The party waits a round\./);
   });
 });
 

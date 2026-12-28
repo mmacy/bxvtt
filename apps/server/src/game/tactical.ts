@@ -466,6 +466,7 @@ export class TacticalService {
       : [];
     return {
       active: true,
+      session_id: live.sessionId,
       revision,
       round: tactical.round,
       round_open: open,
@@ -489,6 +490,7 @@ export class TacticalService {
   private inactive(live: LiveGame): TacticalState {
     return {
       active: false,
+      session_id: live.sessionId,
       revision: live.revision,
       round: null,
       round_open: false,

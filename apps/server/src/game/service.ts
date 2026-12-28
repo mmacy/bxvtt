@@ -2196,7 +2196,9 @@ export class GameService {
       live.view,
     );
     const confusedTurnsField = confusedTurns.length === 0 ? {} : { confused_turns: confusedTurns };
-    const restField = meta.commandType === 'rest' && previousMode === 'town' ? { rest_in_town: true } : {};
+    // The lock has held the game since before the command, so these are the modes on each side of it alone.
+    const modeField =
+      previousMode === live.mode ? {} : { mode_change: { from: previousMode, to: live.mode } };
     const dead = [
       ...live.view.party.filter((member) => member.conditions.includes('dead')),
       ...live.view.companions.filter((companion) => companion.dead),
@@ -2253,7 +2255,7 @@ export class GameService {
         ...arrivalField,
         ...hitPointsField,
         ...confusedTurnsField,
-        ...restField,
+        ...modeField,
         ...deadField,
         ...leftField,
         ...returnField,
@@ -2285,7 +2287,7 @@ export class GameService {
         ...arrivalField,
         ...hitPointsField,
         ...confusedTurnsField,
-        ...restField,
+        ...modeField,
         ...deadField,
         ...leftField,
         ...returnField,

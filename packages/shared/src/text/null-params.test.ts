@@ -18,7 +18,7 @@ describe('a param that bxapi or the server sends as null', () => {
         },
         ctx,
       ),
-    ).toBe('Wren is 30 feet from the target, too far to attack in melee.');
+    ).toBe('Wren would be 30 feet from the target, too far to attack in melee.');
     expect(
       describeRejection(
         {

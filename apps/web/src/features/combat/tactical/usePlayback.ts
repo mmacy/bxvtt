@@ -34,6 +34,7 @@ import {
 } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
+  moveToGrid,
   useCombatStage,
   useFeed,
   useGame,
@@ -208,7 +209,11 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
     done: opening === null ? (feed.at(-1)?.seq ?? 0) : opening.entry.seq - 1,
     partial: null,
   }));
-  const plays = useCallback((entry: GameEntry) => entry.session_id === sessionId, [sessionId]);
+  // The range board plays the entry that moves a fight here. When that entry comes late, no board does.
+  const plays = useCallback(
+    (entry: GameEntry) => entry.session_id === sessionId && moveToGrid(entry) === null,
+    [sessionId],
+  );
   useHoldStory(useMemo(() => ({ plays, ...told }), [plays, told]));
   // The scene the board showed last, which it keeps drawing once the battle has ended.
   const [lastScene, setLastScene] = useState<Scene | null>(null);
@@ -414,8 +419,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
     const newest = feed.at(-1)?.seq ?? 0;
     if (newest <= lastSeq.current) return;
     const arrived = feed.filter(
-      (entry): entry is GameEntry =>
-        entry.kind === 'game' && entry.seq > lastSeq.current && entry.session_id === sessionId,
+      (entry): entry is GameEntry => entry.kind === 'game' && entry.seq > lastSeq.current && plays(entry),
     );
     lastSeq.current = newest;
     if (arrived.length === 0) return;
@@ -461,7 +465,7 @@ export function useTacticalPlayback({ latest, boardRef, hitDiceOf }: PlaybackInp
     holdPanel();
     if (skipped.current) boardRef.current?.rush();
     void pump();
-  }, [feed, sessionId, pump, holdPanel, caughtUp, boardRef, store]);
+  }, [feed, sessionId, plays, pump, holdPanel, caughtUp, boardRef, store]);
 
   // The entry that opened the battle plays once, when the screen mounts. The board comes a moment after the screen,
   // once its canvas is in place, so the entry waits for it.

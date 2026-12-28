@@ -12,11 +12,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **The story's words (`@bxvtt/shared`).** Many of the story's lines and reasons have new words. A day's meals read "The party eats and drinks.", and a refused attack says how far from its target the attacker would be. Each roll has its name, such as "Surprise roll · 4. Surprise on 1 to 2."
+- **Orders on the grid (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** `TacticalState.session_id` names the game that a state is for. The browser takes orders only from a state of the game and the revision on screen, so a restored save at the same revision can't take the old game's orders.
+
 ### Added
 
 - **Campaigns (`@bxvtt/server`).** Database layout 27 adds the records for campaigns. The campaign routes stay off.
 - **The name of a map (`@bxvtt/server`, `@bxvtt/shared`).** `AdventureListing.map_name` and `PlayableAdventure.map_name` name an adventure's map. They're `null` for an adventure with no map.
 - **Rules of the wilderness (`@bxvtt/server`, `@bxvtt/shared`).** `GET /api/rules/wilderness` returns the rules of each terrain. `GET /api/rules/wilderness/march` returns the time to leave a hex, and `GET /api/rules/wilderness/evasion` returns the chance to escape outdoors. A referee can run the generators `wilderness-roll`, `wandering-encounter`, and `high-level-party`.
+- **A fight that moves to the grid (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** A fight in the wilderness starts by range, and moves to the battlefield as the sides close in. The board plays the last round by range, and then the battlefield opens with the rest of the story. A feed entry has `mode_change` when its command changed the game's mode. `EntryNames.towns` can name the town of a hex.
+
+### Fixed
+
+- **Orders on a grid that has moved on (`@bxvtt/web`).** An order that waits for the one before it is dropped when the game changes in the meantime. A press on a turn's button does nothing when the game changes before you let go.
+- **Places in older lines of the story (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** A line about a character who waits in town keeps that town's name when the party is in another one, and a line about a room keeps the room's name when you restore an earlier save. `names.town` in a feed entry has the town. In an adventure with a map, the referee's panel names the town where the party is.
+- **Keyboard focus on a grid (`@bxvtt/web`).** When the game changes while the focus is on **Start round** or another control of the battle, the focus stays there. Before, it went to the board.
 
 ## [0.29.0] - 2026-12-28
 

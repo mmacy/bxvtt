@@ -283,9 +283,9 @@ describe('describeProblem in a game with no referee', () => {
     expect(read('validation_error', { reason: 'person_gone', name: null })[0]).toBe(
       'That person is no longer in this game',
     );
-    expect(read('not_found', { resource: 'question' })[0]).toBe('The question ended before you answered');
+    expect(read('not_found', { resource: 'question' })[0]).toBe('The question closes before you can answer.');
     expect(read('not_found', { resource: 'question', name: 'Dee' })).toEqual([
-      'Dee cancelled the question.',
+      'Dee cancels the question.',
       '',
     ]);
     expect(read('not_found', { resource: 'adventure' }, 'Adventure not found.')).toEqual([

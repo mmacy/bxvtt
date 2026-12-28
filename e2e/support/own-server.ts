@@ -112,12 +112,24 @@ export async function startClockServer(port: number): Promise<ClockServer> {
       rmSync(dir, { recursive: true, force: true });
     },
     pass: async (ms, people, busy) => {
+      // How far each page's clock is behind the server's before the time passes.
+      const behind = async ({ page }: Actor) => Date.now() + ahead - (await page.evaluate(() => Date.now()));
+      const before = new Map<Actor, number>();
+      for (const person of people) before.set(person, await behind(person));
       for (let left = ms; left > 0; left -= STEP_MS) {
         const step = Math.min(left, STEP_MS);
-        // The pages go first. A heartbeat from a page that is behind the server would report an input as a newer one.
-        for (const { page } of people) await page.clock.fastForward(step);
+        // The server goes first. A page moves its clock before it runs the timers that are due, so a heartbeat leaves with
+        // both clocks in step. From a page ahead of the server it would report the last input as an earlier one, and the
+        // next heartbeat in step would then count as a new input and bring an idle person back.
         ahead += step;
         writeFileSync(file, String(ahead));
+        // The server reads the file at most every 10 milliseconds.
+        await new Promise((resolveWait) => setTimeout(resolveWait, 20));
+        // A page's clock stands still while it moves, so each step makes up the time that the last one lost.
+        for (const person of people) {
+          const gap = (await behind(person)) - (before.get(person) ?? 0);
+          await person.page.clock.fastForward(Math.max(0, gap));
+        }
         for (const { page } of busy) {
           // Two places, so the pointer moves each time.
           await page.mouse.move(700, 5);

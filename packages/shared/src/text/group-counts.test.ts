@@ -94,7 +94,7 @@ const loneGoblinEscapes = [
 describe('group counts through a round', () => {
   it('names two goblins as two until one of them dies', () => {
     expect(texts(round(closeThenDeath, { before: 2, after: 1, size: 2 }))).toEqual([
-      'The goblins are now 10 feet away.',
+      'The goblins are 10 feet away.',
       'Fighter 1 closes in to 5 feet from the goblins.',
       'Goblin 1 dies.',
       'Fighter 2 closes in to 5 feet from the goblin.',
@@ -104,14 +104,14 @@ describe('group counts through a round', () => {
   it('names a lone goblin as one when it runs and dies', () => {
     expect(texts(round(loneGoblinRuns, { before: 1, size: 2 }))).toEqual([
       "The goblin's morale breaks.",
-      'The goblin is now 80 feet away.',
+      'The goblin is 80 feet away.',
       'Goblin 2 dies.',
     ]);
   });
 
   it('names a lone goblin as one when it escapes', () => {
     expect(texts(round(loneGoblinEscapes, { before: 1, size: 2 })).slice(0, 2)).toEqual([
-      'The goblin is now 125 feet away.',
+      'The goblin is 125 feet away.',
       'The goblin escapes.',
     ]);
   });
@@ -119,14 +119,14 @@ describe('group counts through a round', () => {
   it('reads an entry stored before the server recorded the counts as it did before', () => {
     // These are the lines the feed showed for the same rounds before the fix, from the counts after the round.
     expect(texts(round(closeThenDeath, { after: 1, size: 2 }))).toEqual([
-      'The goblin is now 10 feet away.',
+      'The goblin is 10 feet away.',
       'Fighter 1 closes in to 5 feet from the goblin.',
       'Goblin 1 dies.',
       'Fighter 2 closes in to 5 feet from the goblin.',
     ]);
     expect(texts(round(loneGoblinRuns, { size: 2 }))).toEqual([
       "The goblins' morale breaks.",
-      'The goblins are now 80 feet away.',
+      'The goblins are 80 feet away.',
       'Goblin 2 dies.',
     ]);
   });
@@ -162,9 +162,9 @@ describe('group counts through a round', () => {
       },
     };
     expect(texts(entry)).toEqual([
-      'The troll is now 20 feet away.',
+      'The troll is 20 feet away.',
       'Troll 1 gets back up.',
-      'The trolls are now 10 feet away.',
+      'The trolls are 10 feet away.',
     ]);
   });
 
@@ -211,7 +211,7 @@ describe('group counts through a round', () => {
         items: {},
       },
     };
-    expect(texts(entry)).toEqual(["The goblin's morale breaks.", 'The goblin is now 10 feet away.']);
+    expect(texts(entry)).toEqual(["The goblin's morale breaks.", 'The goblin is 10 feet away.']);
   });
 
   it('knows the group of each monster when the encounter is gone, and moves it when the group splits', () => {

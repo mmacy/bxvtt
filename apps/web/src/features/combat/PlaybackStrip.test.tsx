@@ -42,6 +42,7 @@ function playingBeat(beat: Beat): PlaybackView {
       clockBefore: null,
       chase: false,
       opensBattle: false,
+      movesToGrid: false,
     },
     beat,
     beatIndex: 0,

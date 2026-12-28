@@ -16,6 +16,7 @@ import {
 import type { ReactNode } from 'react';
 import { ActionBarDivider, ActionBarItem, Button } from '@/ui';
 import {
+  battleOnly,
   offerIcon,
   quickTooltip,
   declareAllTooltip,
@@ -36,13 +37,13 @@ import { useRoundWaitLine, useWaitingFor, waitingSentence } from './waiting';
 
 /**
  * The action bar in `encounter` and `battle` modes: the few primary actions, each with a shortcut. While the last
- * round of a battle that has ended plays back, the screen still shows the battle, and the bar offers only
+ * round of a battle that has ended, or moved to the grid, plays back, the screen still shows the battle, and the bar offers only
  * **Skip playback**.
  */
 export function CombatActions() {
   const mode = useShownMode();
   const encounter = useEncounter();
-  if (mode === 'battle' && !encounter?.in_battle) return <EndedBattleActions />;
+  if (mode === 'battle' && battleOnly(encounter) === null) return <EndedBattleActions />;
   return mode === 'battle' ? <BattleActions /> : <EncounterActions />;
 }
 

@@ -6,7 +6,13 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Command, FeedEntry, GameEntry, GameEvent, GameState } from '@bxvtt/shared/protocol';
 import { AdventureDocument } from '@bxvtt/shared/protocol';
-import { contextFromPlayerView, describeEvent, extendContextWithEvents } from '@bxvtt/shared/text';
+import {
+  contextFromPlayerView,
+  describeEvent,
+  describeGameEntry,
+  extendContextWithEvents,
+  extendContextWithReferee,
+} from '@bxvtt/shared/text';
 import { BxapiUnreachable } from '../src/bxapi';
 import type { TestServer, TestUser } from './helpers';
 import {
@@ -441,5 +447,171 @@ describe('a game on a map', () => {
       });
     const game = await alice.client.getGame(tableId);
     expect(game).toMatchObject({ mode: 'town', ended: false, view: { expedition_open: false } });
+  });
+});
+
+describe('a character who waits in one of two towns', () => {
+  let server: TestServer;
+
+  beforeAll(async () => {
+    const marsh = AdventureDocument.parse(JSON.parse(await marshText()));
+    const { setting } = marsh.payload as {
+      setting: { towns: { id: string; at: string; town: { name: string } }[] };
+    };
+    const [alder] = setting.towns;
+    if (alder === undefined) throw new Error('The marsh has no town.');
+    setting.towns = [
+      { ...alder, id: 'alder', town: { ...alder.town, name: 'Alder' } },
+      { ...alder, id: 'tarn', at: '0202', town: { ...alder.town, name: 'Tarn' } },
+    ];
+    server = await startServer({}, { 'marsh.json': JSON.stringify(marsh) });
+  });
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('waits there in the story of both roles after the party moves, a save is restored, and the page reloads', async () => {
+    const referee = await createUser(server, 'Rhea');
+    const alice = await createUser(server, 'Alice');
+    const tableId = (await createTable(referee, [alice])).id;
+    for (const [name, seed] of [
+      ['Wren', 21],
+      ['Osric', 24],
+    ] as const) {
+      const { id } = await createCharacter(alice, name, 'fighter', seed, tableId);
+      await alice.client.addToRoster(tableId, id);
+    }
+    const { view } = await referee.client.startGame(tableId, { adventure_id: 'sample:marsh', seed: 11 });
+    const osric = view.party.find(({ name }) => name === 'Osric')?.id ?? '';
+    const send = async (command: Command) => {
+      const { rejections } = await referee.client.sendCommand(tableId, command);
+      expect(rejections).toEqual([]);
+    };
+    const goTo = (town_id: string) =>
+      send({ command_type: 'place_party', location: { kind: 'town', town_id } });
+    /** Every line of the story that names a town, as each role reads it now with nothing kept from before. */
+    const story = () =>
+      Promise.all(
+        [alice, referee].map(async ({ client }) => {
+          const game = await client.getGame(tableId);
+          const base = contextFromPlayerView(game.view);
+          const adventure = game.referee ? await client.getAdventureDocument(tableId) : undefined;
+          const ctx = adventure === undefined ? base : extendContextWithReferee(base, { adventure });
+          const { entries } = await client.getFeed(tableId, { limit: 100 });
+          const lines = entries
+            .filter((entry): entry is GameEntry => entry.kind === 'game')
+            .flatMap((entry) => describeGameEntry(entry, ctx, { only: 'player' }))
+            .map(({ text }) => text);
+          return { town: ctx.townName, lines: lines.filter((text) => /Alder|Tarn|Anytown/.test(text)) };
+        }),
+      );
+    const both = (town: string, ...lines: string[]) => [
+      { town, lines },
+      { town, lines },
+    ];
+
+    await send({ command_type: 'leave_behind', character_id: osric });
+    const waits = 'Osric waits in Alder.';
+    expect(await story()).toEqual(both('Alder', waits));
+    const { id: save } = await referee.client.createSave(tableId);
+    await goTo('tarn');
+    const arrives = 'The party arrives in Tarn.';
+    expect(await story()).toEqual(both('Tarn', waits, arrives));
+    await referee.client.restoreSave(tableId, save);
+    expect(await story()).toEqual(both('Alder', waits, arrives));
+  });
+});
+
+describe('a fight on a hex', () => {
+  let server: TestServer;
+
+  beforeAll(async () => {
+    server = await startServer({}, { 'marsh.json': await marshText() });
+  });
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it("says in both copies of the feed when it moves to the grid, and gives each game's orders its session", async () => {
+    const referee = await createUser(server, 'Rhea');
+    const alice = await createUser(server, 'Alice');
+    const tableId = (await createTable(referee, [alice])).id;
+    await referee.client.updateTable(tableId, {
+      settings: { ruleset: { combat_mode: 'tactical', individual_initiative: true } },
+    });
+    const wren = await createCharacter(alice, 'Wren', 'fighter', 11, tableId);
+    await alice.client.addToRoster(tableId, wren.id);
+    const players = await connect(server, alice, tableId);
+    await referee.client.startGame(tableId, { adventure_id: 'sample:marsh', seed: 11 });
+    const send = async (command: Command) => {
+      const result = await referee.client.sendCommand(tableId, command);
+      expect(result.rejections, JSON.stringify(command)).toEqual([]);
+      return result;
+    };
+    await send({ command_type: 'set_out' });
+    let { game } = await send({
+      command_type: 'spawn_monsters',
+      template_id: 'skeleton',
+      count_fixed: 2,
+      distance_feet: 300,
+      stance: 'attacks',
+    });
+    expect(game.mode).toBe('battle');
+    for (let round = 1; round <= 12 && game.mode === 'battle'; round += 1) {
+      const resolved = await referee.client.resolveRound(tableId, true);
+      expect(resolved.accepted).toBe(true);
+      ({ game } = resolved);
+    }
+    expect(game).toMatchObject({ mode: 'tactical', view: { encounter: { in_battle: true } } });
+
+    const entryOf = async (user: TestUser, revision: number) => {
+      const { entries } = await user.client.getFeed(tableId, { limit: 100 });
+      return entries.find(
+        (entry): entry is GameEntry => entry.kind === 'game' && entry.revision === revision,
+      );
+    };
+    const kinds = (entry: GameEntry | undefined) => entry?.events.map(({ event_type }) => event_type) ?? [];
+    for (const user of [alice, referee]) {
+      const moved = await entryOf(user, game.revision);
+      expect(moved?.mode_change).toEqual({ from: 'battle', to: 'tactical' });
+      // The round by range comes before the battlefield, so a board can play it up to there.
+      expect(kinds(moved)).toContain('battle_round');
+      expect(kinds(moved).indexOf('battle_round')).toBeLessThan(kinds(moved).indexOf('battlefield_set'));
+      expect(await entryOf(user, game.revision - 1)).not.toHaveProperty('mode_change');
+    }
+
+    // The entry comes first, then the game, then the orders for that game.
+    const { revision } = game;
+    await received(players, 'tactical', ({ tactical }) => tactical?.revision === revision);
+    const place = (type: string, at: (message: (typeof players.messages)[number]) => boolean) =>
+      players.messages.findIndex((message) => message.type === type && at(message));
+    const order = [
+      place('feed', (m) => m.type === 'feed' && m.entry.kind === 'game' && m.entry.revision === revision),
+      place('game', (m) => m.type === 'game' && m.game?.revision === revision),
+      place('tactical', (m) => m.type === 'tactical' && m.tactical?.revision === revision),
+    ];
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(await alice.client.getTactical(tableId)).toMatchObject({
+      active: true,
+      session_id: game.session_id,
+      revision,
+    });
+    const texts = players.messages.map((message) => JSON.stringify(message));
+    expect(findRefereeData([...alice.received, ...texts])).toEqual([]);
+
+    // A restored save of the same fight is another game, and its orders say so.
+    const save = await referee.client.createSave(tableId);
+    await referee.client.restoreSave(tableId, save.id);
+    const restored = await alice.client.getGame(tableId);
+    expect(restored).toMatchObject({ mode: 'tactical' });
+    expect(restored.session_id).not.toBe(game.session_id);
+    expect(await alice.client.getTactical(tableId)).toMatchObject({
+      session_id: restored.session_id,
+      revision: restored.revision,
+    });
+    players.close();
   });
 });

@@ -602,7 +602,7 @@ export interface Beat {
 
 /** Bookkeeping events that stay in the feed and out of the playback. */
 const QUIET_EVENTS = new Set([
-  // The wait's own line, 'The party waits.', says that the round passed.
+  // The wait's own line, 'The party waits a round.', says that the round passed.
   'encounter_round_passed',
   'effect_attached',
   'effect_expired',
@@ -919,6 +919,8 @@ export interface BeatOptions {
    * stood then. Without it, every beat reads by the context's counts.
    */
   groupCounts?: GroupCounts | undefined;
+  /** Every event of the entry, when `events` is only the part that plays. */
+  whole?: readonly AnyEvent[];
 }
 
 /**
@@ -939,7 +941,9 @@ export function buildBeats(events: readonly AnyEvent[], ctx: TextContext, option
   });
   const messageOf = new Map(kept.map((k) => [k.event, k.message]));
   // Two events can say one thing, so what each beat says depends on everything the round says.
-  const entry = events.filter((event) => options.includeReferee || event.visibility !== 'referee');
+  const entry = (options.whole ?? events).filter(
+    (event) => options.includeReferee || event.visibility !== 'referee',
+  );
   const beats: Beat[] = [];
   // The beat each event plays in. An event with no beat of its own applies at the beat of the event before it.
   const beatOf = new Map<AnyEvent, number>();

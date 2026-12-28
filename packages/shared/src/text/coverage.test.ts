@@ -30,6 +30,7 @@ import {
   GRID_PARAM,
   NO_REFEREE_PARAM,
   REJECTION_KEY_SUFFIXES,
+  HEX_PARAM,
   OPTIONAL_PARAMS,
   REJECTION_TEMPLATES,
   declarationParams,
@@ -124,6 +125,7 @@ describe('rejection coverage', () => {
       GRID_PARAM,
       NO_REFEREE_PARAM,
       COMMAND_PARAM,
+      HEX_PARAM,
     ]);
     for (const templateKey of templateKeys(code)) {
       const template = REJECTION_TEMPLATES[templateKey];

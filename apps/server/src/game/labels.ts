@@ -283,6 +283,8 @@ export function entryNames(
       };
     }
   }
+  // The player view's town, and never the adventure's own: on a map, the adventure's `town` is none of the map's towns.
+  if (context.view?.town_name) names.town = context.view.town_name;
   // The stance of the open encounter, so a talk that changes nothing says how the groups stay.
   const stance = context.view?.encounter?.stance;
   if (stance) names.stance = stance;

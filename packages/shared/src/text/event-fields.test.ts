@@ -314,7 +314,7 @@ describe('coins by denomination', () => {
       'Brenna takes a 50’ coil of rope, 2 gold pieces, 5 silver pieces, and 16 copper pieces.',
     );
     expect(line.detail).toBe(
-      'Every coin is shared out, and the odd ones go to the front of the marching order.',
+      'The party shares the coins. Any odd coins go to the front of the marching order.',
     );
     expect(line.amount).toBe(2);
   });
@@ -645,7 +645,7 @@ describe('refusals of a battle declaration', () => {
 
   it("names the declaring member in the kernel's checks", () => {
     expect(rej('combat.attack.out_of_reach', { character: 'character-0002', distance_feet: 20 })).toBe(
-      'Wren is 20 feet from the target, too far to attack in melee.',
+      'Wren would be 20 feet from the target, too far to attack in melee.',
     );
     expect(
       rej('combat.attack.out_of_reach', {
@@ -653,7 +653,7 @@ describe('refusals of a battle declaration', () => {
         distance_feet: 5,
         target: 'monster-0002',
       }),
-    ).toBe('Tomas is 5 feet from Goblin 2, too far to attack in melee.');
+    ).toBe('Tomas would be 5 feet from Goblin 2, too far to attack in melee.');
     expect(
       rej('magic.cast.target_count', { character: 'character-0003', expected: 1, supplied: 3, mode: 'x' }),
     ).toBe("Tomas's spell takes 1 target in this mode, but you chose 3.");
@@ -705,7 +705,7 @@ describe('refusals of a battle declaration', () => {
 
   it('reads well without the member', () => {
     expect(describeRejection({ code: 'combat.attack.out_of_reach', params: { distance_feet: 20 } })).toBe(
-      'The target is 20 feet away, too far to attack in melee.',
+      'The target would be 20 feet away, beyond reach.',
     );
     expect(describeRejection({ code: 'battle.declaration.target_count', params: {} })).toBe(
       'Choose one target for that action.',
