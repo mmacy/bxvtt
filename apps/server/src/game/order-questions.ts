@@ -26,6 +26,7 @@ import { CancelledQuestions } from './cancelled-questions';
 import { flightOf } from './flight';
 import { readSeats } from './seats';
 import type { LiveGame } from './service';
+import { ORDER } from '../protocol-version';
 
 /** How often the server looks for questions whose people have left or are away. */
 const SWEEP_MS = 1000;
@@ -372,7 +373,7 @@ const QuestionParams = z.object({ tableId: z.string(), questionId: z.string() })
  * @param ctx - The server's services.
  */
 export function registerOrderQuestionRoutes(app: FastifyInstance, ctx: Context): void {
-  app.post('/api/tables/:tableId/order-questions', async (request, reply) => {
+  app.post('/api/tables/:tableId/order-questions', ORDER, async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     ctx.tables.requireMember(tableId, user);

@@ -16,6 +16,7 @@ import {
   waitFor,
   WITHOUT_A_MAP,
   commandFor,
+  ORDER_HEADERS,
 } from './helpers';
 import { markedAdventure } from './no-referee-adventure';
 
@@ -188,6 +189,7 @@ describe('every refusal in a game with no referee', () => {
           const response = await fetch(server.url + path, {
             method,
             headers: {
+              ...ORDER_HEADERS,
               authorization: `Bearer ${user.token}`,
               ...(body === undefined ? {} : { 'content-type': 'application/json' }),
             },
@@ -334,6 +336,7 @@ describe('every refusal in a game with no referee', () => {
       const { method, path } = requestFor(route, id);
       const body = method === 'GET' || method === 'DELETE' ? {} : { body: '{}' };
       const headers = {
+        ...ORDER_HEADERS,
         authorization: `Bearer ${bob.token}`,
         ...('body' in body ? { 'content-type': 'application/json' } : {}),
       };
@@ -440,6 +443,7 @@ describe('every refusal in a game with no referee', () => {
       const response = await fetch(server.url + path, {
         method,
         headers: {
+          ...ORDER_HEADERS,
           authorization: `Bearer ${user.token}`,
           ...(noBody ? {} : { 'content-type': 'application/json' }),
         },

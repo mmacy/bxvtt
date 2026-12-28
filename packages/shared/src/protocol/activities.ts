@@ -119,6 +119,8 @@ export const ClientActivityMessage = z.strictObject({
   /** The walk that is over, with an `activity` of `null`. */
   walk_id: z.uuid().optional(),
   take_over_from: UserId.optional(),
+  /** The client's `PROTOCOL_VERSION`. A frame about orders needs the current one. */
+  protocol: z.number().int().optional(),
 });
 
 /**
@@ -129,6 +131,8 @@ export const StopWalkMessage = z.strictObject({
   type: z.literal('stop_walk'),
   user_id: UserId,
   walk_id: z.uuid(),
+  /** The client's `PROTOCOL_VERSION`. The server refuses any other. */
+  protocol: z.number().int(),
 });
 
 /**

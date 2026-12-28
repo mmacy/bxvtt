@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Command, GazeGuard, TacticalState } from '@bxvtt/shared/protocol';
+import type { ClientMessage, Command, GazeGuard, TacticalState } from '@bxvtt/shared/protocol';
+import { PROTOCOL_VERSION } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
 import {
   BXAPI_URL,
@@ -102,6 +104,7 @@ const ask = (tab: Tab, character_ids: string[], take_over_from?: string, made = 
   tab.say({
     type: 'activity',
     activity: { kind: 'orders', character_ids, ...made },
+    protocol: PROTOCOL_VERSION,
     ...(take_over_from === undefined ? {} : { take_over_from }),
   });
 
@@ -143,6 +146,34 @@ const renew = async (tab: Tab, ms: number): Promise<void> => {
 };
 
 describe('the orders of a friend who is away, in a battle on a grid', () => {
+  it('go to nobody whose page is from another version, and nobody stops a walk from one', async () => {
+    await bob.client.setAway(id, true);
+    const activity = { kind: 'orders', character_ids: [ODO], ...madeFor(open.alice) } as const;
+    const stop = { type: 'stop_walk', user_id: bob.id } as const;
+    // A page from before orders had a version, whose stop had no walk either, and one from an earlier version.
+    const old: [unversioned: boolean, message: object][] = [
+      [true, { type: 'activity', activity }],
+      [true, stop],
+      [false, { type: 'activity', activity, protocol: PROTOCOL_VERSION - 1 }],
+      [false, { ...stop, walk_id: randomUUID(), protocol: PROTOCOL_VERSION - 1 }],
+    ];
+    for (const [unversioned, message] of old) {
+      const from = open.alice.messages.length;
+      open.alice.say(message as ClientMessage);
+      expect(await orders()).toEqual({});
+      const heard = open.alice.messages.slice(from);
+      expect(heard.filter(({ type }) => type === 'error')).toMatchObject([{ code: 'bad_request' }]);
+      // The only words that a page of 0.28.0 has for a frame.
+      const words = unversioned ? [{ code: 'game_restored', detail: 'Reload the page.' }] : [];
+      expect(heard.filter(({ type }) => type === 'notice')).toMatchObject(words);
+    }
+    // A visit in town isn't an order.
+    const from = open.alice.messages.length;
+    open.alice.say({ type: 'activity', activity: null });
+    await open.alice.beat();
+    expect(open.alice.messages.slice(from).some(({ type }) => type === 'error')).toBe(false);
+  });
+
   it('go to one person, for each of the friend’s members, and everyone hears who that is', async () => {
     await bob.client.setAway(id, true);
     ask(open.alice, [ODO]);
