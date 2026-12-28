@@ -25,12 +25,12 @@ Choose how the party responds. At a table with a referee, the caller chooses. In
 
 - **Talk** (`T`): Choose a speaker from the list. Each row shows the character's reaction modifier, and the highest is first. When you play with friends and no referee, your characters come first, and each friend's characters are under the friend's name. Selecting a friend's character asks the friend, who answers **Talk** or **Not now**. While a friend is away, you choose for their characters yourself. If the talk settles the encounter at a table with a referee, the referee ends it from the referee panel.
 - **Wait** (`W`): Let a round pass. The monsters act on their mood. During a chase, the button is **Keep running**, and the party runs on until the chase ends or something changes. See [Run from a chase](#run-from-a-chase).
-- **Flee** (`Shift+F`): Run before a battle begins. Choose **Run**, **Scatter every coin**, or **Drop food**. If the monsters follow, the party runs until the chase ends or something changes.
+- **Flee** (`Shift+F`): Run before a battle begins. Choose **Run**, **Scatter coins**, or **Drop food**. If the monsters follow, the party runs until the chase ends or something changes.
 - **Fight** (`F`): Start a battle. At a table that fights on a grid, the battle opens at the declare step for round 1. During a chase, the button is **Turn and fight**.
 - **Turn undead**: Present a holy symbol to the undead. The button appears when the party faces undead and has a character who can turn them, such as a cleric. You can use it if you control any character whom the game lets turn undead now. If you control more than one, choose who turns.
 - **Part ways**: Leave calm monsters where they are. The button appears when their mood is **Indifferent** or **Friendly** and nobody is chasing the party. The encounter ends, and a group that belongs in the room stays there. See [Go back to a calm group](#go-back-to-a-calm-group).
 
-A button that the game would refuse is unavailable, and it gives the game's reason. **Flee** is unavailable only when no way to flee works, and inside its menu each refused way shows its own reason, such as "No rations to drop."
+A button that the game would refuse is unavailable, and it gives the game's reason. When all three ways to flee have the same refusal, **Flee** gives that reason once. Otherwise, open **Flee** to see why each unavailable choice fails, such as "No rations to drop."
 
 Beside calm monsters, you can still [use the things in the room](dungeon-exploration.md#use-a-lever-a-shrine-or-a-ferryman). When the encounter is a panel over the map, a button in its heading, such as **2 things here**, opens a menu of them.
 

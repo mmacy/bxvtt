@@ -76,7 +76,7 @@ Monsters can stop a march or a rest. The encounter opens at the foot of the page
 If the party gets away, it's still on its hex, and you can march on. If the monsters give chase, the party can run for a whole day. It eats a day's meals, uses up the day's march, and can end on another hex. Then one of these things happens:
 
 - **The monsters still follow.** The panel shows the day of the flight, and each group that follows has a **Pursuing** badge. You can flee again. Any order that takes a round, such as **Wait**, stops the party, and the monsters can attack.
-- **The monsters catch the party.** **Flee** is unavailable. You can still select **Fight**.
+- **The monsters catch the party.** The party can't run again. You can still select **Fight**.
 - **The party reaches a town.** The encounter ends on the town's hex. Select **Enter town** to go in.
 
 A member who carries too much to run keeps the whole party from running, and **Flee** or **Run** names that member. Open their sheet, select the **Inventory** tab, and drop or give away part of the load. In an encounter, that takes a round.

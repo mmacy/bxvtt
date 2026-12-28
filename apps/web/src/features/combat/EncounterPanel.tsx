@@ -81,7 +81,7 @@ import { EncounterResult } from './EncounterResult';
 import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
 import fleeStyles from './flee.module.css';
-import { countBadge, groupHeading, isAre, theGroup, viewLabels } from './names';
+import { isNamedOne, groupHeading, isAre, theGroup, viewLabels } from './names';
 
 /** The encounter as the panel records it, whatever it is. */
 function anyEncounter(encounter: EncounterView | null): EncounterView | null {
@@ -114,11 +114,12 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   const commands = useEncounterCommands();
   // Entries since the encounter began on this client are news, so a result that arrives while the panel's code
   // loads still plays (#29). `usePlayback` reads `afterSeq` once, when the panel mounts.
-  // In the page column a result is the newest line of the story above, so only a chase plays here.
-  const told = docked;
+  // A day of flight changes the map and the encounter together. Only a dungeon chase plays round by round.
+  const told = docked || onMap;
   const accept = useCallback(
-    (entry: GameEntry) => isChaseEntry(entry) || (!told && !lineTellsEnd(store.getState(), entry)),
-    [told, store],
+    (entry: GameEntry) =>
+      !onMap && (isChaseEntry(entry) || (!docked && !lineTellsEnd(store.getState(), entry))),
+    [onMap, docked, store],
   );
   const startPaused = usePreferences((s) => s.startPaused);
   const newestChase = useTableStore((s) => {
@@ -138,6 +139,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
     if (played !== undefined) rememberPlayedTo(tableId, played);
   }, [tableId, played]);
   const titleId = useId();
+  const surpriseId = useId();
   const body = useRef<HTMLDivElement>(null);
   const bodyId = useId();
   const [opened, setOpened] = useState(false);
@@ -308,8 +310,12 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
         )}
 
         {surprised.party && (
-          <p className={styles.partySurprise}>
-            The party <Badge tone="warning">Surprised</Badge>
+          <p id={surpriseId} className={styles.partySurprise}>
+            The party{' '}
+            <Badge tone="warning">
+              <span aria-hidden="true">Surprised</span>
+              <span className="visually-hidden">is surprised.</span>
+            </Badge>
           </p>
         )}
 
@@ -361,7 +367,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
             playback={playback}
             ctx={ctx}
             summaryTitle="Result"
-            quietText={(item) => quietRound(item.commandType, shown)}
+            quietText={(item) => quietRound(item.commandType)}
           />
         )}
         {/* bxapi refuses every command that names a deserter, so the choices list only the people who take orders. */}
@@ -371,6 +377,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
             party={whoTakeOrders(party)}
             commands={commands}
             ctx={ctx}
+            surpriseId={surprised.party ? surpriseId : null}
             large={!docked}
           />
         )}
@@ -417,26 +424,9 @@ function useFocusBetweenChoices(waits: boolean): void {
   }, [waits]);
 }
 
-/** What the monsters' bearing looks like after a quiet round, as a verb phrase for one or several. */
-const QUIET_BEARING: Record<string, { one: string; many: string }> = {
-  indifferent: { one: 'takes no interest in the party', many: 'take no interest in the party' },
-  friendly: { one: 'seems friendly', many: 'seem friendly' },
-  uncertain: { one: "hasn't decided what to do", many: "haven't decided what to do" },
-  hostile: { one: 'glares but holds back', many: 'glare but hold back' },
-};
-
-/**
- * What a round said when bxapi reported no events for it, such as a wait while the monsters ignore the party:
- * "The party waits a round. The clerk and the bandit take no interest in the party."
- */
-export function quietRound(commandType: string | null, encounter: EncounterView): string {
-  const lead = commandType === 'wait' ? 'The party waits a round.' : 'The round passes.';
-  const present = encounter.groups.filter((g) => !g.fled && g.count > 0);
-  const bearing = encounter.stance ? QUIET_BEARING[encounter.stance] : undefined;
-  if (present.length === 0 || !bearing) return lead;
-  const names = capitalizeFirst(joinList(present.map((g) => theGroup(viewLabels(g)))));
-  const one = present.length === 1 && present[0]?.count === 1;
-  return `${lead} ${names} ${one ? bearing.one : bearing.many}.`;
+/** The result of a round with no events. The stance badge shows how the monsters react. */
+export function quietRound(commandType: string | null): string {
+  return commandType === 'wait' ? 'The party waits a round.' : 'The round passes.';
 }
 
 /** Whether a group still in the encounter chases the party now. */
@@ -518,8 +508,8 @@ function GroupCard({
       <div className={styles.groupInfo}>
         <span className={styles.groupTitle}>
           {groupHeading(viewLabels(group))}
-          {countBadge(viewLabels(group)) && (
-            <span className={styles.groupCount}>{countBadge(viewLabels(group))}</span>
+          {group.count > 0 && !isNamedOne(viewLabels(group)) && (
+            <span className={styles.groupCount}>×{group.count}</span>
           )}
           {behind && <Badge tone="neutral">Left behind</Badge>}
           {surprised && <Badge tone="success">Surprised</Badge>}
@@ -551,6 +541,7 @@ interface OptionProps {
   /** The keys that press the button. `CombatActions` registers them. */
   keys?: string;
   disabledReason: string | null;
+  disabledBy?: string | undefined;
   primary?: boolean;
   loading?: boolean;
   onClick?: () => void;
@@ -566,6 +557,7 @@ function Option({
   label,
   keys,
   disabledReason,
+  disabledBy,
   primary,
   loading,
   onClick,
@@ -595,7 +587,8 @@ function Option({
       icon={icon}
       iconEnd={popover ? 'chevron-down' : undefined}
       disabled={disabledReason !== null}
-      disabledReason={disabledReason}
+      disabledReason={disabledBy ? null : disabledReason}
+      disabledBy={disabledBy}
       loading={loading}
       shortcut={keys === undefined || large ? undefined : formatShortcut(keys)}
       aria-keyshortcuts={keys}
@@ -625,14 +618,9 @@ function Option({
   );
 }
 
-/**
- * Whether no way to flee works: bxapi would refuse running, scattering coins, and dropping food alike. Flee is
- * unavailable only then, and the reason it gives is the one for running.
- *
- * @param fleeing - The refusals from {@link fleeReasons}.
- */
-export function noWayToFlee(fleeing: Record<FleeDrop, string | null>): boolean {
-  return fleeing.none !== null && fleeing.treasure !== null && fleeing.food !== null;
+/** A shared refusal disables Flee. For different refusals the menu explains each choice. */
+export function sharedFleeReason({ none, treasure, food }: Record<FleeDrop, string | null>): string | null {
+  return none === treasure && none === food ? none : null;
 }
 
 /** The ways to flee, each an `evade` `drop` value. */
@@ -900,6 +888,7 @@ function SpeakerList({
 }
 
 function PartyOptions({
+  surpriseId,
   encounter,
   party,
   commands,
@@ -910,6 +899,7 @@ function PartyOptions({
   party: readonly MemberView[];
   commands: EncounterCommands;
   ctx: TextContext;
+  surpriseId: string | null;
   /** Whether the buttons are a size larger, for a thumb, and leave out their keys. */
   large: boolean;
 }) {
@@ -918,8 +908,10 @@ function PartyOptions({
   const partyReason = useUnsaidReason(commands.partyPermission.reason);
   const noCharacter = noCharacterReason(usePermissionContext());
   const fleeing = fleeReasons(encounter, ctx);
-  // Flee opens the menu while any way to flee works, and says why when none does.
-  const cannotFlee = noWayToFlee(fleeing);
+  const fleePermission = reasonFor(commands, 'evade');
+  const surpriseRefusal =
+    fleePermission === null &&
+    encounter.evade_rejections?.['none']?.[0]?.code === 'encounter.evade.surprised';
   const fleeRequests = useCombatUi((s) => s.fleeMenuRequests);
   const talkRequests = useCombatUi((s) => s.talkMenuRequests);
   // Below 640 pixels, a Flee list that has door rows takes the page's width. With no open door it stays today's list.
@@ -992,7 +984,8 @@ function PartyOptions({
       icon: 'footprints',
       label: 'Flee',
       keys: 'shift+f',
-      disabledReason: reasonFor(commands, 'evade') ?? (cannotFlee ? fleeing.none : null),
+      disabledReason: fleePermission ?? sharedFleeReason(fleeing),
+      disabledBy: surpriseRefusal ? (surpriseId ?? undefined) : undefined,
       loading: busy('evade'),
       openRequests: fleeRequests,
       popover: {

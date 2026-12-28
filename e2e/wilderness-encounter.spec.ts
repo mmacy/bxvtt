@@ -23,16 +23,20 @@ const WOLF: Command = {
   distance_feet: 240,
 };
 
+function readMarsh() {
+  return JSON.parse(
+    readFileSync(resolve(REPO_ROOT, 'apps/server/test/fixtures/marsh.adventure.json'), 'utf8'),
+  ) as AdventureDocument & { payload: { triggers: unknown[]; setting: { region: { zones: unknown[] } } } };
+}
+
 /** The marsh with no monsters on the road. `quiet` takes them out of the reeds too. */
 function marsh({ quiet = true } = {}): AdventureDocument {
-  const document = JSON.parse(
-    readFileSync(resolve(REPO_ROOT, 'apps/server/test/fixtures/marsh.adventure.json'), 'utf8'),
-  ) as { payload: { triggers: unknown[]; setting: { region: { zones: unknown[] } } } };
+  const document = readMarsh();
   document.payload.triggers = [];
   const sevenths = [1, 2, 3, 4, 5, 6, 7];
   const hexes = sevenths.flatMap((column) => sevenths.map((each) => `0${column}0${each}`));
   if (quiet) document.payload.setting.region.zones = [{ id: 'quiet', hexes, chance_in_six: 0, table: null }];
-  return document as unknown as AdventureDocument;
+  return document;
 }
 
 const map = (page: Page) => page.getByRole('application', { name: /^Map of / });
@@ -159,13 +163,18 @@ test('a party that reaches a town finds shelter there, and still has to go in', 
   await expect((await openStory(page)).getByText(/escapes pursuit at Alder/)).toHaveCount(1);
 });
 
-test('monsters stop a night of rest, and both sides are surprised', async ({ crew }) => {
-  const wren = await crew.person('Wren');
+test('a phone shows the pursuers as soon as the party reaches the next hex', async ({ crew }) => {
+  const wren = await crew.person('Wren', { viewport: { width: 390, height: 844 }, hasTouch: true });
   const { page } = wren;
-  const { adventure } = await wren.client.addPlayableAdventure(marsh({ quiet: false }));
-  const { tableId } = await startGameWithNoReferee({ starter: wren, adventure: adventure.id, seed: 2 });
+  const { adventure } = await wren.client.addPlayableAdventure(readMarsh());
+  const { tableId } = await startGameWithNoReferee({
+    starter: wren,
+    adventure: adventure.id,
+    partySeed: 7,
+    seed: 2,
+  });
   await send(wren.client, tableId, { command_type: 'set_out' });
-  await send(wren.client, tableId, { command_type: 'travel', direction: 'southwest' });
+  await send(wren.client, tableId, { command_type: 'travel', direction: 'southeast' });
   await openGame(page, tableId);
   await partyActions(page).getByRole('button', { name: 'Rest' }).click();
   const card = restCard(page);
@@ -176,6 +185,61 @@ test('monsters stop a night of rest, and both sides are surprised', async ({ cre
   await expect(card).toHaveCount(0);
   await expect(panel.getByText('Surprised', { exact: true })).toHaveCount(2);
   await expect(panel.getByText(/sides are surprised/)).toHaveCount(0);
+
+  await page.keyboard.press('Shift+F');
+  await row(page, 'Run').click();
+  await expect(page.locator('[data-hex-place]')).toContainText('0605');
+  const current = await panel.innerText();
+  expect(current).not.toMatch(/Pause|Skip|Surprised|30 feet away/);
+  expect(current).toContain('240 feet away');
+  expect(current).toContain('Pursuing');
+  expect(current).toContain('Day 1 of the flight');
+});
+
+test('a friend can read the question on a phone and the item form has the keys', async ({ crew }) => {
+  const ash = await crew.person('Ash');
+  const ben = await crew.person('Ben', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  const { adventure } = await ash.client.addPlayableAdventure(readMarsh());
+  const { tableId, game } = await startGameWithNoReferee({
+    starter: ash,
+    friends: [ben],
+    adventure: adventure.id,
+    partySeed: 7,
+    seed: 5,
+  });
+  const member = game.view.party[1];
+  if (!member) throw new Error('No second party member.');
+  await ash.client.setSeat(tableId, member.id, ben.id);
+  await send(ash.client, tableId, { command_type: 'set_out' });
+  await send(ash.client, tableId, { command_type: 'travel', direction: 'southeast' });
+  await send(ash.client, tableId, { command_type: 'rest', kind: 'night' });
+  for (const { page } of [ash, ben]) await openGame(page, tableId);
+
+  const sent = commandsOf(ash.page);
+  await partyActions(ash.page).getByRole('button', { name: 'Drop items' }).click();
+  const drop = ash.page.getByRole('dialog', { name: 'Drop items' });
+  const item = drop.getByRole('checkbox').first();
+  await item.focus();
+  for (const key of ['w', 't', 'Shift+F', 'f']) await ash.page.keyboard.press(key);
+  await expect(item).toBeFocused();
+  await ash.page.keyboard.press('Escape');
+  await expect(drop).toHaveCount(0);
+  expect(sent).toEqual([]);
+
+  await ash.page.keyboard.press('t');
+  const speakers = ash.page.getByRole('listbox', { name: 'Choose a speaker' });
+  await speakers.getByRole('group', { name: 'Ben' }).getByRole('option').click();
+  const question = ben.page.getByRole('group', { name: /Ash wants .+ to talk/ });
+  await expect(question).toBeVisible();
+  await expect
+    .poll(async () => {
+      const bar = await ben.page.locator('[data-hex-place]').boundingBox();
+      const card = await question.boundingBox();
+      return bar !== null && card !== null && card.y >= bar.y + bar.height;
+    })
+    .toBe(true);
+  await question.getByRole('button', { name: 'Not now' }).click();
+  await expect(question).toHaveCount(0);
 });
 
 test('monsters stop a march, and the story says so after it says who they are', async ({ crew }) => {
@@ -242,7 +306,7 @@ test('a player on a phone lightens a pack, and then the party can run', async ({
   await page.screenshot({ path: testInfo.outputPath('phone-flee.png') });
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Open table panels' }).click();
+  await page.getByRole('button', { name: 'Open panels' }).click();
   await page.getByRole('tab', { name: 'Party' }).click();
   await page.getByRole('button', { name: 'Flarg', exact: true }).click();
   await page.getByRole('tab', { name: 'Inventory' }).click();

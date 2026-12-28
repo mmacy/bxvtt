@@ -78,14 +78,40 @@ describe('who is surprised', () => {
     expect(cards().getAllByText('Surprised')).toHaveLength(groups().length);
   });
 
-  it('disables Flee with the reason when no way to run is open', () => {
-    meeting({
+  it('uses the surprise badge to explain Flee without a tooltip', async () => {
+    const { user } = meeting({
       party_surprised: true,
       evade_rejections: { none: [SURPRISED], treasure: [SURPRISED], food: [SURPRISED] },
     });
     const flee = screen.getByRole('button', { name: 'Flee' });
     expect(flee).toHaveAttribute('aria-disabled', 'true');
     expect(flee).toHaveAccessibleDescription('The party is surprised.');
+    expect(flee).toHaveAttribute('aria-describedby', screen.getByText('The party').id);
+    await user.click(flee);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+});
+
+describe('encounter choices', () => {
+  it('shows the count on a single unnamed creature', () => {
+    meeting({
+      groups: groups()
+        .slice(0, 1)
+        .map((group) => ({ ...group, count: 1 })),
+    });
+    expect(cards().getByText('×1')).toBeVisible();
+  });
+
+  it.each([
+    ['Talk', 'Choose a speaker'],
+    ['Flee', 'How to flee'],
+  ])('opens %s from the palette', async (label, list) => {
+    const { user } = meeting();
+    await user.keyboard('{Control>}k{/Control}');
+    const palette = within(await screen.findByRole('dialog', { name: 'Command palette' }));
+    await user.type(palette.getByRole('combobox'), label);
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('listbox', { name: list })).toBeVisible();
   });
 });
 
@@ -152,6 +178,21 @@ describe('the ways to run', () => {
     expect(await screen.findByRole('alertdialog')).toHaveTextContent(
       'Every living member except Mirel loses all their coins.',
     );
+  });
+
+  it('opens Flee when all three ways have different refusals', async () => {
+    const { user } = meeting({
+      evade_rejections: {
+        none: [{ code: 'encounter.evade.caught', params: {} }],
+        treasure: [NO_COINS],
+        food: [{ code: 'encounter.evade.nothing_to_drop', params: { drop: 'food' } }],
+      },
+    });
+    await user.keyboard('{Shift>}F{/Shift}');
+    const menu = within(await screen.findByRole('listbox', { name: 'How to flee' }));
+    expect(menu.getByRole('option', { name: /^Run/ })).toHaveTextContent('The pursuers have caught up.');
+    expect(menu.getByRole('option', { name: /^Scatter coins/ })).toHaveTextContent('No coins to scatter.');
+    expect(menu.getByRole('option', { name: /^Drop food/ })).toHaveTextContent('No rations to drop.');
   });
 
   it('gives each row its own reason', async () => {
