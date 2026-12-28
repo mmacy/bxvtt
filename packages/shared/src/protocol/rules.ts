@@ -67,7 +67,16 @@ export type DiceRollRequest = z.infer<typeof DiceRollRequest>;
  * The generators a referee can run with `POST /api/tables/{table_id}/generate/{kind}`. Each takes the body of
  * bxapi's `POST /v1/generate/{kind}` and returns its response unchanged.
  */
-export const GeneratorKind = z.enum(['treasure', 'npc-party', 'room', 'monsters', 'character']);
+export const GeneratorKind = z.enum([
+  'treasure',
+  'npc-party',
+  'room',
+  'monsters',
+  'character',
+  'wilderness-roll',
+  'wandering-encounter',
+  'high-level-party',
+]);
 /** A generator a referee can run. */
 export type GeneratorKind = z.infer<typeof GeneratorKind>;
 
@@ -98,6 +107,54 @@ export const MonstersGeneratorRequest = z.strictObject({
   seed: Seed.optional(),
 });
 
+/** A terrain, which is a key of `terrains` in `GET /api/rules/wilderness`. bxapi says which ones it knows. */
+const TerrainId = z.string().min(1).max(100);
+
+/**
+ * Body of `POST /api/tables/{table_id}/generate/wilderness-roll`: one roll of a journey, by `kind`. bxapi refuses a
+ * chance or a rate that is out of range.
+ */
+export const WildernessRollRequest = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('losing_direction'), terrain: TerrainId, seed: Seed.optional() }),
+  z.strictObject({ kind: z.literal('foraging'), seed: Seed.optional() }),
+  z.strictObject({ kind: z.literal('encounter_hour'), seed: Seed.optional() }),
+  z.strictObject({
+    kind: z.literal('encounter_check'),
+    chance_in_six: z.number().int(),
+    seed: Seed.optional(),
+  }),
+  z.strictObject({ kind: z.literal('encounter_distance'), surprised: z.boolean(), seed: Seed.optional() }),
+  z.strictObject({ kind: z.literal('evasion'), chance: z.number().int(), seed: Seed.optional() }),
+  z.strictObject({
+    kind: z.literal('catch_up'),
+    fleeing_rate: z.number().int(),
+    pursuit_rate: z.number().int(),
+    seed: Seed.optional(),
+  }),
+  z.strictObject({ kind: z.literal('flight_direction'), seed: Seed.optional() }),
+]);
+
+/**
+ * Body of `POST /api/tables/{table_id}/generate/wandering-encounter`: which row of a table appears. Send exactly one of
+ * `terrain`, `level_number`, and `encounter_table`, which is a whole table such as that of a zone on the map. bxapi checks
+ * the table.
+ */
+export const WanderingEncounterGeneratorRequest = z.strictObject({
+  terrain: TerrainId.optional(),
+  level_number: z.number().int().optional(),
+  encounter_table: z.record(z.string(), z.unknown()).optional(),
+  seed: Seed.optional(),
+});
+
+/**
+ * Body of `POST /api/tables/{table_id}/generate/high-level-party`. `row` is the whole `row` of a `wandering-encounter`
+ * answer that has `role_counts`.
+ */
+export const HighLevelPartyGeneratorRequest = z.strictObject({
+  row: z.record(z.string(), z.unknown()),
+  seed: Seed.optional(),
+});
+
 /**
  * The rules catalog paths that `GET /api/rules/{path}` serves. Each is a read-only proxy for the bxapi path of
  * the same name under `/v1/rules/`, with the same query parameters and response. The server caches responses
@@ -121,6 +178,9 @@ export const RULES_PATHS = [
   'commands/{command_type}',
   'encounter-table',
   'adventure-sizes',
+  'wilderness',
+  'wilderness/march',
+  'wilderness/evasion',
   'license',
 ] as const;
 
@@ -142,6 +202,20 @@ export const RULES_QUERY_PARAMETERS = [
  * parameters. Every other path never receives it.
  */
 export const ENCOUNTER_TABLE_QUERY_PARAMETERS = ['level_number'] as const;
+
+/** The query parameters that the rules proxy passes to bxapi for `wilderness/march`, the time to cross a hex. */
+export const WILDERNESS_MARCH_QUERY_PARAMETERS = ['terrain', 'rate', 'road', 'crossed', 'rounds'] as const;
+
+/** The query parameters that the rules proxy passes to bxapi for `wilderness/evasion`, the chance to escape outdoors. */
+export const WILDERNESS_EVASION_QUERY_PARAMETERS = [
+  'terrain',
+  'fleeing',
+  'pursuers',
+  'fleeing_rate',
+  'pursuit_rate',
+  'fleeing_surprised',
+  'pursuers_surprised',
+] as const;
 
 /**
  * The catalogs that `GET /api/catalogs/{catalog}` serves whole: every full entry in one response, instead of one

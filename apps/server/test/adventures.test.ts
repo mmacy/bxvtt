@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { WanderingEncounterResponse, WildernessRules } from '@bxvtt/shared/bxapi';
 import { isProblem } from '@bxvtt/shared/client';
 import { LIMITS } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
@@ -284,9 +285,39 @@ describe('adventures, rules, and generators', () => {
       // A catalog never passes a level number to bxapi, and still passes its page.
       expect((await get('classes?level_number=3&limit=2')).status).toBe(200);
       expect(fetchRules).toHaveBeenLastCalledWith('classes?limit=2');
+      expect((await get('wilderness?terrain=forest&limit=2')).status).toBe(200);
+      expect(fetchRules).toHaveBeenLastCalledWith('wilderness');
+      const march = 'crossed=0&rate=60&road=true&rounds=100&terrain=forest';
+      expect((await get(`wilderness/march?${march}&fleeing=4&q=x`)).status).toBe(200);
+      expect(fetchRules).toHaveBeenLastCalledWith(`wilderness/march?${march}`);
+      const chase =
+        'fleeing=4&fleeing_rate=60&fleeing_surprised=true&pursuers=2&pursuers_surprised=false&pursuit_rate=90&terrain=forest';
+      expect((await get(`wilderness/evasion?${chase}&road=true&limit=1`)).status).toBe(200);
+      expect(fetchRules).toHaveBeenLastCalledWith(`wilderness/evasion?${chase}`);
     } finally {
       fetchRules.mockRestore();
     }
+  });
+
+  it('proxies the rules of the wilderness, the time of a march, and the chance to escape', async () => {
+    const wilderness = await player.client.rules<WildernessRules>('wilderness');
+    expect(wilderness.hex_parts).toBeGreaterThan(0);
+    expect(Object.keys(wilderness.terrains)).toContain('forest');
+    // Each answer is bxapi's own, with every parameter.
+    for (const path of [
+      'wilderness/march?terrain=forest&rate=60&road=true&crossed=1000&rounds=100',
+      'wilderness/evasion?terrain=forest&fleeing=4&pursuers=2&fleeing_rate=60&pursuit_rate=90&fleeing_surprised=true',
+    ]) {
+      const direct = await fetch(`${BXAPI_URL}/v1/rules/${path}`);
+      expect(direct.status, path).toBe(200);
+      expect(await player.client.rules(path), path).toEqual(await direct.json());
+    }
+    // A march that bxapi refuses gets bxapi's own message.
+    const refused = await fetch(`${server.url}/api/rules/wilderness/march?terrain=water&rate=60`);
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ detail: expect.stringContaining('water') });
+    for (const path of ['wilderness/tables', 'wilderness/march/forest', 'wilderness/'])
+      expect((await fetch(`${server.url}/api/rules/${path}`)).status, path).toBe(404);
   });
 
   it('serves the license without a token, and it matches LICENSE-OGL.md', async () => {
@@ -404,5 +435,53 @@ describe('adventures, rules, and generators', () => {
     await expect(
       referee.client.generate(tableId, 'treasure', { treasure_type: 'C', tier: 'basic', extra: 1 }),
     ).rejects.toSatisfy((error) => isProblem(error, 'validation_error'));
+  });
+
+  it('runs each roll of a journey, and finds who appears, for a referee', async () => {
+    const roll = (body: Record<string, unknown>) =>
+      referee.client.generate<{ kind: string; seed: number }>(tableId, 'wilderness-roll', body);
+    for (const body of [
+      { kind: 'losing_direction', terrain: 'forest' },
+      { kind: 'foraging' },
+      { kind: 'encounter_hour' },
+      { kind: 'encounter_check', chance_in_six: 2 },
+      { kind: 'encounter_distance', surprised: true },
+      { kind: 'evasion', chance: 50 },
+      { kind: 'catch_up', fleeing_rate: 60, pursuit_rate: 90 },
+      { kind: 'flight_direction' },
+    ])
+      expect(await roll({ ...body, seed: 4 })).toMatchObject({ kind: body.kind, seed: 4 });
+    for (const body of [
+      { kind: 'foraging', terrain: 'forest' },
+      { kind: 'weather' },
+      { kind: 'evasion', chance: 101 },
+    ])
+      await expect(roll(body), JSON.stringify(body)).rejects.toMatchObject({ problem: { status: 422 } });
+
+    const appears = (body: Record<string, unknown>) =>
+      referee.client.generate<WanderingEncounterResponse>(tableId, 'wandering-encounter', body);
+    const leader = await appears({ terrain: 'clear', seed: 102 });
+    expect(leader.row).toMatchObject({ role_counts: [1, 3] });
+    const followers = await referee.client.generate<{ party: { members: unknown[] } }>(
+      tableId,
+      'high-level-party',
+      { row: leader.row, seed: 1 },
+    );
+    expect(followers.party.members).toHaveLength(4);
+    const table = await player.client.getEncounterTable(3);
+    const names = table.rows.map(({ name }) => name);
+    expect(names).toContain((await appears({ encounter_table: table })).row.name);
+    expect(names).toContain((await appears({ level_number: 3 })).row.name);
+    await expect(appears({ terrain: 'clear', level_number: 3 })).rejects.toMatchObject({
+      problem: { status: 422 },
+    });
+    for (const [kind, body] of [
+      ['wilderness-roll', { kind: 'foraging' }],
+      ['wandering-encounter', { terrain: 'clear' }],
+      ['high-level-party', { row: leader.row }],
+    ] as const)
+      await expect(player.client.generate(tableId, kind, body)).rejects.toMatchObject({
+        problem: { code: 'referee_required' },
+      });
   });
 });

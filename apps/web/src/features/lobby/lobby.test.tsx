@@ -35,6 +35,7 @@ import { resetStartingRulesets } from './startingRulesets';
 const bell: AdventureListing = {
   id: 'sample:the-drowned-bell',
   source: 'sample',
+  map_name: null,
   uploaded_by: null,
   uploaded_at: null,
   info: {

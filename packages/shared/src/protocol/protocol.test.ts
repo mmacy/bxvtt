@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import openapi from '../bxapi/openapi.json' with { type: 'json' };
 import {
+  AdventureListing,
   completeRuleset,
   osrlibDefaultRuleset,
   RulesetPatch,
@@ -12,6 +13,7 @@ import {
   TacticalActionBody,
   TacticalDeclarationBody,
   parseRollCommand,
+  PlayableAdventure,
   PostFeedRequest,
   USER_COLORS,
 } from './index';
@@ -212,5 +214,17 @@ describe('a tactical declaration', () => {
     expect(TacticalActionBody.parse(action)).toEqual(action);
     expect(TacticalActionBody.safeParse({ ...action, extra: true }).success).toBe(false);
     expect(TacticalActionBody.safeParse({ ...action, aim: [1.5, 2] }).success).toBe(false);
+  });
+});
+
+describe('the name of a map in a list of adventures', () => {
+  it.each([
+    ['a game with a referee', AdventureListing.shape.map_name],
+    ['a game with no referee', PlayableAdventure.shape.map_name],
+  ])('has up to the 200 characters that bxapi allows in the list for %s', (_list, name) => {
+    for (const character of ['a', '\u{1F409}']) {
+      expect(name.safeParse(character.repeat(200)).success).toBe(true);
+      expect(name.safeParse(character.repeat(201)).success).toBe(false);
+    }
   });
 });

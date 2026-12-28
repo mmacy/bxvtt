@@ -86,6 +86,9 @@ describe('assertNoRefereeData', () => {
     ],
     ['the counts of a review', { summary: { never_happens: 0 } }, 'summary.never_happens'],
     ['an adventure’s triggers', { triggers: [{ id: 'flood' }] }, 'triggers'],
+    ['where the party truly is', { game: { view: { journey: { at: '0603' } } } }, 'game.view.journey'],
+    ['the whole map', { setting: { name: 'The Kingsway', region: { rows: [] } } }, 'setting.region'],
+    ['where the dungeons are', { adventure: { placement: { town: 'alder' } } }, 'adventure.placement'],
     ['an adventure document', { dungeons: [{ referee_notes: '' }] }, 'dungeons.0.referee_notes'],
   ])('finds %s', (_what, value, path) => {
     expect(() => assertNoRefereeData(value)).toThrow(new RefereeDataError(path));
