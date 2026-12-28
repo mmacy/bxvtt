@@ -289,6 +289,8 @@ Your screen reader announces the account once. The account stays on the tab unti
 
 While you wait, the action bar shows who can act, as in "Waiting for Sam (Wren)." If the referee plays Wren because the seat is empty, you see "Waiting for the referee (Wren)." The referee sees the players' names when only their characters can act. The board, the story and the **Party** list show each move and action. When the game plays a turn, the **Party** list updates after the board shows it.
 
+In a game with no referee, if Sam takes your turn while you're idle, you see "Sam gives Wren's orders." [Move the pointer, press a key, click or tap](play-with-no-referee.md#step-away) to get your orders back.
+
 You can read any member's card even if all your characters die or you have no character in the battle. Select a name in the **Party** list.
 
 ### What you can't see
@@ -297,7 +299,7 @@ The party sees every monster on the battlefield that isn't invisible, in the par
 
 ### Play on a phone
 
-At any width under 1100 pixels, a battle on a grid fills the screen between the top bar and the action bar, and the tool rail goes away. There is no **Map** button, because the board is the map. The order strip sits across the top of the board and scrolls sideways to keep the acting combatant in view.
+At any width under 1100 pixels, a battle on a grid fills the screen between the top bar and the action bar, and the tool rail goes away. There is no **Map** button, because the board is the map. The order strip at the top scrolls sideways to show the current turn and the next one. It shortens long names but leaves each monster's number in view. A screen reader reads each name in full.
 
 The **Battle** sheet shows the same choices as the **Battle** tab. You can use the board above the sheet. The **Board view** buttons appear there in one or two columns. The buttons disappear if neither layout fits.
 
@@ -436,7 +438,7 @@ In the summary:
 
 ### When only one person is left
 
-At a table with a referee, the game goes on while anyone in the party is alive, even when no player can give that person orders. A notice then names the person and says what the party can do:
+At a table with a referee, the game goes on while anyone in the party stands, even when no player can give that person orders. A member who dies or turns to stone no longer stands. A notice names the last person standing and says what the party can do.
 
 - **A retainer in a dungeon:** The party can still travel. When it stands where it can leave for town, the caller and the referee have a **Return to town** button.
 - **A retainer in town:** When the town has a temple and the party can pay it to raise someone, the notice names who, and **Go to** followed by the temple's name opens its page. Otherwise the referee decides what happens next.
@@ -452,7 +454,13 @@ The game goes on while a retainer or a companion is standing. During a fight, a 
 
 ### End of the game
 
-If the party completes an adventure's concluding quest, it wins the adventure. Some adventures also need the party to get back to town. The **Victory** screen displays the closing narrative, total game time, completed quests, failed quests if there are any, and final party roster. If every party member dies, **The party has fallen** (`Game over`) appears instead. At a table with a referee, the referee can restore a recent save from either end screen to continue playing, or select **Return to lobby** to start fresh.
+In both sample adventures, you win when you complete the concluding quest. Other adventures can require you to get home as well. If you finish the quest underground and play continues, return to town. If the town page says **Expedition open**, [end the expedition](table-and-town.md#come-home).
+
+**Victory** shows the adventure's closing words. If you complete the quest before you win, you also read those words in the story when you complete it.
+
+If the party falls in town, you can still try a rescue. See [End an expedition](play-with-no-referee.md#end-an-expedition) or [A fallen party in town](../refereeing/running-the-game.md#a-fallen-party-in-town). When nobody stands and the game ends, you see **The party has fallen**. An older game can show **Game over** instead.
+
+The end screen shows game time, completed and failed quests, and separate lists for **Dead** and **Turned to stone**. At a table with a referee, it also shows the party. The referee can restore a save or select **Return to lobby**. After a loss, the referee can select **Place in town** with the lens on to try a rescue.
 
 In a game with no referee, the screen leaves the roster to the party panel, and everyone gets the same choices:
 

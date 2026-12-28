@@ -33,6 +33,8 @@ The party starts in town. Read [Prepare in town](table-and-town.md#prepare-in-to
 - **From a file:** Select **Add an adventure** and choose a `.json` adventure file of up to 8 MB. If the game can't use the file, the page says why.
 - **From the dice:** Select **Roll a dungeon**, name the town where the party starts, and select **Roll**. **Show more** has the size, the dungeon level, and the setting. The page doesn't say what the dice put in the dungeon.
 
+If a quest requires a return home to win, the adventure's page says so.
+
 You can keep 20 adventures of your own. To remove one, open its page and select **Remove adventure** in its menu. Games you started from it go on.
 
 ### What the badges mean
@@ -75,13 +77,13 @@ Each roll takes a day in the game. The scores wait in town for the whole party: 
 
 Open the character's sheet, open the menu beside their name, and select **Leave in town**. The character waits in town with everything they carry, except items the adventure still needs. You can leave your own characters, and ones with no player. The menu states the reason when a character can't stay, such as the last player character standing. A character whom a fallen party leaves in town is gone for good.
 
-The **Party** tab lists the characters who stayed under **Waiting in town**, with their conditions when they left. While the party is in town, select **Bring back** followed by the character's name to have them join again. Only the person who played the character can do this, and anyone can when that person has left the game.
+The **Party** tab lists each character under **Waiting in town** with their conditions when they left. In town, select **Bring back** beside your character's name. Anyone present can bring back a character with no player. If your friend steps away, their character still waits for them.
 
 ## End an expedition
 
-An expedition usually ends when the party returns to town, and the survivors get their experience then. When something else brings the party to town, the expedition can stay open. A notice on the town page says **Expedition open**, and the party can't set out. Bring back anyone who should share in the experience, and then select **End the expedition**. If your game gives experience on the return to town, spend no coin before you end it, because that can cost the party experience.
+An expedition usually ends when the party returns to town. If the town page says **Expedition open**, select **End the expedition** before you set out again. If you earn experience on return, bring back anyone who should share in it before you end the expedition. Characters who stay behind get no share and their treasure earns no experience. Spending coin before the expedition ends can also reduce the award.
 
-If the party has fallen when it reaches town, the notice says **Fallen**. Raise someone at the temple, select **Play as** followed by the name of a retainer or companion who can go on, or select **Restore a save**. To give up instead, select **End the game**, which ends it for everyone.
+If the town page says **Fallen**, a new recruit can't get you out of town. Until one of the fallen stands again, you can't bring back a waiting character, end the expedition, set out or win. The notice offers the temple if the party can pay to raise someone. If a retainer or companion can take over, select **Play as** followed by their name. You can also select **Restore a save**. **End the game** gives up the rescue for everyone and costs the party any experience still due for the expedition.
 
 ## Join a friend's game
 
@@ -130,10 +132,12 @@ Open **Friends** and select **Step away** beside your name. Your friends can giv
 
 When you play with friends, the game also marks you as away if it loses contact with all your browsers for 30 seconds.
 
-If your friends have to wait for you, the usual limit is 2 minutes without input before the game marks you as away. On a grid, the limit depends on initiative.
+If your friends have to wait for you, the usual limit is 2 minutes without input. On a grid, the limit depends on initiative.
 
 - With **individual initiative**, the limit is **1 minute** without input on your turn. Time you spend waiting for your turn doesn't count. If you choose **Act last**, you get a full minute when your turn comes around again.
 - With **side initiative**, you have **2 minutes** without input. If the party acts in phases, the wait doesn't start while someone can still act in an earlier phase.
+
+At the limit, the game checks each tab where you have the game open. The check can take up to 30 seconds. If the game hears about a recent click, tap, keystroke or pointer movement before the check ends, the count starts again from that action. Otherwise the game marks you as away.
 
 On a grid, select **Give orders** on an absent friend's turn. You give orders for all their characters. If you're the only player who can stand in, you get their orders automatically. If your friend is present but the round waits five minutes for one character, **Give orders** applies only to that character.
 
@@ -141,7 +145,7 @@ The same time limits apply on your friend's turns. Your friends see your name an
 
 When a friend takes over during a round, you see their name and your character's card. Only your friend sees the choices on the card.
 
-If a friend takes over while you're idle, press a key, click, tap, or move the pointer. You get your choices back without giving an order. Between rounds, your choices stay on screen and you return without declaring an action. In either case, you can use the choices one second after you return.
+If a friend takes over while you're idle, reloading the page or reconnecting leaves your friend in charge. Once the page shows you're away, press a key, click, tap, or move the pointer. You get your choices back without giving an order. Between rounds, your choices stay on screen and you return without declaring an action. In either case, you can use the choices one second after you return.
 
 If a friend takes over after you select **Step away** or the round waits five minutes for your character, select **Take over** on that character's turn. You get all your characters' orders back. The five-minute wait starts over for each character.
 
@@ -167,7 +171,7 @@ In battle, you give orders for your characters.
 
 The game goes on after the last player character falls, as long as a retainer or a companion stands. After the fight, select **Play as** followed by a name to go on as one of them (see [When no player character stands](encounters-and-battle.md#when-no-player-character-stands-in-a-game-with-no-referee)).
 
-When the party wins the adventure or falls, the game ends and says what you can do next (see [End of the game](encounters-and-battle.md#end-of-the-game)).
+If the party falls in town, you can [try a rescue](#end-an-expedition). After a victory or a loss, see [End of the game](encounters-and-battle.md#end-of-the-game).
 
 ## Come back to a game
 
@@ -183,8 +187,8 @@ The game saves itself as you play, for example when the party enters a dungeon o
 
 1. Open the **Game menu** and select **Saves**.
 2. Select **Restore** beside a save.
-3. If nobody else is in the game right now, confirm with **Restore**. Otherwise, a card asks each friend who is there to **Agree** or **Keep playing**, and you can take the question back with **Cancel**.
+3. If you're the only one present or the game has ended, confirm with **Restore**. Otherwise, a card asks each friend who's there to **Agree** or **Keep playing**. You can take the question back with **Cancel**.
 
-The save is restored when every friend who was asked agrees. One refusal, or no answer, leaves the game as it is. A friend who is away isn't asked. The game saves the current moment before a restore, so you can come back to it.
+Everyone still present must agree. If a friend chooses **Keep playing** or the question expires, play continues. The game saves the current moment before a restore unless the game has ended. When the save opens, the browser [closes choices about the old game](table-and-town.md).
 
 If the game service has lost the game or can't read it, the page says so and has a **Restore a save** button. Friends agree there in the same way, but the game can't save the current moment first.

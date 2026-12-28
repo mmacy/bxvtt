@@ -329,7 +329,7 @@ describe('on your own turn, when a friend has the orders', () => {
     return { snapshot, data: { ...data, away: [...data.away, ...away], longWaits } };
   };
 
-  it('takes your choices away and says whom the round waits for, until you do something', async () => {
+  it('takes your choices away and says who gives the orders, until you do something', async () => {
     const { snapshot, data } = lent('idle');
     const { user, say } = show(snapshot, data);
     expect(choices('Brenna')).toBe(true);
@@ -337,13 +337,23 @@ describe('on your own turn, when a friend has the orders', () => {
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
     say({ activities: [orders(THEO, BRENNA)] });
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    expect(bar().getByText('Waiting for Theo (Brenna).')).toBeInTheDocument();
-    expect(useTacticalUi.getState().announcement?.text).toBe('Waiting for Theo (Brenna).');
+    expect(bar().getByText("Theo gives Brenna's orders.")).toBeInTheDocument();
+    expect(useTacticalUi.getState().announcement?.text).toBe("Theo gives Brenna's orders.");
     expect(screen.getByRole('region', { name: "Brenna's turn" })).toBeInTheDocument();
     expect(choices('Brenna')).toBe(false);
     expect(button(/^(End .*|Act last|Give orders|Take over)$/)).toBeNull();
     await user.keyboard('e');
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('says who gives the orders of each of your members who act, in place of whom the round waits for', () => {
+    const { snapshot, data } = lent('idle');
+    const view = snapshot.game?.view.encounter?.tactical;
+    if (!view) throw new Error('The battle is over.');
+    view.acting = [WREN, BRENNA, OSRIC];
+    show(snapshot, { ...data, activities: [orders(THEO, WREN, BRENNA)] });
+    expect(bar().getByText("Theo gives Wren's and Brenna's orders.")).toBeInTheDocument();
+    expect(bar().queryByText(/^Waiting for/)).toBeNull();
   });
 
   it('shows your member’s card when the page opens then', () => {
@@ -385,7 +395,7 @@ describe('on your own turn, when a friend has the orders', () => {
     if (!game || !view) throw new Error('The battle is over.');
     view.acting = [WREN];
     say({ game });
-    expect(bar().getByText('Waiting for Theo (Wren).')).toBeInTheDocument();
+    expect(bar().getByText("Theo gives Wren's orders.")).toBeInTheDocument();
     expect(screen.getByRole('region', { name: "Wren's turn" })).toBeInTheDocument();
     // The person can still read another card.
     act(() => useTacticalUi.getState().setSelected(BRENNA));
