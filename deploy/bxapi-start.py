@@ -87,7 +87,9 @@ def check_layout(path: Path, old: Path) -> bool:
             f"Use {LEGACY_NAME} for the layout 4 file and rename its logs to match."
         )
         return False
-    # bxapi initializes an empty SQLite file. Never let that hide a game in the old file.
+    # An interrupted first start can leave an empty file. Let bxapi initialize it unless an older game exists.
+    if layout == 0 and not old.exists() and not path.with_name(LEGACY_NAME).exists():
+        return True
     if layout != 6:
         raise sqlite3.DatabaseError(f"{path} has layout {layout}. Check the database path before restarting.")
     if path.name == LEGACY_NAME:

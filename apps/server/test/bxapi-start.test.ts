@@ -258,6 +258,24 @@ describe.skipIf(BXAPI_BIN === '' || BXAPI_PREVIOUS_BIN === '')('the start of the
     expect(backup(data, [LEGACY])).toEqual([NEW]);
   });
 
+  it('recovers when the first start leaves an empty database', async () => {
+    const data = dataDirectory();
+    writeFileSync(join(data, NEW), '');
+    const service = await Service.start(data, 'current');
+    await service.newCharacter('Wren');
+    expect(await service.names()).toEqual(['Wren']);
+  });
+
+  it('refuses an empty destination beside the database from bxapi 0.24.0', () => {
+    const data = dataDirectory();
+    emptyLegacy(data);
+    writeFileSync(join(data, NEW), '');
+    const { status, stdout } = startFails(data);
+    expect(status).toBe(1);
+    expect(stdout).toContain('has layout 0');
+    expect(statSync(join(data, NEW)).size).toBe(0);
+  });
+
   it('stops with upgrade steps when only the database from bxapi 0.24.0 exists', () => {
     const data = dataDirectory();
     const legacy = new DatabaseSync(join(data, LEGACY));

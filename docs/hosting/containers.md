@@ -224,7 +224,7 @@ If you last played on bxapi 0.24.0, convert those games before you update.
 1. Follow steps 1 through 3 of [Before the update](#before-the-update).
 2. If you have a layout 5 file with a missing or damaged record, move that file and its logs out of the directory. Keep `bxapi.db`, its logs and the matching `bxvtt.db` in place.
 3. [Start the 0.28.0 images](#start-the-0280-images) once. bxapi 0.25.1 converts `bxapi.db` to `bxapi-layout-5.db`. Check that your games open.
-4. Stop both services and [back up the two directories again](#before-the-update). Keep both backups. Continue the update at step 4.
+4. Stop both services and back up the two directories again. Keep both backups. Resume at step 4 of [Before the update](#before-the-update).
 
 ### Go back to bxvtt 0.25.0
 
