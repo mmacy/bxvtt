@@ -83,7 +83,6 @@ describe.each([
       expect(findRefereeData([JSON.stringify(entry)])).toEqual([]);
       const text = lines(entry, game);
       expect(text.length).toBeLessThanOrEqual(5);
-      expect(entry.rest_in_town).toBe(true);
       expect(text).toContain('The party eats and drinks for 28 days.');
       expect(text.at(-1)).toMatch(/^The party rests until Day 29, \d\d:\d\d\.$/);
     }
@@ -100,12 +99,11 @@ describe.each([
     const entry = (await rests(bob)).at(-1);
     if (entry === undefined) throw new Error('No entry.');
     expect(findRefereeData([JSON.stringify(entry)])).toEqual([]);
-    expect(entry).not.toHaveProperty('rest_in_town');
     const ended = entry.events.find((event) => event.event_type === 'rest_ended');
     expect(ended).toMatchObject({ days_asked: 28 });
     expect(ended).not.toMatchObject({ reason: 'completed' });
     const text = lines(entry, after.game);
-    expect(text.filter((line) => / rest (is interrupted|ends)/.test(line))).toHaveLength(1);
+    expect(text.filter((line) => / rest ends/.test(line))).toHaveLength(1);
   });
 });
 
@@ -176,7 +174,7 @@ describe.each(['absent', 'present'] as const)('long rests in a cave, with `refer
     expect(change(0)).toBe(1);
     expect(change(1)).toBe(second.max_hp - 1);
     expect(lines).toEqual([
-      "The party eats and drinks 10 days' rations.",
+      'The party eats and drinks for 10 days.',
       `${first.name} regains 1 hit point.`,
       `${second.name} regains ${second.max_hp - 1} hit points.`,
       expect.stringMatching(/^The party rests until Day 11, /),
@@ -191,14 +189,14 @@ describe.each(['absent', 'present'] as const)('long rests in a cave, with `refer
     expect(lines).toContain(`${first?.name} takes 2 damage.`);
     expect(lines).toContain(`${first?.name} regains 2 hit points.`);
     expect(lines.filter((line) => line.includes('A rock falls from the roof.'))).toHaveLength(1);
-    expect(lines.filter((line) => /rations/.test(line))).toHaveLength(2);
+    expect(lines.filter((line) => / eats /.test(line))).toHaveLength(2);
     expect(lines.at(-1)).toMatch(/^The party rests until Day 21, /);
   });
 
   it('is a few lines when the game ends during it', async () => {
     const { lines } = await rest(28);
     expect(game.mode).toBe('game_over');
-    expect(lines.filter((line) => /rations/.test(line))).toHaveLength(1);
+    expect(lines.filter((line) => / eats /.test(line))).toHaveLength(1);
     expect(lines.filter((line) => /^The party rests/.test(line))).toHaveLength(1);
     expect(lines.filter((line) => line.includes('The sea fills the cave.'))).toHaveLength(1);
   });

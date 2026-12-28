@@ -873,7 +873,7 @@ describe('entries without player events', () => {
     expect(isEntryVisible(wait, SAM, false)).toBe(true);
     const narration = narrateEntry(wait, ctx, { lens: false });
     expect(narration.items).toHaveLength(1);
-    expect(narration.text).toContain('The party waits.');
+    expect(narration.text).toContain('The party waits a round.');
   });
 
   it('says when an award was capped at one level, from the event of osrlib 2.7', () => {

@@ -201,7 +201,7 @@ test('a person makes one character and the game rolls the rest', async ({ crew }
   await expect(rules.getByText('Default rules', { exact: true })).toBeVisible();
   await expect(rules.getByText('Who controls companions')).toHaveCount(0);
   // A new game fights on a grid, and each combatant acts in the order of the dice.
-  await expect(rules.getByRole('combobox', { name: 'Battles in dungeons' })).toHaveText('On a grid');
+  await expect(rules.getByRole('combobox', { name: 'Battles' })).toHaveText('On a grid');
   await expect(rules.getByRole('switch', { name: 'Individual initiative' })).toBeChecked();
   await rules.getByRole('switch', { name: 'Individual initiative' }).click();
   await expect(rules.getByText('Custom', { exact: true })).toBeVisible();

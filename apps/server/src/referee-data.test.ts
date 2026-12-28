@@ -57,7 +57,7 @@ const OTHER_MAPS =
   'remove_trap_rejections rolls saves scores search_rejections state take_items_rejections thief_skills ' +
   'town_dismiss_rejections town_enrol_recruit_rejections town_healing_caster_levels town_healing_mode_names ' +
   'town_healing_mode_rejections town_healing_prices town_healing_rejections town_leave_behind_rejections ' +
-  'town_offer_rejections town_sell_rejections turn_undead_rejections turns valuable_authored_ids valuable_names ' +
+  'town_offer_rejections town_sell_rejections towns turn_undead_rejections turns valuable_authored_ids valuable_names ' +
   'valuable_values_gp wake_member_rejections xp_gained';
 
 /** The parts of a member that bxapi sends as objects with no description of their fields. */
@@ -86,6 +86,9 @@ describe('assertNoRefereeData', () => {
     ],
     ['the counts of a review', { summary: { never_happens: 0 } }, 'summary.never_happens'],
     ['an adventure’s triggers', { triggers: [{ id: 'flood' }] }, 'triggers'],
+    ['where the party truly is', { game: { view: { journey: { at: '0603' } } } }, 'game.view.journey'],
+    ['the whole map', { setting: { name: 'The Kingsway', region: { rows: [] } } }, 'setting.region'],
+    ['where the dungeons are', { adventure: { placement: { town: 'alder' } } }, 'adventure.placement'],
     ['an adventure document', { dungeons: [{ referee_notes: '' }] }, 'dungeons.0.referee_notes'],
   ])('finds %s', (_what, value, path) => {
     expect(() => assertNoRefereeData(value)).toThrow(new RefereeDataError(path));

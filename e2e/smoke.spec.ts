@@ -205,11 +205,11 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await ruth.page.getByRole('button', { name: 'Change settings' }).click();
     const settings = ruth.page.getByRole('dialog', { name: 'Table settings' });
     await settings.getByRole('tab', { name: 'Rules of play' }).click();
-    const battles = settings.getByRole('combobox', { name: 'Battles in dungeons' });
+    const battles = settings.getByRole('combobox', { name: 'Battles' });
     await expect(battles).toHaveText('On a grid');
     await battles.click();
-    await ruth.page.getByRole('option', { name: 'Without a map' }).click();
-    await expect(battles).toHaveText('Without a map');
+    await ruth.page.getByRole('option', { name: 'By range' }).click();
+    await expect(battles).toHaveText('By range');
     const individual = settings.getByRole('switch', { name: 'Individual initiative' });
     await expect(individual).toBeChecked();
     await individual.click();
@@ -319,12 +319,13 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await stepParty(sam.page, 'north', [12, 5]);
     await openDoor(sam.page, 'north');
     await stepParty(sam.page, 'north', [12, 4]);
-    // A single monster reads without a count (R-523).
     for (const page of everyone) {
-      await expect(encounterGroups(page)).toContainText(/ink-stained clerk/i);
-      await expect(encounterGroups(page)).toContainText(/bandit/i);
+      const groups = encounterGroups(page);
+      for (const name of ['Ink-stained clerk', 'Bandit']) {
+        const card = groups.getByRole('listitem').filter({ hasText: name });
+        await expect(card.getByText('×1', { exact: true })).toBeVisible();
+      }
     }
-    await expect(encounterPanel(sam.page)).not.toContainText('×1');
     await shot(sam.page, 'counting-room');
   });
 
@@ -414,10 +415,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     }
     for (const page of everyone) await expect(battleBoard(page)).toHaveCount(0, { timeout: 30_000 });
     await shot(sam.page, 'captains-loft-won');
-    await ann.page
-      .getByRole('tablist', { name: 'Table panels' })
-      .getByRole('tab', { name: 'Journal' })
-      .click();
+    await ann.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Journal' }).click();
     await expect(ann.page.getByRole('tabpanel', { name: 'Journal' })).toContainText(/Mag Corrie/);
   });
 

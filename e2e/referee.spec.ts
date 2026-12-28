@@ -348,7 +348,7 @@ test.describe('referee tools', () => {
       .toBe(goldBefore + 25);
 
     // Sam reads both on Flarg's sheet. The row's description says who plays her.
-    await sam.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await sam.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await sam.page
       .getByRole('list', { name: 'Marching order' })
       .getByRole('button', { name: 'Flarg', exact: true })
@@ -359,10 +359,7 @@ test.describe('referee tools', () => {
     await expect(sheet.getByRole('tabpanel', { name: 'Inventory' }).getByText(/rope/i).first()).toBeVisible();
 
     // D-017: the referee's copy of a sheet with nothing hidden has no empty "Referee only" box.
-    await ruth.page
-      .getByRole('tablist', { name: 'Table panels' })
-      .getByRole('tab', { name: 'Party' })
-      .click();
+    await ruth.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await ruth.page
       .getByRole('list', { name: 'Marching order' })
       .getByRole('button', { name: 'Flarg', exact: true })
@@ -914,10 +911,7 @@ test.describe('hooks in town', () => {
     await screenshot(ruth.page, 'referee-hook-in-journal');
 
     // The players read the entry, with its speaker.
-    await sam.page
-      .getByRole('tablist', { name: 'Table panels' })
-      .getByRole('tab', { name: 'Journal' })
-      .click();
+    await sam.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Journal' }).click();
     const journal = sam.page.getByRole('tabpanel', { name: 'Journal' });
     await journal.getByRole('radio', { name: 'Journal' }).click();
     await expect(journal.getByText(`${first} She pays in silver.`)).toBeVisible();
@@ -1231,7 +1225,7 @@ test.describe('the story', () => {
 
     // On a phone, the search stays in view while the triggers scroll, and nothing scrolls sideways.
     await ruth.page.setViewportSize({ width: 390, height: 844 });
-    await ruth.page.getByRole('button', { name: 'Open table panels' }).click();
+    await ruth.page.getByRole('button', { name: 'Open panels' }).click();
     const phone = await openRefereeSection(ruth.page, 'story');
     const searchbox = phone.getByRole('searchbox', { name: 'Search quests, flags, gates, and triggers' });
     await storySection(phone, 'Triggers')
@@ -1248,7 +1242,7 @@ test.describe('the story', () => {
     const phoneGates = storySection(phone, 'Gates');
     await phoneGates.getByRole('button', { name: /^Stairs down in the flooded stair/ }).click();
     await phoneGates.getByRole('button', { name: 'Show on map' }).click();
-    await expect(ruth.page.getByRole('dialog', { name: 'Table panels' })).toBeHidden();
+    await expect(ruth.page.getByRole('dialog', { name: 'Panels' })).toBeHidden();
   });
 });
 
@@ -1747,7 +1741,7 @@ test.describe('referee rulings with dice, valuables, morale, and traps', () => {
     await screenshot(ruth.page, 'referee-give-valuable');
 
     // Sam reads the piece on Tinks's sheet.
-    await sam.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await sam.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await sam.page
       .getByRole('list', { name: 'Marching order' })
       .getByRole('button', { name: 'Tinks', exact: true })

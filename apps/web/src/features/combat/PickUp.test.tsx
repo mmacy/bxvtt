@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
-import { addFeatureAtParty, addPileAtParty } from '@/app/testing/views';
+import { addFeatureAtParty, addPileAtParty, onHex, pileView } from '@/app/testing/views';
 import { ScenePanel } from '../explore/ScenePanel';
 import { PickUp } from './Aftermath';
 
@@ -104,5 +104,13 @@ describe('the aftermath pick-up', () => {
     expect(screen.getByRole('button', { name: 'Pick up' })).toHaveAccessibleDescription(
       '12 silver pieces and 2 torches',
     );
+  });
+
+  it('lists the goods that lie on the hex where the party stands', () => {
+    const snapshot = onHex(fixtureSnapshot('exploring', 'player'), '0405');
+    if (snapshot.game === null) throw new Error('The fixture has no game.');
+    snapshot.game.view.piles = { pile: pileView({ contents: [{ item_id: 'torch', quantity: 2 }] }) };
+    renderWithTable(<PickUp />, { snapshot });
+    expect(screen.getByRole('button', { name: 'Pick up' })).toHaveAccessibleDescription('2 torches');
   });
 });

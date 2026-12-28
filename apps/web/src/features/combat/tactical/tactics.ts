@@ -172,7 +172,8 @@ const OPPOSITE: Record<string, string> = { north: 'south', south: 'north', west:
  * @param preview - The member's turn, for the side of an exit whose squares don't say.
  */
 export function exitEnds(
-  view: Pick<TacticalView, 'exits' | 'seen' | 'combatants' | 'blocked'>,
+  view: Pick<TacticalView, 'exits' | 'seen' | 'combatants' | 'blocked'> &
+    Partial<Pick<TacticalView, 'origin' | 'width' | 'height'>>,
   preview: Pick<TacticalTurnPreview, 'exits'> | undefined,
 ): ExitEnds {
   const known = new Set([
@@ -180,8 +181,12 @@ export function exitEnds(
     ...view.combatants.map((entry) => keyOfSquare(entry.square)),
   ]);
   const blocked = new Set(view.blocked.map((square) => keyOfSquare(square)));
-  const inside = (square: readonly [number, number]) =>
-    known.has(keyOfSquare(square)) && !blocked.has(keyOfSquare(square));
+  const [x, y] = view.origin ?? [0, 0];
+  const inside = (square: readonly [number, number]) => {
+    if (view.seen == null && view.width != null && view.height != null)
+      return square[0] >= x && square[0] < x + view.width && square[1] >= y && square[1] < y + view.height;
+    return known.has(keyOfSquare(square)) && !blocked.has(keyOfSquare(square));
+  };
   const own = new Map((preview?.exits ?? []).map((option) => [option.exit, exitSide(option)]));
   const keys = [...new Set([...view.exits, ...own.keys()])];
   const edges = keys.map((key) => {

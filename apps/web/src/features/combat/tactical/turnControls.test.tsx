@@ -1,5 +1,8 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { renderWithTable } from '@/app/testing/renderWithTable';
 import { Button, DropdownMenu } from '@/ui';
 import { TurnControls } from './turnControls';
 
@@ -9,6 +12,9 @@ function tapClick(target: HTMLElement) {
   Object.defineProperty(event, 'pointerType', { value: 'touch' });
   act(() => void target.dispatchEvent(event));
 }
+
+const render = (ui: ReactElement) =>
+  renderWithTable(ui, { snapshot: fixtureSnapshot('tactical-round', 'player') });
 
 /** An open menu of a turn, whose entries stand elsewhere on the page. */
 function openMenu() {
@@ -62,5 +68,55 @@ describe("a menu of a turn's controls", () => {
     expect(chosen).not.toHaveBeenCalled();
     fireEvent.keyDown(entry, { key: 'Enter' });
     expect(chosen).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a button of a turn's controls", () => {
+  function endTurn() {
+    const onClick = vi.fn();
+    const { store } = render(
+      <TurnControls>
+        <Button onClick={onClick}>End turn</Button>
+      </TurnControls>,
+    );
+    const moveOn = () =>
+      act(() =>
+        store.setState(({ game }) =>
+          game === null ? {} : { game: { ...game, revision: game.revision + 1 } },
+        ),
+      );
+    return { onClick, moveOn, button: screen.getByRole('button', { name: 'End turn' }) };
+  }
+
+  it('drops the click of a press that began before the game moved on, and takes the next one', () => {
+    const { onClick, moveOn, button } = endTurn();
+    fireEvent.pointerDown(button, { pointerType: 'mouse' });
+    moveOn();
+    tapClick(button);
+    expect(onClick).not.toHaveBeenCalled();
+    fireEvent.pointerDown(button, { pointerType: 'mouse' });
+    tapClick(button);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('drops the click of a Space that went down before the game moved on, or somewhere else', () => {
+    const { moveOn, button } = endTurn();
+    // The browser clicks the button as Space lifts, unless the event is stopped.
+    const lift = () => fireEvent.keyUp(button, { key: ' ' });
+    fireEvent.keyDown(button, { key: ' ' });
+    moveOn();
+    fireEvent.keyDown(button, { key: ' ', repeat: true });
+    expect(lift()).toBe(false);
+    expect(lift()).toBe(false);
+    fireEvent.keyDown(button, { key: ' ' });
+    expect(lift()).toBe(true);
+  });
+
+  it('takes a click with no press behind it', () => {
+    const { onClick, moveOn, button } = endTurn();
+    fireEvent.pointerDown(button, { pointerType: 'mouse' });
+    moveOn();
+    fireEvent.click(button, { detail: 0 });
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });

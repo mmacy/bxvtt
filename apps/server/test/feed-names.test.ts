@@ -173,9 +173,9 @@ describe('names on feed entries', () => {
     expect(entry.names?.groups[group.id]).toMatchObject({ count: 1, size: 2, count_before: 2 });
     expect(entry.names?.monsters['monster-0001']?.group_id).toBe(group.id);
     const lines = describeGameEntry(entry, emptyContext(), { only: 'player' }).map((line) => line.text);
-    expect(lines).toContain('The goblins are now 10 feet away.');
+    expect(lines).toContain('The goblins are 10 feet away.');
     expect(lines).toContain('Goblin 1 dies.');
-    expect(lines.indexOf('The goblins are now 10 feet away.')).toBeLessThan(lines.indexOf('Goblin 1 dies.'));
+    expect(lines.indexOf('The goblins are 10 feet away.')).toBeLessThan(lines.indexOf('Goblin 1 dies.'));
   });
 
   // A guard on the names the server writes into each entry. It doesn't test the text layer learning groups from an
@@ -257,6 +257,6 @@ describe('names on feed entries', () => {
     const event = rested.events.find((candidate) => candidate.event_type === 'rested');
     expect(event?.code).toBe('exploration.rest.interrupted');
     if (event === undefined) return;
-    expect(describeEvent(event, emptyContext()).text).toBe("The party's rest is interrupted.");
+    expect(describeEvent(event, emptyContext()).text).toBe("The party's rest ends early.");
   });
 });

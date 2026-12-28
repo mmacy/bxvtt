@@ -58,13 +58,13 @@ export function adventureHasBook(adventure: Adventure | null): boolean {
 
 /**
  * Whether a lobby card offers the module, from what the referee's listing says: the counts of the referee's text,
- * the hooks, and the description. A rolled dungeon never does: its card keeps the button that reads its stocking.
+ * the hooks, and the description. A listing with no counts says that the server hasn't read the document, so there can be
+ * something to read. A rolled dungeon never offers the module: its card keeps the button that reads its stocking.
  */
 export function listingHasBook(listing: AdventureListing): boolean {
   if (listing.source === 'rolled') return false;
   const counts = listing.referee_text;
-  if (counts !== undefined && counts.sections + counts.npcs + counts.factions + counts.rooms_with_notes > 0) {
-    return true;
-  }
+  if (counts === undefined) return true;
+  if (counts.sections + counts.npcs + counts.factions + counts.rooms_with_notes > 0) return true;
   return written(listing.info.description) || list(listing.info.hooks).some(written);
 }

@@ -165,12 +165,7 @@ function checkGameWords(body: string): void {
   if (problem.no_referee !== true) return;
   // The rules for test seeds are for a developer, and name the real parts.
   if (String(problem.detail).includes('BXVTT_ALLOW_GAME_SEEDS')) return;
-  // A refused file's problems are listed only at a table with a referee, so that sentence sends its reader there.
-  const detail = String(problem.detail).replace(
-    /To see (it|them), add the file at a table you referee\.$/,
-    '',
-  );
-  if (TABLE_WORDS.test(detail))
+  if (TABLE_WORDS.test(String(problem.detail)))
     throw new Error(`A game with no referee got the words of a table: ${String(problem.detail)}`);
 }
 
@@ -460,6 +455,9 @@ export const REFEREE_MARKERS = [
   '"monster_ids"',
   '"feature_handles"',
   '"referee_notes"',
+  '"journey":{',
+  '"region":{',
+  '"placement":{',
   'hoard_generated',
   'surprise_rolled',
   'reaction_rolled',

@@ -33,8 +33,8 @@ describe('the dock on a narrow screen', () => {
     narrow(true);
     const user = userEvent.setup();
     layout();
-    await user.click(screen.getByRole('button', { name: 'Open table panels' }));
-    expect(screen.getByRole('dialog', { name: 'Table panels' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Open panels' }));
+    expect(screen.getByRole('dialog', { name: 'Panels' })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Center map' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -231,14 +231,14 @@ describe('the page column', () => {
     windowAt(1200);
     const onDockWidth = vi.fn();
     expect(withPage({ dockWidth: 500, onDockWidth })).toBe('380px minmax(0, 1fr) 1px 300px');
-    expect(screen.queryByRole('separator', { name: 'Resize table panels' })).toBeNull();
+    expect(screen.queryByRole('separator', { name: 'Resize panels' })).toBeNull();
     expect(onDockWidth).not.toHaveBeenCalled();
   });
 
   it('holds a wide dock at the width that leaves the stage its minimum', () => {
     windowAt(1280);
     withPage({ dockWidth: 640 });
-    const bar = screen.getByRole('separator', { name: 'Resize table panels' });
+    const bar = screen.getByRole('separator', { name: 'Resize panels' });
     expect(bar).toHaveAttribute('aria-valuenow', String(1280 - 380 - 1 - 338));
   });
 

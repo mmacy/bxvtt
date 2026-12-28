@@ -156,6 +156,20 @@ export const EntryNames = z.object({
    */
   levels: z.record(z.string(), z.string()).optional(),
   /**
+   * The names of the towns where the party stood before and after the command, by the address of the town's hex:
+   * `"0302"` to `Wethercote`. The address and the name are from the player view at that moment, so `at` in a
+   * `hex_entered` event finds the town that the party reached. A command that starts in a town and stays there has that
+   * one. Missing when the party stood in no town, in a game with no map, and on every entry written before the server
+   * recorded it.
+   */
+  towns: z.record(z.string(), z.string()).optional(),
+  /**
+   * The name of the town that the player view named after the command (`town_name`): the one where the party is, or the
+   * last one where it was. It's in every entry, with a map or without, so a line such as "Osric waits in Alder." keeps the
+   * town that it was written about. Missing on an entry written before the server recorded it.
+   */
+  town: z.string().optional(),
+  /**
    * The stance of the encounter open after the command, such as `hostile`, from the player view, so a talk that
    * changes nothing can say how the groups stay. Missing when no encounter is open, and for an entry stored before
    * the server recorded it.
@@ -295,11 +309,12 @@ export const GameEntry = FeedEntryBase.extend({
    */
   confused_turns: z.array(z.string()).optional(),
   /**
-   * `true` when the command was a rest that began in town. The events of a rest are the same in town and in a dungeon, so
-   * the server records it, and `describeGameEntry` then counts no rations. Missing on every other entry, and on every
-   * entry written before the server recorded it. Both copies of an entry carry the same value.
+   * The game's mode before and after the command, when the command changed it: `battle` to `tactical` for a fight on a hex
+   * that moves from ranges to the battlefield. The events don't say so. Missing when the mode stayed the same, and on
+   * every entry written before the server recorded it. Both copies of an entry carry the same value, because the game
+   * state gives everyone the mode.
    */
-  rest_in_town: z.boolean().optional(),
+  mode_change: z.object({ from: z.string(), to: z.string() }).optional(),
   /**
    * The IDs of the members and companions who were dead when the command changed the marching order. The `party_reordered` event states
    * every member, the dead included, and `describeGameEntry` leaves these out. Missing on every other entry, when nobody

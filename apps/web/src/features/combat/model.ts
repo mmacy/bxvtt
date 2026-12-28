@@ -26,6 +26,7 @@ import {
   definiteItemList,
   describeRejection,
   encounterAudience,
+  formatFeet,
   groupName,
   itemNoun,
   itemPhrase,
@@ -1103,43 +1104,32 @@ function capitalize(text: string): string {
 
 // Refusals -----------------------------------------------------------------------------------------------------
 
-/** The refusals of an attack that state how far the member is from the target. */
-const DISTANCE_REFUSALS: ReadonlySet<string> = new Set([
+/** The refusals of an attack for how far its target is. */
+export const DISTANCE_REFUSALS: ReadonlySet<string> = new Set([
   'combat.attack.out_of_reach',
   'combat.attack.out_of_range',
 ]);
 
 /**
- * bxapi judges a member who closes in from where the move ends, so the distance in its refusal is what is left, not the
- * distance on the board. This adds that to the refusal's text. A member whom a heavy load or another group holds in place
- * closes no distance, and then the two are the same and the text stays as it is. The text also stays when the view has no
- * distance to compare. This covers a blow out of reach and a throw or a shot out of range.
+ * The text of bxapi's refusal of a declaration. A refusal for the distance of the target often doesn't say who the target
+ * is, so this adds the group that the declaration names. bxapi measures from where the member's move ends, and the text
+ * says "would be", so it's true of a member who closes in and of one who stands still.
  *
  * @param refusal - The refusal.
- * @param text - The refusal, in words.
- * @param body - The declaration that bxapi judged.
- * @param now - How far the member stands from the target, as the view states it.
+ * @param ctx - The names in play.
+ * @param target - The ID of the group that the judged declaration names, if it names one.
  */
-export function afterTheMove(
-  refusal: { code: string; params: Record<string, unknown> },
-  text: string,
-  body: Pick<DeclarationBody, 'move'> | null | undefined,
-  now: number | null,
+export function refusalText(
+  refusal: { code: string; params?: Record<string, unknown> | null },
+  ctx: TextContext,
+  target?: string | null,
 ): string {
-  if (body?.move !== 'close' || !DISTANCE_REFUSALS.has(refusal.code)) return text;
-  const left = refusal.params.distance_feet;
-  if (typeof left !== 'number' || now === null || left === now) return text;
-  return `After closing in, ${text.replace(/^The /, 'the ')}`;
-}
-
-/** How far a member stands from a declaration's target, or `null` when the view doesn't have the target. */
-export function distanceNow(
-  encounter: EncounterView | null | undefined,
-  memberId: string,
-  body: Pick<DeclarationBody, 'target_group_id'> | null | undefined,
-): number | null {
-  const group = encounter?.groups.find((each) => each.id === body?.target_group_id);
-  return group === undefined ? null : memberDistance(group, memberId);
+  const params = toParamMap(refusal.params ?? undefined);
+  const named =
+    target != null && params.target == null && DISTANCE_REFUSALS.has(refusal.code)
+      ? { ...params, target }
+      : params;
+  return describeRejection({ code: refusal.code, params: named }, ctx);
 }
 
 /**
@@ -1150,20 +1140,13 @@ export function distanceNow(
 export function refusalTexts(
   refusals: readonly DeclarationRefusal[],
   ctx: TextContext,
-  declarations: Readonly<Record<string, Pick<DeclarationBody, 'move' | 'target_group_id'>>> = {},
-  encounter: EncounterView | null = null,
+  declarations: Readonly<Record<string, Pick<DeclarationBody, 'target_group_id'>>> = {},
 ): { byMember: Record<string, string[]>; general: string[] } {
   const byMember: Record<string, string[]> = {};
   const general: string[] = [];
   for (const refusal of refusals) {
-    const params = toParamMap(refusal.params);
-    const body = refusal.member_id === null ? null : declarations[refusal.member_id];
-    const text = afterTheMove(
-      { code: refusal.code, params },
-      describeRejection({ code: refusal.code, params }, ctx),
-      body,
-      distanceNow(encounter, refusal.member_id ?? '', body),
-    );
+    const stored = refusal.member_id === null ? undefined : declarations[refusal.member_id];
+    const text = refusalText(refusal, ctx, stored?.target_group_id);
     if (refusal.member_id === null) {
       if (!general.includes(text)) general.push(text);
       continue;
@@ -1268,4 +1251,24 @@ export function spellRangeText(spell: {
 }): string {
   const spec = spell.range_spec;
   return spec?.kind === 'feet' && typeof spec.feet === 'number' ? `${spec.feet}’` : spell.range;
+}
+
+/** A signed advance measures from the line where the party formed up. */
+export function linePosition(feet: number): string {
+  if (feet === 0) return 'on the party line';
+  return `${formatFeet(Math.abs(feet))} ${feet > 0 ? 'ahead of' : 'behind'} the party line`;
+}
+
+/** The gap before the move and the position after it use different points of reference. */
+export function rangeFacts(
+  gap: number | undefined,
+  start: number | undefined,
+  end: number | undefined,
+): string[] {
+  const facts = gap == null ? [] : [`Distance ${formatFeet(gap)}`];
+  if (end != null && start != null && end !== start)
+    facts.push(
+      end > start && end > 0 ? `Advance to ${formatFeet(end)}` : `After move · ${linePosition(end)}`,
+    );
+  return facts;
 }

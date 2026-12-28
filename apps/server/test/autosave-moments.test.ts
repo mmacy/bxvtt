@@ -133,7 +133,7 @@ describe('each autosave restores the moment that its name states', () => {
     expect(home.mode).toBe('town');
 
     expect(moment(await restore(id, "The priory on Corvane's Holm, level 2"))).toEqual(moment(below));
-    expect(moment(await restore(id, 'Returned to Hollin Ferry'))).toEqual(moment(home));
+    expect(moment(await restore(id, 'Arrived in Hollin Ferry'))).toEqual(moment(home));
   });
 });
 

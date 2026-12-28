@@ -8,6 +8,7 @@
  */
 import { BACK_H, REACH, RIM, TILE_H, TILE_W } from './metrics';
 import type { ScenePlan } from './plan';
+import type { BoardField } from './types';
 import { at, context2d } from './util';
 
 export { REACH, TILE_H, TILE_W };
@@ -614,7 +615,7 @@ interface Light {
 }
 
 /** Paint a battlefield's scenery. */
-export function buildScenery(plan: ScenePlan): Scenery {
+export function buildScenery(plan: ScenePlan, ground: BoardField['ground']): Scenery {
   const { field } = plan;
   const { width, height, derived } = field;
   const { seen, blocked, northWall, westWall, exit, column, open, rock, walled, dark, face, lined } = plan;
@@ -628,6 +629,7 @@ export function buildScenery(plan: ScenePlan): Scenery {
   const south = height * TILE_H;
   const east = width * TILE_W;
   const capStone = at(STONE.caps, 1);
+  const earth = ground && shift(ground.base, -0.32);
   /** The top of a wall, seen from above, along one side of a square of rock. */
   const top = (x: number, y: number, wide: number, tall: number): void => {
     tops.rect(x, y, wide, tall, capStone.base);
@@ -676,6 +678,23 @@ export function buildScenery(plan: ScenePlan): Scenery {
         continue;
       }
       if (!seen(lx, ly)) continue;
+      if (field.wilderness) {
+        if (earth) {
+          floor.rect(x0, y0, TILE_W, TILE_H, earth);
+          if (ground?.reeds && hash(lx, ly, 31) % 5 === 0) {
+            const x = x0 + 5 + (hash(lx, ly, 32) % 12);
+            const y = y0 + 7 + (hash(lx, ly, 33) % 12);
+            floor.rect(x - 4, y, 9, 1, ground.base);
+            floor.rect(x + 1, y + 2, 5, 1, ground.base);
+            floor.rect(x - 2, y - 3, 1, 3, ground.reeds);
+            floor.rect(x, y - 5, 1, 5, ground.reeds);
+            floor.rect(x + 2, y - 2, 1, 2, ground.reeds);
+          }
+        }
+        floor.rect(x0, y0, TILE_W, 1, shade(ly % 5 === 0 ? 0.46 : 0.22));
+        floor.rect(x0, y0, 1, TILE_H, shade(lx % 5 === 0 ? 0.46 : 0.22));
+        continue;
+      }
       paintFloorTile(floor, lx, ly);
       if (blocked(lx, ly)) continue;
       // Rock stands against a side of the floor, or a hall's blocked square does.
@@ -723,6 +742,16 @@ export function buildScenery(plan: ScenePlan): Scenery {
       paintTopDoor(floor, far ? lx * TILE_W : lx * TILE_W - WALL_TOP, cy - 10, WALL_TOP, 20, stands);
     }
   }
+  if (plan.openBoundary) {
+    for (let x = 0; x < east; x += 12) {
+      floor.rect(x, 0, 8, 2, STONE.exit);
+      floor.rect(x, south - 2, 8, 2, STONE.exit);
+    }
+    for (let y = 0; y < south; y += 12) {
+      floor.rect(0, y, 2, 8, STONE.exit);
+      floor.rect(east - 2, y, 2, 8, STONE.exit);
+    }
+  }
   for (const { lx, ly, dx, dy } of exitMarks) {
     paintExitMark(floor, lx, ly, dx, dy);
     lights.push({
@@ -735,7 +764,7 @@ export function buildScenery(plan: ScenePlan): Scenery {
   }
 
   // Around a hall: the tall wall behind it, the low walls at its sides, and the low wall in front of it.
-  for (let lx = 0; lx < width && !derived; lx++) {
+  for (let lx = 0; lx < width && !derived && !field.wilderness; lx++) {
     const x0 = lx * TILE_W;
     if (seen(lx, 0)) {
       const left = lx === 0 ? x0 - RIM : x0;
@@ -770,7 +799,7 @@ export function buildScenery(plan: ScenePlan): Scenery {
     [0, -RIM, -RIM, -1, -1],
     [width - 1, east, east + RIM - 1, east, 1],
   ];
-  for (let ly = 0; ly < height && !derived; ly++) {
+  for (let ly = 0; ly < height && !derived && !field.wilderness; ly++) {
     const y0 = ly * TILE_H;
     for (const [lx, x, outer, inner, dx] of sideWalls) {
       if (!seen(lx, ly)) continue;

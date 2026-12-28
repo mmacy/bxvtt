@@ -1,13 +1,14 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { CatalogOrder, Command } from '@bxvtt/shared/protocol';
 import { actsForParty, commandOrders, membersOrdered, REJOIN, SELL_TREASURE } from '@bxvtt/shared/protocol';
+import { flightOf } from './flight';
 import type { LiveGame } from './service';
 
 /** The most commands that the server remembers of a game, for an act that was made before them. */
 const REMEMBERED = 20;
 
 /** The modes in which an act can go on after someone else's. In a battle each act is for one moment of its round. */
-const MODES: ReadonlySet<string> = new Set(['town', 'exploring', 'encounter']);
+const MODES: ReadonlySet<string> = new Set(['town', 'exploring', 'traveling', 'encounter']);
 
 /** The command that settles the expedition's experience. */
 const END_EXPEDITION = 'end_expedition';
@@ -36,6 +37,8 @@ interface Situation {
   /** The mood of the monsters that the party has met. */
   stance: string | null;
   chased: boolean;
+  /** The flight across the map and its day: see {@link flightOf}. */
+  flight: ReturnType<typeof flightOf>;
   /** The dice of the character who waits in town. */
   recruit: unknown;
   clock: number;
@@ -66,6 +69,7 @@ function situationOf({ mode, view }: Pick<LiveGame, 'mode' | 'view'>): Situation
           : null,
     stance: encounter?.stance ?? null,
     chased: encounter?.pursuit_gap_feet != null,
+    flight: flightOf(view),
     recruit: town_recruit?.ability_rolls ?? null,
     clock: view.clock_rounds,
     health: new Map(view.party.map((member) => [member.id, [member.current_hp, member.conditions]])),
@@ -150,6 +154,7 @@ export class CrossedActs {
    *   or cast the same spell;
    * - the party has moved, and the act is the party's or names a place;
    * - a chase began or ended, or the monsters' mood changed;
+   * - on the map of the wilderness, a day of a flight or of the calendar passed, or other groups follow the party;
    * - someone did something else to the same door, thing, or pile, such as closing the door that it would wedge open;
    * - a member whom it names was hurt, healed, or raised;
    * - it sends a member away with goods that someone just gave them, or pays wages after time passed;
@@ -172,7 +177,7 @@ export class CrossedActs {
     const changed = (what: keyof Situation) =>
       since.some(({ before }) => !isDeepStrictEqual(before[what], now[what]));
     if (changed('mode') || !MODES.has(now.mode) || command.until_pursuit_ends === true) return false;
-    if (changed('stance') || changed('chased')) return false;
+    if (changed('stance') || changed('chased') || changed('flight')) return false;
 
     const type = entry.command_type;
     const party = isForParty(entry);

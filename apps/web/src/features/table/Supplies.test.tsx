@@ -6,6 +6,7 @@ import { useMapFeedback } from '@/features/explore';
 import { shortTimeLeft } from '@/features/explore/party';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
+import { onHex } from '@/app/testing/views';
 import { osrlibDefaultRuleset } from '@bxvtt/shared/protocol';
 import { recordDaytime, resetDaytimes } from './clock';
 import { PartySupplies, TopBarSupplies, foodBadge, lightBadge, lightTime, waterBadge } from './Supplies';
@@ -54,7 +55,7 @@ describe('light left', () => {
     expect(lightBadge(supplies())).toEqual({
       text: 'No light',
       tone: 'danger',
-      tooltip: 'Burning now: none. No one can light the spare torches and oil now.',
+      tooltip: 'No one can light the spare torches or oil.',
     });
     expect(lightBadge(supplies({ light_burning_rounds: 360 }))).toMatchObject({
       text: '1 hour',
@@ -66,14 +67,13 @@ describe('light left', () => {
     expect(lightBadge(supplies({ light_reserve_usable: true }))).toEqual({
       text: '6 hours',
       tone: 'neutral',
-      tooltip: 'Burning now: none. Spare torches and oil: 6 hours.',
+      tooltip: 'Spare · 6 hours.',
     });
     const low = supplies({ light_reserve_usable: true, light_reserve_rounds: 0, light_burning_rounds: 80 });
     expect(lightBadge(low)).toMatchObject({ text: '1 turn', tone: 'warning' });
     expect(lightBadge(supplies({ light_permanent: true }))).toEqual({
       text: 'Permanent',
       tone: 'neutral',
-      tooltip: "A light that doesn't burn out is lit.",
     });
   });
 });
@@ -100,7 +100,7 @@ describe('light left while nothing burns', () => {
     expect(lightBadge(supplies(), false, true)).toEqual({
       text: '6 hours spare',
       tone: 'warning',
-      tooltip: 'Burning now: none. No one can light the spare torches and oil now.',
+      tooltip: 'No one can light the spare torches or oil.',
     });
     const none = supplies({ light_reserve_rounds: 0 });
     expect(lightBadge(none, false, true)).toMatchObject({ text: 'No light', tone: 'danger' });
@@ -165,7 +165,7 @@ describe('food left with the hunger rule off', () => {
     });
   });
 
-  it('says the rations are too few for everyone to eat, in the neutral tone, when they last less than a day', () => {
+  it('counts no days, with nothing more to say, when the rations last less than a day', () => {
     const few = supplies({
       rations: 1,
       food_days: 0,
@@ -175,11 +175,8 @@ describe('food left with the hunger rule off', () => {
     expect(foodBadge(few, party, false, false)).toEqual({
       text: '0 days',
       tone: 'neutral',
-      tooltip: 'The party carries too few rations for everyone to eat tomorrow.',
     });
-    expect(foodBadge(few, party, true, false).tooltip).toBe(
-      'The party carries too few rations for everyone to eat on the first day out of town.',
-    );
+    expect(foodBadge(few, party, true, false).tooltip).toBeUndefined();
   });
 
   it('says no food in the neutral tone when no one carries rations', () => {
@@ -187,6 +184,18 @@ describe('food left with the hunger rule off', () => {
       text: 'No food',
       tone: 'neutral',
     });
+  });
+});
+
+describe('food left on the way', () => {
+  it('counts the days and names nobody', () => {
+    const few = supplies({ rations: 2, food_days: 0, food_short_first_ids: ['character-0001'] });
+    expect(foodBadge(few, party, false, true, true)).toEqual({
+      text: 'Short',
+      tone: 'warning',
+      tooltip: '0 days of food',
+    });
+    expect(foodBadge(few, party, false, false, true)).toEqual({ text: '0 days', tone: 'neutral' });
   });
 });
 
@@ -305,13 +314,12 @@ describe('the supply badges', () => {
 
   it('leaves "No light" to the map while its chip is in sight, and says it while nothing else does', () => {
     render(supplies({ light_reserve_rounds: 0 }));
-    const topBar = () =>
-      screen.queryAllByText('No light').filter((badge) => badge.closest('button') === null);
-    expect(topBar()).toHaveLength(1);
+    // One is in the top bar and the other in the party panel, which covers the map on a phone.
+    expect(screen.getAllByText('No light')).toHaveLength(2);
     act(() => useMapFeedback.getState().setNoLightOnMap(true));
-    expect(topBar()).toHaveLength(0);
+    expect(screen.getAllByText('No light')).toHaveLength(1);
     act(() => useMapFeedback.getState().setNoLightOnMap(false));
-    expect(topBar()).toHaveLength(1);
+    expect(screen.getAllByText('No light')).toHaveLength(2);
   });
 
   it('shows nothing for a stored view without supplies', () => {
@@ -336,6 +344,29 @@ describe('the supply badges', () => {
   it('shows nothing once the game has ended', () => {
     render(supplies(), 'victory');
     expect(screen.queryByText('Food left:')).toBeNull();
+  });
+});
+
+describe('the light badge on a hex', () => {
+  function render(daytime: boolean, value: SuppliesView) {
+    const snapshot = onHex(fixtureSnapshot('exploring', 'player'), '0404');
+    if (snapshot.game === null) throw new Error('The fixture has no game.');
+    snapshot.game.view = { ...snapshot.game.view, supplies: value, daytime, effects: [] };
+    return renderWithTable(<TopBarSupplies />, { snapshot });
+  }
+
+  it('warns of no light by night and not by day', () => {
+    const none = supplies({ light_reserve_rounds: 0 });
+    const noon = render(true, none);
+    expect(screen.queryByText('Light left:')).toBeNull();
+    noon.unmount();
+    render(false, none);
+    expect(screen.getByText('No light')).toBeInTheDocument();
+  });
+
+  it('is what the party has to spare in the dark', () => {
+    render(false, supplies({ light_reserve_usable: true }));
+    expect(screen.getByText('6 hours spare')).toBeInTheDocument();
   });
 });
 

@@ -83,8 +83,8 @@ describe('osrlib 2.30.0: the party eats from what it carries together', () => {
     const lines = describeEvents(entry.events, extendContextWithEntryNames(emptyContext(), entry.names), {
       only: 'player',
     }).map((line) => line.text);
-    expect(lines).toContain("The party eats and drinks the day's rations.");
-    expect(lines).toContain("Wren shares the day's food with Osric and Tamsin.");
+    expect(lines).toContain('The party eats and drinks.');
+    expect(lines).toContain('Wren shares food with Osric and Tamsin.');
     expect(lines.some((line) => line.includes('shared by'))).toBe(false);
     expect(lines.join('\n')).not.toMatch(/has no (food|water)/);
   });
@@ -104,12 +104,12 @@ describe('osrlib 2.30.0: the party eats from what it carries together', () => {
       );
     };
     const days = [
-      "The party eats and drinks the day's rations.",
-      "Wren shares the day's food with Osric and Tamsin.",
+      'The party eats and drinks.',
+      'Wren shares food with Osric and Tamsin.',
       'The party has no food for the day.',
-      "The party drinks the day's water.",
+      'The party drinks.',
     ];
-    const meals = (lines: string[]) => lines.filter((line) => /the day|for the day/.test(line));
+    const meals = (lines: string[]) => lines.filter((line) => /eats|drinks|food/.test(line));
     expect(meals(await read(alice))).toEqual(days);
     expect(meals(await read(referee))).toEqual(days);
   });

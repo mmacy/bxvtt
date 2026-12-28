@@ -1,4 +1,4 @@
-import type { FeedEntry, GameEntry } from '@bxvtt/shared/protocol';
+import { partyMovesAbout, type FeedEntry, type GameEntry } from '@bxvtt/shared/protocol';
 import {
   coinParts,
   describeEvents,
@@ -28,8 +28,9 @@ import {
   useGame,
   useGameMode,
   useHere,
-  usePartyLocation,
+  usePileHere,
   usePlayerTextContext,
+  usePlayerView,
   useReduceMotion,
   useRefereeLens,
   useParty,
@@ -97,9 +98,10 @@ export function Aftermath({
   // Below the phone breakpoint the summary fills the phone battle view, with touch-sized controls.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const mode = useGameMode();
+  const wilderness = usePlayerView()?.location.kind === 'wilderness';
   // The board of a battle on the grid stays in sight above its summary.
   const onGrid = useTacticalUi((s) => s.ended !== false);
-  const here = useHere();
+  const pile = usePileHere();
   const lens = useRefereeLens();
   const sessionId = useGame()?.session_id;
   const [foughtIn] = useState(sessionId);
@@ -138,7 +140,7 @@ export function Aftermath({
   // A restore puts another game in its place, where this fight may never have been.
   const moved = place !== stood || sessionId !== foughtIn;
   useEffect(() => {
-    if (moved || (mode !== 'exploring' && mode !== 'town')) onClose();
+    if (moved || !partyMovesAbout(mode)) onClose();
   }, [mode, moved, onClose]);
 
   // The level chime plays once, when a summary with a level block reaches rest. A summary restored after a reload
@@ -194,7 +196,7 @@ export function Aftermath({
       ? null
       : (playback.track ?? (rest ? (rest.states.at(-1) ?? rest.start) : null));
   // The pick up row lists the pile, so the facts leave out what was left behind.
-  const pileShown = here?.pile != null;
+  const pileShown = pile !== null;
   if (pileShown && !pileSeen) setPileSeen(true);
   return (
     <section
@@ -221,6 +223,7 @@ export function Aftermath({
       </header>
       {track && (
         <RangeTrack
+          wilderness={wilderness}
           track={track}
           colors={people.colors}
           focus={playback.beat?.focus}
@@ -310,11 +313,18 @@ export function Aftermath({
   );
 }
 
-/** The square the party stands on, or the town, as one string to compare. */
+/**
+ * The square or the hex that the party stands on, or the town, as one string to compare. The hex goes by its address on the
+ * party's map, because two hexes can have the same heading.
+ */
 function usePartyPlace(): string {
-  const location = usePartyLocation();
-  return location?.kind === 'dungeon'
-    ? `${location.dungeon_id}:${location.level_number}:${location.position?.join(',') ?? ''}`
+  const view = usePlayerView();
+  const location = view?.location;
+  if (location?.kind === 'dungeon')
+    return `${location.dungeon_id}:${location.level_number}:${location.position?.join(',') ?? ''}`;
+  const travel = view?.travel;
+  return location?.kind === 'wilderness' && travel != null
+    ? `hex:${travel.chart.setting_id}:${travel.at}`
     : 'town';
 }
 
@@ -348,7 +358,7 @@ export function PickUp() {
   const { send, pendingType } = useSendCommand();
   const [outcome, setOutcome] = useState<{ tone: 'success' | 'info' | 'danger'; text: string } | null>(null);
   const caches = cachesToTake(here);
-  const pile = here?.pile ?? null;
+  const pile = usePileHere();
   const contents = pile === null ? '' : pileContentsLine(pile, playerText);
   // The answer stays on screen after the goods are gone.
   if (pile === null && caches.length === 0 && outcome === null) return null;
@@ -596,7 +606,7 @@ function isQuietEnd(event: GameEntry['events'][number]): boolean {
  */
 export function battleJustEnded(state: ReturnType<TableStore['getState']>): boolean {
   const game = state.game;
-  if (!game || (game.mode !== 'exploring' && game.mode !== 'town')) return false;
+  if (!game || !partyMovesAbout(game.mode)) return false;
   const newest = state.feed.filter((e) => e.kind === 'game').at(-1);
   return (
     newest !== undefined &&

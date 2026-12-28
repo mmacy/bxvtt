@@ -521,7 +521,8 @@ async function execute(act: Visit, retry: boolean, live: LiveGame | null) {
         act.end(lost ? 'superseded' : after ? 'done' : 'refused', problem.code);
       }
     });
-    ctx.campaigns?.changed(table);
+    if (after && ctx.tables.game(table) === null) await announce(ctx, table);
+    else ctx.campaigns?.changed(table);
     throw uncertain && !lost ? busy() : problem;
   } finally {
     void ctx.campaigns?.cleanup.sweep();

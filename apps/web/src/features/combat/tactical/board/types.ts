@@ -23,6 +23,10 @@ export interface BoardDoor {
  * square as `"x,y:north"` or `"x,y:west"`. The east side of a square is the west side of the next one.
  */
 export interface BoardField {
+  wilderness?: boolean;
+  ground?: { base: string; reeds?: string };
+  /** Edges that the selected member's turn preview offers. */
+  reachableExits?: readonly string[];
   width: number;
   height: number;
   /** The northwest square. Defaults to `[0, 0]`. */
@@ -62,6 +66,7 @@ export interface Sprite {
 
 export interface BoardToken {
   id: string;
+  groupId?: string | null;
   square: Square;
   facing?: Facing | null;
   side: Side;

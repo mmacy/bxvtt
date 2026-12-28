@@ -1,9 +1,10 @@
 import type { FeedEntry } from '@bxvtt/shared/protocol';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useCombatStage } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { onHex, travelView } from '@/app/testing/views';
 import { BATTLE_END_WAIT_MS, RestoreAftermath } from './Aftermath';
 import { recordSnapshot, resetCombatMemory } from './memory';
 
@@ -142,13 +143,37 @@ describe('the summary of a battle that ended before this browser opened the tabl
         </>,
         { snapshot },
       );
-      const summary = within(await screen.findByRole('region', { name: 'The party escaped' }));
+      const summary = within(await screen.findByRole('region', { name: 'The party escapes' }));
       expect(summary.queryAllByText('2 rounds')).toHaveLength(shown ? 1 : 0);
       expect(summary.queryAllByText('Party line')).toHaveLength(shown ? 1 : 0);
       const replay = shown ? 'Replay last round' : 'Replay the chase';
       expect(summary.getByRole('button', { name: /^Replay/ })).toHaveTextContent(replay);
     },
   );
+
+  it('stays while the party stands on the hex where it fought, and closes when the party marches on', async () => {
+    const snapshot = onHex(fixtureSnapshot('exploring', 'player'), '0405');
+    snapshot.feed.entries.push(lastRound(snapshot, snapshot.game?.revision ?? 0));
+    const { store } = renderWithTable(
+      <>
+        <RestoreAftermath />
+        <Slot />
+      </>,
+      { snapshot },
+    );
+    const summary = () => screen.queryByRole('region', { name: 'The goblin is beaten' });
+    await waitFor(() => expect(summary()).toBeInTheDocument());
+    const standOn = (at: string) =>
+      act(() => {
+        const { game } = store.getState();
+        if (game === null) throw new Error('No game.');
+        store.setState({ game: { ...game, view: { ...game.view, travel: travelView(at) } } });
+      });
+    standOn('0405');
+    expect(summary()).toBeInTheDocument();
+    standOn('0406');
+    expect(summary()).not.toBeInTheDocument();
+  });
 
   it('lists who deserted, who joined, and who left, each in a row', async () => {
     const snapshot = fixtureSnapshot('exploring', 'player');

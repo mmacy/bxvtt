@@ -11,7 +11,7 @@ import {
 } from '@bxvtt/shared/protocol';
 import { campaignReason } from '../bxapi';
 import { sampleKey } from '../adventure-checks';
-import { storedInfo } from '../adventures';
+import { storedInfo, storedMapName } from '../adventures';
 import type { Context } from '../context';
 import { json, str, strOrNull } from '../db';
 import { readSeats } from '../game/seats';
@@ -231,7 +231,7 @@ export class Offers {
             : await this.readMap(id, destination === id);
         if (placement)
           this.files.set(id, {
-            listing: listed({ ...playable(listing.info, id, 'included'), check: null }),
+            listing: listed({ ...playable(listing.info, id, 'included', listing.map_name), check: null }),
             hash: null,
             bxapiId: id,
             owner: null,
@@ -241,10 +241,10 @@ export class Offers {
           });
       }
     for (const {
-      listing: { info, id },
+      listing: { info, id, map_name },
       hash,
     } of await ctx.adventures.serverListingsWithHashes()) {
-      const listing = listed({ ...playable(info, id, 'included'), check: null });
+      const listing = listed({ ...playable(info, id, 'included', map_name), check: null });
       const stored = hash
         ? ctx.db.get(
             'SELECT adventure_id FROM samples WHERE file_name=? AND content_hash=?',
@@ -332,7 +332,10 @@ export class Offers {
       );
       if (original)
         this.files.set(this.current, {
-          listing: listed({ ...playable(storedInfo(original), this.current, 'included'), check: null }),
+          listing: listed({
+            ...playable(storedInfo(original), this.current, 'included', storedMapName(original)),
+            check: null,
+          }),
           hash: str(original, 'content_hash'),
           bxapiId: originalId,
           map: this.source,

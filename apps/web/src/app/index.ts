@@ -97,6 +97,7 @@ export {
   calmGroups,
   featuresToUse,
   partyHere,
+  pileHere,
   rolledTreasureNumbers,
   treasureRowText,
   placeNews,
@@ -156,6 +157,7 @@ export {
   ShortcutLayer,
   formatShortcut,
   matchesShortcut,
+  somethingInFront,
   useAction,
   useRegisteredShortcuts,
   useShortcut,
@@ -241,6 +243,7 @@ export { lazyPart, type LazyPart } from './lazyPart';
 export { placeKey } from './places';
 export { useReaderInput } from './readerInput';
 export { isChaseEntry, isRunningOn } from './chase';
+export { moveToGrid } from './fightMove';
 export { usePlaceNews, useWatchPlace } from './placeNews';
 export { useActionLine } from './actionLine';
 export { actedFirstText, friendActText } from './friendActs';

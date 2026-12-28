@@ -283,9 +283,9 @@ describe('describeProblem in a game with no referee', () => {
     expect(read('validation_error', { reason: 'person_gone', name: null })[0]).toBe(
       'That person is no longer in this game',
     );
-    expect(read('not_found', { resource: 'question' })[0]).toBe('The question ended before you answered');
+    expect(read('not_found', { resource: 'question' })[0]).toBe('The question closes before you can answer.');
     expect(read('not_found', { resource: 'question', name: 'Dee' })).toEqual([
-      'Dee cancelled the question.',
+      'Dee cancels the question.',
       '',
     ]);
     expect(read('not_found', { resource: 'adventure' }, 'Adventure not found.')).toEqual([
@@ -355,7 +355,7 @@ describe('describeProblem in a game with no referee', () => {
 
   it('says why an adventure was refused, and who can fix it', () => {
     expect(read('content_invalid', { reason: 'too_many_hooks', limit: 20 })).toEqual([
-      "This adventure can't be added",
+      "Couldn't add the adventure",
       'It has more than 20 lines under Why go.',
     ]);
     expect(read('content_invalid', { reason: 'town_too_long', limit: 10_000 })[1]).toBe(
@@ -365,13 +365,10 @@ describe('describeProblem in a game with no referee', () => {
       "This dungeon can't be played",
       'Roll a new one.',
     ]);
-    expect(read('content_invalid', { reason: 'problems', problem_count: 4 })).toEqual([
+    expect(read('content_invalid', { reason: 'adventure_added' })).toEqual([
       "This adventure can't be played",
-      'It has 4 problems. To see them, add the file at a table you referee.',
+      '',
     ]);
-    expect(read('content_invalid', { reason: 'problems', problem_count: 1 })[1]).toBe(
-      'It has 1 problem. To see it, add the file at a table you referee.',
-    );
     expect(read('content_invalid', { reason: 'not_adventure' })).toEqual([
       "This file isn't an adventure",
       '',

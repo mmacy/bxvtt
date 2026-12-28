@@ -29,17 +29,14 @@ function layOut(controls: HTMLElement, height: number): boolean {
  * Measures the room each time that the sheet or the board changes its size, and lays out the view controls in it.
  *
  * @param input.compact - Whether the battle has the sheet, which is on a screen narrower than the dock.
- * @param input.phone - Whether the controls would cover the end of a rank, so the battlefield fits beside them.
  */
 export function useBoardRoom({
   compact,
-  phone,
   board,
   sheet,
   controls,
 }: {
   compact: boolean;
-  phone: boolean;
   board: RefObject<HTMLElement | null>;
   sheet: RefObject<HTMLElement | null>;
   controls: RefObject<HTMLElement | null>;
@@ -53,11 +50,11 @@ export function useBoardRoom({
       const over = sheet.current;
       const { top, bottom } = area.getBoundingClientRect();
       const coveredBottom =
-        compact && over !== null ? Math.max(0, Math.round(bottom - over.getBoundingClientRect().top)) : 0;
+        compact && over !== null ? Math.max(0, Math.ceil(bottom - over.getBoundingClientRect().top)) : 0;
       const height = bottom - top - coveredBottom;
       // A board with no size yet has no room to judge.
       const shows = height <= 0 && coveredBottom === 0 ? true : layOut(buttons, height);
-      const covered = phone && shows ? (buttons.parentElement?.clientWidth ?? 0) - buttons.offsetLeft : 0;
+      const covered = shows ? (buttons.parentElement?.clientWidth ?? 0) - buttons.offsetLeft : 0;
       setRoom((was) =>
         was.covered === covered && was.coveredBottom === coveredBottom ? was : { covered, coveredBottom },
       );
@@ -68,6 +65,6 @@ export function useBoardRoom({
     observer.observe(area);
     if (sheet.current !== null) observer.observe(sheet.current);
     return () => observer.disconnect();
-  }, [compact, phone, board, sheet, controls]);
+  }, [compact, board, sheet, controls]);
   return room;
 }

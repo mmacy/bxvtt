@@ -21,7 +21,7 @@ You need a current browser on a computer or a phone, and the address of a bxvtt 
 
 3. Fill the party. Select **Roll a party** and the game makes the characters, or select **Make a character** to choose the class, the gear, and the name yourself, as [Create a character](getting-started.md#create-a-character) describes. **Use your characters** adds ones you made before. To change a character's name, select **Rename** in the menu on their row. You can rename your own characters and the rolled ones that you play. You can't rename them after the adventure begins.
 4. To play with friends, select **Copy link** and send them the link. They can join now or after the adventure begins.
-5. By default, you fight on a grid with individual initiative. To change either rule, select **Change rules** before the adventure begins. Set **Battles in dungeons** to **Without a map** to fight in ranks. Turn off **Individual initiative** for one roll per side. Once the adventure begins, the rules stay the same.
+5. By default, you fight on a grid with individual initiative. To change either rule, select **Change rules** before the adventure begins. Set **Battles** to **By range** to fight in ranks. Turn off **Individual initiative** for one roll per side. Once the adventure begins, the rules stay the same.
 6. Select **Begin the adventure**. You need at least one character of your own in the party.
 
 ![The party page with four characters in marching order, played by Ana, Ben, and Cy, the Begin the adventure button, and the Friends panel with the Copy link button](../images/party.webp)
@@ -43,9 +43,9 @@ The game checks whether a party can finish each adventure with no referee. You c
 
 | Badge | Where | Meaning |
 | --- | --- | --- |
-| **Unfinishable** | The adventure's card and page | No party can complete a quest that ends the adventure. |
-| **Not checked** | The adventure's card and page | The adventure is too large to tell whether a party can finish it. |
-| **Some gaps** | The adventure's page | Some things in the adventure need a referee. The page says how many, and the game goes on without them. |
+| **Unfinishable** | The adventure's card and page | The party has no way to win. For example, a quest can require a return to town when the party has no way home. |
+| **Not checked** | The adventure's card and page | The adventure is too large to check in full. If the check finds gaps, the page also shows how many things need a referee. |
+| **Some gaps** | The adventure's page | One or more things need a referee. The page shows how many. |
 
 ## The play screen
 
@@ -59,7 +59,7 @@ When you play alone, the screen has no message box, no tools beside the map, and
 
 ### On a phone
 
-On a phone, the map fills the screen, and the room is a panel over it. **Collapse** folds the panel. The story, the party, and the journal are tabs behind **Open table panels** at the top right. See [Use the map on a narrow screen](dungeon-exploration.md#use-the-map-on-a-narrow-screen).
+On a phone, the map fills the screen, and the room is a panel over it. **Collapse** folds the panel. The story, the party, and the journal are tabs behind **Open panels** at the top right. See [Use the map on a narrow screen](dungeon-exploration.md#use-the-map-on-a-narrow-screen).
 
 ![A game on a phone: the folded panel of the Gatehouse stair over the map, and the party's actions as icons at the bottom](../images/phone.webp)
 
@@ -167,7 +167,7 @@ When the party meets monsters, anyone in the game can choose what the party does
 In battle, you give orders for your characters.
 
 - **[On a grid](encounters-and-battle.md#fight-a-battle-on-a-grid)**, you declare some actions, such as casting a spell, before the initiative roll. You choose where to move when your character takes a turn.
-- **[Without a map](encounters-and-battle.md#declare-in-a-game-with-no-referee)**, you declare an action for each character who can act. The round resolves when everyone has declared and the game accepts all the actions.
+- **[By range](encounters-and-battle.md#declare-in-a-game-with-no-referee)**, you declare an action for each character who can act. The round resolves when everyone has declared and the game accepts all the actions.
 
 The game goes on after the last player character falls, as long as a retainer or a companion stands. After the fight, select **Play as** followed by a name to go on as one of them (see [When no player character stands](encounters-and-battle.md#when-no-player-character-stands-in-a-game-with-no-referee)).
 

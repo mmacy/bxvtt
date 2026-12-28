@@ -2242,7 +2242,7 @@ describe('ExploreActions', () => {
     const { user } = renderWithTable(<Bar />, { snapshot });
     await user.click(screen.getByRole('button', { name: 'More' }));
     const menu = await screen.findByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Cast a spell…' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Cast a spell' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Drop items' })).toBeInTheDocument();
     expect(within(menu).queryByRole('menuitem', { name: /Move the party/ })).toBeNull();
     // The group's row in the room has the one Approach.

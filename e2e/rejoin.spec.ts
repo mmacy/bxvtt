@@ -76,7 +76,7 @@ async function joinedTable(crew: Crew): Promise<RejoinTable> {
 /** Expects the play screen to show Flarg as the viewer's own seat, and the viewer as the caller. */
 async function expectSeat(page: Page): Promise<void> {
   await expect(page.getByRole('banner').getByText('In town', { exact: true })).toBeVisible();
-  await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+  await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
   const order = page.getByRole('list', { name: 'Marching order' });
   await expect(order.getByRole('button', { name: 'Flarg', exact: true })).toHaveAccessibleDescription(
     /^yours, level 1 fighter/,

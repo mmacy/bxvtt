@@ -1,6 +1,6 @@
 ---
 title: Encounters and battle
-description: Parley, evade, or fight monsters in encounters, fight a battle on a grid or without a map, declare actions, and review combat playback.
+description: Parley, evade, or fight monsters in encounters, fight a battle on a grid or by range, declare actions, and review combat playback.
 sidebar_position: 5
 ---
 
@@ -11,9 +11,9 @@ When the party meets monsters in a room or corridor, the mode switches to **Enco
 A table fights a battle in a dungeon one of two ways, and the badge reads **Battle** in both. To tell which one your table plays, look at the stage and the first tab in the dock:
 
 - **On a grid:** The stage shows a map of the room drawn in squares, with an order strip across the top, and the first tab in the dock is **Battle**. Read [Fight a battle on a grid](#fight-a-battle-on-a-grid).
-- **Without a map:** The stage shows a range track with distances in feet, and the first tab in the dock is **Party**. Read [Declare actions in a battle without a map](#declare-actions-in-a-battle-without-a-map) and the sections after it.
+- **By range:** The stage shows a range track with distances in feet, and the first tab in the dock is **Party**. Read [Declare actions in a battle by range](#declare-actions-in-a-battle-by-range) and the sections after it.
 
-The referee chooses **Battles in dungeons** under **Rules of play**. The default is **On a grid**. In a game with no referee, anyone can select **Change rules** on the party page before the adventure begins. [Respond to an encounter](#respond-to-an-encounter) and [Aftermath and end of the game](#aftermath-and-end-of-the-game) apply to both kinds of battle.
+The referee chooses **Battles** under **Rules of play**. The default is **On a grid**. In a game with no referee, anyone can select **Change rules** on the party page before the adventure begins. [Respond to an encounter](#respond-to-an-encounter) and [Aftermath and end of the game](#aftermath-and-end-of-the-game) apply to both kinds of battle.
 
 ## Respond to an encounter
 
@@ -25,12 +25,12 @@ Choose how the party responds. At a table with a referee, the caller chooses. In
 
 - **Talk** (`T`): Choose a speaker from the list. Each row shows the character's reaction modifier, and the highest is first. When you play with friends and no referee, your characters come first, and each friend's characters are under the friend's name. Selecting a friend's character asks the friend, who answers **Talk** or **Not now**. While a friend is away, you choose for their characters yourself. If the talk settles the encounter at a table with a referee, the referee ends it from the referee panel.
 - **Wait** (`W`): Let a round pass. The monsters act on their mood. During a chase, the button is **Keep running**, and the party runs on until the chase ends or something changes. See [Run from a chase](#run-from-a-chase).
-- **Flee** (`Shift+F`): Run before a battle begins. Choose **Run**, **Scatter every coin**, or **Drop food**. If the monsters follow, the party runs until the chase ends or something changes.
-- **Fight** (`F`): Start a battle. At a table that fights on a grid, the battle opens at the declare step for round 1. During a chase, the button is **Turn and fight**.
+- **Flee** (`Shift+F`): Run before a battle begins. Choose **Run**, **Scatter coins**, or **Drop food**. If the monsters follow, the party runs until the chase ends or something changes.
+- **Fight** (`F`): Start a battle. In a dungeon, a fight on a grid opens at the declare step unless the monsters act first. During a chase, the button is **Turn and fight**.
 - **Turn undead**: Present a holy symbol to the undead. The button appears when the party faces undead and has a character who can turn them, such as a cleric. You can use it if you control any character whom the game lets turn undead now. If you control more than one, choose who turns.
 - **Part ways**: Leave calm monsters where they are. The button appears when their mood is **Indifferent** or **Friendly** and nobody is chasing the party. The encounter ends, and a group that belongs in the room stays there. See [Go back to a calm group](#go-back-to-a-calm-group).
 
-A button that the game would refuse is unavailable, and it gives the game's reason. **Flee** is unavailable only when no way to flee works, and inside its menu each refused way shows its own reason, such as "No living party member carries food."
+A button that the game would refuse is unavailable, and it gives the game's reason. When all three ways to flee have the same refusal, **Flee** gives that reason once. Otherwise, open **Flee** to see why each unavailable choice fails, such as "No rations to drop."
 
 Beside calm monsters, you can still [use the things in the room](dungeon-exploration.md#use-a-lever-a-shrine-or-a-ferryman). When the encounter is a panel over the map, a button in its heading, such as **2 things here**, opens a menu of them.
 
@@ -73,7 +73,33 @@ The line under the list shows how long readying takes.
 
 ### After an encounter with no battle
 
-When an encounter ends with no battle, such as after a parley, an escape, or the monsters leaving, it closes. Only the rounds of a chase play back. A battle that the referee ends before any round resolves closes the same way. The story says how the encounter ended, such as "The party and the goblins come to terms.", "The party gets away from the goblins.", or "The undead are driven off.", and a screen reader hears the same sentence once. If focus was in the encounter, it moves to the room's name, or to the stage in town. The room lists anything the party can take.
+When an encounter ends with no battle, such as after a parley, an escape, or the monsters leaving, it closes. Only the rounds of a chase play back. A battle that the referee ends before any round resolves closes the same way. The story says how the encounter ended, such as "The party and the goblins come to terms.", "The party gets away from the goblins.", or "The party drives off the undead.", and a screen reader hears the same sentence once. If focus was in the encounter, it moves to the room's name, or to the stage in town. The room lists anything the party can take.
+
+## Fight on a hex
+
+A fight in the wilderness can start at long range even if your table plays **On a grid**. If the monsters start close enough, you go straight to the battlefield.
+
+### Read the range track
+
+The party forms up at 0. Each portrait marks a character's position. A dashed ring shows where the character plans to move. A character who falls back past the party line appears to the left of 0.
+
+Choose **Actions** to [declare an action](#declare-actions-in-a-battle-by-range). **Distance** gives the gap between your character and the group you aim at. **Advance to** shows where you plan to stand, measured from the party line. For example, if you start on the line and the skeletons stand 300 feet away, you might see **Distance 300 feet** and **Advance to 60 feet**. **Too far** means the attack would still fall short. Choose **Change** to pick another action.
+
+### Find the foes on the field
+
+When the sides close, the last round plays out on the track. Choose **Skip** to go to the battlefield. The round count continues. A group that joins nearby can bring the fight onto the grid before anyone finishes a round.
+
+A group without a visible figure appears at the top left. **Approaching** gives its distance from where the party formed up. Keep playing rounds even if you see no foes on the grid. A name and a count alone tell you how many foes belong to the group. You don't know where they stand.
+
+When every visible figure of a group lies beyond the edge of your view, select the group's name to see it. The distance on the button measures from the nearest party member. Press `C` to return to your character or `0` to see the whole field.
+
+### Leave by an edge
+
+Every edge of the open field offers a way out. A referee can supply a field with fewer exits. On your turn, focus an exit button to see the square you can reach. Choose **Leave by the west exit**, for example, or move the cursor to that square and press `Shift+F10`. The menu lists **Move here** and each way out from that square. Choose an exit and confirm with **Leave battle**.
+
+Leaving takes your character out of the fight. If the party flees, the monsters can give chase. A failed escape can cost the party a day, and the party can run in a different direction from the exit you chose. See [Travel in the wilderness](wilderness-travel.md) for encounters outdoors and a day of flight.
+
+When the encounter ends, one summary lists the losses from the whole fight. Choose **Pick up** to take what the monsters left on the hex.
 
 ## Fight a battle on a grid
 
@@ -97,7 +123,7 @@ The compendium has the rules in full. Open it with `B` and choose **Battles on a
 - **Action bar:** The buttons for the round include **Start round**, **End turn**, **End the party's turn**, **Act last**, and **Skip**. When you can't act, the bar shows who the table is waiting for.
 - **Tool rail:** The map tools are hidden, because the board replaces the dungeon map.
 
-A member who waits off the battlefield has no figure on the board. Their row shows **Waiting to enter**. When a member leaves by an exit, their row turns grey and shows **Left the battle**.
+A member who waits off the battlefield has no figure on the board. Their row shows **Waiting to enter** in a dungeon or **Awaiting entry** on a hex. When a member leaves by an exit, their row turns grey and shows **Left the battle** in a dungeon or **Left battle** on a hex.
 
 During a round, select a name in the **Party** list to read that member's card. You can still read the card if the member dies or leaves the battle. The row and the card show hit points. Only a referee with the lens on can see the hit points of a companion they control. The card, the tip over the figure and the character sheet show other conditions. Select the book at the end of the row to open the sheet.
 
@@ -224,7 +250,7 @@ Select **Cancel** or press `Esc` to back out of a pick. Using **Turn undead** wh
 
 A character beside a door can open or close it, with **Open the north door** or **Close the north door**, naming the door's side. A locked door opens only for the character who carries its key, and a stuck door stays shut, because nobody forces a door in a battle. A door action ends the turn.
 
-Choose an exit in the turn panel, such as **Leave by the west exit**. You can also right-click the exit on the board and choose the same action. With the keyboard, move the cursor to the exit and press `Enter`. When the game asks **Leave the battle?**, choose **Leave** to try the exit.
+Choose an exit in the turn panel, such as **Leave by the west exit**. You can also right-click the exit on the board and choose the same action. With the keyboard, move the cursor to the square beside the exit and press `Shift+F10` to choose a way out. When the game asks **Leave the battle?**, choose **Leave** in a dungeon or **Leave battle** on a hex.
 
 Crossing the exit ends your turn. Your character takes no further part in the battle. If an invisible monster stops you short of the exit, your turn continues. The party flees when the last character who can still move leaves the battle. The monsters may pursue.
 
@@ -308,26 +334,26 @@ The **Battle** sheet shows the same choices as the **Battle** tab. You can use t
 
 ![A battle on a grid at 390 pixels wide: the order strip shows Round 1 and the turn order with Flarg highlighted, the board fills the screen with the squares Flarg can move to, and the Battle sheet at its short height shows Flarg with Eyes averted and the move hint](../images/grid-phone.webp)
 
-The **Journal** and **Referee** tabs, and the **Story** tab on a phone, open from **Open table panels** in the top bar.
+The **Journal** and **Referee** tabs, and the **Story** tab on a phone, open from **Open panels** in the top bar.
 
 Touch has no hover, so the board takes two taps. Tap a square or a monster once to see the path and the tip, which appears in a card above the sheet. Tap the same square again to move or attack. Press and hold for every choice there, drag to pan, and pinch to zoom. In a narrow action bar, the buttons show icons only, with their names as tooltips, and **More actions** holds the rest. **End the party's turn** is the last button to lose its words.
 
 ### End of the battle
 
-When the battle ends, the last monsters' turns finish or you skip them, and then the summary appears over the board, as it does without a map (see [Aftermath and end of the game](#aftermath-and-end-of-the-game)). A summary of a battle on a grid has no range track and no **Replay last round**. When you close the summary, the dungeon map returns, the map tools come back, and the **Battle** tab turns back into **Party**.
+When the battle ends, the last monsters' turns finish or you skip them, and then the summary appears over the board, as it does by range (see [Aftermath and end of the game](#aftermath-and-end-of-the-game)). A summary of a battle on a grid has no range track and no **Replay last round**. When you close the summary, the dungeon map returns, the map tools come back, and the **Battle** tab turns back into **Party**.
 
-## Declare actions in a battle without a map
+## Declare actions in a battle by range
 
 Choose an action for each of your characters who can act this round. The game saves each choice as you make it. You can change it until the round resolves. With automatic resolution on, the round resolves once everyone has declared and the game accepts all the actions. Otherwise, the caller or the referee resolves the round.
 
-Without a map, each side acts as a whole. On the party's turn, the characters move, shoot, cast spells, then fight in melee.
+By range, each side acts as a whole. On the party's turn, the characters move, shoot, cast spells, then fight in melee.
 
 - With **side initiative**, each side rolls once.
 - With **individual initiative**, each party member who declares rolls for the party. Each monster group rolls for its side. The best roll wins initiative for the whole side. The side with more rolls tends to go first. For example, four party members roll four dice against one die for a group of twelve goblins.
 
 Some monster groups don't roll for initiative. Pit vipers come first in the order. Zombies come after both sides take their turns but before slow attacks. With individual initiative, a character who declares an attack with a slow weapon still rolls, but that roll can't win initiative against a monster group that rolls.
 
-A range track at the top of the battle board shows the distance from the party line to each monster group, and the list below it shows every character who can act this round. Each rank of the party is a column: the front rank stands inside a band labeled **Front rank**, and each rank behind it stands one column farther back, labeled **Rank 2**, **Rank 3**, and so on. The track is tall enough for the widest rank the space allows. When there are more ranks than fit across the track, the last column is a count such as **+3**, labeled with the ranks it stands for (for example, **3 to 8**), and its tooltip names the characters in those ranks. While a round plays back, the columns follow each beat: when a character closes in alone or falls, the ranks behind re-form in the same beat. A group that breaks and runs stays on the track, marked as fleeing, and you can still aim at it until it escapes. A group that has escaped moves to the track's tray, labeled **Escaped** (or **Gone** when the tray also holds slain monsters). Once anyone has declared a move, the track shows a faded portrait in a dashed ring where each moving character will stand, in the column of the rank the character will stand in. A retainer who deserts and is more than 30 feet behind the rest of the party stands in a tray at the left end of the track, labeled **Deserting**, with their distance from the party line. On a phone, or once anyone is in the tray, a deserter goes there as soon as they're behind everyone else. When the tray also holds the fallen, its label is **Fallen**. Party members see one another's actions in real time, so the group can coordinate targets, spells, and movement.
+A range track at the top of the battle board shows the distance from the party line to each monster group, and the list below it shows every character who can act this round. In a dungeon, each rank of the party is a column. The front rank stands inside a band labeled **Front rank**, and each rank behind it stands one column farther back, labeled **Rank 2**, **Rank 3**, and so on. The track is tall enough for the widest rank the space allows. When there are more ranks than fit across the track, the last column is a count such as **+3**, labeled with the ranks it stands for (for example, **3 to 8**), and its tooltip names the characters in those ranks. While a round plays back, the columns follow each beat: when a character closes in alone or falls, the ranks behind re-form in the same beat. A group that breaks and runs stays on the track, marked as fleeing, and you can still aim at it until it escapes. A group that has escaped moves to the track's tray, labeled **Escaped** (or **Gone** when the tray also holds slain monsters). Once anyone has declared a move, the track shows a faded portrait in a dashed ring where each moving character will stand, in the column of the rank the character will stand in. A retainer who deserts and is more than 30 feet behind the rest of the party stands in a tray at the left end of the track, labeled **Deserting**, with their distance from the party line. On a phone, or once anyone is in the tray, a deserter goes there as soon as they're behind everyone else. When the tray also holds the fallen, its label is **Fallen**. Party members see one another's actions in real time, so the group can coordinate targets, spells, and movement.
 
 Select **Collapse** at the top right of the board to fold it to its header, one line that says where each monster group stands (for example, "4 skeletons, 10' away · 2 goblins, in melee"), and the playback. **Expand** brings back the range track and the rows, and a board you collapsed stays collapsed from round to round. On a screen 640 pixels wide or wider, the expanded board covers the map for the whole battle, so opening an action composer never changes its size. When everyone doesn't fit, the board scrolls as one, with its header and footer in view. Each round that starts playing scrolls the board back to the top, so you see the whole range track and the playback.
 
@@ -355,7 +381,7 @@ Each of your characters' rows offers an action or says **Not declared** until yo
 3. When two or more of your rows offer an action, select **Declare all** and the number of offers (`Shift+A`), such as **Declare all 5**, in the board's footer to declare them all at once. The button's tooltip lists each person and their action.
 4. To change an action before the round resolves, select **Change** on the character's row. The composer highlights the saved choice, and choosing another one replaces it. Select the clear button (`X`) to remove the action.
 
-You also declare for a confused character in a battle without a map. Their row has a **Confused** badge beside the name. The composer starts with "What you declare for Wren might not happen.", because the confusion can take over the character's round.
+You also declare for a confused character in a battle by range. Their row has a **Confused** badge beside the name. The composer starts with "What you declare for Wren might not happen.", because the confusion can take over the character's round.
 
 ### Declare for retainers, and wait for a companion
 
@@ -398,7 +424,7 @@ If the game server fails while a round resolves by itself, the battle board says
 
 ### See why an action won't work
 
-Each time an action changes, the game checks the round, so a row shows why an action won't work before anyone resolves it. For example, a hide that another character's move would leave in the front rank, a spell with the wrong number of targets, or an attack out of reach gets a row that starts with **Won't work:** and the action, followed by the reason, and the player can choose a valid action. The action stays saved, because another character's move can make it work, and the warning disappears when that happens. While an action won't work, **Resolve round** and **Resolve now** are unavailable, and they say that the character needs a different action first.
+The game checks the round each time an action changes. If an action won't work, the character's row shows why. For example, your thief can't hide if another character's move puts the thief in the front rank. The action stays on the row. If another character changes their move and the action works again, the warning disappears. Until then, **Resolve round** and **Resolve now** stay unavailable.
 
 Sometimes the game can't check the actions. The footer then says that actions can't be checked right now, and that you'll find out if one won't work when the round resolves. **Resolve round** stays available. If an action still can't be carried out when the round resolves, the board names the character and the reason, and the round waits until someone changes the action.
 
@@ -429,7 +455,7 @@ If you reduce motion (see [Sound and motion](table-and-town.md#sound-and-motion)
 
 When the last round of a battle resolves, your screen stays in the battle until your own playback of that round ends: the board keeps its size, the top bar still shows the battle, and the action bar offers only **Skip playback**. Nothing on screen names the result before the round shows it. The rows drop their controls while the round plays, and the footer goes away. Nobody waits for anyone else's playback, and if anyone acts in the game meanwhile, your screen moves on at once. Skipping (`Esc`) shows the result straight away.
 
-When the playback ends, a summary takes the board's place, with the range track as the fight ended, except after a chase, when it has no track. A battle that turned into a chase gets its summary when the chase ends. An encounter that ends with no battle, or before any round of the battle resolves, has no summary. Its title says how the fight ended, for example **The goblins are beaten**, **The goblins are driven off** when every monster ran away or was turned, **The party escaped**, or **The party and the goblins part ways** when the referee ended the battle. It lists defeated monsters, experience earned, fallen party members, who deserted, joined, or left the party in the fight, and what was left behind when the pick up row doesn't already list it. When the adventure adds a journal entry during the fight, such as a note that a slain monster got back up and fled, the entry shows on parchment at the top of the summary. An entry that the adventure added when the party first met the creatures stays in the story and the Journal, and the summary leaves it out. A screen reader hears that entry when the party meets the creatures. A character who gained a level in the fight gets a gold row below the journal entries, with the hit points the level added and the character's new title when the class has one. A summary stays until you close it or the party moves. A screen reader hears the levels after the summary's title. If you open the table, or reload it, just after a battle ended, the same summary shows at rest, track included, with **Replay last round**. In a game with no referee, you pick up dropped goods and treasure from the summary while it's open, and from the room's list after you close it. On a phone, the scene panel folds to its title bar while the summary is open, because the summary has the same rows. Expand the panel to show it above the summary.
+When the playback ends, a summary takes the board's place, with the range track as the fight ended, except after a chase, when it has no track. A battle that turned into a chase gets its summary when the chase ends. An encounter that ends with no battle, or before any round of the battle resolves, has no summary. Its title says how the fight ended, for example **The goblins are beaten**, **The goblins are driven off** when every monster ran away or was turned, **The party escapes**, or **The party and the goblins part ways** when the referee ended the battle. It lists defeated monsters, experience earned, fallen party members, who deserted, joined, or left the party in the fight, and what was left behind when the pick up row doesn't already list it. When the adventure adds a journal entry during the fight, such as a note that a slain monster got back up and fled, the entry shows on parchment at the top of the summary. An entry that the adventure added when the party first met the creatures stays in the story and the Journal, and the summary leaves it out. A screen reader hears that entry when the party meets the creatures. A character who gained a level in the fight gets a gold row below the journal entries, with the hit points the level added and the character's new title when the class has one. A summary stays until you close it or the party moves. A screen reader hears the levels after the summary's title. If you open the table, or reload it, just after a battle ended, the same summary shows at rest, track included, with **Replay last round**. In a game with no referee, you pick up dropped goods and treasure from the summary while it's open, and from the room's list after you close it. On a phone, the scene panel folds to its title bar while the summary is open, because the summary has the same rows. Expand the panel to show it above the summary.
 
 In the summary:
 
@@ -440,7 +466,7 @@ In the summary:
 
 At a table with a referee, the game goes on while anyone in the party stands, even when no player can give that person orders. A member who dies or turns to stone no longer stands. A notice names the last person standing and says what the party can do.
 
-- **A retainer in a dungeon:** The party can still travel. When it stands where it can leave for town, the caller and the referee have a **Return to town** button.
+- **A retainer in a dungeon:** The party can still travel. When it stands where it can leave for town, the caller and the referee have a **Return to town** button. In an adventure with a map, the button reads **Walk to exit**, or **Leave dungeon** when the party stands at the entrance.
 - **A retainer in town:** When the town has a temple and the party can pay it to raise someone, the notice names who, and **Go to** followed by the temple's name opens its page. Otherwise the referee decides what happens next.
 - **A companion whom the referee controls:** The referee acts for the party.
 

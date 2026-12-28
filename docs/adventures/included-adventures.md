@@ -7,7 +7,7 @@ sidebar_position: 1
 
 # Included and custom adventures
 
-An adventure is an `osrlib` JSON document defining a town, one or more multi-level dungeons, monster rosters, treasure caches, traps, triggers, and quests. `bxapi` runs the adventure. bxvtt shows the players what their party sees, and shows a referee everything.
+An adventure is an `osrlib` JSON file. It can include a [wilderness map](authoring-and-checking.md#put-an-adventure-on-a-wilderness-map) with towns and dungeon entrances, as well as monsters, treasure, traps, triggers and quests. `bxapi` runs the adventure. bxvtt shows the players what their party sees, and shows a referee everything.
 
 ## Ready-to-play adventures
 
@@ -56,7 +56,9 @@ A plundered burial mound outside town contains an idol that the local temple wan
 
 On the home page, select **Add an adventure** to add an `osrlib` JSON file of up to 8 MB, or **Roll a dungeon** to make one with dice. The adventure is yours: only you see it on the home page, and friends play it when you invite them. See [Add an adventure of your own](../playing/play-with-no-referee.md#add-an-adventure-of-your-own).
 
-The page never shows what the file contains, so when the game refuses a file, it gives a short reason. To read the full list of problems, check the file at a table you referee.
+If the adventure has a named map, look under **About** for its name. You can read about the home town before you play. The page leaves the dungeons for you to discover.
+
+If the game finds problems in the adventure, you see the file name. You see a count only when the game reports more than one problem.
 
 ## Upload a custom adventure to one table
 

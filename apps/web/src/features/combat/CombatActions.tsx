@@ -2,6 +2,7 @@ import { memberName } from '@bxvtt/shared/text';
 import {
   formatShortcut,
   useAction,
+  type ActionDefinition,
   useCanResolveRound,
   useCompany,
   useDeclarations,
@@ -16,6 +17,7 @@ import {
 import type { ReactNode } from 'react';
 import { ActionBarDivider, ActionBarItem, Button } from '@/ui';
 import {
+  battleOnly,
   offerIcon,
   quickTooltip,
   declareAllTooltip,
@@ -24,25 +26,25 @@ import {
   useDeclareAll,
 } from './BattleBoard';
 import { EncounterItems } from './EncounterItems';
-import { engageReason, fleeReasons, noWayToFlee } from './EncounterPanel';
+import { engageReason, fleeReasons, sharedFleeReason } from './EncounterPanel';
 import { blockedNote, blockedReason, blockingMembers, ROUND_REFUSED_REASON } from './model';
 import { whoTakeOrders, useCombatPeople } from './people';
 import { useBoardOpen } from './phoneView';
 import { useCombatUi } from './state';
-import { useEncounterCommands } from './useEncounterCommands';
+import { NO_SPEAKER, useEncounterCommands } from './useEncounterCommands';
 import styles from './combat.module.css';
 import { useBattleShortcut } from './useBattleShortcut';
 import { useRoundWaitLine, useWaitingFor, waitingSentence } from './waiting';
 
 /**
  * The action bar in `encounter` and `battle` modes: the few primary actions, each with a shortcut. While the last
- * round of a battle that has ended plays back, the screen still shows the battle, and the bar offers only
+ * round of a battle that has ended, or moved to the grid, plays back, the screen still shows the battle, and the bar offers only
  * **Skip playback**.
  */
 export function CombatActions() {
   const mode = useShownMode();
   const encounter = useEncounter();
-  if (mode === 'battle' && !encounter?.in_battle) return <EndedBattleActions />;
+  if (mode === 'battle' && battleOnly(encounter) === null) return <EndedBattleActions />;
   return mode === 'battle' ? <BattleActions /> : <EncounterActions />;
 }
 
@@ -135,6 +137,14 @@ export function resolveRoundReason(facts: {
   return 'Not everyone has declared.';
 }
 
+/** Register the same encounter choice in the shortcut list and the command palette. */
+function EncounterKey({ shortcut, ...choice }: ActionDefinition & { shortcut: string }) {
+  const definition = { ...choice, group: 'Encounter' };
+  useBattleShortcut({ ...definition, keys: shortcut, onPage: true, enabled: !choice.disabled });
+  useAction({ ...definition, shortcut });
+  return null;
+}
+
 /**
  * The item actions of an encounter, and the keys of the party's choices, which are buttons in the encounter panel. A key
  * whose choice has a list opens the list, which is on the card over the map while the page column is folded.
@@ -152,73 +162,57 @@ function EncounterActions() {
   // its way, the buttons wait without a reason.
   const reason = (type: string) => commands.can(type).reason;
   const requestTalkMenu = useCombatUi((s) => s.requestTalkMenu);
-  const talk = () => {
-    if (commands.speakers.length === 0 || !allowed('parley')) return;
-    requestTalkMenu();
-  };
-  const wait = () => {
-    if (allowed('wait')) commands.wait();
-  };
   const fleeing = encounter ? fleeReasons(encounter, ctx) : null;
-  const cannotFlee = fleeing !== null && noWayToFlee(fleeing);
+  const fleeReason = reason('evade') ?? (fleeing && sharedFleeReason(fleeing));
   const requestFleeMenu = useCombatUi((s) => s.requestFleeMenu);
-  const flee = () => {
-    if (!allowed('evade') || cannotFlee) return;
-    requestFleeMenu();
-  };
-  // A fight bxapi would refuse is unavailable with bxapi's reason, as Flee is.
   const fightReason = reason('engage_battle') ?? (encounter ? engageReason(encounter, ctx) : null);
-  const fight = () => {
-    if (allowed('engage_battle') && fightReason === null) commands.fight();
-  };
-  const group = 'Encounter';
-  useBattleShortcut({
-    id: 'combat.talk',
-    keys: 't',
-    label: 'Talk',
-    group,
-    enabled: !commands.pursuit,
-    run: talk,
-  });
-  useBattleShortcut({
-    id: 'combat.wait',
-    keys: 'w',
-    label: commands.pursuit ? 'Keep running' : 'Wait',
-    group,
-    run: wait,
-  });
-  useBattleShortcut({
-    id: 'combat.flee',
-    keys: 'shift+f',
-    label: 'Flee',
-    group,
-    enabled: !commands.pursuit,
-    run: flee,
-  });
-  useBattleShortcut({ id: 'combat.fight', keys: 'f', label: 'Fight', group, run: fight });
-  useAction({
-    id: 'combat.fight',
-    label: 'Fight',
-    group,
-    icon: 'battle',
-    shortcut: 'f',
-    run: fight,
-    disabled: !allowed('engage_battle') || fightReason !== null,
-    disabledReason: fightReason,
-  });
-  useAction({
-    id: 'combat.wait',
-    label: commands.pursuit ? 'Keep running' : 'Wait',
-    group,
-    icon: 'hourglass',
-    shortcut: 'w',
-    run: wait,
-    disabled: !allowed('wait'),
-    disabledReason: reason('wait'),
-  });
-
+  const talkReason = reason('parley') ?? (commands.speakers.length === 0 ? NO_SPEAKER : null);
   if (encounter === null || chasePlays) return null;
-  return <EncounterItems encounter={encounter} party={whoTakeOrders(party)} commands={commands} ctx={ctx} />;
+  return (
+    <>
+      {!commands.pursuit && (
+        <>
+          <EncounterKey
+            id="combat.talk"
+            label="Talk"
+            icon="message"
+            shortcut="t"
+            run={requestTalkMenu}
+            disabled={!allowed('parley') || talkReason !== null}
+            disabledReason={talkReason}
+          />
+          <EncounterKey
+            id="combat.flee"
+            label="Flee"
+            icon="footprints"
+            shortcut="shift+f"
+            run={requestFleeMenu}
+            disabled={!allowed('evade') || fleeReason !== null}
+            disabledReason={fleeReason}
+          />
+        </>
+      )}
+      <EncounterKey
+        id="combat.fight"
+        label="Fight"
+        icon="battle"
+        shortcut="f"
+        run={commands.fight}
+        disabled={!allowed('engage_battle') || fightReason !== null}
+        disabledReason={fightReason}
+      />
+      <EncounterKey
+        id="combat.wait"
+        label={commands.pursuit ? 'Keep running' : 'Wait'}
+        icon="hourglass"
+        shortcut="w"
+        run={commands.wait}
+        disabled={!allowed('wait')}
+        disabledReason={reason('wait')}
+      />
+      <EncounterItems encounter={encounter} party={whoTakeOrders(party)} commands={commands} ctx={ctx} />
+    </>
+  );
 }
 
 function BattleActions() {

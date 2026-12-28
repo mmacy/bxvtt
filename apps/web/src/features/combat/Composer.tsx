@@ -7,7 +7,6 @@ import {
 } from '@bxvtt/shared/protocol';
 import {
   conditionLabel,
-  describeRejection,
   formatFeet,
   isProperLabel,
   joinList,
@@ -27,11 +26,11 @@ import {
   useMonsterCatalog,
   useNoReferee,
   useRevision,
+  usePlayerView,
   useSendDeclaration,
   useRulesEntry,
   useSpellDetail,
   useTextContext,
-  toParamMap,
   usageOptions,
   type ClassDetail,
 } from '@/app';
@@ -59,7 +58,6 @@ import {
   ammunitionKinds,
   attackManner,
   attackNote,
-  afterTheMove,
   attackOptions,
   attackMenuVerb,
   attackVerb,
@@ -69,6 +67,7 @@ import {
   carries,
   castBody,
   currentProjection,
+  rangeFacts,
   declaredItem,
   indefiniteItem,
   liveGroups,
@@ -82,6 +81,7 @@ import {
   putAwayNote,
   readyOptions,
   readyTitle,
+  refusalText,
   usableItems,
   weaponAttacks,
   withAmmunition,
@@ -102,7 +102,7 @@ import { useCasting } from './casting';
 import { useSpellScene } from './companionSpells';
 import { FreeReadyButton, readyingIsFree } from './FreeReady';
 import { useAmmunitionCatalog } from './useAmmunitionCatalog';
-import { countBadge, groupHeading, theGroup, viewLabels } from './names';
+import { battleCount, groupHeading, theGroup, viewLabels } from './names';
 
 export type ComposerTab =
   'attack' | 'cast' | 'move' | 'item' | 'ready' | 'give' | 'wake' | 'turn' | 'hide' | 'hold';
@@ -419,7 +419,7 @@ export function Composer({
   const hideRejection = groups[0]
     ? (judged.rejections(member.id, HIDE_BODY, 'target_group_id', groups[0].id)?.[0] ?? null)
     : null;
-  const hideRefusal = hideRejection ? rejectionText(hideRejection, ctx) : null;
+  const hideRefusal = hideRejection ? refusalText(hideRejection, ctx) : null;
 
   const usableTabs = tabs.filter((t) => t !== 'cast' || spells.length > 0);
   const initial = tabFor(current?.action ?? suggested?.action) ?? usableTabs[0] ?? 'hold';
@@ -700,11 +700,7 @@ export function Composer({
           <TurnChoice
             member={member}
             encounter={encounter}
-            refused={
-              turning?.[0]
-                ? rejectionText({ code: turning[0].code, params: turning[0].params ?? {} }, ctx)
-                : null
-            }
+            refused={turning?.[0] ? refusalText(turning[0], ctx) : null}
             current={current}
             refusal={refusal}
             pending={pending}
@@ -1142,26 +1138,20 @@ const OPEN: RowVerdict = { position: null, disabledReason: null };
  *
  * @param rejections - bxapi's rejections at the target, or `null` with no answer.
  * @param ctx - The text context.
- * @param body - The declaration, for an attack that closes in first.
- * @param now - How far the member stands from the target, for the same.
+ * @param target - The ID of the group that the row is for, if it's for a group.
  */
 function rowVerdict(
   rejections: readonly CandidateRejection[] | null,
   ctx: TextContext,
-  body: DeclarationBody | null = null,
-  now: number | null = null,
+  target: string | null = null,
 ): RowVerdict {
   const first = rejections?.[0];
   if (!first) return OPEN;
-  const sentence = afterTheMove(first, rejectionText(first, ctx), body, now);
+  const sentence = refusalText(first, ctx, target);
   const badge = positionBadge(first.code);
   return badge
     ? { position: { badge, sentence }, disabledReason: null }
     : { position: null, disabledReason: sentence };
-}
-
-function rejectionText(rejection: CandidateRejection, ctx: TextContext): string {
-  return describeRejection({ code: rejection.code, params: toParamMap(rejection.params) }, ctx);
 }
 
 function groupTitle(group: EncounterGroupView): string {
@@ -1169,8 +1159,40 @@ function groupTitle(group: EncounterGroupView): string {
 }
 
 /** The tile's meta line: the count, when the group isn't one named individual, and the distance. */
-function groupMeta(group: EncounterGroupView, distance: number): string {
-  const badge = countBadge(viewLabels(group));
+function GroupMeta({
+  group,
+  memberId,
+  move = false,
+}: {
+  group: EncounterGroupView;
+  memberId: string;
+  move?: boolean;
+}) {
+  const view = usePlayerView();
+  const declarations = useDeclarations();
+  const projection = currentProjection(declarations, useRevision());
+  const distance = memberDistance(group, memberId);
+  if (view?.location.kind === 'wilderness') {
+    const advance =
+      declarations?.declarations[memberId]?.target_group_id === group.id
+        ? projection?.advance_feet[memberId]
+        : undefined;
+    const facts = rangeFacts(
+      group.member_distance_feet[memberId],
+      view.encounter?.advance_feet[memberId],
+      advance,
+    );
+    return (
+      <span className={styles.rangeFacts}>
+        {battleCount(viewLabels(group))}
+        {facts.map((fact) => (
+          <span key={fact}>{fact}</span>
+        ))}
+      </span>
+    );
+  }
+  if (move) return formatFeet(distance, 'short');
+  const badge = battleCount(viewLabels(group));
   return badge ? `${badge} · ${formatFeet(distance, 'short')}` : formatFeet(distance, 'short');
 }
 
@@ -1332,10 +1354,7 @@ function AttackChoices({
           const shownAt = acceptedAt >= 0 ? acceptedAt : judgedHere && closeAt >= 0 ? closeAt : 0;
           const option = options[shownAt];
           if (!option) return null;
-          const verdict =
-            acceptedAt >= 0
-              ? OPEN
-              : rowVerdict(answers[shownAt] ?? null, ctx, option.body, memberDistance(group, member.id));
+          const verdict = acceptedAt >= 0 ? OPEN : rowVerdict(answers[shownAt] ?? null, ctx, group.id);
           const kind = judged.attackKind(member.id, option.body, group.id);
           const manner = attackManner(option, kind);
           const distance = memberDistance(group, member.id);
@@ -1358,7 +1377,7 @@ function AttackChoices({
               }
               icon={manner === 'throw' ? 'target' : manner === 'shoot' ? 'weapon-bow' : 'weapon-sword'}
               title={groupTitle(group)}
-              meta={groupMeta(group, distance)}
+              meta={<GroupMeta group={group} memberId={member.id} />}
               note={
                 note && conditions
                   ? `${note} ${capitalize(conditions)}.`
@@ -1503,7 +1522,7 @@ function SpellTargets({
   const targetRejections = (id: string) => judged.rejections(member.id, base, 'targets', id);
   const chipReason = (id: string) => {
     const first = targetRejections(id)?.[0];
-    return first ? rejectionText(first, ctx) : null;
+    return first ? refusalText(first, ctx) : null;
   };
 
   const living = encounter.declarers;
@@ -1565,14 +1584,17 @@ function SpellTargets({
       {byGroup && (
         <div className={styles.tiles}>
           {liveGroups(encounter).map((group) => {
-            const distance = memberDistance(group, member.id);
-            const verdict = rowVerdict(judged.rejections(member.id, base, 'target_group_id', group.id), ctx);
+            const verdict = rowVerdict(
+              judged.rejections(member.id, base, 'target_group_id', group.id),
+              ctx,
+              group.id,
+            );
             return (
               <Tile
                 key={group.id}
                 icon="spell"
                 title={groupTitle(group)}
-                meta={groupMeta(group, distance)}
+                meta={<GroupMeta group={group} memberId={member.id} />}
                 disabledReason={verdict.disabledReason}
                 position={verdict.position}
                 refusal={refusal}
@@ -1674,9 +1696,7 @@ function SpellTargets({
                   options={monsters.map(({ creature }) => {
                     const first = targetRejections(creature.id)?.[0];
                     // A position refusal reads as its badge, and any other as the refusal's text, as a chip gives it.
-                    const description = first
-                      ? (positionBadge(first.code) ?? rejectionText(first, ctx))
-                      : null;
+                    const description = first ? (positionBadge(first.code) ?? refusalText(first, ctx)) : null;
                     return {
                       value: creature.id,
                       label: creature.name,
@@ -1762,7 +1782,7 @@ function AreaCentres({
   const centres = encounter.declarers.flatMap((id) => {
     const first = judged.rejections(member.id, base, 'targets', id)?.[0];
     if (first?.code === 'battle.declaration.area_around_caster') return [];
-    return [{ id, reason: first ? rejectionText(first, ctx) : null }];
+    return [{ id, reason: first ? refusalText(first, ctx) : null }];
   });
   if (centres.length === 0) return null;
   return (
@@ -1817,6 +1837,7 @@ function MoveChoices({
   pending,
   onSubmit,
 }: ChoiceProps & { ctx: TextContext; judged: JudgementLookup }) {
+  const wilderness = usePlayerView()?.location.kind === 'wilderness';
   const moving = current?.action === 'move' ? current.move : null;
   const [replacement, setReplacement] = useState('none');
   const immobile = encounter.immobile.includes(member.id);
@@ -1831,18 +1852,18 @@ function MoveChoices({
     <div className={styles.choiceStack}>
       <div className={styles.tiles}>
         {liveGroups(encounter).map((group) => {
-          const distance = memberDistance(group, member.id);
           // bxapi's preview judges each close, so the tile is disabled only on its refusal.
           const verdict = rowVerdict(
             judged.rejections(member.id, CLOSE_BODY, 'target_group_id', group.id),
             ctx,
+            group.id,
           );
           return (
             <Tile
               key={group.id}
               icon="footprints"
               title={`Close in on ${theGroup(viewLabels(group))}`}
-              meta={formatFeet(distance, 'short')}
+              meta={<GroupMeta group={group} memberId={member.id} move />}
               disabledReason={verdict.disabledReason}
               position={verdict.position}
               refusal={refusal}
@@ -1867,7 +1888,7 @@ function MoveChoices({
         <Tile
           icon="footprints"
           title="Retreat"
-          note="Turn and run."
+          note={wilderness ? 'A failed attempt to escape can cost the party a day.' : 'Turn and run.'}
           disabledReason={stuck}
           refusal={refusal}
           label="Retreat"
@@ -2012,6 +2033,7 @@ function ItemChoices({
                 const verdict = rowVerdict(
                   judged.rejections(member.id, itemUseBody(item.id), 'target_group_id', group.id),
                   ctx,
+                  group.id,
                 );
                 return (
                   <Tile
@@ -2035,7 +2057,7 @@ function ItemChoices({
                       ) : undefined
                     }
                     title={groupTitle(group)}
-                    meta={groupMeta(group, distance)}
+                    meta={<GroupMeta group={group} memberId={member.id} />}
                     disabledReason={verdict.disabledReason}
                     position={verdict.position}
                     note={
@@ -2178,9 +2200,7 @@ function ReadyChoices({
             title={readyTitle(option.item_id, gear, ctx)}
             note={putAwayNote(option.puts_away, ctx, first?.code ?? null)}
             keepNote
-            disabledReason={
-              first ? rejectionText({ code: first.code, params: first.params ?? {} }, ctx) : null
-            }
+            disabledReason={first ? refusalText(first, ctx) : null}
             label={`Ready ${declaredItem(option.item_id, gear, ctx)}`}
             selected={readied?.item_id === option.item_id}
             refusal={refusal}

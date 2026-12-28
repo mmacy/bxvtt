@@ -15,7 +15,6 @@ import {
   type LooseEvent,
   type TextContext,
 } from './index';
-import type { EntryNames } from '../protocol';
 
 // People in the feed (mmacy/bxvtt#230 and #232): a label that starts with "the", and lines that name the groups
 // the party faces instead of "the monsters".
@@ -347,7 +346,7 @@ describe('the groups in the feed (#232)', () => {
       return described.text;
     };
     expect(told('evaded', goblins())).toBe('The party gets away from the goblins.');
-    expect(told('turned', goblins())).toBe('The undead are driven off.');
+    expect(told('turned', goblins())).toBe('The party drives off the undead.');
     expect(told('parley', magCorrie())).toBe('The party and Mag Corrie come to terms.');
     // Creatures who go their own way after a wait leave as much as the party does. After **Part ways** the party leaves.
     expect(told('departed', { ...goblins(), command: 'wait' })).toBe('The party and the goblins part ways.');
@@ -417,18 +416,6 @@ describe('a feed entry', () => {
       names,
     };
     expect(describeGameEntry(entry, later).map((l) => l.text)).toEqual(['The guards give chase.']);
-  });
-
-  it('names only the recorded groups in a quiet wait', () => {
-    const later = emptyContext();
-    later.groups['group-0007'] = { label: 'wolf', labelPlural: 'wolves', count: 4, size: 4 };
-    const wait = (entryNames?: EntryNames) =>
-      describeGameEntry(
-        { command_type: 'wait', actor_id: null, events: [], ...(entryNames ? { names: entryNames } : {}) },
-        later,
-      ).map((l) => l.text);
-    expect(wait(names)).toEqual(['The party waits. The guards hold back.']);
-    expect(wait({ ...names, groups: {} })).toEqual(['The party waits.']);
   });
 
   it('reads a parley from before osrlib 2.29.0 as two lines', () => {

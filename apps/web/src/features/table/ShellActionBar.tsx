@@ -32,6 +32,7 @@ import { useStory } from '@/features/feed';
 import { useFriendNews } from '@/features/friends';
 import { WHEN_TO_ADD } from '@/features/sheet';
 import { TownActions } from '@/features/town';
+import { MarchLine, TravelActions } from '@/features/travel';
 import styles from './table.module.css';
 
 /**
@@ -235,6 +236,7 @@ export function ShellActionBar() {
     <ActionBar aria-label="Party actions" afterAct={mode === 'exploring' ? mapCanvas : undefined}>
       {mode === 'exploring' && <ExploreActions />}
       {mode === 'town' && <TownActions />}
+      {mode === 'traveling' && <TravelActions />}
       {(mode === 'encounter' || mode === 'battle') && <CombatActions />}
       {mode === 'tactical' && <TacticalActions />}
     </ActionBar>
@@ -243,6 +245,7 @@ export function ShellActionBar() {
     return (
       <div className={styles.actions}>
         <ActionLine />
+        <MarchLine />
         {bar}
       </div>
     );
@@ -254,6 +257,7 @@ export function ShellActionBar() {
           <CallerStatus />
         </div>
       </div>
+      <MarchLine />
       {bar}
     </div>
   );

@@ -208,10 +208,10 @@ test('a result is in the story once, and the encounter keeps its room', async ({
   const { revision } = await client.getGame(tableId);
   await encounterChoices(page).getByRole('button', { name: 'Wait', exact: true }).click();
   await waitForGame(client, tableId, (game) => game.revision > revision, 'the wait to apply');
-  await expect(story(page).getByText(/^The party waits\./)).toBeVisible();
+  await expect(story(page).getByText(/^The party waits a round\./)).toBeVisible();
   // The panel only reads it to a screen reader.
-  await expect(encounterPanel(page).getByText(/^The party waits\./)).toHaveCount(1);
-  await expect(encounterPanel(page).getByRole('status')).toHaveText(/^The party waits\./);
+  await expect(encounterPanel(page).getByText(/^The party waits a round\./)).toHaveCount(1);
+  await expect(encounterPanel(page).getByRole('status')).toHaveText(/^The party waits a round\./);
   await expect(encounterPanel(page).getByRole('button', { name: 'Replay' })).toHaveCount(0);
 });
 

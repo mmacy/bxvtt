@@ -272,6 +272,7 @@
   gap: var(--space-1);
   min-width: 0;
   padding-inline-end: var(--space-8);
+  overflow-wrap: anywhere;
 }
 
 .adventureHead {
@@ -644,6 +645,7 @@
 
 .startAdventure {
   margin: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-variation-settings: var(--font-display-plain);
   font-size: var(--text-xl);

@@ -38,19 +38,17 @@ export function lightTime(rounds: number): string {
 }
 
 /**
- * The light badge: the light burning now plus the spare torches and oil the party can light now. On a level lit by
- * daylight, it shows that time in the neutral tone, and no badge at all when there is none, so it never warns of no
+ * The light badge: the light burning now plus the spare torches and oil the party can light now. On a level or a
+ * hex lit by daylight, it shows that time in the neutral tone, and no badge at all when there is none, so it never warns of no
  * light where daylight lights the way. In the dark, the time is what the party carries to light, "26 hours spare", whether
  * or not anyone can light it now, which the tone and the tooltip say.
  *
  * @param supplies - The player view's `supplies`.
- * @param daylit - Whether daylight lights the party's level.
- * @param unlit - Whether the party stands in a dungeon with no light, from `isUnlit`.
+ * @param daylit - Whether daylight lights the party's level or hex.
+ * @param unlit - Whether the party stands in a dungeon or on a hex with no light, from `isUnlit`.
  */
 export function lightBadge(supplies: SuppliesView, daylit = false, unlit = false): SupplyBadge | null {
-  if (supplies.light_permanent) {
-    return { text: 'Permanent', tone: 'neutral', tooltip: "A light that doesn't burn out is lit." };
-  }
+  if (supplies.light_permanent) return { text: 'Permanent', tone: 'neutral' };
   const burning = supplies.light_burning_rounds;
   const reserve = supplies.light_reserve_rounds;
   const total = burning + (supplies.light_reserve_usable ? reserve : 0);
@@ -65,10 +63,15 @@ export function lightBadge(supplies: SuppliesView, daylit = false, unlit = false
       : stranded || total < ROUNDS_PER_HOUR
         ? 'warning'
         : 'neutral';
-  const tooltip = stranded
-    ? `Burning now: ${lightTime(burning)}. No one can light the spare torches and oil now.`
-    : `Burning now: ${lightTime(burning)}. Spare torches and oil: ${lightTime(reserve)}.`;
-  return { text, tone, tooltip };
+  const details = [
+    ...(burning > 0 ? [`Burning · ${lightTime(burning)}.`] : []),
+    ...(stranded
+      ? ['No one can light the spare torches or oil.']
+      : reserve > 0
+        ? [`Spare · ${lightTime(reserve)}.`]
+        : []),
+  ];
+  return { text, tone, ...(details.length > 0 && { tooltip: details.join(' ') }) };
 }
 
 /** The names of the members with these ids, as a list in the party's words. */
@@ -86,12 +89,15 @@ function namesOf(ids: readonly string[], party: readonly Pick<MemberView, 'id' |
  * @param party - The party, to name the members who go hungry first.
  * @param inTown - Whether the party is in town, where the next day out is the first day out of town.
  * @param hunger - Whether the game's hunger rule is on.
+ * @param onTheWay - Whether the party is in the wilderness, an encounter, or a fight, where the tooltip counts the days and
+ *   names nobody.
  */
 export function foodBadge(
   supplies: SuppliesView,
   party: readonly Pick<MemberView, 'id' | 'name'>[],
   inTown = false,
   hunger = true,
+  onTheWay = false,
 ): SupplyBadge {
   if (supplies.rations === 0) {
     return { text: 'No food', tone: hunger ? 'danger' : 'neutral' };
@@ -101,11 +107,13 @@ export function foodBadge(
   const text = count(days, 'day');
   const short = supplies.food_short_first_ids;
   if (days === 0) {
-    const tooltip =
-      hunger && short.length > 0
+    if (!hunger) return { text, tone: 'neutral' };
+    const tooltip = onTheWay
+      ? `${text} of food`
+      : short.length > 0
         ? `${namesOf(short, party)} ${short.length === 1 ? 'goes' : 'go'} hungry ${when}.`
-        : `The party carries too few rations for everyone to eat ${when}.`;
-    return { text: hunger ? 'Short' : text, tone: hunger ? 'warning' : 'neutral', tooltip };
+        : undefined;
+    return { text: 'Short', tone: 'warning', ...(tooltip !== undefined && { tooltip }) };
   }
   // One day is the last day of food, so it warns while hunger has a cost.
   return { text, tone: hunger && days === 1 ? 'warning' : 'neutral' };
@@ -183,22 +191,31 @@ function SupplyBadges({ popover = false }: { popover?: boolean }) {
   if (view === null || supplies === null || supplies === undefined || isEndedMode(view.mode)) return null;
   const inTown = view.mode === 'town';
   const water = waterBadge(supplies, hunger);
-  const unlit = view.location.kind === 'dungeon' && isUnlit(partyLightFrom(view.effects, view.party), daylit);
+  const inDungeon = view.location.kind === 'dungeon';
+  const unlit = view.location.kind !== 'town' && isUnlit(partyLightFrom(view.effects, view.party), daylit);
   const badge = lightBadge(supplies, daylit, unlit);
   // The map's chip already says "No light" beside the map, and a phone's party panel covers the map.
-  const light = unlit && noLightOnMap && !popover && supplies.light_reserve_rounds === 0 ? null : badge;
+  const light =
+    inDungeon && unlit && noLightOnMap && !popover && supplies.light_reserve_rounds === 0 ? null : badge;
   return (
     <>
       {light !== null && <SupplyItem label="Light left" icon="torch" badge={light} popover={popover} />}
       <SupplyItem
         label="Food left"
         icon="food"
-        badge={foodBadge(supplies, view.party, inTown, hunger)}
+        badge={foodBadge(supplies, view.party, inTown, hunger, view.mode !== 'exploring' && !inTown)}
         popover={popover}
       />
       {water !== null && <SupplyItem label="Water" icon="water" badge={water} popover={popover} />}
     </>
   );
+}
+
+/** Whether the party owes a full day of rest after its marches, in every mode and at every width. */
+export function RestOwed() {
+  const { view } = useShownGame();
+  if (view?.travel?.day.rest_owed !== true || isEndedMode(view.mode)) return null;
+  return <Badge tone="warning">Rest owed</Badge>;
 }
 
 /** Whether the player view states supplies that the badges show now. */

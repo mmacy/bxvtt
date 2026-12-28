@@ -18,6 +18,7 @@ import {
   createTable,
   createGame,
   createUser,
+  received,
   startServer,
   waitFor,
   type TestServer,
@@ -2127,6 +2128,16 @@ it.each(['adventures', 'commands', 'close'])(
     expect(row().status).toBe('refused');
   },
 );
+it('tells the other browser the visit ended when the next adventure cannot open', async () => {
+  await later([ben, cy]);
+  const player = await connect(server, ben, id);
+  tabs.push(player);
+  await ask(ben, barrow);
+  fault('runs', async () => problem(507, 'storage_full'));
+  await answer(cy, 'agree', 507);
+  await received(player, 'table', (message) => message.table.phase === 'between');
+  await received(player, 'game', (message) => message.game === null);
+});
 it('Stage 2.5. a busy repeat cannot settle an unanswered close', async () => {
   await later();
   let sends = 0;

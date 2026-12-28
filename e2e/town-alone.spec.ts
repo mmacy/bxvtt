@@ -14,10 +14,10 @@ const story = (page: Page) => page.getByRole('region', { name: 'Story' });
 const setOut = (page: Page) => partyActions(page).getByRole('button', { name: 'Set out' });
 const leaving = (page: Page) => page.getByRole('dialog', { name: 'Set out for the thorn barrow?' });
 
-/** Rests from the bar under the town, for the length of this name. */
-async function rest(page: Page, length: '8 hours' | 'Days'): Promise<void> {
+/** Rests from the bar under the town, for this kind of rest. */
+async function rest(page: Page, kind: 'Night' | 'Full day'): Promise<void> {
   await partyActions(page).getByRole('button', { name: 'Rest' }).click();
-  await restCard(page).getByRole('radio', { name: length }).click();
+  await restCard(page).getByRole('radio', { name: kind }).click();
   await restCard(page).getByRole('button', { name: 'Rest' }).click();
 }
 
@@ -75,7 +75,7 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
 
   await test.step('each rest moves the clock, and the story says when it ends', async () => {
     const clock = page.getByRole('banner').getByText(/^Day \d+, \d\d:\d\d$/);
-    for (const name of ['8 hours', 'Days'] as const) {
+    for (const name of ['Night', 'Full day'] as const) {
       const before = (await clock.textContent()) ?? '';
       await rest(page, name);
       await expect(clock).not.toHaveText(before);
@@ -128,7 +128,7 @@ test('a party that is sick and can’t pay the temple rests, readies a spell, an
 
   await page.keyboard.press('g');
   await expect(leaving(page)).toContainText('Yorick and 3 others are diseased.');
-  await expect(leaving(page)).toContainText('The party rests for a night before it sets out.');
+  await expect(leaving(page)).toContainText('The party rests overnight.');
   await leaving(page).getByRole('button', { name: 'Set out' }).click();
   await expect(scenePanel(page).getByRole('heading', { name: 'Barrow mouth' })).toBeVisible();
   const { view } = await wren.client.getGame(tableId);
@@ -159,7 +159,7 @@ test('a friend in a shop is named to whoever sets out, and sees who left and tha
 
   await expect(scenePanel(ben.page).getByRole('heading', { name: 'Barrow mouth' })).toBeVisible();
   await expect(
-    ben.page.getByText('Wren set out for the thorn barrow. Nothing in your cart was bought.'),
+    ben.page.getByText("Wren set out for the thorn barrow. You don't buy the items in your cart."),
   ).toBeVisible();
   await expect(ben.page.getByRole('main')).toBeFocused();
   await expect(wren.page.getByText(/^Wren set out for/)).toHaveCount(0);

@@ -144,6 +144,7 @@ describe('the adventures that belong to a person', () => {
       license_notice: '',
       document_version: '',
       town: { name: 'Ashby', description: 'A village of potters.' },
+      map_name: null,
       added_at: expect.any(String),
       ignored_fields: 2,
       wins_on_return: false,
@@ -308,8 +309,7 @@ describe('the adventures that belong to a person', () => {
     const two = await add(adventureFile('Broken', { dungeons, hooks: [7] }));
     expect(two).toMatchObject({
       code: 'content_invalid',
-      detail:
-        "This adventure can't be played. It has 2 problems. To see them, add the file at a table you referee.",
+      detail: 'This file has 2 problems.',
       reason: 'problems',
       problem_count: 2,
     });
@@ -322,8 +322,7 @@ describe('the adventures that belong to a person', () => {
       }),
     );
     expect(one).toMatchObject({
-      detail:
-        "This adventure can't be played. It has 1 problem. To see it, add the file at a table you referee.",
+      detail: 'This file has a problem.',
       problem_count: 1,
     });
     expect(Object.keys(one).sort()).toEqual(members);

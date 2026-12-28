@@ -81,7 +81,7 @@ node adventures/tools/check.mjs adventures/my-crypt.json
 
 ### Put an adventure on a wilderness map
 
-Add `setting` and `placement` to the adventure's `payload`. If you have a separate setting document, copy its `payload` into `setting`. Give the checker the adventure file.
+Include the map in the adventure file you add to bxvtt. Put the hex map and its towns in `payload.setting`. If you have a separate setting document, copy its `payload` there. Use `payload.placement` to choose the home town and put the dungeon entrances on the map. Give the checker the whole adventure file.
 
 For example, add these two fields to **The Old Crypt** above. The party starts in Oakhaven and knows the road. It finds the entrance when it reaches the third hex.
 
@@ -402,12 +402,14 @@ Each part of an adventure document has a reader: the players, only the referee, 
 | `name`, `description` | Players | The Journal shows the description from the start of the game, and the story shows it under the line that starts the game. Everyone on the server reads both on the home page when the file is in the server's `adventures/` directory. The referee also reads both in the lobby's adventure picker. A player's adventure list at a table holds the name, and only while the game plays this adventure. |
 | `hooks` | Players with no referee, otherwise referee only | With no referee, the adventure's page lists them under **Why go** before play. At a table with a referee, the lobby's adventure picker and the Now tab show them to the referee while the party is in town, and players read a hook only when the referee adds it to the journal with **Add to journal**, in the words the referee confirms. |
 | `start_hour`, `dawn_hour`, `dusk_hour` | Referee only | Players read the hour and whether it's day from their view, so they learn the day's length by watching the clock. They never receive the three fields. |
-| `town.name`, `description`, `services` | Players | From the start of the game, on the town screen and in the Journal. |
+| `setting.name` | Players | Before play, the adventure's **About** section shows the map's name. Players see the chart when they play. |
+| `town.name`, `town.description` | Players | The adventure's page shows the home town before play. On a map, bxapi uses the town in `setting.towns` that you choose with `placement.town`. During play, players read the town's name and description on the town screen and in the Journal. |
+| `town.services` | Players | Players read the services on the town screen and in the Journal. |
 | `town.offered_services` | Players | On the town screen, a card for each entry with its `name` and `description`. The town offers no other services. A town with no entries has a general card for every kind of service. |
 | `town.features` | Players in part | On the town screen, under **People and places**: the `description`, and each use's `label` and `price`. Players don't receive a feature or a use whose `shown_when` conditions aren't met, and `referee_notes` go to referees alone. |
 | `town.retainers` | Players in part | Players learn who is for hire when a search finds them: the name, the class and level, and what the person asks. The whole field is in the adventure module and on the Now tab for the referee. |
 | `characters` | Referee only | In the adventure module, on the Now tab, and under **Add a companion** on the Act tab. Once a companion joins, players see the name, the class in `appears_as`, and what the party can see the companion wear and hold. |
-| `dungeons[].name` | Players | Without a wilderness map, players see all destinations in town. On a map, the starting list includes only charted entrances without `shown_when`. The story names the dungeon on entry. |
+| `dungeons[].name` | Players | The adventure's page omits dungeons. Without a wilderness map, players see all destinations in town. On a map, bxapi lists only charted entrances without `shown_when` for the lobby. The story names the dungeon on entry. |
 | `dungeons[].description` | Players | The story, under the line for the party's first arrival at the dungeon, and the journal's opening, once the party has entered the dungeon. |
 | Level `name` | Players | The story's lines for entering the dungeon and changing level, the detail of a room's line, the map's level selector, the room's title outside every room, and the journal's opening, once the party has reached the level. It also heads the level's description in the story. A level with no name reads as **Level** and its number. The referee's panel names the level from the start of the game: in the status strip, in the Key, in the Act tab's lists of areas, as a way out's destination, and as a gate's place on the Quests tab. |
 | Level `description` | Players | The story, under the line for the party's first arrival at the level, and the journal's opening, once the party has reached the level. |
@@ -605,22 +607,27 @@ An upload with `POST /v1/adventures` returns the same two fields, and `bxapi` do
 
 ### Find what needs a referee
 
-The home page and the adventure's page show a [badge](../playing/play-with-no-referee.md#what-the-badges-mean) for some adventures, and never say what is behind it. To list what the check finds, ask `bxapi` to review the file for a game with no referee:
+When you add an adventure for play with no referee, bxapi checks the map and placement along with the rest of the file. An entrance on water prevents the upload. For a file named `marsh.json` with that problem alone, you see “marsh.json has a problem.”
+
+For a valid file, bxvtt uses the review counts to choose a [badge](../playing/play-with-no-referee.md#what-the-badges-mean). The players can start a game with any verdict. Only the adventure's page shows **Some gaps**. To see each finding, run the review on your file.
 
 ```sh
-curl -sS -X POST "http://127.0.0.1:8651/v1/adventures/validate?referee=absent&combat_mode=tactical" -H "Content-Type: application/json" --data-binary @path/to/my-crypt.json | jq '.review.findings[] | {severity: .finding.severity, location: .finding.location, message}'
+curl -sS -X POST "http://127.0.0.1:8651/v1/adventures/validate?referee=absent&combat_mode=tactical" -H "Content-Type: application/json" --data-binary @path/to/my-crypt.json | jq '.review.findings[] | {code: .finding.code, severity: .finding.severity, location: .finding.location, params: .finding.params, message}'
 ```
 
-The command checks the adventure with battles on a grid, the default for new games. For battles without a map, use `combat_mode=abstract`. The checker warns about the dungeon findings and fails on an unfinishable quest.
+The command checks the adventure with battles on a grid, the default for new games. For battles fought by range, use `combat_mode=abstract`. The checker warns about the dungeon findings and fails on an unfinishable quest.
 
-| Finding | What bxapi found | Effect on the adventure's page |
+Look up the dungeon or quest in your file using the ID in `finding.params`. For a place, follow `finding.location` from the adventure's `payload`.
+
+| Finding | What it means | Effect on the adventure's page |
 | --- | --- | --- |
-| `review.dungeon.not_placed` | The dungeon has no entrance on the map. | None |
-| `review.dungeon.cut_off` | Water blocks every path on foot from home to the entrance. | None |
-| `review.dungeon.hard_to_find` | A lost party can miss the dungeon. | Counts as a gap |
-| `review.quest.no_way_home` | The party can't walk home after the quest. | Unfinishable |
+| `review.dungeon.not_placed` | This dungeon has no entrance on the map. | None |
+| `review.dungeon.cut_off` | The party can't walk from its home town to this dungeon. | None |
+| `review.dungeon.hard_to_find` | A lost party can miss the entrance to this dungeon. | Counts as a gap |
+| `review.quest.no_way_home` | The party can't walk home after this quest. | Unfinishable |
+| `review.text.referee_only` on a place | This place has referee notes but no description for players. | Counts as a gap |
 
-The page uses bxapi's review counts. A place with referee notes alone also counts as a gap. The review counts a missing or cut off entrance under `never_happens`, even when the last quest needs that dungeon. See [osrlib issue 1080](https://github.com/mmacy/osrlib-python/issues/1080). Check the march even when the page shows no warning. A site on water fails validation before play starts.
+A party can miss even a charted entrance. The review counts an unplaced or cut-off dungeon under `never_happens` even when the last quest requires a visit. See [osrlib issue 1080](https://github.com/mmacy/osrlib-python/issues/1080). [Check the march out and home](#check-the-march-out-and-home) even if the adventure has no badge.
 
 ## Specification references
 

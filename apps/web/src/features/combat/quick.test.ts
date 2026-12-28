@@ -427,7 +427,7 @@ describe('pickOffers', () => {
       passes,
     );
     expect(off.flarg?.label).toBe('Close in and attack the goblins with a sword');
-    expect(off.flarg?.refused).toMatch(/group/i);
+    expect(off.flarg?.refused).toBe("Flarg's target is no longer in the fight.");
     expect(off.flarg?.refused).not.toMatch(/too far/);
     const hold: QuickCandidate = {
       type: 'unchecked',
@@ -541,6 +541,6 @@ describe('pickOffers', () => {
       passes,
     );
     expect(picked.flarg?.label).toBe('Close in on the goblins');
-    expect(picked.flarg?.note).toMatch(/10 feet/);
+    expect(picked.flarg?.note).toBe('Flarg would be 10 feet from the goblins, too far to attack in melee.');
   });
 });

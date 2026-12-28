@@ -2,6 +2,7 @@
  * The phone battle view: below the phone breakpoint, a battle and the summary that follows it fill the stage
  * instead of floating over the map. **Map** hides the view to show the map, and **Back to the battle** returns.
  */
+import { partyMovesAbout } from '@bxvtt/shared/protocol';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useCombatStage } from '@/app';
 import { breakpoints, Button, useMediaQuery } from '@/ui';
@@ -40,7 +41,7 @@ export function usePhoneBattleView(mode: string | null): boolean {
   // The board is the map during a battle on the grid, so it has no Map button and no tool rail.
   if (mode === 'tactical') return true;
   if (mode === 'battle') return !mapShown;
-  return aftermath !== null && (mode === 'exploring' || mode === 'town');
+  return aftermath !== null && partyMovesAbout(mode);
 }
 
 /** Whether the player hid the phone battle view to look at the map. */

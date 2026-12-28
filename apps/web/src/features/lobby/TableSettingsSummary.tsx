@@ -162,7 +162,7 @@ export function TableSettingsSummary() {
         <dl className={styles.summaryList}>
           <Row label="Encumbrance">{option('encumbrance')}</Row>
           <Row label="Experience awards">{option('xp_award_timing')}</Row>
-          <Row label="Battles in dungeons">{option('combat_mode')}</Row>
+          <Row label="Battles">{option('combat_mode')}</Row>
           <Row label="Turns on the grid">
             {option('tactical_side_turns')}
             <RuleHint hint={playRuleHint('tactical_side_turns', play)} />

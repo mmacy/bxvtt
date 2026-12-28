@@ -362,7 +362,7 @@ function wholeSentence(detail: string): ProblemText | null {
 function textForReason(problem: Problem): ProblemText | null {
   const { limit, retry_after: seconds } = problem;
   const most = limit?.toLocaleString('en-US') ?? '';
-  const refused = (cause: string): ProblemText => ({ title: "This adventure can't be added", detail: cause });
+  const refused = (cause: string): ProblemText => ({ title: "Couldn't add the adventure", detail: cause });
   if (problem.code === 'name_required' && problem.act === 'create_table')
     return { title: 'Choose your name first', detail: 'Your players see this name.' };
   if (
@@ -410,18 +410,8 @@ function textForReason(problem: Problem): ProblemText | null {
       };
     case 'roll_refused':
       return { title: "The game rolled a dungeon it can't play", detail: '' };
-    // Only a person who adds a file of their own gets a count. A referee gets the list of problems.
     case 'not_adventure':
       return { title: "This file isn't an adventure", detail: '' };
-    case 'problems': {
-      const n = problem.problem_count;
-      return n === undefined
-        ? null
-        : {
-            title: "This adventure can't be played",
-            detail: `It has ${count(n, 'problem')}. To see ${n === 1 ? 'it' : 'them'}, add the file at a table you referee.`,
-          };
-    }
     case 'name_empty':
       return refused('It has no name.');
     case 'name_too_long':
@@ -527,7 +517,8 @@ function textInGame(problem: Problem): ProblemText | null {
     case 'not_found':
       if (problem.resource === 'question')
         return {
-          title: name == null ? 'The question ended before you answered' : `${name} cancelled the question.`,
+          title:
+            name == null ? 'The question closes before you can answer.' : `${name} cancels the question.`,
           detail: '',
         };
       // The server says which: an adventure of the person's own, or something of the game's that is gone.

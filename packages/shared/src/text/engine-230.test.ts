@@ -39,14 +39,10 @@ const meal = (id: string, kind: 'food' | 'water', from: string | null = null) =>
 describe('osrlib 2.30.0 shared rations in the feed', () => {
   it('names the companion whose ration a member eats, and links both members', () => {
     const shared = describeEvent(event(meal('character-0002', 'food', 'character-0001')), context());
-    expect(shared.text).toBe("Osric eats the day's food, shared by Wren.");
+    expect(shared.text).toBe('Wren shares food with Osric.');
     expect(shared.actorIds).toEqual(['character-0002', 'character-0001']);
-    expect(describeEvent(event(meal('character-0002', 'food')), context()).text).toBe(
-      "Osric eats the day's food.",
-    );
-    expect(describeEvent(event(meal('character-0002', 'water')), context()).text).toBe(
-      "Osric drinks the day's water.",
-    );
+    expect(describeEvent(event(meal('character-0002', 'food')), context()).text).toBe('Osric eats.');
+    expect(describeEvent(event(meal('character-0002', 'water')), context()).text).toBe('Osric drinks.');
   });
 
   it("counts a shared ration in the day's meal line, and adds a line for each giver in marching order", () => {
@@ -60,8 +56,8 @@ describe('osrlib 2.30.0 shared rations in the feed', () => {
     ].map(event);
     const lines = describeEvents(day, context());
     expect(lines.map((line) => line.text)).toEqual([
-      "The party eats and drinks the day's rations.",
-      "Wren shares the day's food with Osric and Tamsin.",
+      'The party eats and drinks.',
+      'Wren shares food with Osric and Tamsin.',
     ]);
     expect(lines[1]?.actorIds).toEqual(['character-0001', 'character-0002', 'character-0003']);
   });
@@ -81,24 +77,14 @@ describe('osrlib 2.30.0 shared rations in the feed', () => {
     expect(read()).toEqual(['The marching order is Osric, Tamsin, and Wren.']);
   });
 
-  it('counts no rations in a rest in town, where the town feeds whoever has none', () => {
+  it('names those who eat when someone in the party does not', () => {
     const ids = ['character-0001', 'character-0002', 'character-0003'];
-    const day = ids.flatMap((id) => [meal(id, 'food'), meal(id, 'water')]).map(event);
-    const read = (events: LooseEvent[], rest_in_town?: boolean) =>
-      describeGameEntry(
-        { command_type: 'rest', events, ...(rest_in_town ? { rest_in_town } : {}) },
-        context(),
-      ).map((line) => line.text);
-    expect(read(day, true)).toEqual(['The party eats and drinks.']);
-    expect(read([...day, ...day, ...day], true)).toEqual(['The party eats and drinks for 3 days.']);
-    expect(read(day)).toEqual(["The party eats and drinks the day's rations."]);
-    expect(read([...day, ...day, ...day])).toEqual(["The party eats and drinks 3 days' rations."]);
     const two = ids
       .slice(0, 2)
       .flatMap((id) => [meal(id, 'food'), meal(id, 'water')])
       .map(event);
     // Tamsin is here and doesn't eat, so the line names those who do.
-    const ctx = { ...context(), notEating: ids, restInTown: true };
+    const ctx = { ...context(), notEating: ids };
     expect(describeEvents([...two, ...two], ctx).map((line) => line.text)).toEqual([
       'Wren and Osric eat and drink for 2 days.',
     ]);
@@ -114,9 +100,9 @@ describe('osrlib 2.30.0 shared rations in the feed', () => {
       meal('character-0001', 'water'),
     ].map(event);
     expect(texts(day)).toEqual([
-      "The party eats and drinks the day's rations.",
-      "Osric shares the day's food with Wren.",
-      "Tamsin shares the day's food with Osric.",
+      'The party eats and drinks.',
+      'Osric shares food with Wren.',
+      'Tamsin shares food with Osric.',
     ]);
   });
 
@@ -125,7 +111,7 @@ describe('osrlib 2.30.0 shared rations in the feed', () => {
       meal(id, 'food'),
       meal(id, 'water'),
     ]);
-    expect(texts(day.map(event))).toEqual(["The party eats and drinks the day's rations."]);
+    expect(texts(day.map(event))).toEqual(['The party eats and drinks.']);
   });
 });
 
@@ -141,10 +127,10 @@ describe("a day's meals when a member goes short", () => {
     ].map(event);
     const lines = describeEvents(day, context());
     expect(lines.map((line) => line.text)).toEqual([
-      "Wren and Tamsin eat and drink the day's rations.",
+      'Wren and Tamsin eat and drink.',
       'Osric has no food for the day.',
-      "Osric drinks the day's water.",
-      "Wren shares the day's food with Tamsin.",
+      'Osric drinks.',
+      'Wren shares food with Tamsin.',
     ]);
     expect(lines[1]).toMatchObject({ tone: 'bad', actorIds: ['character-0002'] });
   });
@@ -159,9 +145,9 @@ describe("a day's meals when a member goes short", () => {
       meal('character-0003', 'water'),
     ].map(event);
     expect(texts(day)).toEqual([
-      "Wren and Osric eat and drink the day's rations.",
+      'Wren and Osric eat and drink.',
       'Tamsin has no food for the day.',
-      "Tamsin drinks the day's water.",
+      'Tamsin drinks.',
     ]);
   });
 
@@ -173,7 +159,7 @@ describe("a day's meals when a member goes short", () => {
     const lines = describeEvents(hungry.map(event), context());
     expect(lines.map((line) => line.text)).toEqual([
       'The party has no food for the day.',
-      "The party drinks the day's water.",
+      'The party drinks.',
     ]);
     expect(lines[0]).toMatchObject({
       tone: 'bad',
@@ -183,10 +169,7 @@ describe("a day's meals when a member goes short", () => {
       meal(id, 'food'),
       short(id, 'water'),
     ]);
-    expect(texts(thirsty.map(event))).toEqual([
-      'The party has no water for the day.',
-      "The party eats the day's food.",
-    ]);
+    expect(texts(thirsty.map(event))).toEqual(['The party has no water for the day.', 'The party eats.']);
   });
 
   it("says a companion who went hungry gives the day's food", () => {
@@ -199,8 +182,8 @@ describe("a day's meals when a member goes short", () => {
     ].map(event);
     expect(texts(day)).toEqual([
       'Wren has no food for the day.',
-      "Wren drinks the day's water.",
-      "Osric eats and drinks the day's rations.",
+      'Wren drinks.',
+      'Osric eats and drinks.',
       "Wren gives the day's food to Osric.",
     ]);
   });
@@ -221,11 +204,11 @@ describe('several days of meals in one entry', () => {
       meal('character-0003', 'water'),
     ].map(event);
     expect(texts(days)).toEqual([
-      "The party eats and drinks the day's rations.",
-      "Wren and Tamsin eat and drink the day's rations.",
+      'The party eats and drinks.',
+      'Wren and Tamsin eat and drink.',
       'Osric has no food for the day.',
-      "Osric drinks the day's water.",
-      "Wren shares the day's food with Tamsin.",
+      'Osric drinks.',
+      'Wren shares food with Tamsin.',
     ]);
   });
 
@@ -234,12 +217,12 @@ describe('several days of meals in one entry', () => {
 
   it('reads ordinary days in a row as one line, with the names and verb of the one-day line', () => {
     const three = [...ordinaryDay(all), ...ordinaryDay(all), ...ordinaryDay(all)].map(event);
-    expect(texts(three)).toEqual(["The party eats and drinks 3 days' rations."]);
+    expect(texts(three)).toEqual(['The party eats and drinks for 3 days.']);
     // Tamsin is stone, so the day's line names the others.
     const two = [...ordinaryDay(all.slice(0, 2)), ...ordinaryDay(all.slice(0, 2))].map(event);
-    expect(texts(two)).toEqual(["Wren and Osric eat and drink 2 days' rations."]);
+    expect(texts(two)).toEqual(['Wren and Osric eat and drink for 2 days.']);
     const alone = [...ordinaryDay(['character-0003']), ...ordinaryDay(['character-0003'])].map(event);
-    expect(texts(alone)).toEqual(["Tamsin eats and drinks 2 days' rations."]);
+    expect(texts(alone)).toEqual(['Tamsin eats and drinks for 2 days.']);
   });
 
   describe('with the party from the latest view', () => {
@@ -254,20 +237,20 @@ describe('several days of meals in one entry', () => {
 
     it('is the party when everyone still in it ate and drank, though someone left', () => {
       const ctx = after(members());
-      expect(day(all.slice(0, 2), ctx)).toEqual(["The party eats and drinks the day's rations."]);
+      expect(day(all.slice(0, 2), ctx)).toEqual(['The party eats and drinks.']);
       // An entry from before Tamsin left reads the same.
-      expect(day(all, ctx)).toEqual(["The party eats and drinks the day's rations."]);
+      expect(day(all, ctx)).toEqual(['The party eats and drinks.']);
     });
 
     it('is still the party in an entry from before someone joined', () => {
       const joined = after([...members(), { id: 'character-0004', name: 'Kes', conditions: [] }]);
-      expect(day(all.slice(0, 2), joined)).toEqual(["The party eats and drinks the day's rations."]);
+      expect(day(all.slice(0, 2), joined)).toEqual(['The party eats and drinks.']);
     });
 
     it('names the people who ate when someone in the party is stone, dead, or went without', () => {
       for (const condition of ['petrified', 'dead'])
         expect(day(['character-0001'], after(members({ Osric: [condition] })))).toEqual([
-          "Wren eats and drinks the day's rations.",
+          'Wren eats and drinks.',
         ]);
       const run = [
         ...ordinaryDay(['character-0001']),
@@ -275,9 +258,9 @@ describe('several days of meals in one entry', () => {
         meal('character-0002', 'water'),
       ].map(event);
       expect(describeEvents(run, after(members())).map((line) => line.text)).toEqual([
-        "Wren eats and drinks the day's rations.",
+        'Wren eats and drinks.',
         'Osric has no food for the day.',
-        "Osric drinks the day's water.",
+        'Osric drinks.',
       ]);
     });
   });
@@ -294,11 +277,11 @@ describe('several days of meals in one entry', () => {
       ...ordinaryDay(all),
     ].map(event);
     expect(texts(days)).toEqual([
-      "The party eats and drinks the day's rations.",
-      "Wren and Tamsin eat and drink the day's rations.",
+      'The party eats and drinks.',
+      'Wren and Tamsin eat and drink.',
       'Osric has no food for the day.',
-      "Osric drinks the day's water.",
-      "The party eats and drinks the day's rations.",
+      'Osric drinks.',
+      'The party eats and drinks.',
     ]);
   });
 
@@ -312,9 +295,9 @@ describe('several days of meals in one entry', () => {
       meal('character-0003', 'water'),
     ];
     expect(texts([...shared, ...ordinaryDay(all)].map(event))).toEqual([
-      "The party eats and drinks the day's rations.",
-      "Wren shares the day's food with Osric.",
-      "The party eats and drinks the day's rations.",
+      'The party eats and drinks.',
+      'Wren shares food with Osric.',
+      'The party eats and drinks.',
     ]);
   });
 
@@ -352,7 +335,7 @@ describe('several days of meals in one entry', () => {
       'Wren has no food for the day.',
       'Wren has no water for the day.',
       'Osric has no water for the day.',
-      "Osric eats the day's food.",
+      'Osric eats.',
       "Wren gives the day's food to Osric.",
     ];
     const second = ['Wren and Osric have no food for the day.', 'Wren and Osric have no water for the day.'];
@@ -402,13 +385,13 @@ describe('a rest of several days', () => {
       payments_cp: [100],
     };
     expect(read([...day(2), ...day(3), ...day(0), ended('completed', 3)])).toEqual([
-      "The party eats and drinks 3 days' rations.",
+      'The party eats and drinks for 3 days.',
       'Wren regains 5 hit points.',
       'The party rests until Day 4, 08:00.',
     ]);
     // The member is whole after the first day, and the later days' rations still join the first's.
     expect(read([...day(2), ...day(0), ...day(0), ended('completed', 3)])).toEqual([
-      "The party eats and drinks 3 days' rations.",
+      'The party eats and drinks for 3 days.',
       'Wren regains 2 hit points.',
       'The party rests until Day 4, 08:00.',
     ]);
@@ -424,8 +407,8 @@ describe('a rest of several days', () => {
       meal(id, 'water'),
     ]);
     const lines = read([...day(2), ...fed, ...fed, ended('completed', 3)]);
-    expect(lines[0]).toBe("The party eats and drinks 3 days' rations.");
-    expect(lines.filter((line) => /food|rations/.test(line))).toHaveLength(1);
+    expect(lines[0]).toBe('The party eats and drinks for 3 days.');
+    expect(lines.filter((line) => /food|eats/.test(line))).toHaveLength(1);
   });
 
   it("has one report of a member's hit points for the referee", () => {
@@ -442,7 +425,7 @@ describe('a rest of several days', () => {
         entry.event_type === 'healing_applied' ? [entry, report(hp)] : [entry],
       );
     expect(read([...healed(2, 4), ...healed(3, 7), ...healed(1, 8), ended('completed', 3)])).toEqual([
-      "The party eats and drinks 3 days' rations.",
+      'The party eats and drinks for 3 days.',
       'Wren regains 6 hit points.',
       'Wren has 8 of 9 hit points.',
       'The party rests until Day 4, 08:00.',
@@ -451,7 +434,7 @@ describe('a rest of several days', () => {
 
   it('is a few lines too when the game ends during it, which has no end of its own', () => {
     expect(read([...day(2), ...day(3)])).toEqual([
-      "The party eats and drinks 2 days' rations.",
+      'The party eats and drinks for 2 days.',
       'Wren regains 5 hit points.',
       'The party rests for a full day.',
     ]);
@@ -459,8 +442,8 @@ describe('a rest of several days', () => {
 
   it('says why it ended early', () => {
     const last = (reason: string, days: number) => read([ended(reason, days)]);
-    expect(last('interrupted', 0)).toEqual(["The party's rest is interrupted."]);
-    expect(last('interrupted', 1)).toEqual(["The party's rest is interrupted after 1 day."]);
+    expect(last('interrupted', 0)).toEqual(["The party's rest ends early."]);
+    expect(last('interrupted', 1)).toEqual(["The party's rest ends early after 1 day."]);
     expect(last('death', 2)).toEqual(["A death ends the party's rest after 2 days."]);
     expect(last('death', 0)).toEqual(["A death ends the party's rest."]);
     expect(last('changed', 2)).toEqual(["The party's rest ends after 2 days."]);
@@ -471,6 +454,6 @@ describe('a rest of several days', () => {
         { event_type: 'rested', code: 'exploration.rest.interrupted', kind: 'day' },
         ended('interrupted', 1),
       ]),
-    ).toEqual(["The party's rest is interrupted after 1 day."]);
+    ).toEqual(["The party's rest ends early after 1 day."]);
   });
 });

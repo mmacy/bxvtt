@@ -169,8 +169,8 @@ test.describe('town', () => {
     await page.keyboard.press('Escape');
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: 'Open table panels' }).click();
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await page.getByRole('button', { name: 'Open panels' }).click();
+    await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await openSheet.click();
     await sheet.getByRole('tab', { name: 'Inventory' }).click();
     await sheet.getByRole('button', { name: 'Give', exact: true }).click();
@@ -354,7 +354,9 @@ test.describe('town', () => {
     const before = await clock(alice.page).textContent();
 
     await openRest(sam.page);
-    await restCard(sam.page).getByRole('radio', { name: 'Days' }).click();
+    await restCard(sam.page)
+      .getByRole('radio', { name: /^Full day/ })
+      .click();
     await restCard(sam.page).getByRole('button', { name: 'Rest' }).click();
     await expect(clock(alice.page)).not.toHaveText(before ?? '');
     // A full day of rest heals Flarg's wounds a little.
@@ -386,7 +388,7 @@ test.describe('town', () => {
     const lines = (await readFeedLines(alice.page)).join('\n');
     expect(lines).toContain('The party eats and drinks.');
     expect(lines).not.toContain('regains no hit points');
-    expect(lines).not.toContain("eats the day's food");
+    expect(lines).not.toMatch(/(?<!The party) eats\b/);
   });
 
   test('a party too loaded to move lightens its purses, and the notice goes as each member can move', async ({
@@ -514,7 +516,7 @@ test.describe('town', () => {
   });
 
   // The notice's button goes when Tinks can move again, and the party panel's row for Tinks isn't showing: at
-  // 390 px it sits in the closed table panels drawer, and at 1440 px the dock shows the journal. Focus goes to the stage.
+  // 390 px it sits in the closed panels drawer, and at 1440 px the dock shows the journal. Focus goes to the stage.
   for (const width of [390, 1440]) {
     test(`at ${width} px, focus goes to the stage when the sheet closes and neither its opener nor the row shows`, async ({
       crew,
@@ -530,10 +532,7 @@ test.describe('town', () => {
       await send(ruth.client, id, { command_type: 'grant_coins', character_id: tinks, coins: { pp: 2014 } });
       await openTable(sam.page, table.path);
       if (width >= 1100)
-        await sam.page
-          .getByRole('tablist', { name: 'Table panels' })
-          .getByRole('tab', { name: 'Journal' })
-          .click();
+        await sam.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Journal' }).click();
       const row = overloaded(sam.page).getByRole('listitem').filter({ hasText: 'Tinks' });
       await row.getByRole('button', { name: 'Lighten purse for Tinks' }).click();
       const opener = row.getByRole('button', { name: 'Open inventory for Tinks' });
@@ -737,12 +736,8 @@ test.describe('town', () => {
     const food = bar.getByText(`Food left: ${days} ${days === 1 ? 'day' : 'days'}`);
     await expect(food).toBeVisible();
     await food.hover();
-    // Rations too few for a full day shared out read as too few for everyone to eat. A count of days says it all.
-    if (days === 0)
-      await expect(sam.page.getByRole('tooltip')).toHaveText(
-        'The party carries too few rations for everyone to eat on the first day out of town.',
-      );
-    else await expect(sam.page.getByRole('tooltip')).toHaveCount(0);
+    // The count of days says it all.
+    await expect(sam.page.getByRole('tooltip')).toHaveCount(0);
     await expect(bar.getByText(/^Water: /)).toHaveCount(0);
     // The checklist keeps its rations row and has no waterskin row.
     await expect(stage(sam.page).getByText('Flarg carries rations.')).toBeVisible();

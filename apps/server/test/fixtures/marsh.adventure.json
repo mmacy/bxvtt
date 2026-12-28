@@ -29,7 +29,12 @@
             "number": 1,
             "width": 2,
             "height": 1,
-            "edges": {},
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
             "areas": [],
             "features": [],
             "transitions": [],
@@ -58,7 +63,12 @@
             "number": 1,
             "width": 2,
             "height": 1,
-            "edges": {},
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
             "areas": [],
             "features": [],
             "transitions": [],
@@ -87,7 +97,12 @@
             "number": 1,
             "width": 2,
             "height": 1,
-            "edges": {},
+            "edges": {
+              "1,0:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
             "areas": [],
             "features": [],
             "transitions": [],
@@ -110,7 +125,36 @@
     "monsters": [],
     "items": [],
     "spells": [],
-    "triggers": [],
+    "triggers": [
+      {
+        "id": "dike_watch",
+        "when": {
+          "pattern_type": "hex_entered",
+          "at": "0405"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "spawn_monsters",
+            "template_id": "bandit",
+            "count_fixed": 2,
+            "distance_feet": 300,
+            "stance": "attacks"
+          },
+          {
+            "command_type": "spawn_monsters",
+            "template_id": "normal_wolf",
+            "count_fixed": 2,
+            "distance_feet": 520,
+            "stance": "attacks"
+          }
+        ],
+        "narrative": {
+          "journal": "Two bandits run along the dike. Two wolves follow them."
+        }
+      }
+    ],
     "quests": [],
     "start_hour": 8,
     "dawn_hour": 6,
@@ -119,12 +163,18 @@
       "id": "marsh",
       "name": "The Grey Marsh",
       "region": {
-        "rows": ["SSSSSSS", "SSSSSSS", "SSSSSSS", "SSSPSSS", "SSSSSSS", "SSSSSSS", "SSSSSSS"],
+        "rows": ["SSSSSSS", "SSSSSSS", "SSSSSSS", "SSSPSSS", "SSSSSSS", "SSSSSSS", "SSSPSSS"],
         "legend": {
           "S": "swamp",
           "P": "clear"
         },
-        "routes": [],
+        "routes": [
+          {
+            "kind": "road",
+            "name": "The Dike",
+            "path": ["0404", "0405", "0406", "0407"]
+          }
+        ],
         "places": [
           {
             "at": "0101",
@@ -134,8 +184,58 @@
             "landmark_range": null
           }
         ],
-        "zones": [],
-        "charted": []
+        "zones": [
+          {
+            "id": "dike",
+            "hexes": ["0405", "0406", "0407"],
+            "chance_in_six": 0,
+            "table": null
+          },
+          {
+            "id": "reeds",
+            "hexes": ["0304", "0504", "0305", "0505"],
+            "chance_in_six": 6,
+            "table": {
+              "id": "reeds",
+              "label": "The reeds",
+              "dice": "1d6",
+              "min_level": 1,
+              "rows": [
+                {
+                  "roll": 1,
+                  "roll_max": 3,
+                  "name": "Goblins",
+                  "entry": {
+                    "kind": "monster",
+                    "monster_ids": ["goblin"]
+                  },
+                  "count_dice": "1d4+1"
+                },
+                {
+                  "roll": 4,
+                  "roll_max": 5,
+                  "name": "Eel sellers",
+                  "entry": {
+                    "kind": "monster",
+                    "monster_ids": ["trader"]
+                  },
+                  "count_dice": "1d4"
+                },
+                {
+                  "roll": 6,
+                  "roll_max": 6,
+                  "name": "Wolf",
+                  "entry": {
+                    "kind": "monster",
+                    "monster_ids": ["normal_wolf"]
+                  },
+                  "count_dice": "1d2"
+                }
+              ]
+            }
+          }
+        ],
+        "charted": ["0404", "0405"]
       },
       "towns": [
         {
@@ -147,6 +247,26 @@
             "description_when": [],
             "referee_notes": "",
             "services": [],
+            "travel_turns": {},
+            "healing_prices": {}
+          }
+        },
+        {
+          "id": "rushford",
+          "at": "0407",
+          "town": {
+            "name": "Rushford",
+            "description": "A village where the dike meets dry ground.",
+            "description_when": [],
+            "referee_notes": "",
+            "services": [],
+            "offered_services": [
+              {
+                "kind": "outfitter",
+                "name": "The punt yard",
+                "description": "Rope, lamp oil, and smoked eel."
+              }
+            ],
             "travel_turns": {},
             "healing_prices": {}
           }
@@ -165,7 +285,7 @@
           "shown_when": null
         },
         "vault": {
-          "at": "0201",
+          "at": "0406",
           "charted": false,
           "shown_when": null
         },

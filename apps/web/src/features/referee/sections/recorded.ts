@@ -2,7 +2,13 @@ import type { FeedEntry } from '@bxvtt/shared/protocol';
 import type { LooseEvent, RecordedEvent } from '@bxvtt/shared/text';
 
 /** The events whose words need a fact that only the story's entry has. */
-const NEEDS_RECORD: ReadonlySet<string> = new Set(['member_removed', 'member_added', 'quest_completed']);
+const NEEDS_RECORD: ReadonlySet<string> = new Set([
+  'battlefield_set',
+  'hex_entered',
+  'member_removed',
+  'member_added',
+  'quest_completed',
+]);
 
 /** An event as text that doesn't depend on the order of its fields. */
 function signature(value: unknown): string {
@@ -15,7 +21,8 @@ function signature(value: unknown): string {
 
 /**
  * Finds the story's entry for each event of the log. The log has only the engine's events, and the story's entry also
- * records what a character's leaving meant and what kind of member came back.
+ * records what a character's leaving meant, what kind of member came back, which town the party reached, and whether a
+ * fight moved to the battlefield.
  *
  * Both lists run from oldest to newest and end at the newest, so the search goes backward: each entry takes the last
  * run of the log that has the same events and that no later entry took. After a restored save the log has the save's
@@ -46,6 +53,9 @@ export function recordedEvents(
         command: entry.seq,
         ...(entry.waits_in_town === undefined ? {} : { waitsInTown: entry.waits_in_town }),
         ...(entry.returned_from_kind === undefined ? {} : { returnedFromKind: entry.returned_from_kind }),
+        ...(entry.names?.towns === undefined ? {} : { hexTowns: entry.names.towns }),
+        ...(entry.names?.town === undefined ? {} : { townName: entry.names.town }),
+        ...(entry.mode_change === undefined ? {} : { modeChange: entry.mode_change }),
       };
       found.fill(record, start, start + told.length);
       end = start;
