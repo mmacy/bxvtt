@@ -12,9 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxapi-version` names `v0.27.0`. The database layout stays at `SCHEMA_VERSION` 25.
+bxvtt needs `bxapi` 0.28.0 or later and `osrlib` 4.1.0 or later. The file `.bxapi-version` names `v0.28.0`. The database layout stays at `SCHEMA_VERSION` 25.
 
-`bxapi` 0.27.0 upgrades an older save when you restore it. A game or save from an earlier release still ends when its concluding quest completes.
+`bxapi` 0.28.0 upgrades an older save when you restore it. A game or save from an earlier release still ends when its concluding quest completes.
 
 ### Changed
 

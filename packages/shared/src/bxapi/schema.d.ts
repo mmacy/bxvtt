@@ -1849,8 +1849,10 @@ export interface paths {
          *     `GET /v1/sessions/{session_id}/commands` for legal actions, `POST /v1/sessions/{session_id}/commands` to act, and
          *     `GET /v1/sessions/{session_id}/view` to render the screen.
          *
-         *     To return to the adventure in a later game, start with `POST /v1/campaigns`. Promoting this session with
-         *     `POST /v1/sessions/{session_id}/campaign` keeps only the party.
+         *     After the session ends, you can start a campaign with `POST /v1/sessions/{session_id}/campaign`. A referee
+         *     can send `keep: "adventure"` to record this session as the first closed run and keep the adventure's progress,
+         *     towns, chart and map. Open a run with `last_run.key` to return. Either role can send `keep: "party"` to leave
+         *     the adventure, its progress, the towns and the chart behind.
          *
          *     Either role can play the adventure with any map it includes. A referee can supply a map by sending
          *     `setting_id` and `placement` together. A placement identifies the adventure's home town and dungeon entrances
@@ -2188,9 +2190,11 @@ export interface paths {
          *       town without `ends_expedition: true`, send `end_expedition` there. Until you do, `leave_adventure` and the
          *       command that starts a trip (`set_out` on a map or `enter_dungeon` without one) get `town.expedition.open`.
          *     - **Leaving and returning (`leave_adventure`, `resume_adventure`).** Leaving ends the session in `left` mode,
-         *       or `game_over` if the party fell. In a standalone game, enter a town first. Leaving on the road ends the
-         *       session for good. You can't promote its party with `POST /v1/sessions/{session_id}/campaign`, even on the
-         *       same map. In a campaign, leave on the road to travel on. Close the run with
+         *       or `game_over` if the party fell. To start a new campaign with the party alone, enter town before leaving.
+         *       Save before you leave a standalone game on the road. After you leave, a referee can try to keep the adventure
+         *       with `keep: "adventure"` on `POST /v1/sessions/{session_id}/campaign`. If the server refuses the promotion,
+         *       restore that save and leave in town. If a campaign opened the game, you can
+         *       continue the trip only in that campaign. Close the run with
          *       `POST /v1/campaigns/{campaign_id}/runs/{run}/close` and open the next with
          *       `POST /v1/campaigns/{campaign_id}/runs`. The party continues from the same hex. In `returning` mode, send
          *       `resume_adventure` first and check the new mode. Time away can give the party victory.
@@ -3315,9 +3319,10 @@ export interface paths {
          *     `POST /v1/campaigns/{campaign_id}/adventures`. Either role can then open a published adventure with
          *     `POST /v1/campaigns/{campaign_id}/runs`.
          *
-         *     Create the campaign before the first adventure if the party might return to that adventure. Starting a campaign from
-         *     a session that has ended, with `POST /v1/sessions/{session_id}/campaign`, brings only the party along, and the
-         *     adventure's progress is lost. To play one adventure and no more, use `POST /v1/sessions` instead.
+         *     You can also play a standalone game with `POST /v1/sessions` and start a campaign after it ends. Send
+         *     `POST /v1/sessions/{session_id}/campaign` with `keep: "adventure"` as a referee to keep the adventure's progress,
+         *     towns, chart and map. The session becomes the first closed run. Open a run with `last_run.key` to return.
+         *     Either role can send `keep: "party"` to start without the adventure, its progress, the towns or the chart.
          *
          *     A referee can also send:
          *
@@ -3746,20 +3751,26 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start a campaign with a standalone session's party
-         * @description Either role can start a campaign with the party of an ended session. Send the new campaign's `name`.
+         * Start a campaign from a standalone session
+         * @description Send a campaign `name` and choose what to `keep` after the standalone game ends.
          *
-         *     Check `ended` in `GET /v1/sessions/{session_id}` first. To return to an adventure, start with
-         *     `POST /v1/campaigns` before you play it. Promotion preserves the party,
-         *     what it carries, its clock, and who waits in town. You lose the adventure's progress, the town's state, and
-         *     the map. Only a referee can choose a map or override the rules here. Have a referee add adventures with
-         *     `POST /v1/campaigns/{campaign_id}/adventures`. If you add the adventure you just played, it starts over.
+         *     Check `ended` in `GET /v1/sessions/{session_id}`. If the party fell, send `carry_on` when someone can take over.
          *
-         *     Enter a town before you send `leave_adventure`. Leaving on the road ends a standalone session for good.
-         *     Even on the same map, the party can't start another game. Only an earlier save lets you try again.
+         *     - With `keep: "adventure"`, a referee records the session as the first closed run. The campaign includes
+         *       the adventure's progress, towns, chart and the session's map, if any. A trip on the road stays open.
+         *       Either role can return with `POST /v1/campaigns/{campaign_id}/runs` using `last_run.key`. Supply `key`
+         *       here to replace the game's adventure key. The adventure starts with `opened: true` and `published: false`.
+         *     - With `keep: "party"`, either role can bring the party, its belongings, clock and characters waiting in town.
+         *       Win or leave in town first. Have a referee add adventures with `POST /v1/campaigns/{campaign_id}/adventures`.
+         *       Even on the same map, the towns, chart and adventures start fresh.
          *
-         *     You can promote a session once while you have the campaign. Restoring one of its saves makes a separate
-         *     session you can promote too. If you delete the campaign, you can promote the original session again.
+         *     Only a referee can replace the session's ruleset. Start from the session's `ruleset` because omitted fields
+         *     get osrlib's defaults. To keep the adventure, leave `xp_award_timing` and `deprivation_penalties` unchanged.
+         *
+         *     You can promote a session once while you have the campaign. The game stays unchanged. The session's
+         *     `promoted_to` identifies the latest campaign you started from it. If the session's `campaign` links to
+         *     run 1 of that campaign, you kept the adventure. Earlier saves retain their links. Retry a lost response
+         *     with the same `Idempotency-Key`. Another request can have set `promoted_to`.
          */
         post: operations["promote_session"];
         delete?: never;
@@ -3783,9 +3794,12 @@ export interface paths {
          *     document before sending it. The limit is 5,000 inventory entries and
          *     valuables across all characters, including those in town. Each stack counts once.
          *
-         *     Pass the document as `party_state_document` to `POST /v1/campaigns`. You can export a party that left on the
+         *     To start another campaign with the party alone, win or leave in town. Pass the document as
+         *     `party_state_document` to `POST /v1/campaigns`. You can export a party that left on the
          *     road or fell, but you can't start a campaign with it. If the party left on the road, restore an earlier save
-         *     and leave in town. If the party fell, send `carry_on` with characters who can take over. Then export again.
+         *     and leave in town. To try to continue an open trip from a standalone game, send `keep: "adventure"` to
+         *     `POST /v1/sessions/{session_id}/campaign`. If the party fell, send `carry_on` with characters who can take over.
+         *     Then export again.
          */
         get: operations["get_party_state"];
         put?: never;
@@ -8715,7 +8729,8 @@ export interface components {
             /**
              * Adventure Id
              * @description The `id` of the stored or built-in adventure that the entry was added from, or `null` in an imported campaign.
-             *     The campaign has its own copy, so deleting the stored adventure doesn't change the campaign.
+             *     A promotion copies the session's `adventure_id`, which is `null` for a session from an imported save.
+             *     Deleting the stored adventure doesn't change the campaign.
              */
             adventure_id: string | null;
             /**
@@ -8899,6 +8914,7 @@ export interface components {
              * Session Id
              * @description `open_run.session_id` identifies the session this server created when it opened the run. Restoring or
              *     attaching a session doesn't change it. `last_run.session_id` identifies the session that closed the run.
+             *     When you keep an adventure on promotion, the promoted session closes run 1.
              *     Each is `null` if the corresponding operation happened before import. An abandoned run also has `null`.
              *     You can delete a session without changing either id. Filter `GET /v1/sessions` by `campaign_id` and
              *     `campaign_run` to find the run's remaining sessions.
@@ -37481,7 +37497,7 @@ export interface components {
          *     - `not_found` adds `resource` and `id`.
          *     - `revision_conflict` and `session_busy` add `revision`.
          *     - `hand_off_refused` and `campaign_refused` add `rejections`.
-         *     - `session_in_campaign` adds `campaign_id`.
+         *     - `session_in_campaign` adds `campaign_id` and `relation`.
          *     - `campaign_conflict` adds `reason`.
          *     - `replay_too_long` adds `limit`, `value`, and `maximum`.
          *     - `referee_command` adds `command_type`.
@@ -37594,17 +37610,30 @@ export interface components {
              *     `party.control.referee_controls` for a member the referee controls, or `party.control.deserting` for a deserting
              *     retainer. Present on `party_invalid` when osrlib refuses to start a game with the party: osrlib's reasons, such as
              *     `session.start.party_invalid`. A `content_invalid` for a game that osrlib refuses to start has them too. Present
-             *     on `hand_off_refused`: why osrlib can't take the party out of the session or start a campaign with it, such as
-             *     `session.hand_off.still_playing`. Present on `campaign_refused`: why osrlib won't open the run, close it, or
+             *     on `hand_off_refused` when osrlib can't transfer the game or its party. Check for
+             *     `session.hand_off.still_playing`, `session.hand_off.reserved_id`, `session.hand_off.key_in_use`,
+             *     `campaign.game.in_campaign`, `campaign.game.earlier_runs`, `campaign.game.inconsistent`,
+             *     `campaign.party.can_carry_on`, `campaign.ruleset.field_fixed`, `session.start.party_fallen`,
+             *     `session.start.setting_invalid` or `session.start.expedition_open`.
+             *     Present on `campaign_refused` when osrlib won't open the run, close it, or
              *     attach the session to it, such as `campaign.run.open`. For players, the server omits `params.id` from
              *     `session.hand_off.reserved_id`.
              */
             rejections?: components["schemas"]["Rejection"][];
             /**
              * Campaign Id
-             * @description Present on `session_in_campaign`: the `id` of the campaign that the session belongs to.
+             * @description On `session_in_campaign`, the campaign's id. For `opening_only`, it's a candidate, the newest copy
+             *     with the game's opening `document_id`.
              */
             campaign_id?: string;
+            /**
+             * Relation
+             * @description How the session matches `campaign_id` on `session_in_campaign`. A promotion started the campaign
+             *     (`promoted`), the session belongs to its open or ended run (`open_run` or `ended_run`), or only the
+             *     document id matches (`opening_only`).
+             * @enum {string}
+             */
+            relation?: "promoted" | "open_run" | "ended_run" | "opening_only";
             /**
              * Reason
              * @description Present on `campaign_conflict`: why the server refused the change.
@@ -37778,7 +37807,7 @@ export interface components {
         };
         /**
          * PromoteSessionRequest
-         * @description Name the campaign for the session's party. Only a referee may choose its rules or map.
+         * @description Choose what to bring from an ended session into the new campaign.
          */
         PromoteSessionRequest: {
             /**
@@ -37788,20 +37817,32 @@ export interface components {
             name: string;
             /**
              * Setting Id
-             * @description Referee only. The `id` of a stored map from `POST /v1/settings` for the campaign's adventures to share. Send
-             *     this, `map_adventure_id`, or neither. Without a map, each adventure has a town of its own. A campaign's map can't
-             *     change later.
+             * @description Referee only with `keep: "party"`. Use the map from `POST /v1/settings`. Choose this or
+             *     `map_adventure_id`. Omit both or send `null` for no map.
              */
             setting_id?: string | null;
             /**
              * Map Adventure Id
-             * @description Referee only. The `id` of an adventure that includes a map, to use that map for the campaign. It doesn't add the
-             *     adventure to the campaign. Send this, `setting_id`, or neither.
+             * @description Referee only with `keep: "party"`. Use the map of an adventure from `GET /v1/adventures` without adding
+             *     the adventure. Omit `setting_id` when you use this field.
              */
             map_adventure_id?: string | null;
             /**
-             * @description Optional rules for the campaign's runs. Only a referee may supply them. Omit or send `null` to use the
-             *     session's ruleset.
+             * Keep
+             * @description Send `"adventure"` as a referee to record the game as run 1, including its progress, towns and map.
+             *     Either role can send `"party"` to start without adventures or runs.
+             * @enum {string}
+             */
+            keep: "adventure" | "party";
+            /**
+             * Key
+             * @description With `keep: "adventure"`, a new key of 1 to 40 lowercase ASCII letters, digits, hyphens or underscores,
+             *     starting with a letter or digit. Omit it or send `null` to use the game's key.
+             */
+            key?: string | null;
+            /**
+             * @description Referee only. Omit or send `null` to use the session's ruleset. With `keep: "adventure"`, leave
+             *     `xp_award_timing` and `deprivation_penalties` unchanged.
              */
             ruleset?: components["schemas"]["Ruleset"] | null;
         };
@@ -43759,9 +43800,16 @@ export interface components {
             name: string;
             /**
              * @description The run this session belongs to, including a link you restored from a save or a referee attached.
+             *     A promotion with `keep: "adventure"` links this session to run 1. Otherwise the link stays unchanged.
              *     `null` for a session with no link.
              */
             campaign: components["schemas"]["CampaignLink"] | null;
+            /**
+             * Promoted To
+             * @description The id of the latest campaign you started from this session, even if you deleted it. `null` if you
+             *     haven't promoted this session. Each session you restore starts with `null`.
+             */
+            promoted_to: string | null;
             /**
              * Adventure Id
              * @description Adventure identifier that started the session, or `null` for a session from an imported save
@@ -70129,7 +70177,7 @@ export interface operations {
             /**
              * @description - `campaign_refused`: `rejections` has `campaign.run.mismatch`: the session's game isn't the one that the run opened. Import and restore a save of this run, and attach that session.
              *     - `campaign_conflict`: `reason` is `run_not_open`, because `run` isn't the campaign's open run. Read `open_run` in `GET /v1/campaigns/{campaign_id}`.
-             *     - `session_in_campaign`: The session belongs to another run or to another campaign that your client has, or that campaign was started from it. `campaign_id` identifies the campaign. Attach a session restored from an imported save, which has no link.
+             *     - `session_in_campaign`: `campaign_id` identifies the campaign. Check `relation`. You started that campaign from this session (`promoted`), or the session belongs to another run (`open_run` or `ended_run`). Attach a session you restored from an imported save of the open run.
              *     - `campaign_busy`: The request waited more than 5 seconds for another request on the campaign, or another server process changed the campaign first. The request had no effect. Send it again.
              *     - `session_busy`: The request waited more than 5 seconds for another request running on the session, or another server process changed the session first. The request had no effect, and `revision` reports the session's current revision. Send it again.
              */
@@ -70241,7 +70289,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The new campaign's info at revision 0, with no adventures or runs. */
+            /** @description Campaign info at revision 0. With `keep: "adventure"`, `run_count` is 1 and `last_run` identifies the adventure and session. With `keep: "party"`, `run_count` is 0 and `last_run` is null. */
             201: {
                 headers: {
                     "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
@@ -70274,7 +70322,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description - `referee_required`: Only a referee may choose a ruleset or map. Omit `ruleset`, `setting_id`, and `map_adventure_id` or use a referee key. */
+            /** @description - `referee_required`: Use a referee key to keep the adventure or choose a ruleset or map. With a player key, send `keep: "party"` and omit `ruleset`, `setting_id` and `map_adventure_id`. */
             403: {
                 headers: {
                     "X-Request-Id": components["headers"]["X-Request-Id"];
@@ -70305,9 +70353,18 @@ export interface operations {
                 };
             };
             /**
-             * @description - `hand_off_refused`: Check `rejections`. For `session.hand_off.still_playing`, end the session before you export its party. To promote it, end it in town. `session.hand_off.reserved_id` means an older save's adventure uses a local id of the form `@<key>/<id>`, which osrlib reserves for content from other adventures. You can still play the save, but you can't promote that session or export its party. For `session.start.expedition_open`, restore an earlier save and enter a town before leaving. For `session.start.party_fallen`, send `carry_on` if someone can take over.
-             *     - `session_in_campaign`: The session belongs to a campaign or you already promoted it. Use the campaign identified by `campaign_id`.
-             *     - `version_unsupported`: The stored setting or adventure uses a newer schema version than `GET /v1/meta` reports. Choose a map the server supports or ask the operator to upgrade the server.
+             * @description - `hand_off_refused`: Check `rejections` for `session.hand_off.reserved_id` first. It means an older save's adventure uses a local id of the form `@<key>/<id>`, which osrlib reserves for content from other adventures. You can still play that save, but you can't promote the session or export its party. For `session.hand_off.still_playing` alone, end the session first. To continue with the party alone, win the adventure or leave in town. Save before you leave a standalone game on the road. After you leave, a referee can try to keep the adventure with keep: "adventure". If the server refuses the promotion, restore that save and leave in town. You can't keep the adventure from a campaign run, even if you deleted the campaign.
+             *       - `campaign.game.in_campaign`: Import the original campaign with its run open, attach the session and close the run. To take the party alone, win or leave in town. If it left on the road, restore an earlier save and leave in town first.
+             *       - `campaign.game.earlier_runs`: The game continues earlier adventures. Take the party alone after settling any open trip.
+             *       - `session.hand_off.key_in_use`: The party, a town or the chart refers to another adventure with that key. Send another `key`.
+             *       - `campaign.party.can_carry_on`: Send `carry_on` with ids from one rejection's `params.characters`, then retry.
+             *       - `session.start.party_fallen`: Rescue someone or start over. When taking the party alone, try `carry_on` if someone waits in town.
+             *       - `campaign.ruleset.field_fixed`: Use the session's values for `params.fields`.
+             *       - `session.start.setting_invalid`: Take the party alone with a corrected map or none. If the party left on the road, restore an earlier save and leave in town first.
+             *       - `campaign.game.inconsistent`: The game fails a check a campaign needs. Read osrlib's reason in `detail` and promote a session from an earlier save.
+             *       - `session.start.expedition_open`: Restore an earlier save and leave in town. If `detail` offers it, a referee can send `keep: "adventure"` to continue the trip.
+             *     - `session_in_campaign`: Check `campaign_id` and `relation`. For `promoted` or `ended_run`, go on in that campaign. For `open_run`, end the game and close the run with the session you want to keep. For `opening_only`, only the document id matches. Find copies in `GET /v1/campaigns` and have a referee try attaching the session to an open run. For `ended_run` or `opening_only`, a referee can also export an ended game's party with `GET /v1/sessions/{session_id}/party-state` to start another campaign, unless the party fell or left on the road.
+             *     - `version_unsupported`: With `keep: "party"`, the setting or adventure uses a newer schema version than `GET /v1/meta` reports. Choose a supported map or ask the operator to upgrade the server.
              *     - `session_busy`: Another request held the session lock for more than 5 seconds or another server process changed the session first. Retry the request.
              *     - `idempotency_key_in_progress`: The first request with this `Idempotency-Key` is still running. Wait the 1 second in the `Retry-After` header and retry.
              *     - `idempotency_key_interrupted`: The server failed or stopped while handling the first request with this `Idempotency-Key` and has no record of whether it took effect. Inspect the target resource first. If the change didn't take effect, send the request again with a new key.
@@ -70354,9 +70411,9 @@ export interface operations {
                 };
             };
             /**
-             * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.
-             *     - `party_invalid`: osrlib can't start a campaign with this party. Ask the referee to check `rejections` and restore a valid save.
-             *     - `content_invalid`: The adventure has no usable map or osrlib can't load the map or resulting campaign. Check `detail` with a referee key and correct the content.
+             * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again. Send `name` and `keep`. Supply a map only with `keep: "party"` and a `key` only with `keep: "adventure"`.
+             *     - `party_invalid`: When taking the party alone, osrlib can't start a campaign with this party. Ask the referee to check `rejections` and restore a valid save.
+             *     - `content_invalid`: When taking the party alone, the adventure has no usable map or osrlib can't load the map or resulting campaign. Check `detail` with a referee key and correct the content.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
             422: {
@@ -70491,7 +70548,7 @@ export interface operations {
                 };
             };
             /**
-             * @description - `hand_off_refused`: Check `rejections`. For `session.hand_off.still_playing`, end the session before you export its party. To promote it, end it in town. `session.hand_off.reserved_id` means an older save's adventure uses a local id of the form `@<key>/<id>`, which osrlib reserves for content from other adventures. You can still play the save, but you can't promote that session or export its party. If osrlib can't reload the document, `rejections` is empty. Check `detail` and restore an earlier save.
+             * @description - `hand_off_refused`: Check `rejections` for `session.hand_off.reserved_id` first. It means an older save's adventure uses a local id of the form `@<key>/<id>`, which osrlib reserves for content from other adventures. You can still play that save, but you can't promote the session or export its party. For `session.hand_off.still_playing` alone, end the session first. To continue with the party alone, win the adventure or leave in town. Save before you leave a standalone game on the road. After you leave, a referee can try to keep the adventure with keep: "adventure". If the server refuses the promotion, restore that save and leave in town. You can't keep the adventure from a campaign run, even if you deleted the campaign. If osrlib can't reload the document, `rejections` is empty. Check `detail` and restore an earlier save.
              *     - `session_busy`: Another request held the session lock for more than 5 seconds or another server process changed the session first. Retry the request.
              */
             409: {

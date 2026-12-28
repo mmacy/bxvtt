@@ -18,7 +18,7 @@ OLD_NAME = "bxapi-layout-5.db"
 """The file that bxapi 0.25.1 writes."""
 
 NEW_NAME = "bxapi-layout-6.db"
-"""The default file for bxapi 0.27.0 in the image."""
+"""The default file for bxapi 0.28.0 in the image."""
 
 RECORD_SUFFIX = ".converted-from.json"
 
