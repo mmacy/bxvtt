@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **[Saves](playing/going-on.md#which-saves-bring-the-party-back) (`@bxvtt/web`, `@bxvtt/server`).** Restore a save from this visit. With no referee, **New game** opens an earlier save in a separate game. If a visit won't load or close, the group can agree to **Undo visit**.
 - **[Referee's lobby](refereeing/between-adventures.md) (`@bxvtt/web`, `@bxvtt/server`).** Show adventures to players, assign characters and change rules between adventures. **Return to lobby** saves an open visit and brings back the roster. **New party** gives up the party's progress across adventures and leaves its saves.
 - **[Campaigns and visits](reference/http-and-websocket.md#campaigns-and-visits) (`@bxvtt/server`, `@bxvtt/shared`).** Table details and snapshots include `campaign`. The server sends each member a `campaign` frame when their choices change. Between adventures, `phase` is `between` and `card.adventure_id` is `null` for a game with no referee.
+- **[The Second Ram](adventures/included-adventures.md#the-second-ram) (adventures).** A party of 4 to 6 characters of levels 1 to 2 sets out from Staddon to find a false wool stamp in Aske's Wood. The adventure shares the Kingsway with The Toll at Crookback Bridge. You can play either one without a referee.
 
 ### Fixed
 
