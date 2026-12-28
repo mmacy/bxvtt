@@ -22,6 +22,7 @@ import {
   useEncounterHeld,
   useGame,
   useParty,
+  usePartyLocation,
   usePermissionContext,
   usePlayerView,
   usePreferences,
@@ -39,6 +40,7 @@ import {
   breakpoints,
   Banner,
   Button,
+  ConfirmDialog,
   ConditionChip,
   cx,
   fadesClass,
@@ -56,6 +58,7 @@ import {
   type IconName,
 } from '@/ui';
 import { ThingsMenu } from '@/features/explore';
+import { flightLoss } from './flight';
 import { closeEncounter, gameGaveWay, lineTellsEnd, openEncounter, usePanelFocus } from './encounterEnd';
 import { playbackStart, rememberPlayedTo, snapshotBefore, useCombatMemory } from './memory';
 import { turningRejections } from './model';
@@ -78,7 +81,7 @@ import { EncounterResult } from './EncounterResult';
 import { useRecordSnapshots } from './useSnapshots';
 import styles from './combat.module.css';
 import fleeStyles from './flee.module.css';
-import { countBadge, groupHeading, isAre, theGroup, viewLabels } from './names';
+import { isNamedOne, groupHeading, isAre, theGroup, viewLabels } from './names';
 
 /** The encounter as the panel records it, whatever it is. */
 function anyEncounter(encounter: EncounterView | null): EncounterView | null {
@@ -107,14 +110,16 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   const lens = useRefereeLens();
   const store = useTableStoreApi();
   const opening = useEncounterOpening();
+  const onMap = useOnMap();
   const commands = useEncounterCommands();
   // Entries since the encounter began on this client are news, so a result that arrives while the panel's code
   // loads still plays (#29). `usePlayback` reads `afterSeq` once, when the panel mounts.
-  // In the page column a result is the newest line of the story above, so only a chase plays here.
-  const told = docked;
+  // A day of flight changes the map and the encounter together. Only a dungeon chase plays round by round.
+  const told = docked || onMap;
   const accept = useCallback(
-    (entry: GameEntry) => isChaseEntry(entry) || (!told && !lineTellsEnd(store.getState(), entry)),
-    [told, store],
+    (entry: GameEntry) =>
+      !onMap && (isChaseEntry(entry) || (!docked && !lineTellsEnd(store.getState(), entry))),
+    [onMap, docked, store],
   );
   const startPaused = usePreferences((s) => s.startPaused);
   const newestChase = useTableStore((s) => {
@@ -134,6 +139,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
     if (played !== undefined) rememberPlayedTo(tableId, played);
   }, [tableId, played]);
   const titleId = useId();
+  const surpriseId = useId();
   const body = useRef<HTMLDivElement>(null);
   const bodyId = useId();
   const [opened, setOpened] = useState(false);
@@ -218,6 +224,10 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
   if (shown === null) return null;
   const gap = now === null ? (last?.gap ?? null) : nowGap;
   const chase = gap !== null;
+  // On the map, the view says who is still surprised, and a badge beside each says so. Nothing plays there round by round.
+  const surprised = onMap
+    ? { party: shown.party_surprised, monsters: shown.monsters_surprised }
+    : { party: false, monsters: false };
   const stance = shown.stance;
   // A view recorded before osrlib 2.38 has no line.
   const description: string | undefined = shown.description;
@@ -283,20 +293,30 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
         {chase && (
           <Banner tone="warning" title={`The pursuers are ${formatFeet(gap)} behind`} icon="footprints" />
         )}
-        {!chase && opening.monstersSurprised && opening.partySurprised && (
+        {!onMap && !chase && opening.monstersSurprised && opening.partySurprised && (
           <Banner tone="info" title="Both sides are surprised" />
         )}
-        {!chase && opening.monstersSurprised && !opening.partySurprised && (
+        {!onMap && !chase && opening.monstersSurprised && !opening.partySurprised && (
           <Banner
             tone="success"
             title={capitalizeFirst(audienceClause(ctx, 'are surprised', 'is surprised'))}
           />
         )}
-        {!chase && opening.partySurprised && !opening.monstersSurprised && (
+        {!onMap && !chase && opening.partySurprised && !opening.monstersSurprised && (
           <Banner
             tone="warning"
             title={capitalizeFirst(audienceClause(ctx, 'surprise the party', 'surprises the party'))}
           />
+        )}
+
+        {surprised.party && (
+          <p id={surpriseId} className={styles.partySurprise}>
+            The party{' '}
+            <Badge tone="warning">
+              <span aria-hidden="true">Surprised</span>
+              <span className="visually-hidden">is surprised.</span>
+            </Badge>
+          </p>
         )}
 
         <ul className={styles.groupCards} aria-label="Groups the party meets">
@@ -305,11 +325,16 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
               key={group.id}
               group={group}
               behind={chase && leftBehind(group)}
+              follows={onMap && pursues(group)}
+              surprised={surprised.monsters && !group.fled && group.count > 0}
               // The banner states the distance of the nearest pursuer.
               told={chase && pursues(group) && (beatGap !== null || held || group.distance_feet === gap)}
             />
           ))}
         </ul>
+        {onMap && shown.flight_days != null && (
+          <p className={styles.flightDay}>Day {shown.flight_days} of the flight</p>
+        )}
 
         {lens && (
           <details
@@ -342,7 +367,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
             playback={playback}
             ctx={ctx}
             summaryTitle="Result"
-            quietText={(item) => quietRound(item.commandType, shown)}
+            quietText={(item) => quietRound(item.commandType)}
           />
         )}
         {/* bxapi refuses every command that names a deserter, so the choices list only the people who take orders. */}
@@ -352,6 +377,7 @@ export function EncounterPanel({ docked = false }: { docked?: boolean }) {
             party={whoTakeOrders(party)}
             commands={commands}
             ctx={ctx}
+            surpriseId={surprised.party ? surpriseId : null}
             large={!docked}
           />
         )}
@@ -398,26 +424,9 @@ function useFocusBetweenChoices(waits: boolean): void {
   }, [waits]);
 }
 
-/** What the monsters' bearing looks like after a quiet round, as a verb phrase for one or several. */
-const QUIET_BEARING: Record<string, { one: string; many: string }> = {
-  indifferent: { one: 'takes no interest in the party', many: 'take no interest in the party' },
-  friendly: { one: 'seems friendly', many: 'seem friendly' },
-  uncertain: { one: "hasn't decided what to do", many: "haven't decided what to do" },
-  hostile: { one: 'glares but holds back', many: 'glare but hold back' },
-};
-
-/**
- * What a round said when bxapi reported no events for it, such as a wait while the monsters ignore the party:
- * "The party waits a round. The clerk and the bandit take no interest in the party."
- */
-export function quietRound(commandType: string | null, encounter: EncounterView): string {
-  const lead = commandType === 'wait' ? 'The party waits a round.' : 'The round passes.';
-  const present = encounter.groups.filter((g) => !g.fled && g.count > 0);
-  const bearing = encounter.stance ? QUIET_BEARING[encounter.stance] : undefined;
-  if (present.length === 0 || !bearing) return lead;
-  const names = capitalizeFirst(joinList(present.map((g) => theGroup(viewLabels(g)))));
-  const one = present.length === 1 && present[0]?.count === 1;
-  return `${lead} ${names} ${one ? bearing.one : bearing.many}.`;
+/** The result of a round with no events. The stance badge shows how the monsters react. */
+export function quietRound(commandType: string | null): string {
+  return commandType === 'wait' ? 'The party waits a round.' : 'The round passes.';
 }
 
 /** Whether a group still in the encounter chases the party now. */
@@ -454,9 +463,22 @@ export function chaseTitle(groups: readonly EncounterGroupView[]): string {
 
 /**
  * A monster group's card. A group that stopped chasing the party shows **Left behind**, and stays undimmed. With `told`,
- * the panel states the group's distance above the cards.
+ * the panel states the group's distance above the cards. On the map, a group that follows the party shows **Pursuing**, and
+ * a surprised one shows **Surprised**.
  */
-function GroupCard({ group, behind, told }: { group: EncounterGroupView; behind: boolean; told: boolean }) {
+function GroupCard({
+  group,
+  behind,
+  follows,
+  surprised,
+  told,
+}: {
+  group: EncounterGroupView;
+  behind: boolean;
+  follows: boolean;
+  surprised: boolean;
+  told: boolean;
+}) {
   const conditions = Object.entries(group.condition_counts);
   const intro = group.intro.trim();
   const facts = [
@@ -486,10 +508,12 @@ function GroupCard({ group, behind, told }: { group: EncounterGroupView; behind:
       <div className={styles.groupInfo}>
         <span className={styles.groupTitle}>
           {groupHeading(viewLabels(group))}
-          {countBadge(viewLabels(group)) && (
-            <span className={styles.groupCount}>{countBadge(viewLabels(group))}</span>
+          {group.count > 0 && !isNamedOne(viewLabels(group)) && (
+            <span className={styles.groupCount}>×{group.count}</span>
           )}
           {behind && <Badge tone="neutral">Left behind</Badge>}
+          {surprised && <Badge tone="success">Surprised</Badge>}
+          {follows && <Badge tone="warning">Pursuing</Badge>}
         </span>
         {facts.length > 0 && <span className={styles.groupMeta}>{facts.join(' · ')}</span>}
         {intro !== '' && <span className={cx(styles.groupMeta, styles.groupIntro)}>{intro}</span>}
@@ -517,6 +541,7 @@ interface OptionProps {
   /** The keys that press the button. `CombatActions` registers them. */
   keys?: string;
   disabledReason: string | null;
+  disabledBy?: string | undefined;
   primary?: boolean;
   loading?: boolean;
   onClick?: () => void;
@@ -532,14 +557,22 @@ function Option({
   label,
   keys,
   disabledReason,
+  disabledBy,
   primary,
   loading,
   onClick,
   popover,
   openRequests,
   large,
-}: OptionProps & { large: boolean }) {
-  const [open, setOpen] = useState(false);
+  epoch,
+}: OptionProps & {
+  large: boolean;
+  /** The state of the game that the popover's choices are about. Another one closes it. */
+  epoch: number | null;
+}) {
+  const [openedAt, setOpenedAt] = useState<{ epoch: number | null } | null>(null);
+  const open = openedAt !== null && openedAt.epoch === epoch;
+  const setOpen = (next: boolean) => setOpenedAt(next ? { epoch } : null);
   // Another request to open adjusts the state while rendering, which React allows for state that follows a prop.
   const [handled, setHandled] = useState(openRequests);
   if (openRequests !== handled) {
@@ -554,7 +587,8 @@ function Option({
       icon={icon}
       iconEnd={popover ? 'chevron-down' : undefined}
       disabled={disabledReason !== null}
-      disabledReason={disabledReason}
+      disabledReason={disabledBy ? null : disabledReason}
+      disabledBy={disabledBy}
       loading={loading}
       shortcut={keys === undefined || large ? undefined : formatShortcut(keys)}
       aria-keyshortcuts={keys}
@@ -584,14 +618,9 @@ function Option({
   );
 }
 
-/**
- * Whether no way to flee works: bxapi would refuse running, scattering coins, and dropping food alike. Flee is
- * unavailable only then, and the reason it gives is the one for running.
- *
- * @param fleeing - The refusals from {@link fleeReasons}.
- */
-export function noWayToFlee(fleeing: Record<FleeDrop, string | null>): boolean {
-  return fleeing.none !== null && fleeing.treasure !== null && fleeing.food !== null;
+/** A shared refusal disables Flee. For different refusals the menu explains each choice. */
+export function sharedFleeReason({ none, treasure, food }: Record<FleeDrop, string | null>): string | null {
+  return none === treasure && none === food ? none : null;
 }
 
 /** The ways to flee, each an `evade` `drop` value. */
@@ -686,12 +715,15 @@ function FleeList({
   fleeing,
   commands,
   close,
+  onLose,
 }: {
   encounter: EncounterView;
   party: readonly MemberView[];
   fleeing: Record<FleeDrop, string | null>;
   commands: EncounterCommands;
   close: () => void;
+  /** On the map, asks before the party loses its coins or its food. `null` in a dungeon. */
+  onLose: ((drop: 'treasure' | 'food') => void) | null;
 }) {
   const view = usePlayerView();
   // A view recorded before osrlib 2.21 has no list of doors.
@@ -706,7 +738,8 @@ function FleeList({
     close();
     const [kind, direction, casterId, spellId] = value.split(':');
     if (direction === undefined) {
-      commands.flee({ drop: value as FleeDrop });
+      if (onLose !== null && (value === 'treasure' || value === 'food')) onLose(value);
+      else commands.flee({ drop: value as FleeDrop });
       return;
     }
     const door = { drop: 'none', through: direction } as const;
@@ -715,12 +748,12 @@ function FleeList({
       commands.flee({ ...door, door_spell: spellId, caster_id: casterId });
     else commands.flee(door);
   };
-  return (
+  const rows = (
     <List aria-label="How to flee" onValueChange={choose}>
       {(
         [
           ['none', 'Run'],
-          ['treasure', 'Scatter every coin'],
+          ['treasure', 'Scatter coins'],
           ['food', 'Drop food'],
         ] as const
       ).map(([drop, label]) => {
@@ -732,6 +765,7 @@ function FleeList({
             title={label}
             disabled={reason !== null}
             disabledReason={reason}
+            className={onLose !== null && drop === 'treasure' ? fleeStyles.losses : undefined}
           />
         );
       })}
@@ -761,6 +795,45 @@ function FleeList({
       })}
     </List>
   );
+  if (onLose === null) return rows;
+  return (
+    <>
+      {rows}
+      <p className={fleeStyles.hint}>A failed attempt to escape can cost the party a day.</p>
+    </>
+  );
+}
+
+/** Asks before the party runs with a loss: its coins, or its food. */
+function LossDialog({
+  drop,
+  open,
+  onClose,
+  onRun,
+}: {
+  drop: 'treasure' | 'food';
+  open: boolean;
+  onClose: () => void;
+  onRun: () => void;
+}) {
+  const loss = flightLoss(drop, usePlayerView()?.companions ?? []);
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      title={loss.title}
+      description={loss.sentence}
+      confirmLabel={loss.act}
+      onConfirm={onRun}
+    />
+  );
+}
+
+/** Whether the party is on the map of the country, where running takes days and no chase plays round by round. */
+function useOnMap(): boolean {
+  return usePartyLocation()?.kind === 'wilderness';
 }
 
 function reasonFor(commands: EncounterCommands, type: string, memberId?: string): string | null {
@@ -815,6 +888,7 @@ function SpeakerList({
 }
 
 function PartyOptions({
+  surpriseId,
   encounter,
   party,
   commands,
@@ -825,6 +899,7 @@ function PartyOptions({
   party: readonly MemberView[];
   commands: EncounterCommands;
   ctx: TextContext;
+  surpriseId: string | null;
   /** Whether the buttons are a size larger, for a thumb, and leave out their keys. */
   large: boolean;
 }) {
@@ -833,14 +908,25 @@ function PartyOptions({
   const partyReason = useUnsaidReason(commands.partyPermission.reason);
   const noCharacter = noCharacterReason(usePermissionContext());
   const fleeing = fleeReasons(encounter, ctx);
-  // Flee opens the menu while any way to flee works, and says why when none does.
-  const cannotFlee = noWayToFlee(fleeing);
+  const fleePermission = reasonFor(commands, 'evade');
+  const surpriseRefusal =
+    fleePermission === null &&
+    encounter.evade_rejections?.['none']?.[0]?.code === 'encounter.evade.surprised';
   const fleeRequests = useCombatUi((s) => s.fleeMenuRequests);
   const talkRequests = useCombatUi((s) => s.talkMenuRequests);
   // Below 640 pixels, a Flee list that has door rows takes the page's width. With no open door it stays today's list.
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
   const view = usePlayerView();
   const openDoor = (view?.door_targets ?? []).some((door) => door.door_open);
+  // On the map, a day can pass in a friend's one order, so another state of the game closes every open choice.
+  const onMap = useOnMap();
+  const revision = useTableStore((s) => s.game?.revision ?? null);
+  const epoch = onMap ? revision : null;
+  const [asked, setAsked] = useState<{
+    drop: 'treasure' | 'food';
+    epoch: number | null;
+    open: boolean;
+  } | null>(null);
   // bxapi's map says who can turn undead and why not (spec 217, C-22). A member whose class never turns is left out.
   // A cleric who can't act this round (asleep, held, or paralysed) is still a turner, with bxapi's reason.
   const living = party.filter((m) => !m.conditions.includes('dead'));
@@ -898,7 +984,8 @@ function PartyOptions({
       icon: 'footprints',
       label: 'Flee',
       keys: 'shift+f',
-      disabledReason: reasonFor(commands, 'evade') ?? (cannotFlee ? fleeing.none : null),
+      disabledReason: fleePermission ?? sharedFleeReason(fleeing),
+      disabledBy: surpriseRefusal ? (surpriseId ?? undefined) : undefined,
       loading: busy('evade'),
       openRequests: fleeRequests,
       popover: {
@@ -907,7 +994,14 @@ function PartyOptions({
         className: fleeStyles.popover,
         width: phone && openDoor ? 'calc(100vw - var(--space-4))' : '300px',
         content: (close) => (
-          <FleeList encounter={encounter} party={party} fleeing={fleeing} commands={commands} close={close} />
+          <FleeList
+            encounter={encounter}
+            party={party}
+            fleeing={fleeing}
+            commands={commands}
+            close={close}
+            onLose={onMap ? (drop) => setAsked({ drop, epoch, open: true }) : null}
+          />
         ),
       },
     });
@@ -984,11 +1078,22 @@ function PartyOptions({
   return (
     <div className={styles.optionsBlock}>
       {partyReason && <p className={styles.partyReason}>{partyReason}</p>}
+      {onMap && encounter.groups.some(pursues) && (
+        <p className={styles.partyReason}>If another order takes a round, the party stops running.</p>
+      )}
       <ul className={styles.options} aria-label="Encounter actions">
         {options.map((option) => (
-          <Option key={option.label} {...option} large={large} />
+          <Option key={option.label} {...option} large={large} epoch={epoch} />
         ))}
       </ul>
+      {asked !== null && (
+        <LossDialog
+          drop={asked.drop}
+          open={asked.open && asked.epoch === epoch}
+          onClose={() => setAsked({ ...asked, open: false })}
+          onRun={() => commands.flee({ drop: asked.drop })}
+        />
+      )}
     </div>
   );
 }

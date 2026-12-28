@@ -1407,7 +1407,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
 
     await sam.page.keyboard.press('Shift+F');
     const menu = sam.page.getByRole('dialog', { name: 'Flee' });
-    await expect(menu.getByRole('option')).toHaveText([/^Run/, /^Scatter every coin/, /^Drop food/]);
+    await expect(menu.getByRole('option')).toHaveText([/^Run/, /^Scatter coins/, /^Drop food/]);
     await expect(menu.getByRole('group')).toHaveCount(0);
     await expect(menu.getByRole('option').first()).toBeFocused();
     await sam.page.keyboard.press('Enter');
@@ -1480,7 +1480,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
       const door = menu.getByRole('group', { name: 'Through the north door' });
       await expect(menu.getByRole('option')).toHaveText([
         /^Run/,
-        /^Scatter every coin/,
+        /^Scatter coins/,
         /^Drop food/,
         'Close it',
         'Wedge it shut',

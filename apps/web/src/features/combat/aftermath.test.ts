@@ -1,7 +1,6 @@
 import type { GameEntry } from '@bxvtt/shared/protocol';
 import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
-import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { levelGainDetail } from '@/features/sheet';
 import { fightStory, takeOutcome } from './Aftermath';
 import { fightEvents, summarizeFight, xpSentence } from './fight';
@@ -202,13 +201,9 @@ describe('how a fight ended', () => {
 });
 
 describe('a quiet round in an encounter', () => {
-  it('says the party waited and how the monsters bear themselves', () => {
-    const game = fixtureSnapshot('encounter', 'player').game;
-    const encounter = game?.view.encounter;
-    if (!encounter) throw new Error('No encounter.');
-    expect(quietRound('wait', { ...encounter, stance: 'indifferent' })).toBe(
-      'The party waits a round. The goblins take no interest in the party.',
-    );
+  it('reports the action without repeating the stance', () => {
+    expect(quietRound('wait')).toBe('The party waits a round.');
+    expect(quietRound(null)).toBe('The round passes.');
   });
 });
 

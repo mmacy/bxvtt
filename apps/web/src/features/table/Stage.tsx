@@ -256,7 +256,7 @@ export function Stage() {
   const covered = !picking && ((mode === 'battle' && boardOpen) || summaryCovers);
   useFocusOnBattle(mode);
   // On the map of the country, the hex has a bar over the map where the screen has no page column, and the cards lie
-  // under it or in the top corner. The map fits what they leave of a phone's stage, and moves the party out from under them.
+  // under it or in the top corner. The map fits what they and an encounter leave of a phone's stage, and moves the party out from under them.
   const returning = mode === 'returning';
   const outdoors = location?.kind === 'wilderness' && !returning;
   const barShown =
@@ -269,12 +269,16 @@ export function Stage() {
   const bar = useRef<HTMLDivElement>(null);
   const barSize = useSize(bar, barShown);
   const cards = useSize(top, outdoors);
+  // The encounter is a card over the foot of the map where the page column doesn't have it.
+  const meetingOver = mode === 'encounter' && !(pageFits && !pageCollapsed);
+  const meeting = useRef<HTMLDivElement>(null);
+  const meetingSize = useSize(meeting, outdoors && meetingOver);
   const barHeight = barShown ? barSize.height + GAP : 0;
   const hasCards = outdoors && cards.height > 0;
   const inset = {
     top: barHeight + (phone && hasCards ? cards.height + GAP : 0),
     right: 0,
-    bottom: 0,
+    bottom: outdoors && meetingOver ? meetingSize.height + EDGE : 0,
     left: 0,
   };
   const cover =
@@ -390,9 +394,11 @@ export function Stage() {
           <ScenePanel key={session} docked={pageFits} onStage={sceneOnStage} underNotice={noticeOnTop} />
         </div>
         {/* The page column has the encounter. On a phone, and while the column is folded, it is a card over the map. */}
-        {mode === 'encounter' && !(pageFits && !pageCollapsed) && (
+        {meetingOver && (
           <div className={cx(styles.overlayBottom, styles.overlayMeeting)} data-beside="">
-            <EncounterPanel key={session} />
+            <div ref={meeting} className={styles.meetingFrame}>
+              <EncounterPanel key={session} />
+            </div>
           </div>
         )}
         {/* The board keeps one place in the tree at every width, so its playback goes on when the window

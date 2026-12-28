@@ -319,12 +319,13 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await stepParty(sam.page, 'north', [12, 5]);
     await openDoor(sam.page, 'north');
     await stepParty(sam.page, 'north', [12, 4]);
-    // A single monster reads without a count (R-523).
     for (const page of everyone) {
-      await expect(encounterGroups(page)).toContainText(/ink-stained clerk/i);
-      await expect(encounterGroups(page)).toContainText(/bandit/i);
+      const groups = encounterGroups(page);
+      for (const name of ['Ink-stained clerk', 'Bandit']) {
+        const card = groups.getByRole('listitem').filter({ hasText: name });
+        await expect(card.getByText('×1', { exact: true })).toBeVisible();
+      }
     }
-    await expect(encounterPanel(sam.page)).not.toContainText('×1');
     await shot(sam.page, 'counting-room');
   });
 

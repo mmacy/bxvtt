@@ -1287,7 +1287,7 @@ describe('fleeing', () => {
     const food = within(menu).getByRole('option', { name: /Drop food/ });
     expect(food).toHaveAttribute('aria-disabled', 'true');
     expect(food).toHaveTextContent(text(noFood, snapshot));
-    const coins = within(menu).getByRole('option', { name: 'Scatter every coin' });
+    const coins = within(menu).getByRole('option', { name: 'Scatter coins' });
     expect(coins).not.toHaveAttribute('aria-disabled', 'true');
     expect(within(menu).getByRole('option', { name: /Run/ })).not.toHaveAttribute('aria-disabled', 'true');
   });

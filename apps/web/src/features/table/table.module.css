@@ -395,6 +395,15 @@
   pointer-events: auto;
 }
 
+/* As tall as the encounter's card, so the map of the country can fit the space above it. */
+.meetingFrame {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  width: 100%;
+  min-height: 0;
+  max-height: 100%;
+}
+
 .rejoin {
   width: 100%;
   box-shadow: var(--shadow-3);
