@@ -68,6 +68,9 @@ export interface HexMapProps {
   inset?: MapInset;
   /** What a screen adds to the map from outside. Pass the same array while nothing in it changes. */
   layers?: readonly HexLayer[];
+  label?: string;
+  badge?: ReactNode;
+  mapItems?: MenuEntry[];
   /** Takes the next click or Enter, on any hex, ahead of everything else it would do. */
   onPick?: (at: string) => void;
   /** What a card covers in the top right corner. The view moves when the party would be under it. */
@@ -193,6 +196,9 @@ export function HexMap({
   glides = false,
   inset = NOTHING_COVERED,
   layers = NO_LAYERS,
+  label,
+  badge,
+  mapItems = [],
   onPick,
   cover = null,
   untitled = false,
@@ -441,7 +447,7 @@ export function HexMap({
         data-hex-map=""
         role="application"
         aria-roledescription="map"
-        aria-label={`Map of ${chart.name}`}
+        aria-label={label ?? `Map of ${chart.name}`}
         tabIndex={0}
         onKeyDown={onKeyDown}
         onFocus={onFocus}
@@ -484,10 +490,12 @@ export function HexMap({
       </Popover>
       {!bare && (
         <div className={styles.bar}>
+          {badge}
           {!untitled && <span className={styles.name}>{chart.name}</span>}
           <DropdownMenu
             align="end"
             items={[
+              ...mapItems,
               {
                 label: 'Fit the map',
                 icon: 'maximize',

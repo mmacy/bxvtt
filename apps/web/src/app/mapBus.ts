@@ -42,11 +42,11 @@ export interface EdgePick {
 }
 
 /** What a pick resolves to. */
-export type PickTarget = CellPick | EdgePick;
+export type PickTarget = CellPick | EdgePick | { kind: 'hex'; at: string };
 
 /** What a feature asks the map for. */
 export interface PickOptions {
-  kind: 'cell' | 'edge';
+  kind: PickTarget['kind'];
   /** One sentence that tells the user what to click, such as "Pick the cell to place the party on." */
   prompt: string;
 }

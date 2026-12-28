@@ -36,7 +36,7 @@ export function HexDetails({ at, chart, party, moves, extra }: HexDetailsProps) 
       {hex?.town_name && <p className={styles.place}>{hex.town_name}</p>}
       {sites.map((site) => (
         <p key={`${site.adventure}:${site.dungeon_id}`} className={styles.place}>
-          {site.name}
+          {site.hollow ? site.name + ', uncharted entrance' : site.name}
         </p>
       ))}
       {routes.map((route, i) => (
