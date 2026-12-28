@@ -32,7 +32,7 @@
       {
         "kind": "approach",
         "title": "The Kingsway",
-        "text": "The bridge is four hexes east of Wethercote by road. Staddon lies one hex farther on. A party in leather or no armour can reach the bridge in a day. Allow a night in camp if anyone wears chainmail or plate. A forced march can get the party to the bridge in a day but costs a day of rest afterwards. Each member needs food for each day out. The party needs a waterskin. Both towns sell food and waterskins.\n\nThree of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. The detour over the fell in 0402 takes longer, and the party may lose its way.\n\nThe bandits stop carts at the bridge. Travellers on foot cross by the narrow walk outside the parapet. The party can follow the Kingsway to Staddon without entering the toll gate.\n\nUse two tables for wandering monsters. Check once a day on the toll road (the Gibbet and bridge hexes). The chance of an encounter is 4-in-6. Elsewhere it depends on the terrain. Once Mag is beaten, her bandits leave the road. Wolves and pedlars still use it."
+        "text": "The bridge is four hexes east of Wethercote by road. Staddon lies one hex farther on. A party in leather or no armour can reach the bridge in a day. Allow a night in camp if anyone wears chainmail or plate. A forced march can get the party to the bridge in a day but costs a day of rest afterwards. Each member needs food for each day out. The party needs a waterskin. Both towns sell food and waterskins.\n\nThree of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. The detour over the fell in 0402 takes longer, and the party may lose its way.\n\nThe bandits stop carts at the bridge. Travellers on foot cross by the narrow walk outside the parapet, so the party can follow the Kingsway to Staddon without passing through the toll gate.\n\nUse two tables for wandering monsters. Check once a day on the toll road (the Gibbet and bridge hexes). The chance of an encounter is 4-in-6. Elsewhere it depends on the terrain. Once Mag is beaten, her bandits leave the road. Wolves and pedlars still use it."
       },
       {
         "kind": "aftermath",
@@ -734,7 +734,7 @@
           "at": "0603",
           "town": {
             "name": "Staddon",
-            "description": "A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie holds the toll tower at Crookback Bridge. The east portcullis bars the carts. People on foot cross by the narrow walk outside the parapet.",
+            "description": "A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie holds the toll tower at Crookback Bridge. The east portcullis stops carts, but travellers on foot cross by the narrow walk outside the parapet.",
             "description_when": [
               {
                 "condition": {
@@ -763,7 +763,7 @@
                   "key": "bridge.captain",
                   "value": "beaten"
                 },
-                "text": "A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie has lost Crookback Bridge. The east portcullis still bars the carts. People on foot cross by the narrow walk outside the parapet."
+                "text": "A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie has lost Crookback Bridge. The east portcullis still stops carts, but travellers on foot cross by the narrow walk outside the parapet."
               },
               {
                 "condition": {
@@ -771,7 +771,7 @@
                   "key": "bridge.portcullis",
                   "value": "raised"
                 },
-                "text": "A walled wool town where the Kingsway climbs away from the gorge. The east portcullis is up at Crookback Bridge. People cross on foot, but the carters refuse to go while Mag Corrie holds the tower."
+                "text": "A walled wool town where the Kingsway climbs away from the gorge. The east portcullis at Crookback Bridge is up. Travellers cross on foot, but no carter will cross while Mag Corrie holds the tower."
               }
             ],
             "services": [],

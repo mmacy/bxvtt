@@ -17,7 +17,7 @@ The three samples come with bxvtt. The barrow comes with bxapi. Look for the bad
 | --- | --- | --- | --- |
 | **The Drowned Bell** | `Sample` | 3-6 characters of level 1 | Hollin Ferry and 3 dungeon levels (36 keyed areas, 3 quests, multi-session) |
 | **The Toll at Crookback Bridge** | `Sample` | 4-6 characters of levels 1-2 | A map with 2 towns and 2 dungeon levels (13 keyed areas, 2 quests, an estimated 2 to 4 days of travel) |
-| **The Second Ram** | `Sample` | 4-6 characters of levels 1-2 | The Kingsway and 1 dungeon level in Aske's Wood (11 keyed areas, 1 quest) |
+| **The Second Ram** | `Sample` | 4-6 characters of levels 1-2 | Staddon on the Kingsway and 1 dungeon level in Aske's Wood (11 keyed areas, 1 quest) |
 | **The Barrow of the Forgotten King** | `Built-in` | Not stated | Built-in barrow adventure bundled directly inside `bxapi` |
 
 If you write adventures, see the [sample scripts](authoring-and-checking.md#build-adventures-from-scripts) for examples of referee notes, factions, companions, traps and choices the players can make without a referee.
@@ -65,19 +65,19 @@ For the change at dawn and dusk, see [Day, night, and open sky](../playing/dunge
 
 ### The Second Ram
 
-The wool merchants of Staddon stamp their sacks with a brass ram that lost a horn a hundred years ago. Jennet Crake brings in six sacks of stolen wool. The ram on each seal has both horns. Bess Rudd, the weigher at the staple house, offers 25 gp a head for word that the press in Aske's Wood has sunk.
+Bess Rudd weighs the wool at the staple house in Staddon. She stamps each sack with a brass ram that lost a horn a hundred years ago. Jennet Crake has brought in six sacks of stolen wool. The ram on each seal has both horns. Bess offers 25 gp a head for word that the press in Aske's Wood has sunk.
 
-The Second Ram shares the Kingsway with [The Toll at Crookback Bridge](#the-toll-at-crookback-bridge). You can play either adventure on its own.
+The Second Ram and [The Toll at Crookback Bridge](#the-toll-at-crookback-bridge) share the Kingsway. You can play either on its own.
 
-1. In Staddon, choose **Ask Jennet** and **Ask Bess**. Buy food and a waterskin at the carters' yard if you need them. Choose **Set out**.
-2. [March](../playing/wilderness-travel.md#march) northwest to Crookback Bridge, southwest to the Gibbet, then south into Aske's Wood. Only the last march leaves the road. The party can lose its way there. [Camp](../playing/wilderness-travel.md#camp) when the day's march ends.
-3. Choose **Enter the wool house**. On a phone, tap the name above the map for the entrance. Lamps light the wool stores at all hours. Read the orders in the wool hall before you open the pay chest.
-4. Lift the bar in the packer's office. Go east past the scales and pull the pin at the press. Leave by the loading bay.
-5. March north to the Gibbet, northeast to the bridge and southeast to Staddon. Choose **Enter town** to collect the reward and win.
+1. In Staddon, choose **Ask Jennet** and **Ask Bess**. The carters' yard sells food and waterskins. Choose **Set out**.
+2. [March](../playing/wilderness-travel.md#march) northwest to Crookback Bridge, southwest to the Gibbet and south into Aske's Wood. The last march takes you off the road, where you can lose your way. [Camp](../playing/wilderness-travel.md#camp) when the day's march ends.
+3. On a phone, tap the name above the map to find the entrance. Choose **Enter** beside **The wool house**. Lamps burn at all hours. In the wool hall, choose **Read the orders** before you open the pay chest.
+4. Go south to the packer's office and **Lift the bar**. Go back through the hall and east past the scales. **Pull the pin** at the press. The pay chest sinks with it. Leave by the loading bay.
+5. March north to the Gibbet, northeast to the bridge and southeast to Staddon. Choose **Enter town** to collect Bess's reward and win.
 
-Two marches southwest from Staddon also lead to the wood. Neither follows a road. If you copy the marks in the office, you can cross open country without losing your way.
+Two marches southwest from Staddon also lead to the wood, both off the road. Once you **Copy the marks** in the office, you can cross open country without losing your way.
 
-A visit to Wethercote ends the expedition and earns the party experience for treasure. Wethercote has a temple and a treasure buyer. Bess pays only in Staddon.
+Wethercote has a temple and a treasure buyer. Entering Wethercote ends the expedition and earns the party experience for treasure, but Bess pays only in Staddon.
 
 ### The Barrow of the Forgotten King
 

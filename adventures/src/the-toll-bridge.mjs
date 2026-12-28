@@ -504,7 +504,7 @@ const payload = {
       prose(
         'The bridge is four hexes east of Wethercote by road. Staddon lies one hex farther on. A party in leather or no armour can reach the bridge in a day. Allow a night in camp if anyone wears chainmail or plate. A forced march can get the party to the bridge in a day but costs a day of rest afterwards. Each member needs food for each day out. The party needs a waterskin. Both towns sell food and waterskins.',
         "Three of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. The detour over the fell in 0402 takes longer, and the party may lose its way.",
-        'The bandits stop carts at the bridge. Travellers on foot cross by the narrow walk outside the parapet. The party can follow the Kingsway to Staddon without entering the toll gate.',
+        'The bandits stop carts at the bridge. Travellers on foot cross by the narrow walk outside the parapet, so the party can follow the Kingsway to Staddon without passing through the toll gate.',
         'Use two tables for wandering monsters. Check once a day on the toll road (the Gibbet and bridge hexes). The chance of an encounter is 4-in-6. Elsewhere it depends on the terrain. Once Mag is beaten, her bandits leave the road. Wolves and pedlars still use it.',
       ),
     ),

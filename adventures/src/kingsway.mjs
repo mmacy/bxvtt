@@ -142,7 +142,7 @@ export const WETHERCOTE = {
 export const STADDON = {
   name: 'Staddon',
   description:
-    'A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie holds the toll tower at Crookback Bridge. The east portcullis bars the carts. People on foot cross by the narrow walk outside the parapet.',
+    'A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie holds the toll tower at Crookback Bridge. The east portcullis stops carts, but travellers on foot cross by the narrow walk outside the parapet.',
   description_when: [
     {
       condition: bridgeOpen,
@@ -150,11 +150,11 @@ export const STADDON = {
     },
     {
       condition: captain,
-      text: 'A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie has lost Crookback Bridge. The east portcullis still bars the carts. People on foot cross by the narrow walk outside the parapet.',
+      text: 'A walled wool town where the Kingsway climbs away from the gorge. Mag Corrie has lost Crookback Bridge. The east portcullis still stops carts, but travellers on foot cross by the narrow walk outside the parapet.',
     },
     {
       condition: portcullis,
-      text: 'A walled wool town where the Kingsway climbs away from the gorge. The east portcullis is up at Crookback Bridge. People cross on foot, but the carters refuse to go while Mag Corrie holds the tower.',
+      text: 'A walled wool town where the Kingsway climbs away from the gorge. The east portcullis at Crookback Bridge is up. Travellers cross on foot, but no carter will cross while Mag Corrie holds the tower.',
     },
   ],
   services: [],
