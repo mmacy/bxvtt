@@ -98,6 +98,26 @@ describe('a game on a map', () => {
       expect(describeEvent(event, context)?.text, event.code).not.toMatch(/undefined|_/);
   });
 
+  it('labels the saves in a dungeon that the party found with its name', async () => {
+    const inVault = {
+      kind: 'dungeon',
+      dungeon_id: 'vault',
+      level_number: 1,
+      position: [0, 0],
+      facing: 'north',
+    } as const;
+    await referee.client.sendCommand(tableId, { command_type: 'place_party', location: inVault });
+    const { id } = await referee.client.createSave(tableId);
+    const labels = async () => (await referee.client.listSaves(tableId)).items.map(({ label }) => label);
+    expect(await labels()).toEqual(
+      expect.arrayContaining(['Autosave: Entered the Sunken Vault', 'In the Sunken Vault, level 1']),
+    );
+    await referee.client.restoreSave(tableId, id);
+    expect((await referee.client.createSave(tableId)).label).toBe('In the Sunken Vault, level 1');
+    // Alice's client has to know of the restored game before it sends a command to it.
+    await alice.client.getGame(tableId);
+  });
+
   it('ends a game that the party leaves, which is neither won nor lost', async () => {
     const town = { kind: 'town', town_id: 'alder' } as const;
     await referee.client.sendCommand(tableId, {

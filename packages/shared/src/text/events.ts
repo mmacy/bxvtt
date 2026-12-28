@@ -3673,8 +3673,10 @@ function describeKnown(
     case 'flight_rolled':
       return {
         // The party can turn aside from what the die says, so only the `flight` event names a direction.
-        text: `The party rolls ${event.heading} on d6 for the direction of its flight.`,
-        detail: event.catch_up == null ? undefined : `Rolled ${event.catch_up} on d2 for pursuit.`,
+        text:
+          event.catch_up == null
+            ? `Rolled ${event.heading} for flight direction.`
+            : `Rolled ${event.heading} for direction and ${event.catch_up} for pursuit.`,
         category: 'referee',
         tone: 'info',
         icon: 'dice',
