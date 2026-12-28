@@ -121,7 +121,7 @@ An adventure file made of invalid values can make `bxapi` use gigabytes of memor
 
 ## Update bxapi and bxvtt
 
-bxvtt uses bxapi 0.28.0 and osrlib 4.1.0. If you use [containers](containers.md#the-update-to-bxapi-028), the image converts layout 5 when it starts. From source, convert layout 5 yourself.
+bxvtt uses bxapi 0.28.0 and osrlib 4.1.0. If you use [containers](containers.md#the-update-to-bxapi-028), the image converts layout 5 when it starts. From source, convert layout 5 yourself. In either case, bxvtt updates `bxvtt.db` in place.
 
 1. Stop bxvtt, then stop every bxapi process that uses the database.
 2. [Back up both databases](#back-up-databases). Use the filename you pass to bxapi, often `bxapi-layout-5.db` on bxvtt 0.28.0. Allow space for the backup and another copy of the bxapi database.
@@ -141,6 +141,7 @@ bxvtt uses bxapi 0.28.0 and osrlib 4.1.0. If you use [containers](containers.md#
 
 5. If you have layout 5, [convert it to layout 6](#convert-layout-5). For bxapi 0.26.0 or 0.27.0, use the same file without conversion. To go back to bxapi 0.26.0, restore the backup. That version can't read schema 7 saves.
 6. Start bxapi with the file you chose, then start bxvtt. [Check the server](#start-and-stop-the-servers) and open your games.
+7. Ask everyone to reload every bxvtt page they had open during the update. The server refuses orders from those pages.
 
 ### Convert layout 5
 

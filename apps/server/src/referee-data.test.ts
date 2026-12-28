@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import openapi from '../../../packages/shared/src/bxapi/openapi.json' with { type: 'json' };
 import { z } from 'zod';
-import { ServerMessage } from '@bxvtt/shared/protocol';
+import { CampaignServerMessage as ServerMessage } from '@bxvtt/shared/protocol';
 import { assertNoRefereeData, AUTHORED_ID_MAPS, REFEREE_FIELD_NAMES, RefereeDataError } from './referee-data';
 
 interface Schema {
@@ -74,6 +74,8 @@ describe('assertNoRefereeData', () => {
     ['a feed entry for referees', { entry: { visibility: 'referees' } }, 'entry.visibility'],
     ['a referee command', { commands: [{ kind: 'play' }, { kind: 'referee' }] }, 'commands.1.kind'],
     // The parts of bxapi's referee view, each alone, as a mistake could send it.
+    ['a campaign digest', { campaign: { opening_digest: 'secret' } }, 'campaign.opening_digest'],
+    ['an unpublished adventure', { campaign: { published: false } }, 'campaign.published'],
     ['effects', { ledger: { effects: [] } }, 'ledger'],
     ['where the monsters are', { game: { dungeon_state: { levels: {} } } }, 'game.dungeon_state'],
     ['fired triggers', { fired_triggers: [] }, 'fired_triggers'],

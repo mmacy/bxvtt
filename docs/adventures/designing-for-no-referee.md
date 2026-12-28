@@ -9,7 +9,7 @@ sidebar_position: 3
 
 Without a referee, the players rely on your descriptions to decide where to go and what to try. No one can improvise an answer or rule on a plan, so give players a way to act on the clues you write.
 
-The examples use fields from `osrlib` 2.37 and later. To build and check the file, see [Author and validate adventures](authoring-and-checking.md).
+See [Author and validate adventures](authoring-and-checking.md) for how to build and check the file.
 
 ## Give every offer a command
 
@@ -31,11 +31,19 @@ If the players can't use something, describe it as scenery. If you invite them t
 | Fight | Change the room once the monsters are dead or gone |
 | Return to town | Give them payment, news, or thanks |
 
+## Give the party a route home
+
+When you [add a wilderness map](authoring-and-checking.md#put-an-adventure-on-a-wilderness-map), players see its name and the home town's description before play. Give them a landmark and a direction in that description or a hook. For example, “Follow Mill Road east from Oakhaven. The crypt steps lie beside the mill.”
+
+Chart the stretch of road the villagers know. You can leave the entrance off the starting chart even when the players know the road. Give each place a description players can recognise on the way back. Only a referee sees `referee_notes`.
+
+Walk the route in both directions with the party you recommend. Check that they can find the entrance, reach the supplies they need and recognise the turn for home. If water cuts off a dungeon, the [adventure review](authoring-and-checking.md#find-what-needs-a-referee) can report the obstacle without marking the quest unfinishable.
+
 ## Let the players choose the big moments
 
 Players often enter a room to look around. Describe what they notice on arrival. If a decision costs them something or settles an outcome, tie it to a feature they can choose to use.
 
-Suppose the party's goal is to raise a portcullis. If it rises when the party enters the winch room, the adventure ends before anyone touches the winch. Make the winch a feature and give it a command such as **Turn the winch**. Complete the quest when a player turns it.
+Suppose the party's goal is to raise a portcullis. If it rises when the party enters the winch room, the quest ends before anyone touches the winch. Make the winch a feature and give it a command such as **Turn the winch**. Complete the quest when a player turns it.
 
 ## Give people something to say
 
@@ -100,7 +108,8 @@ Keep monsters that can kill on one failed saving throw off the wandering monster
 
 - Give each place you want the party to visit a quest or an objective. Players use the quest list to decide where to go next.
 - Trace the shortest route to victory. If it skips the best room, change the main quest.
-- Settle any unfinished business before the party wins. Victory ends the game, so players can't collect a reward in town if they finish the last objective in the dungeon.
+- If the party [wins on return](authoring-and-checking.md#win-the-adventure), tell the players to go home and name the home town in the quest's closing words. With the default rules, a visit to another town ends the expedition, but the party still has to go home.
+- If the party wins on completion, give any reward before the game ends. If the party must collect a reward in town, make that visit an objective of the last quest.
 - In the closing text, tell the players how their success changes life for the people who asked for help.
 
 ## Test it with new players

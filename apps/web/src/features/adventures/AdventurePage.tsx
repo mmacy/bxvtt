@@ -240,7 +240,7 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
             <GameRows games={games} onGone={reload} />
           </section>
         )}
-        <About adventure={adventure} />
+        <About adventure={adventure} mapName={adventure.map_name} />
       </div>
       {hostKeyDialog}
     </div>

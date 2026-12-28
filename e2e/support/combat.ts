@@ -385,7 +385,8 @@ export async function fightThroughSdk(
 }
 
 /** The board of a battle on a grid. */
-export const boardOf = (page: Page): Locator => page.getByRole('application', { name: /^Battle board/ });
+export const boardOf = (page: Page): Locator =>
+  page.getByRole('application', { name: /^Battle(?: board|field)\./ });
 
 /**
  * Moves the pointer over the board of a battle on a grid until its tip starts with a text, such as "Move here" or

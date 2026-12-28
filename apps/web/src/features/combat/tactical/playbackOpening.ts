@@ -20,7 +20,7 @@ import {
   type GameEvent,
   type HitPointsBefore,
 } from '@bxvtt/shared/protocol';
-import { playedOpening } from '@/app';
+import { moveToGrid, playedOpening } from '@/app';
 import { monsterActed } from './account';
 import { asFacing } from './tokens';
 import type { Scene } from './usePlayback';
@@ -96,6 +96,26 @@ export function openingToPlay(
   if (entry?.kind !== 'game' || entry.revision !== revision) return null;
   if (!opens(see(entry)) || playedOpening(entry)) return null;
   return entry;
+}
+
+/**
+ * The grid starts with the hit points left by the last range round. Keep the entry's identity so a remount
+ * remembers the opening, but give the board and the account only the events on the field.
+ */
+export function gridOpening(entry: GameEntry): GameEntry | null {
+  const cut = moveToGrid(entry);
+  if (cut === null) return null;
+  const hp = { ...entry.hit_points_before };
+  for (const event of entry.events.slice(0, cut)) {
+    if (event.event_type === 'hit_points_reported' && event.visibility !== 'referee')
+      hp[event.target_id] = { current_hp: event.current_hp, max_hp: event.max_hp };
+  }
+  return {
+    ...entry,
+    events: entry.events.slice(cut),
+    messages: entry.messages.slice(cut),
+    hit_points_before: hp,
+  };
 }
 
 type Placement = Extract<GameEvent, { event_type: 'combatant_placed' }>;

@@ -114,7 +114,7 @@ test.describe('adding an adventure', () => {
     // The result comes with the page, with no reload.
     await expect(page.getByRole('heading', { level: 1, name: REEDS })).toBeVisible();
     await expect(page.getByText('Unfinishable', { exact: true })).toBeVisible();
-    await expect(page.getByText('No party can complete a quest that ends this adventure.')).toBeVisible();
+    await expect(page.getByText(/No party can complete/)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
     expect(describeViolations(await seriousViolations(page, testInfo, 'unfinishable'))).toEqual([]);
 
@@ -141,7 +141,7 @@ test.describe('adding an adventure', () => {
       }),
     );
     await expect(page.getByText('Some gaps', { exact: true })).toBeVisible();
-    await expect(page.getByText('1 thing needs a referee. The game goes on without it.')).toBeVisible();
+    await expect(page.getByText('1 thing needs a referee.', { exact: true })).toBeVisible();
   });
 
   test('each refusal says what is wrong with the file', async ({ crew }) => {
@@ -165,10 +165,8 @@ test.describe('adding an adventure', () => {
     await addFile(page, '{"kind":"character"}');
     await expect(page.getByText("This file isn't an adventure.")).toBeVisible();
     await addFile(page, adventureFile({ dungeons: [] }));
-    await expect(page.getByText("This adventure can't be played")).toBeVisible();
-    await expect(
-      page.getByText('It has 1 problem. To see it, add the file at a table you referee.'),
-    ).toBeVisible();
+    await expect(page.getByText("Couldn't add the adventure")).toBeVisible();
+    await expect(page.getByText('reeds.json has a problem.', { exact: true })).toBeVisible();
     const newer = JSON.stringify({ ...JSON.parse(adventureFile()), schema_version: 999 });
     await addFile(page, newer, 'tomorrow.json');
     await expect(

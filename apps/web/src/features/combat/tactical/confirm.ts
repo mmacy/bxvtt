@@ -118,12 +118,16 @@ export function endPhases(
 }
 
 /** C4: leaving by an exit. `last` is whether the member is the last who can still move. */
-export function leaveBattle(name: string, last: boolean): Draft {
+export function leaveBattle(name: string, last: boolean, wilderness = false): Draft {
   return {
     id: 'C4',
     title: 'Leave the battle?',
-    body: last ? `The party flees when ${name} leaves.` : `${name} takes no further part in this battle.`,
-    confirm: 'Leave',
+    body: wilderness
+      ? `${name} takes no further part in this battle. A failed attempt to escape can cost the party a day.`
+      : last
+        ? `The party flees when ${name} leaves.`
+        : `${name} takes no further part in this battle.`,
+    confirm: wilderness ? 'Leave battle' : 'Leave',
   };
 }
 

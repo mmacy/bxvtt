@@ -14,6 +14,8 @@ import { keyOfSquare, parseEdge, squareKey } from './util';
 
 /** A battlefield as the scenery reads it. */
 export interface SceneField {
+  wilderness: boolean;
+  reachableExits: Set<string>;
   width: number;
   height: number;
   origin: Square;
@@ -35,6 +37,8 @@ export function fieldOf(field: BoardField): SceneField {
     (side === 'north' ? northWalls : westWalls).add(square);
   }
   return {
+    wilderness: field.wilderness ?? false,
+    reachableExits: new Set(field.reachableExits),
     width: field.width,
     height: field.height,
     origin: field.origin ?? [0, 0],
@@ -112,6 +116,7 @@ export interface ScenePlan {
   /** The floor that runs on past an exit of a battlefield cut out of rock, by local square, and the way it runs. */
   passages: Map<string, Square>;
   exitMarks: ExitMark[];
+  openBoundary: boolean;
 }
 
 const local = (lx: number, ly: number): string => squareKey(lx, ly);
@@ -142,6 +147,7 @@ export function planScenery(field: SceneField): ScenePlan {
   const exit = (lx: number, ly: number, side: string): boolean => field.exits.has(`${key(lx, ly)}:${side}`);
   const column = (lx: number, ly: number): boolean =>
     !derived &&
+    !field.wilderness &&
     blocked(lx, ly) &&
     !blocked(lx - 1, ly) &&
     !blocked(lx + 1, ly) &&
@@ -184,8 +190,13 @@ export function planScenery(field: SceneField): ScenePlan {
   // Past an exit of a battlefield cut out of rock, the floor runs on into the dark.
   const passages = new Map<string, Square>();
   const exitMarks: ExitMark[] = [];
-  if (derived) {
+  const openBoundary =
+    field.wilderness &&
+    Array.from({ length: width }, (_, x) => exit(x, 0, 'north') && exit(x, height, 'north')).every(Boolean) &&
+    Array.from({ length: height }, (_, y) => exit(0, y, 'west') && exit(width, y, 'west')).every(Boolean);
+  if (derived || field.wilderness) {
     for (const edge of field.exits) {
+      if (openBoundary && !field.reachableExits.has(edge)) continue;
       const { first, lx, ly, step } = sides(edge);
       const far = open(first[0], first[1]);
       const near = open(lx, ly);
@@ -193,7 +204,7 @@ export function planScenery(field: SceneField): ScenePlan {
       const [dx, dy] = far ? step : ([-step[0], -step[1]] as const);
       const [from, beyond] = far ? [first, [lx, ly] as const] : [[lx, ly] as const, first];
       exitMarks.push({ lx: from[0], ly: from[1], dx, dy });
-      if (!doorEdges.has(edge)) passages.set(local(beyond[0], beyond[1]), [dx, dy]);
+      if (derived && !doorEdges.has(edge)) passages.set(local(beyond[0], beyond[1]), [dx, dy]);
     }
   }
   const passage = (lx: number, ly: number): boolean => passages.has(local(lx, ly));
@@ -262,5 +273,6 @@ export function planScenery(field: SceneField): ScenePlan {
     rockDoors,
     passages,
     exitMarks,
+    openBoundary,
   };
 }

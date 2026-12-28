@@ -855,7 +855,7 @@ async function playTheGame() {
   await apis.sam.declare(ids.Tinks, { action: 'move', move: 'close', target_group_id: goblins.id });
   await apis.priya.declare(ids.Clarence, { action: 'attack', target_group_id: goblins.id });
   await samPage
-    .getByText(/^Won't work:/)
+    .getByText(/too far to attack in melee/)
     .first()
     .waitFor();
   await sleep(1200);

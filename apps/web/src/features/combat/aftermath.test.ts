@@ -3,7 +3,7 @@ import { emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { levelGainDetail } from '@/features/sheet';
 import { fightStory, takeOutcome } from './Aftermath';
-import { summarizeFight, xpSentence } from './fight';
+import { fightEvents, summarizeFight, xpSentence } from './fight';
 import { quietRound } from './EncounterPanel';
 import type { AnyEvent } from './playback';
 
@@ -247,6 +247,42 @@ describe("a fight's story", () => {
       ...extra,
     };
   }
+  for (const chase of [false, true])
+    it(`includes losses from both boards ${chase ? 'after a pursuit' : 'in victory'} and excludes the previous session`, () => {
+      const ctx = emptyContext();
+      const death = (id: string) => ({ event_type: 'death', code: 'combat.death.died', target_id: id });
+      ctx.members['character-0001'] = { name: 'Maud' };
+      ctx.members['character-0002'] = { name: 'Wren' };
+      const feed = [
+        entry(1, [death('character-0003')], { session_id: 'older' }),
+        entry(2, [{ event_type: 'encounter_started', code: 'encounter.started' }]),
+        entry(
+          3,
+          [
+            { event_type: 'battle_round', round: 1 },
+            death('character-0001'),
+            { event_type: 'battlefield_set', code: 'tactical.field.open' },
+          ],
+          { mode_change: { from: 'battle', to: 'tactical' } },
+        ),
+        entry(4, [
+          { event_type: 'tactical_round', round: 2 },
+          death('character-0002'),
+          { event_type: 'battle_ended', code: chase ? 'battle.ended.fled' : 'battle.ended.victory' },
+        ]),
+        ...(chase ? [entry(5, [{ event_type: 'flight', code: 'encounter.flight.pursued' }])] : []),
+        entry(6, [
+          { event_type: 'encounter_ended', code: 'encounter.ended', outcome: chase ? 'escaped' : 'victory' },
+        ]),
+      ];
+      const fight = fightEvents(feed, 6, ctx);
+      expect(summarizeFight(fight.events, fight.ctx)).toMatchObject({
+        fallen: ['Maud', 'Wren'],
+        rounds: 2,
+        outcome: chase ? 'escaped' : 'victory',
+      });
+    });
+
   const journal = (text: string) => ({
     event_type: 'journal_entry_added',
     code: 'session.journal.entry_added',
