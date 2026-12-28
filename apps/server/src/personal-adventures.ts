@@ -78,7 +78,7 @@ function playable(
   info: AdventureInfo,
   id: string,
   source: PlayableSource,
-  own: { addedAt: string | null; ignoredFields: number; winsOnReturn: boolean } = {
+  own: { addedAt: string | null; ignoredFields: number; winsOnReturn: boolean | null } = {
     addedAt: null,
     ignoredFields: 0,
     winsOnReturn: false,
@@ -124,7 +124,8 @@ function fromRow(row: Row): DescribedAdventure {
   return playable(storedInfo(row), str(row, 'id'), str(row, 'source') as PlayableSource, {
     addedAt: str(row, 'added_at'),
     ignoredFields: num(row, 'ignored_fields'),
-    winsOnReturn: row.wins_on_return === 1,
+    // Until the server has read the file's quests, it doesn't know.
+    winsOnReturn: row.source === 'added' && row.wins_on_return === null ? null : row.wins_on_return === 1,
   });
 }
 
@@ -279,6 +280,10 @@ export class PersonalAdventures {
    */
   async read(userId: string | null, adventureId: string): Promise<PlayableAdventure> {
     const own = userId === null ? null : this.owned(userId, adventureId);
+    if (own?.wins_on_return === null && (await isBxapiCurrent(this.ctx))) {
+      await this.readEnding(adventureId);
+      return this.owned(userId ?? '', adventureId) ?? own;
+    }
     if (own !== null) return own;
     const found = await this.includedWith(adventureId);
     if (found === undefined) notFound('adventure', adventureId);

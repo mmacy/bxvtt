@@ -6,7 +6,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { Command, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
-import { addNewCharacter, createCharacter, createTable, createUser, startServer } from './helpers';
+import {
+  BXAPI_URL,
+  addNewCharacter,
+  createCharacter,
+  createTable,
+  createUser,
+  importSave,
+  startServer,
+} from './helpers';
 
 const BARROW = 'builtin-barrow';
 /** Alice's fighter. */
@@ -94,6 +102,19 @@ const outcome = async (user: TestUser, id: string, command: Command, revision?: 
     if (!isProblem(error)) throw error;
     return `${error.problem.code}: ${error.problem.detail}`;
   }
+};
+
+/** Restores the game now from a copy that bxapi wrote, for which this server has no seats. */
+const moveIn = async (id: string): Promise<GameState> => {
+  const { session_id } = await ruth.client.getGame(id);
+  const made = await fetch(`${BXAPI_URL}/v1/sessions/${session_id}/saves`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const save = (await made.json()) as { id: string };
+  const document = await (await fetch(`${BXAPI_URL}/v1/saves/${save.id}/document`)).text();
+  return ruth.client.restoreSave(id, await importSave(server, ruth, id, document));
 };
 
 /** The refusal of a request that isn't a command. */
@@ -218,6 +239,33 @@ describe('a character who waits in town, in a game with no referee', () => {
 });
 
 describe('a fallen party in town with no referee', () => {
+  it('ends no expedition for someone who saw another one, or who does not say which', async () => {
+    const id = await begin();
+    await force(id, { command_type: 'enter_dungeon', dungeon_id: 'barrow' }, TO_TOWN);
+    const seen = await alice.client.getGame(id);
+    expect(seen.view.expedition_open).toBe(true);
+    const post = async (body: object) => {
+      const response = await fetch(`${server.url}/api/tables/${id}/game/commands`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${alice.token}` },
+        body: JSON.stringify(body),
+      });
+      return `${response.status} ${((await response.json()) as { code?: string }).code ?? ''}`.trim();
+    };
+    const command = { command_type: 'end_expedition' };
+    const [expected_revision, game_number] = [seen.revision, seen.game_number];
+    expect(await outcome(bob, id, leave(ODO))).toBe('done');
+    // The award would leave out what Odo carries.
+    expect(await post({ command, expected_revision, game_number })).toBe('409 revision_conflict');
+    const now = (await alice.client.getGame(id)).revision;
+    expect(await post({ command })).toBe('422 validation_error');
+    expect(await post({ command, game_number })).toBe('422 validation_error');
+    expect(await post({ command, expected_revision: now })).toBe('422 validation_error');
+    expect((await alice.client.getGame(id)).view.expedition_open).toBe(true);
+    expect(await post({ command, expected_revision: now, game_number })).toBe('200');
+    expect((await alice.client.getGame(id)).view.expedition_open).toBe(false);
+  });
+
   it('has the names of the dead with the arrival, and with no other entry', async () => {
     const id = await begin();
     const entries = async () =>
@@ -267,7 +315,8 @@ describe('a fallen party in town with no referee', () => {
     expect(await outcome(cass, id, rejoin(una))).toBe('party.fallen');
     const { game } = await addNewCharacter(alice, id, 'Ivo');
     expect(game.view.party_fallen).toBe(true);
-    expect(await outcome(alice, id, { command_type: 'end_expedition' })).toBe('party.fallen');
+    const { revision } = await alice.client.getGame(id);
+    expect(await outcome(alice, id, { command_type: 'end_expedition' }, revision)).toBe('party.fallen');
     // A character whom a fallen party leaves doesn't wait.
     expect(await outcome(bob, id, leave(ODO))).toBe('done');
     expect(await lastEntry(bob, id)).toMatchObject({ waits_in_town: false });
@@ -316,6 +365,73 @@ describe('at a table with a referee', () => {
       expect.objectContaining({ event_type: 'member_added', kind: 'player_character' }),
     );
     expect(byName((await ruth.client.getGame(id)).seats)).toEqual({ Wren: alice.id, Una: null });
+  });
+
+  it('a stored character who was a retainer comes back as a player character whom nobody plays', async () => {
+    const id = await beginWithReferee();
+    const una = (await addNewCharacter(ruth, id, 'Una')).game.view.party.at(-1)?.id ?? '';
+    await force(
+      id,
+      { command_type: 'set_retainer', member_id: ODO, employer_id: una },
+      { command_type: 'damage_member', character_id: ODO, amount: 1000 },
+      leave(ODO),
+      { command_type: 'remove_member', character_id: una },
+    );
+    expect(await outcome(ruth, id, rejoin(ODO))).toBe('done');
+    expect(byName((await ruth.client.getGame(id)).seats)).toEqual({ Wren: alice.id, Odo: null });
+    // He is still Bob's stored character, so nobody adds him again.
+    const entry = (await ruth.client.getTable(id)).roster.find((each) => each.character_id === odoId);
+    expect(entry?.member_id).toBe(ODO);
+  });
+
+  it('nobody adds a second copy of a retainer who waits in a game from elsewhere', async () => {
+    const id = await beginWithReferee();
+    await force(
+      id,
+      { command_type: 'set_retainer', member_id: ODO, employer_id: WREN },
+      { command_type: 'damage_member', character_id: ODO, amount: 1000 },
+      leave(ODO),
+    );
+    const game = await moveIn(id);
+    expect(game.view.away.map((character) => character.id)).toEqual([ODO]);
+    const twice = 'duplicate_character: Odo waits in town.';
+    expect(await refusal(ruth.client.addGameMember(id, odoId))).toBe(twice);
+    expect(await outcome(ruth, id, rejoin(ODO))).toBe('done');
+    expect(await refusal(ruth.client.addGameMember(id, odoId))).toBe(
+      'duplicate_character: Odo is already in the party.',
+    );
+  });
+
+  it('a character who waits in a game from elsewhere is offered to nobody, and has no player', async () => {
+    const id = await beginWithReferee();
+    await force(id, leave(ODO));
+    const game = await moveIn(id);
+    expect(byName(game.waiting)).toEqual({ Odo: null });
+    const entry = (await bob.client.getTable(id)).roster.find((each) => each.character_id === odoId);
+    expect(entry).toMatchObject({ member_id: null, away_member_id: ODO, left_game: false });
+    expect(await refusal(bob.client.addGameMember(id, odoId))).toBe(
+      'duplicate_character: Odo waits in town.',
+    );
+  });
+
+  it('keeps the stored character of a player who left the table while the character waits', async () => {
+    const dora = await createUser(server, 'Dora');
+    const { id, invite_code } = await createTable(ruth, [alice, dora]);
+    const { name } = await ruth.client.getTable(id);
+    const kira = (await createCharacter(dora, 'Kira', 'fighter', 24, id)).id;
+    await alice.client.addToRoster(id, wrenId);
+    await dora.client.addToRoster(id, kira);
+    await ruth.client.startGame(id, { adventure_id: BARROW, seed: 1 });
+    const waiting = (await force(id, leave(ODO))).view.away.map((character) => character.name);
+    expect(waiting).toEqual(['Kira']);
+    await dora.client.leaveTable(id);
+    expect(await refusal(dora.client.deleteCharacter(kira))).toBe(
+      `game_active: Kira waits in town at the table “${name}”.`,
+    );
+    await dora.client.joinTable(invite_code);
+    expect(await refusal(dora.client.addToRoster(id, kira))).toBe('duplicate_character: Kira waits in town.');
+    expect(await outcome(ruth, id, rejoin(ODO))).toBe('done');
+    expect(byName((await ruth.client.getGame(id)).seats)).toEqual({ Wren: alice.id, Kira: null });
   });
 
   it('only the referee ends the game of a fallen party, and nobody ends one that stands', async () => {

@@ -314,6 +314,14 @@ export const Command = z.looseObject({
 /** A bxapi command. */
 export type Command = z.infer<typeof Command>;
 
+/** Whether a command shares out the experience of the expedition and closes it. */
+function endsExpedition(command: Command): boolean {
+  return (
+    command.command_type === 'end_expedition' ||
+    (command.command_type === 'place_party' && command.ends_expedition === true)
+  );
+}
+
 /**
  * Body of `POST /api/tables/{table_id}/game/commands`. Pass the `revision` of the state the user acted on as
  * `expected_revision`. When the game has moved on, the server sends nothing to bxapi and answers 409
@@ -329,14 +337,29 @@ export type Command = z.infer<typeof Command>;
  * A `move_party` or `open_door` that is a step of a walk to a place on the map has `walk`. In a game with no referee,
  * the others then see where the person is walking the party, and any of them can stop the walk. The server answers 409
  * `walk_stopped` to every step of a walk that is over. A refereed table ignores `walk`.
+ *
+ * A command that ends the expedition has to name both `expected_revision` and `game_number`: `end_expedition`, and a
+ * `place_party` with `ends_expedition`. The award depends on who is with the party and on what it spent, so the server
+ * never ends an expedition for someone who saw another one.
  */
-export const CommandRequest = z.strictObject({
-  command: Command,
-  expected_revision: z.number().int().min(0).optional(),
-  /** The game that the order is for (see {@link GameNumber}). */
-  game_number: GameNumber.optional(),
-  walk: WalkStep.optional(),
-});
+export const CommandRequest = z
+  .strictObject({
+    command: Command,
+    expected_revision: z.number().int().min(0).optional(),
+    /** The game that the order is for (see {@link GameNumber}). */
+    game_number: GameNumber.optional(),
+    walk: WalkStep.optional(),
+  })
+  .superRefine((request, issues) => {
+    if (!endsExpedition(request.command)) return;
+    for (const field of ['expected_revision', 'game_number'] as const)
+      if (request[field] === undefined)
+        issues.addIssue({
+          code: 'custom',
+          path: [field],
+          message: 'Required for a command that ends the expedition',
+        });
+  });
 /** Body of `POST /api/tables/{table_id}/game/commands`. */
 export type CommandRequest = z.infer<typeof CommandRequest>;
 

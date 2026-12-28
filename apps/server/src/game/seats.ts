@@ -15,6 +15,10 @@ import { newId, now } from '../ids';
  * `waits` is `true` in the record of a character who waits in town, outside the party. That record isn't a seat either: it
  * keeps the player and the stored character until the character rejoins the party. A record in a save from before the server
  * recorded it has none.
+ *
+ * A retainer or a companion has a record with neither a player nor a stored character only in a game from a save that this
+ * server has no seats for. The member may be a stored character whom a referee made a retainer, and the record keeps the
+ * server from adding that character a second time (see {@link whereabouts}).
  */
 export type SeatRecord = Seat & {
   character_id: string | null;
@@ -136,18 +140,21 @@ export function writeSeats(db: Database, tableId: string, sessionId: string, sea
  * - A player character keeps their seat. One with no record gets an empty seat, or the seat of the person that
  *   `heirOf` names.
  * - A retainer or a companion gets no record, except a stored character whom a referee made a retainer, whose record
- *   stays without a seat.
+ *   stays without a seat, and except in a game whose members the server doesn't know (`unknown`).
  * - A character who waits in town keeps their record, which is a seat again once they rejoin the party. A retainer who comes
  *   back as a player character gets a seat that nobody is in.
  *
  * @param view - The player view.
  * @param records - The seat records on record, by member ID.
  * @param heirOf - Who gets the seat of a member who has just become a player character, such as a promoted retainer.
+ * @param unknown - Whether the game comes from a save that the server has no seats for, so that any member may be a stored
+ *   character.
  */
 function seatRecords(
   view: PlayerView,
   records: ReadonlyMap<string, SeatRecord>,
   heirOf: (memberId: string) => string | null = () => null,
+  unknown = false,
 ): SeatRecord[] {
   const recordsOf = (
     members: readonly Pick<PlayerView['away'][number], 'id' | 'name' | 'kind'>[],
@@ -156,12 +163,21 @@ function seatRecords(
     members.flatMap((member) => {
       const record = records.get(member.id);
       const playerCharacter = member.kind === 'player_character';
-      if (!playerCharacter && (record === undefined || record.character_id === null)) return [];
+      const known = record !== undefined && (record.character_id !== null || !record.player_character);
+      if (!playerCharacter && !known && !unknown) return [];
+      // A retainer who became a player character while in the party goes back to who played them, or to the employer's
+      // player. One who waited and lost the employer comes back with nobody in the seat.
+      const becomes = playerCharacter && record?.player_character === false;
+      const player = (): string | null => {
+        if (record === undefined) return heirOf(member.id);
+        if (becomes && record.waits === true) return null;
+        return becomes && record.character_id === null ? heirOf(member.id) : record.user_id;
+      };
       return [
         {
           member_id: member.id,
           name: member.name,
-          user_id: record === undefined ? heirOf(member.id) : record.user_id,
+          user_id: player(),
           character_id: record?.character_id ?? null,
           player_character: playerCharacter,
           waits,
@@ -547,7 +563,7 @@ export function copySeats(
       { ...seat, user_id: seat.user_id !== null && members.has(seat.user_id) ? seat.user_id : null },
     ]),
   );
-  const seats = seatRecords(view, before);
+  const seats = seatRecords(view, before, undefined, snapshot === null && before.size === 0);
   writeSeats(db, tableId, toSessionId, seats);
   const inGame = seats.flatMap((seat) => (seat.character_id === null ? [] : [seat.character_id]));
   if (snapshot === null) {

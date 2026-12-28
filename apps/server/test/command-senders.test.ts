@@ -254,9 +254,12 @@ afterAll(async () => {
  */
 const answer = async (user: TestUser, game: Game, type: string, names: Names): Promise<string> => {
   const fields = JSON.parse(JSON.stringify(names ?? {}).replace(GEM, game.gem)) as object;
+  // The end of an expedition has to say which state of the game it is for, which someone outside the game can't read.
+  const read = async () => (await user.client.getGame(game.id).catch(() => null))?.revision ?? 0;
+  const seen = type === 'end_expedition' ? await read() : undefined;
   sent.length = 0;
   try {
-    await user.client.sendCommand(game.id, { command_type: type, ...fields } as never);
+    await user.client.sendCommand(game.id, { command_type: type, ...fields } as never, seen);
   } catch (error) {
     if (!(error instanceof BxvttProblemError)) throw error;
     if (sent.length === 0) return error.problem.code;

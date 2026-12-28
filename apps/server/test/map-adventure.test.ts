@@ -128,11 +128,12 @@ describe('a game on a map', () => {
 
   it('keeps a party that stands in the adventure, back in town and with its expedition over', async () => {
     const town = { kind: 'town', town_id: 'alder' } as const;
-    await referee.client.sendCommand(tableId, {
-      command_type: 'place_party',
-      location: town,
-      ends_expedition: true,
+    const place = { command_type: 'place_party', location: town, ends_expedition: true } as const;
+    const { revision } = await referee.client.getGame(tableId);
+    await expect(referee.client.sendCommand(tableId, place)).rejects.toMatchObject({
+      problem: { code: 'validation_error' },
     });
+    await referee.client.sendCommand(tableId, place, revision);
     for (const { client } of [alice, referee])
       await expect(client.sendCommand(tableId, { command_type: 'leave_adventure' })).rejects.toMatchObject({
         problem: { code: 'forbidden' },

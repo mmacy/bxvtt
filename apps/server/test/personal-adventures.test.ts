@@ -201,7 +201,10 @@ describe('the adventures that belong to a person', () => {
     // A file from before the server kept the answer gets it from the hourly cleanup.
     const { bxapi, db, personalAdventures } = server.server.ctx;
     db.run('UPDATE personal_adventures SET wins_on_return = NULL WHERE id = ?', later.id);
-    expect((await alice.client.getPlayableAdventure(later.id)).wins_on_return).toBe(false);
+    const listed = async () =>
+      (await alice.client.listPlayableAdventures()).items.find((item) => item.id === later.id)
+        ?.wins_on_return;
+    expect(await listed()).toBeNull();
     // An older bxapi would say nothing of it, so the server doesn't ask one.
     const meta = await bxapi.get<object>('/v1/meta');
     const older = vi
@@ -211,6 +214,10 @@ describe('the adventures that belong to a person', () => {
     expect(older).toHaveBeenCalledTimes(1);
     older.mockRestore();
     await personalAdventures.refreshInfo({ again: true });
+    expect(await listed()).toBe(true);
+
+    // The adventure's own page doesn't wait for the cleanup.
+    db.run('UPDATE personal_adventures SET wins_on_return = NULL WHERE id = ?', later.id);
     expect((await alice.client.getPlayableAdventure(later.id)).wins_on_return).toBe(true);
   });
 

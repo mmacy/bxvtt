@@ -390,9 +390,21 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     const user = ctx.auth.user(request);
     const { characterId } = CharacterParams.parse(request.params);
     if (ctx.characters.owned(characterId, user.id) === null) notFound('character', characterId);
-    const tableIds = db
-      .all('SELECT DISTINCT table_id FROM roster WHERE character_id = ? ORDER BY table_id', characterId)
+    // A player who leaves a table with a referee takes their entries off the roster, and a character of theirs who waits in
+    // town can still come back.
+    const waitsAt = (tableId?: string) =>
+      db
+        .all(
+          `SELECT s.table_id, s.name FROM seats s JOIN tables t ON t.id = s.table_id AND t.session_id = s.session_id
+           WHERE s.character_id = ? AND s.waits = 1 AND s.table_id = coalesce(?, s.table_id)`,
+          characterId,
+          tableId ?? null,
+        )
+        .map((row) => ({ tableId: str(row, 'table_id'), name: str(row, 'name') }));
+    const listedAt = db
+      .all('SELECT table_id FROM roster WHERE character_id = ?', characterId)
       .map((row) => str(row, 'table_id'));
+    const tableIds = [...new Set([...listedAt, ...waitsAt().map((seat) => seat.tableId)])].sort();
     // A game that is running holds a copy of the character, and the table's roster says which entry it is. While a
     // game adds or removes a member, the roster entry must not go, so those tables' locks are held until it's gone. A
     // game with no referee may be starting now with the character, so its lock is always held.
@@ -401,7 +413,14 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
       async () => {
         for (const tableId of tableIds) {
           const entry = ctx.tables.roster(tableId).find((each) => each.character_id === characterId);
-          if (entry === undefined) continue;
+          if (entry === undefined) {
+            const [waiting] = waitsAt(tableId);
+            if (waiting === undefined) continue;
+            throw new ApiError(
+              'game_active',
+              waitsInTown(waiting.name, String(ctx.tables.row(tableId)?.name ?? '')),
+            );
+          }
           const awayId = entry.away_member_id ?? null;
           const memberId = entry.member_id ?? awayId;
           // In a game with no referee, the person who made the character may have given it to someone.

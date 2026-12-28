@@ -39,7 +39,7 @@ import type { Context } from './context';
 import { CHANGED_BEFORE, NOT_OFFERED } from './game-words';
 import { checkMayHandOver, checkMayManage, personName, playedBy, waitsInTown } from './game/authority';
 import type { GameProgress } from './game/progress';
-import { clearOwnerFromSaves, readSeatRecords } from './game/seats';
+import { clearOwnerFromSaves, readSeatRecords, whereabouts } from './game/seats';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import type { NewTableSettings } from './rulesets';
@@ -383,7 +383,9 @@ export class TableStore {
   }
 
   /**
-   * Lists a table's lobby roster in marching order.
+   * Lists a table's lobby roster in marching order. A character who waits in town, and whose record names no stored
+   * character, counts as the character on the roster with the same name, so that nobody offers or adds them twice. It
+   * says nothing of who plays them.
    *
    * @param tableId - The table ID.
    */
@@ -396,8 +398,11 @@ export class TableStore {
            s.member_id AS record_id, s.waits
          FROM roster r JOIN characters c ON c.id = r.character_id
            LEFT JOIN seats s ON s.rowid = (SELECT seat.rowid FROM seats seat
-             WHERE seat.table_id = r.table_id AND seat.character_id = r.character_id
+             WHERE seat.table_id = r.table_id
+               AND (seat.character_id = r.character_id
+                 OR (seat.character_id IS NULL AND seat.waits = 1 AND seat.name = c.name))
                AND seat.session_id = (SELECT t.session_id FROM tables t WHERE t.id = r.table_id)
+             ORDER BY seat.character_id IS NULL
              LIMIT 1)
          WHERE r.table_id = ? ORDER BY r.position, r.added_at`,
         tableId,
@@ -426,8 +431,8 @@ export class TableStore {
 
   /**
    * Who plays a character on the roster of a game with no referee. The seat says it for a character in the party, the
-   * server's record says it for one who waits in town, and the roster entry says it for any other. The two can differ, because a person who leaves a running game and joins it
-   * again is still in the roster entry and no longer in the seat.
+   * server's record says it for one who waits in town, and the roster entry says it for any other. The two can differ,
+   * because a person who leaves a running game and joins it again is still in the roster entry and no longer in the seat.
    *
    * @param tableId - The game's table ID.
    * @param ownerId - The roster entry's `owner_user_id`.
@@ -1412,6 +1417,14 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
             ? 'That character is already in the party.'
             : waitsInTown(existing.name),
         );
+      // The entry of a player who left the table went with them, and their character still waits.
+      const running = tables.game(tableId);
+      const name = str(character, 'name');
+      if (
+        running !== null &&
+        whereabouts(ctx.db, tableId, running.sessionId, { id: body.character_id, name }) === 'waiting'
+      )
+        throw new ApiError('duplicate_character', waitsInTown(name));
       tables.checkRosterRoom(tableId);
       if (tables.game(tableId) !== null) takeOffer(user.id);
       tables.addRosterEntry(tableId, body.character_id, user.id);

@@ -291,9 +291,9 @@ export const PlayableAdventure = z.strictObject({
   ignored_fields: z.number().int().nonnegative(),
   /**
    * Whether the party wins only once it's back in town after the last quest, which no screen tells the players in play.
-   * `false` for an adventure that the person didn't add, and until the server has read the quests.
+   * `false` for an adventure that the person didn't add, and `null` until the server has read the quests.
    */
-  wins_on_return: z.boolean(),
+  wins_on_return: z.boolean().nullable(),
   /** What stands in its way with no referee, or `null` when nothing does or the server doesn't know. */
   check: AdventureCheck.nullable(),
 });
