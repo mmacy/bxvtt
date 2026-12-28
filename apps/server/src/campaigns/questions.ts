@@ -174,13 +174,20 @@ export class TableQuestions {
         }
       : null;
     const row = ctx.tables.row(table);
+    const offers = (this.offers.get(table) ?? new Offers(ctx, table, this.maps)).forUser(user, live);
+    const question = this.card(table, user);
+    // Only mark a listing the reader already has. Other voters never get a private file's ID.
+    if (question?.kind === 'go_on') {
+      const id = this.open.get(table)?.body.adventure;
+      offers.adventures = offers.adventures.map((a) => (a.listing.id === id ? { ...a, proposed: true } : a));
+    }
     return {
       ...(row?.campaign_id && !row.session_id ? between(ctx, str(row, 'campaign_id')) : {}),
       game_number: ctx.tables.gameNumber(table),
-      ...(this.offers.get(table) ?? new Offers(ctx, table, this.maps)).forUser(user, live),
+      ...offers,
       may_ask: may,
       asker: may || !eligible[0] ? null : personName(ctx, eligible[0]),
-      question: this.card(table, user),
+      question,
       act,
       carry_on: ctx.tables.game(table)?.record.carry_on?.answer ?? null,
     };
@@ -472,7 +479,8 @@ export class TableQuestions {
     if (!q.confirmed) throw changed();
     if (user === q.user) throw forbidden();
     if (body.answer === 'refuse') {
-      await this.end(table, q, 'refused');
+      const name = personName(this.ctx, user);
+      await this.end(table, q, 'refused', name ? `${name} declines.` : undefined);
       return;
     }
     await this.review(table, q, { answer: { user, member } });

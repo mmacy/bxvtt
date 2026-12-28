@@ -13,6 +13,7 @@ import {
   useTableUser,
 } from '@/app';
 import { AskCard, Banner, Button, useDialogOpen } from '@/ui';
+import { GoingOnQuestion } from '@/features/campaign/Question';
 import { OrderCard } from '@/features/friends';
 import { RestoreCard, useRestoreCard } from '@/features/saves';
 import own from './RejoinPrompt.module.css';
@@ -36,7 +37,10 @@ export function useQuestionShown(): boolean {
   const requests = useRejoinRequests();
   const back = useCameBack((s) => s.tableId !== null && s.tableId === table?.id);
   const { toAnswer } = useOrderQuestions();
-  return table?.kind === 'no_referee' && (card !== null || requests.length > 0 || back || toAnswer !== null);
+  return (
+    table?.kind === 'no_referee' &&
+    (table.campaign?.question != null || card !== null || requests.length > 0 || back || toAnswer !== null)
+  );
 }
 
 /**
@@ -45,6 +49,8 @@ export function useQuestionShown(): boolean {
  * one of this person's characters to talk or search comes between those two.
  */
 function Questions() {
+  const table = useTableDetail();
+  const goingOn = table?.campaign?.question?.kind === 'go_on';
   const card = useRestoreCard();
   const requests = useRejoinRequests();
   const { toAnswer } = useOrderQuestions();
@@ -55,12 +61,13 @@ function Questions() {
     label: 'Go to the question',
     unlisted: true,
     // Some keyboards have another letter where Q is, and the key matches either, so it's here only with a question.
-    enabled: card !== null || requests.length > 0 || toAnswer !== null,
+    enabled: goingOn || card !== null || requests.length > 0 || toAnswer !== null,
     // A dialog keeps the focus until it closes.
     run: () => {
       if (!dialogOpen) document.querySelector<HTMLElement>('[data-ask-answers] button')?.focus();
     },
   });
+  if (goingOn && table?.phase !== 'finished') return <GoingOnQuestion />;
   if (card?.asks !== true && requests.length > 0) return <ComeBack />;
   if (card?.asks !== true && toAnswer !== null)
     return (

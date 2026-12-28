@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Going on with the party (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`).** The campaign screens stay switched off. With them on, a table with no referee can choose another adventure after a win or during play. Everyone present sees what the party gives up and decides whether to go on. The party can read the journal of its previous adventure.
+
 ## [0.30.0] - 2026-12-28
 
 **Back up both databases before you update.** On the first start after 0.29.0, bxvtt upgrades `bxvtt.db` in place from layout 26 through 27 to 28. Both releases use bxapi 0.28.0 and the same layout 6 database. There's no bxapi conversion. **bxvtt 0.29.0 refuses the upgraded file.** To go back, restore both databases from the same backup. You lose all play and table changes since that copy. See the steps for [containers](hosting/containers.md#update-from-bxvtt-0290) or [a server you run from source](hosting/running-a-server.md#update-bxapi-and-bxvtt).

@@ -136,6 +136,9 @@ export function InvitedGame({ code, lookup, game }: { code: string; lookup: Rejo
               <WhereBadge game={game} />
             </p>
           </div>
+          {game.adventure?.name && game.adventure.name !== lookup.table_name && (
+            <strong>{game.adventure.name}</strong>
+          )}
           {description !== '' && <p className={styles.inviteLede}>{description}</p>}
           {game.party.length > 0 && (
             <section className={styles.inviteParty} aria-labelledby={partyId}>
