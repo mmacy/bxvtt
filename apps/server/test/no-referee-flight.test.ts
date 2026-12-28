@@ -6,7 +6,6 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { AskedOrder, Command } from '@bxvtt/shared/protocol';
-import { AdventureDocument } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
 import { commandFor, createCharacter, createGame, createTable, createUser, startServer } from './helpers';
 

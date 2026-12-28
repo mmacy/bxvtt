@@ -88,7 +88,8 @@ test('a person alone runs for a day with the wolf behind, and gets away', async 
     expect(describeViolations(await seriousViolations(page, testInfo, 'scatter-coins'))).toEqual([]);
     await question.getByRole('button', { name: 'Cancel' }).click();
     await expect(question).toHaveCount(0);
-    await expect(flee(page)).toBeFocused();
+    // Focus is back where it was when the key opened the menu, on the stage.
+    await expect(page.getByRole('main')).toBeFocused();
     expect(sent).toEqual([]);
   });
 
@@ -242,6 +243,7 @@ test('a player on a phone lightens a pack, and then the party can run', async ({
     .click();
   const drop = page.getByRole('dialog', { name: /^Drop from Flarg/ });
   await drop.getByRole('spinbutton', { name: /^Gold/ }).fill('3000');
+  await drop.getByRole('spinbutton', { name: /^Gold/ }).press('Tab');
   await drop.getByRole('button', { name: 'Drop', exact: true }).click();
   await expect(drop).toHaveCount(0);
   const now = await sam.client.getGame(table.id);
