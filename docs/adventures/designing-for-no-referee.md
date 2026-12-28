@@ -35,7 +35,7 @@ If the players can't use something, describe it as scenery. If you invite them t
 
 Players often enter a room to look around. Describe what they notice on arrival. If a decision costs them something or settles an outcome, tie it to a feature they can choose to use.
 
-Suppose the party's goal is to raise a portcullis. If it rises when the party enters the winch room, the adventure ends before anyone touches the winch. Make the winch a feature and give it a command such as **Turn the winch**. Complete the quest when a player turns it.
+Suppose the party's goal is to raise a portcullis. If it rises when the party enters the winch room, the quest ends before anyone touches the winch. Make the winch a feature and give it a command such as **Turn the winch**. Complete the quest when a player turns it.
 
 ## Give people something to say
 
@@ -100,7 +100,7 @@ Keep monsters that can kill on one failed saving throw off the wandering monster
 
 - Give each place you want the party to visit a quest or an objective. Players use the quest list to decide where to go next.
 - Trace the shortest route to victory. If it skips the best room, change the main quest.
-- Settle any unfinished business before the party wins. Victory ends the game, so players can't collect a reward in town if they finish the last objective in the dungeon.
+- [Choose when the party wins](authoring-and-checking.md#win-the-adventure). For victory on completion, give any reward before the game ends. For victory on return, tell the players to go home in the quest's closing words. If they must collect a reward in town, make that visit an objective.
 - In the closing text, tell the players how their success changes life for the people who asked for help.
 
 ## Test it with new players

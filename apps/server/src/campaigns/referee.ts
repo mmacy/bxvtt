@@ -7,7 +7,6 @@ import type { Context } from '../context';
 import { ApiError, parseBody, notFound } from '../errors';
 import { str, json } from '../db';
 import { NOT_OFFERED } from '../game-words';
-import { ORDER } from '../protocol-version';
 import { Act } from './act';
 import { refusal, verify } from './go-on';
 import { Offers } from './offers';
@@ -93,7 +92,7 @@ async function patchFile(
 }
 export function registerPartyRoutes(app: FastifyInstance, ctx: Context, questions: TableQuestions) {
   const base = '/api/tables/:tableId/campaign';
-  app.delete(base, ORDER, async (request) => {
+  app.delete(base, async (request) => {
     const { tableId: table } = request.params as { tableId: string };
     const user = ctx.auth.user(request);
     const body = parseBody(CampaignOrder, request);
@@ -127,7 +126,7 @@ export function registerPartyRoutes(app: FastifyInstance, ctx: Context, question
       return { journal: json(row, 'journal_json') };
     });
   });
-  app.put(base + '/seats/:memberId', ORDER, async (request) => {
+  app.put(base + '/seats/:memberId', async (request) => {
     const { tableId: table, memberId } = request.params as { tableId: string; memberId: string };
     const user = ctx.auth.user(request);
     const body = parseBody(UpdateSeatRequest, request);
@@ -150,7 +149,7 @@ export function registerPartyRoutes(app: FastifyInstance, ctx: Context, question
       return ctx.tables.detailFor(table, user.id);
     });
   });
-  app.put(base + '/adventures/:adventure', ORDER, async (request) => {
+  app.put(base + '/adventures/:adventure', async (request) => {
     const { tableId: table, adventure } = request.params as { tableId: string; adventure: string };
     const user = ctx.auth.user(request);
     const { game_number, ...update } = parseBody(CampaignFileRequest, request);

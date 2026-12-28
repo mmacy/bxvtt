@@ -73,6 +73,39 @@ describe('the screen for a game that cannot be loaded', () => {
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
   });
 
+  it.each(['referee', 'player'] as const)(
+    'closes the question of a %s and connects again when someone restores a save while it shows',
+    async (role) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const { api, user, store, table } = await renderFor(role);
+        const reconnect = vi.fn();
+        store.setState({ reconnect });
+        const name = role === 'referee' ? 'Return to lobby' : 'Leave table';
+        await user.click(screen.getByRole('button', { name }));
+        // The game is still missing, so the question stays open.
+        api.getTable.mockResolvedValue({ ...table });
+        await act(() => vi.advanceTimersByTimeAsync(5000));
+        expect(api.getTable.mock.calls.length).toBeGreaterThan(1);
+        expect(screen.getByRole('alertdialog', { name: `${name}?` })).toBeInTheDocument();
+        // One request that fails doesn't end the wait.
+        api.getTable.mockRejectedValueOnce(new Error('No network'));
+        await act(() => vi.advanceTimersByTimeAsync(5000));
+        expect(reconnect).not.toHaveBeenCalled();
+        api.getTable.mockResolvedValue({
+          ...table,
+          game_number: 2,
+          game: fixtureSnapshot('exploring', role).table.game,
+        });
+        await act(() => vi.advanceTimersByTimeAsync(5000));
+        expect(reconnect).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it('ends only the game that was missing as the referee pressed Return to lobby', async () => {
     const { api, user, store, table } = await renderFor('referee');
     const reconnect = vi.fn();

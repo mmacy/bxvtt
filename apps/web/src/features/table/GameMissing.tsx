@@ -19,6 +19,9 @@ import styles from './table.module.css';
 /** Why the server refuses to end a game that isn't the table's any more: another one runs, or none. */
 const MOVED_ON: readonly string[] = ['revision_conflict', 'no_game'];
 
+/** How often the screen asks whether the table has another game, in milliseconds. */
+const CHECK_MS = 5000;
+
 /** The frame of the page for a game that can't be loaded, which has the header of the pages around the game. */
 export function CantLoadPage({ children }: { children: ReactNode }) {
   return (
@@ -53,8 +56,9 @@ export function CantLoadPage({ children }: { children: ReactNode }) {
  * lobby, which ends the missing game and keeps the saves, and delete the table from the lobby's menu. A player can
  * leave. Everyone can try once more.
  *
- * The screen is about the game that failed. Someone can restore a save while it shows, so when the table says that its game
- * isn't missing, the screen connects again instead of offering to end that one.
+ * The screen is about the game that failed. Someone can restore a save or end the game while it shows, and with no
+ * connection nothing tells the page. So the screen asks for the table every few seconds. When the table says that its game
+ * isn't missing, the screen closes its questions and connects again.
  *
  * @param props.tableId - The table.
  */
@@ -70,22 +74,27 @@ export function GameMissing({ tableId }: { tableId: string }) {
   const { run } = useApiAction();
   const order = useGiveOrder();
 
-  // Each time the connection closes, the game that failed can be another one.
   useEffect(() => {
     if (status !== 'closed') return;
     let cancelled = false;
-    getApi()
-      .getTable(tableId)
-      .then(
-        (detail) => {
-          if (cancelled) return;
-          if (detail.game?.missing === true) setTable(detail);
-          else store.getState().reconnect();
-        },
-        () => undefined,
-      );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
+      const detail = await getApi()
+        .getTable(tableId)
+        .catch(() => null);
+      if (cancelled) return;
+      if (detail !== null && detail.game?.missing !== true) {
+        setTable(null);
+        store.getState().reconnect();
+        return;
+      }
+      if (detail !== null) setTable(detail);
+      timer = setTimeout(() => void check(), CHECK_MS);
+    };
+    void check();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [tableId, status, store]);
 
@@ -154,7 +163,7 @@ export function GameMissing({ tableId }: { tableId: string }) {
         )}
         {exit.dialogs}
         <ConfirmDialog
-          open={ending !== null && ending === table}
+          open={ending !== null && ending.game_number === table?.game_number}
           onOpenChange={(open) => {
             if (!open) setEnding(null);
           }}

@@ -57,29 +57,65 @@ export const WS_CLOSE_CODES = {
   try_again_later: 1013,
 } as const;
 
+/** An input that a page reports, such as a key: an ID that the page makes for it, and keeps when it reports it again. */
+const InputId = z.string().min(1).max(64);
+
+/**
+ * What a page knows of its person's input when it opens a connection. The server reads it before it decides anything about
+ * the person, so an input that the last connection lost still counts. The fields are those of a {@link
+ * ClientHeartbeatMessage}. Send the last input on every connection, with the ID it had before. `check` is the last
+ * {@link IdleCheckMessage} that the page received, if any.
+ */
+export const PageReport = z.strictObject({
+  idle_ms: z.number().int().min(0).nullable(),
+  input: InputId.optional(),
+  ends_absence: z.string().min(1).max(64).optional(),
+  page: z.string().min(1).max(64).optional(),
+  check: z.string().min(1).max(64).optional(),
+});
+/** What a page knows of its person's input. */
+export type PageReport = z.infer<typeof PageReport>;
+
 /**
  * The first message a client sends after the socket opens. The token goes in this message, never in the URL, so
  * no log or `Referer` header records it. `feed_after` is the `seq` of the last feed entry the client has, so
- * the snapshot catches up from there.
+ * the snapshot catches up from there. A page that tells how long its person has done nothing sends that in `report` too.
  */
 export const AuthMessage = z.strictObject({
   type: z.literal('auth'),
   token: z.string().min(1).max(200),
   table_id: TableId,
   feed_after: z.number().int().min(0).optional(),
+  report: PageReport.optional(),
 });
+/** The first message a client sends. */
+export type AuthMessage = z.infer<typeof AuthMessage>;
 
 /**
  * A keepalive. The server answers with its own `heartbeat`. Send one every 20 seconds.
  *
  * `idle_ms` is the time in milliseconds since the person last moved the pointer, pressed a key, or touched the page in
- * this tab. A game with no referee uses it to tell who is away. A tab that leaves it out counts as one in use. When the
- * presence lists the person as away, send a heartbeat as soon as they do something.
+ * this tab, or `null` when nobody has done so since the last report on this connection. A game with no referee uses it to
+ * tell whether a person who is here has become idle. A tab that leaves it out counts as one in use.
+ *
+ * `input` is the ID of that input. The server counts each ID once, so an input that a page reports again after a reload or on
+ * a new connection isn't news. An input without an ID always counts.
+ *
+ * `ends_absence` is the {@link AwayPerson} `absence` that an input ended. Nothing else in a heartbeat brings an idle person
+ * back. Send it as soon as the person does something after the page heard of the absence, and in each heartbeat after that
+ * until the presence no longer lists the absence. An input from before the page heard of it may be older than the absence,
+ * so leave the name out.
+ *
+ * `page` is an ID that the open page makes for itself. It keeps the ID when it connects again, and passes it on to the page
+ * that replaces it in a reload. When a page loses its connection, the server waits up to 30 seconds for the page's next
+ * report before it counts the person as idle, because they may have used the page unheard. The ID tells the server that
+ * the page is back.
+ *
+ * `check` is the ID of the {@link IdleCheckMessage} that the heartbeat answers.
  */
-export const ClientHeartbeatMessage = z.strictObject({
-  type: z.literal('heartbeat'),
-  idle_ms: z.number().int().min(0).optional(),
-});
+export const ClientHeartbeatMessage = PageReport.partial({ idle_ms: true })
+  .extend({ type: z.literal('heartbeat') })
+  .strict();
 
 /** A map ping, which the server sends on to every member of the table. */
 export const ClientPingMessage = MapPing.extend({
@@ -110,10 +146,15 @@ export const AwayPerson = z.object({
   /** When the person became away. */
   since: Timestamp,
   /**
-   * Whether the person chose to step away. Only `PUT /api/tables/{table_id}/away` ends that. Otherwise the person's next
-   * input ends the absence, or their browser's return.
+   * Whether the person chose to step away. That ends with `PUT /api/tables/{table_id}/away`, or when they take the orders
+   * of their own members back.
    */
   stepped_away: z.boolean(),
+  /**
+   * The name of this absence, when it began because the person did nothing. It ends when a heartbeat of theirs has the name
+   * in `ends_absence`. An absence without a name ends with the return of the person's browser, or as `stepped_away` says.
+   */
+  absence: z.string().optional(),
 });
 /** A member of a game with no referee who is away. */
 export type AwayPerson = z.infer<typeof AwayPerson>;
@@ -272,6 +313,13 @@ export const OrderQuestionsMessage = z.object({
 export const ServerHeartbeatMessage = z.object({ type: z.literal('heartbeat'), server_time: Timestamp });
 
 /**
+ * The server asks whether the person has done something on this page, because it would otherwise count them as idle. Answer
+ * at once with a heartbeat that has the `id` in `check`. The people in the game who may give the person's orders wait for
+ * the answer. Only a game with no referee has it, and only the person's own pages receive it.
+ */
+export const IdleCheckMessage = z.object({ type: z.literal('idle_check'), id: z.string() });
+
+/**
  * The server couldn't use a client message. The connection stays open unless a close follows.
  *
  * With `rate_limited` after a message that the client may send again, `refused` has the type of that message and
@@ -318,6 +366,7 @@ export const ServerMessage = z.discriminatedUnion('type', [
   NotesMessage,
   NoticeMessage,
   ServerHeartbeatMessage,
+  IdleCheckMessage,
   ErrorMessage,
   RemovedMessage,
   RejoinRequestsMessage,

@@ -455,6 +455,9 @@ export function reduceServerMessage(
     }
     case 'heartbeat':
       return { serverTimeOffsetMs: serverOffset(message.server_time, now) };
+    case 'idle_check':
+      // The connection answers it.
+      return {};
     case 'removed':
       return { removed: message.reason, removedBy: message.name ?? null };
     case 'error':

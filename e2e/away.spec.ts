@@ -208,7 +208,8 @@ test("only the friend who has an idle player's orders has the choices, and the p
     await expect(end(cy.page, bens)).toBeEnabled();
     await expect(moves(cy.page, bens)).toBeVisible();
     for (const other of [ana, ben]) {
-      await expect(bar(other.page).getByText(`Waiting for Cy (${bens.name}).`)).toBeVisible();
+      const line = other === ben ? `Cy gives ${bens.name}'s orders.` : `Waiting for Cy (${bens.name}).`;
+      await expect(bar(other.page).getByText(line)).toBeVisible();
       await expect(end(other.page, bens)).toHaveCount(0);
       await expect(moves(other.page, bens)).toHaveCount(0);
     }
@@ -273,6 +274,306 @@ test("only the friend who has an idle player's orders has the choices, and the p
   await expect.poll(revision).toBeGreaterThan(before);
 });
 
+test("an idle player's second tab in the background and a reload leave the orders with the friend", async ({
+  crew,
+}) => {
+  test.slow();
+  const { ana, ben, cy, people, tableId, bens, revision } = await gridBattleOnBensTurn(crew);
+  const before = await revision();
+  await server.pass(MINUTE + 25 * SECOND, people, [ana, cy]);
+  await button(ana.page, 'Give orders').click();
+  const stillAnas = async () => {
+    await expect(end(ana.page, bens)).toBeEnabled();
+    await expect(story(ana).getByText('Ben is back.')).toHaveCount(0);
+    expect(await revision()).toBe(before);
+  };
+
+  // Everything that the second tab says takes 3.5 seconds.
+  const second = await ben.page.context().newPage();
+  let reports = 0;
+  await second.routeWebSocket(/\/ws$/, (socket) => {
+    const upstream = socket.connectToServer();
+    socket.onMessage((message) => {
+      setTimeout(() => {
+        upstream.send(message);
+        if (String(message).includes('"idle_ms"')) reports += 1;
+      }, 3500);
+    });
+  });
+  await openGame(second, tableId);
+  await ben.page.bringToFront();
+  await expect.poll(() => reports, { timeout: 15_000 }).toBe(1);
+  await stillAnas();
+  // Ben's tabs share one clock.
+  await server.pass(25 * SECOND, people, [ana, cy]);
+  await expect.poll(() => reports, { timeout: 15_000 }).toBeGreaterThan(1);
+  await stillAnas();
+  await expect(end(second, bens)).toHaveCount(0);
+
+  // The page that loads again shows what it showed before.
+  const shown = () =>
+    Promise.all([bar(ben.page), ben.page.getByRole('banner')].map((part) => part.ariaSnapshot()));
+  const beforeReload = await shown();
+  await ben.page.reload();
+  await expect(bar(ben.page).getByText(`Ana gives ${bens.name}'s orders.`)).toBeVisible();
+  await expect.poll(shown).toEqual(beforeReload);
+  await stillAnas();
+
+  await ben.page.mouse.move(420, 8);
+  await expect(end(ben.page, bens)).toBeEnabled();
+  await expect(end(ana.page, bens)).toHaveCount(0);
+  expect(await revision()).toBe(before);
+});
+
+for (const width of [1440, 390])
+  test(`at ${width} px a player who does something and then loads the page again keeps their turn`, async ({
+    crew,
+  }) => {
+    test.slow();
+    const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
+    const { ana, ben, cy, people, bens, revision } = await gridBattleOnBensTurn(
+      crew,
+      width === 390 ? phone : {},
+    );
+    const before = await revision();
+    await server.pass(50 * SECOND, people, [ana, cy]);
+    if (width === 390) await ben.page.touchscreen.tap(200, 5);
+    else await ben.page.mouse.move(420, 8);
+    await ben.page.reload();
+    await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+    // It is well past the minute since the turn began, and less than a minute since the input.
+    await server.pass(45 * SECOND, people, [ana, cy]);
+    await expect(button(ana.page, 'Give orders')).toHaveCount(0);
+    await expect(story(ana).getByText(/^Ben is (away|back)/)).toHaveCount(0);
+    await expect(end(ben.page, bens)).toBeEnabled();
+    expect(await revision()).toBe(before);
+  });
+
+for (const width of [1440, 390])
+  test(`at ${width} px a player whose page loses its connection for 15 seconds keeps their turn, with a second page open`, async ({
+    crew,
+  }) => {
+    test.slow();
+    const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
+    const { ana, ben, cy, people, tableId, bens, revision } = await gridBattleOnBensTurn(
+      crew,
+      width === 390 ? phone : {},
+    );
+    const before = await revision();
+    let online = true;
+    let cut = async () => {};
+    await ben.page.routeWebSocket(/\/ws$/, (socket) => {
+      if (!online) {
+        void socket.close();
+        return;
+      }
+      const upstream = socket.connectToServer();
+      socket.onMessage((message) => {
+        if (online) upstream.send(message);
+      });
+      cut = async () => {
+        await upstream.close();
+        await socket.close();
+      };
+    });
+    await ben.page.reload();
+    await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+    await server.pass(5 * SECOND, people, [ana, cy]);
+    const second = await ben.page.context().newPage();
+    await openGame(second, tableId);
+    await ben.page.bringToFront();
+    // Ben's pages share one clock.
+    await server.pass(45 * SECOND, people, [ana, cy]);
+
+    // The page tells the key at once, and the network loses it.
+    online = false;
+    await ben.page.keyboard.press('Shift');
+    await cut();
+    const isStillBens = async () => {
+      await expect(button(ana.page, /^(Give orders|Take over)$/)).toHaveCount(0);
+      await expect(bar(ana.page).getByText(`Waiting for Ben (${bens.name}).`)).toBeVisible();
+      await expect(story(ana).getByText(/^Ben is (away|back)/)).toHaveCount(0);
+    };
+    // The minute passes, and the second page answers that nobody has used it.
+    await server.pass(15 * SECOND, people, [ana, cy]);
+    await isStillBens();
+    online = true;
+    await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+    await server.pass(20 * SECOND, people, [ana, cy]);
+    await isStillBens();
+    await expect(end(ben.page, bens)).toBeEnabled();
+    expect(await revision()).toBe(before);
+  });
+
+/** Puts the test between a page and the server. Frames of the page for which `goes` is false wait for `send`. */
+async function holdFrames(page: Page, goes: (frame: string) => boolean) {
+  const held: (() => void)[] = [];
+  let isOnline = true;
+  let openings = 0;
+  let cut = async () => {};
+  await page.routeWebSocket(/\/ws$/, (socket) => {
+    if (!isOnline) {
+      void socket.close();
+      return;
+    }
+    openings += 1;
+    const upstream = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (goes(String(message))) upstream.send(message);
+      else held.push(() => upstream.send(message));
+    });
+    cut = async () => {
+      held.length = 0;
+      await upstream.close();
+      await socket.close();
+    };
+  });
+  return {
+    held,
+    send: () => {
+      for (const send of held.splice(0)) send();
+    },
+    /** Drops the connection and the frames that wait, and lets no other through until `mend`. */
+    cut: () => {
+      isOnline = false;
+      return cut();
+    },
+    mend: () => {
+      isOnline = true;
+    },
+    /** How many connections the page has opened. */
+    openings: () => openings,
+  };
+}
+
+test('a player whose connection lost their last key keeps their turn when the page connects again before the check ends', async ({
+  crew,
+}) => {
+  test.slow();
+  const { ana, ben, cy, people, tableId, bens, revision } = await gridBattleOnBensTurn(crew);
+  const before = await revision();
+  let isSlow = false;
+  const wire = await holdFrames(ben.page, (frame) => !isSlow || frame.includes('"auth"'));
+  await ben.page.reload();
+  await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+  const second = await ben.page.context().newPage();
+  await openGame(second, tableId);
+  await ben.page.bringToFront();
+  await server.pass(50 * SECOND, people, [ana, cy]);
+
+  isSlow = true;
+  await ben.page.keyboard.press('Shift');
+  expect(wire.held.length).toBeGreaterThan(0);
+  // The server asks both pages. The answer of the page with the key waits behind the key, and both are lost.
+  await server.pass(15 * SECOND, people, [ana, cy]);
+  await wire.cut();
+  const lost = wire.openings();
+  await server.pass(10 * SECOND, people, [ana, cy]);
+  expect(wire.openings()).toBe(lost);
+  wire.mend();
+  await server.pass(5 * SECOND, people, [ana, cy]);
+  await expect.poll(wire.openings, { timeout: 15_000 }).toBeGreaterThan(lost);
+  await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+  // The check's 30 seconds end while everything after the opening request waits.
+  await server.pass(20 * SECOND, people, [ana, cy]);
+  await expect(button(ana.page, /^(Give orders|Take over)$/)).toHaveCount(0);
+  await expect(story(ana).getByText(/^Ben is (away|back)/)).toHaveCount(0);
+  isSlow = false;
+  wire.send();
+  await expect(end(ben.page, bens)).toBeEnabled();
+  expect(await revision()).toBe(before);
+});
+
+test('a slow page that loads again and repeats an old key gives its player no second check', async ({
+  crew,
+}) => {
+  test.slow();
+  const { ana, ben, cy, people, tableId, bens } = await gridBattleOnBensTurn(crew);
+  let isSlow = false;
+  const wire = await holdFrames(ben.page, () => !isSlow);
+  await ben.page.reload();
+  await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+  await ben.page.keyboard.press('Shift');
+  // One page is quiet, and the browser freezes the other.
+  await openGame(await ben.page.context().newPage(), tableId);
+  const frozen = await ben.page.context().newPage();
+  let isFrozen = false;
+  await holdFrames(frozen, () => !isFrozen);
+  await openGame(frozen, tableId);
+  await ben.page.bringToFront();
+  await server.pass(50 * SECOND, people, [ana, cy]);
+  isFrozen = isSlow = true;
+  await ben.page.reload();
+  await expect.poll(() => wire.held.length).toBe(1);
+  // The check begins, and then the server reads how long ago the key was when the page loaded.
+  await server.pass(30 * SECOND, people, [ana, cy]);
+  await expect(button(ana.page, 'Give orders')).toHaveCount(0);
+  isSlow = false;
+  wire.send();
+  await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+  await server.pass(15 * SECOND, people, [ana, cy]);
+  // A second check would end 15 seconds later or more.
+  await expect(button(ana.page, 'Give orders')).toBeVisible({ timeout: 3000 });
+});
+
+test('a player with two pages open is away a minute after their last input on either, and not before', async ({
+  crew,
+}) => {
+  test.slow();
+  const { ana, ben, cy, people, tableId, bens, revision } = await gridBattleOnBensTurn(crew);
+  const before = await revision();
+  await server.pass(10 * SECOND, people, [ana, cy]);
+  const second = await ben.page.context().newPage();
+  await openGame(second, tableId);
+  await ben.page.bringToFront();
+  await server.pass(35 * SECOND, people, [ana, cy]);
+  await ben.page.keyboard.press('Shift');
+  await server.pass(10 * SECOND, people, [ana, cy]);
+  await ben.page.keyboard.press('Shift');
+  await server.pass(50 * SECOND, people, [ana, cy]);
+  await expect(button(ana.page, 'Give orders')).toHaveCount(0);
+  await expect(story(ana).getByText(/^Ben is (away|back)/)).toHaveCount(0);
+  await server.pass(15 * SECOND, people, [ana, cy]);
+  await button(ana.page, 'Give orders').click();
+  await expect(end(ana.page, bens)).toBeEnabled();
+  await ben.page.keyboard.press('Shift');
+  await expect(end(ben.page, bens)).toBeEnabled();
+  await expect(end(ana.page, bens)).toHaveCount(0);
+  expect(await revision()).toBe(before);
+});
+
+for (const [wrong, by] of [
+  ['ahead', 60 * MINUTE],
+  ['behind', -60 * MINUTE],
+] as const)
+  test(`a player whose clock was an hour ${wrong} is away on time after it is corrected, however often the page loads`, async ({
+    crew,
+  }) => {
+    test.slow();
+    const { ana, ben, cy, people, bens, revision } = await gridBattleOnBensTurn(crew);
+    const { page } = ben;
+    const before = await revision();
+    const time = () => page.evaluate(() => Date.now());
+    const right = await time();
+    await page.clock.setSystemTime(right + by);
+    await page.keyboard.press('Shift');
+    await page.clock.setSystemTime(right);
+    for (let load = 0; load < 3; load += 1) {
+      await expect(button(ana.page, 'Give orders')).toHaveCount(0);
+      await server.pass(25 * SECOND, people, [ana, cy]);
+      await page.reload();
+      await expect(bar(page)).toBeVisible({ timeout: 30_000 });
+    }
+    expect(Math.abs((await time()) - right)).toBeLessThan(5 * MINUTE);
+    await expect(button(ana.page, 'Give orders')).toBeVisible();
+    await button(ana.page, 'Give orders').click();
+    await expect(bar(page).getByText(`Ana gives ${bens.name}'s orders.`)).toBeVisible();
+    // An input on the page that loaded after the absence began brings Ben back.
+    await page.keyboard.press('Shift');
+    await expect(end(page, bens)).toBeEnabled();
+    expect(await revision()).toBe(before);
+  });
+
 test('a slow player whose orders a friend took has Take over', async ({ crew }) => {
   test.slow();
   const { ana, ben, cy, people, bens, revision } = await gridBattleOnBensTurn(crew);
@@ -336,7 +637,7 @@ for (const sheet of ['folded', 'unfolded'] as const)
         await expect(end(ana.page, bens)).toBeEnabled();
         await expect(end(page, bens)).toHaveCount(0);
         // The folded sheet has the line, and otherwise the action bar.
-        await expect(panel.or(bar(page)).getByText(`Waiting for Ana (${bens.name}).`)).toBeInViewport({
+        await expect(panel.or(bar(page)).getByText(`Ana gives ${bens.name}'s orders.`)).toBeInViewport({
           ratio: 1,
         });
         await screenshot(page, `idle-player-390-${sheet}`);

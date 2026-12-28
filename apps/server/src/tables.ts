@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { classLabel } from '@bxvtt/shared/text';
 import type { Ruleset } from '@bxvtt/shared/bxapi';
@@ -50,7 +50,7 @@ import { requireHostKey } from './host-key';
 import { newId, newInviteCode, normalizeInviteCode, now } from './ids';
 import { cached, between } from './campaigns/party';
 import { changeRules } from './campaigns/referee';
-import { ORDER, checkProtocol } from './protocol-version';
+import { checkProtocol } from './protocol-version';
 import { GameFromSave, PROTOCOL_HEADER } from '@bxvtt/shared/protocol';
 import { changed, requireIdle } from './campaigns/record';
 import { readyMadeSize } from './ready-made';
@@ -1114,10 +1114,6 @@ export class TableStore {
   }
 }
 
-/** Whether a change of a table turns `auto_resolve` on, which can resolve the round that is on. */
-const turnsAutoResolveOn = ({ body }: FastifyRequest): boolean =>
-  (body as { settings?: { auto_resolve?: unknown } | null } | null)?.settings?.auto_resolve === true;
-
 /**
  * Registers the table routes: tables, invites, membership, and the lobby roster.
  *
@@ -1183,7 +1179,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
   };
 
   if (ctx.campaigns)
-    app.post('/api/tables/:tableId/saves/:saveId/new-game', ORDER, async (request, reply) => {
+    app.post('/api/tables/:tableId/saves/:saveId/new-game', async (request, reply) => {
       const { tableId, saveId } = request.params as { tableId: string; saveId: string };
       const user = ctx.auth.user(request);
       const body = parseBody(GameFromSave, request);
@@ -1301,7 +1297,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     return tables.detailFor(tableId, user.id);
   });
 
-  app.patch('/api/tables/:tableId', { config: { order: turnsAutoResolveOn } }, async (request) => {
+  app.patch('/api/tables/:tableId', async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     checkMayManage(ctx, tableId, user, 'change_rules');
