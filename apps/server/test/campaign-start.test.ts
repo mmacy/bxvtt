@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import * as flags from '../src/campaigns/switch';
 import { vi, it, expect } from 'vitest';
 import {
+  commandFor,
   connect,
   createUser,
   createGame,
@@ -41,7 +42,7 @@ it.each([
       id,
       await ben.client.me(),
       'referee',
-      { command: { command_type: 'complete_quest', quest_id: 'open_the_kingsway' } },
+      commandFor(server, id, { command_type: 'complete_quest', quest_id: 'open_the_kingsway' } as const),
       'req_win',
     );
     const detail = await ben.client.getTable(id);

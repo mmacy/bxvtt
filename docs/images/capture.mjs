@@ -73,13 +73,22 @@ const dataDir = mkdtempSync(join(tmpdir(), 'bxvtt-capture-'));
 let server = null;
 let browser = null;
 
+/** The requests that act on a table's game. Each one names the game by its number. */
+const ORDER = /^\/tables\/([^/]+)\/(game(\/.*)?|order-questions)$/;
+
 /** Calls the bxvtt HTTP API as one user. */
 function client(token = null) {
-  const call = async (method, path, body) => {
+  const call = async (method, path, given) => {
+    const table = method === 'GET' ? undefined : ORDER.exec(path)?.[1];
+    const body =
+      table === undefined
+        ? given
+        : { ...given, game_number: (await call('GET', `/tables/${table}`)).game_number };
     const response = await fetch(`${base}/api${path}`, {
       method,
       headers: {
         'content-type': 'application/json',
+        'x-bxvtt-protocol': '1',
         ...(token === null ? {} : { authorization: `Bearer ${token}` }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

@@ -15,6 +15,7 @@ import {
   startGamesAsBefore,
   startServer,
   viewHere,
+  commandFor,
 } from './helpers';
 
 const FIXTURE = new URL('fixtures/reed-landing.adventure.json', import.meta.url);
@@ -41,7 +42,7 @@ describe.each([
       tableId,
       await alice.client.me(),
       'referee',
-      { command: command as Command },
+      commandFor(server, tableId, command as Command),
       'req_force',
     );
     expect(rejections).toEqual([]);

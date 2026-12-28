@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { getApi, underTitle, useApiAction, useTableDetail, useTableStoreApi } from '@/app';
+import { underTitle, useApiAction, useTableDetail, useTableStoreApi, useUpdateTable } from '@/app';
 import {
   Badge,
   Button,
@@ -67,10 +67,11 @@ function useRulesUpdate() {
   const table = useTableDetail();
   const store = useTableStoreApi();
   const { run, pending } = useApiAction();
+  const updateTable = useUpdateTable();
   const tableId = table?.id ?? null;
   const save = async (settings: RulesChange): Promise<boolean> => {
     if (tableId === null) return false;
-    const result = await run(() => getApi().updateTable(tableId, { settings }), { display: 'inline' });
+    const result = await run(() => updateTable(tableId, { settings }), { display: 'inline' });
     if (result.ok) {
       store.getState().receiveTable(result.value);
       return true;

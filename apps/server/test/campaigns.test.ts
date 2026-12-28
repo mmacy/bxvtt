@@ -8,6 +8,8 @@ import { CampaignMessage, TableDetail, type CampaignState } from '@bxvtt/shared/
 import type { CampaignInfo } from '@bxvtt/shared/bxapi';
 import { BxapiClient, BxapiUnreachable, type BxapiRawResponse } from '../src/bxapi';
 import {
+  hearing,
+  commandFor,
   connect,
   createCharacter,
   createGame,
@@ -109,7 +111,7 @@ async function win() {
     id,
     await ben.client.me(),
     'referee',
-    { command: { command_type: 'complete_quest', quest_id: 'open_the_kingsway' } },
+    commandFor(server, id, { command_type: 'complete_quest', quest_id: 'open_the_kingsway' } as const),
     'req_win',
   );
   expect(result.game.mode).toBe('victory');
@@ -372,7 +374,7 @@ async function restart() {
   await server.close({ keepInBxapi: true });
   vi.restoreAllMocks();
   server = await startServer({ dataDir: dir });
-  ben.client = new BxvttClient({ baseUrl: server.url, token: ben.token });
+  ben.client = hearing(server, new BxvttClient({ baseUrl: server.url, token: ben.token }));
 }
 it.each(writes)('7. a restart cancels the unfinished %s', async (step) => {
   const old = await before();
@@ -458,9 +460,10 @@ it('10. each waiting character stays in the town where the party left them', asy
     id,
     await ben.client.me(),
     'referee',
-    {
-      command: { command_type: 'place_party', location: { kind: 'town', town_id: 'hazel' } },
-    },
+    commandFor(server, id, {
+      command_type: 'place_party',
+      location: { kind: 'town', town_id: 'hazel' },
+    } as const),
     'req_move',
   );
   expect(moved.game.view.town_name).toBe('Hazel');
@@ -483,7 +486,7 @@ it('10. a missing file leaves the other adventures on offer after a restart', as
   expect(await ids(cy)).toContain(adventure.id);
   expect((await bx().raw('DELETE', '/v1/adventures/' + adventure.id)).status).toBe(204);
   await restart();
-  cy.client = new BxvttClient({ baseUrl: server.url, token: cy.token });
+  cy.client = hearing(server, new BxvttClient({ baseUrl: server.url, token: cy.token }));
   expect(await ids(ben)).toEqual(before);
   expect((await campaign()).going_on?.can).toBe(true);
   expect(await ids(cy)).not.toContain(adventure.id);
@@ -962,7 +965,11 @@ it.each(['preview', 'parsed', 'unreachable'])(
       id,
       await ben.client.me(),
       'referee',
-      { command: { command_type: 'grant_coins', character_id: 'character-0001', coins: { gp: 1 } } },
+      commandFor(server, id, {
+        command_type: 'grant_coins',
+        character_id: 'character-0001',
+        coins: { gp: 1 },
+      } as const),
       'req_coins',
     );
     expect(change.accepted).toBe(true);
@@ -1007,7 +1014,11 @@ it('16. a failed check leaves new facts for the asker to confirm again', async (
     id,
     await ben.client.me(),
     'referee',
-    { command: { command_type: 'grant_coins', character_id: 'character-0001', coins: { gp: 1 } } },
+    commandFor(server, id, {
+      command_type: 'grant_coins',
+      character_id: 'character-0001',
+      coins: { gp: 1 },
+    } as const),
     'req_coins',
   );
   await ctx().game.locked(id, async () => undefined);
@@ -1068,7 +1079,7 @@ it('19. a refusal never shares a rolled dungeon', async () => {
   expect(q?.added_by).toBe('Cy');
   expect(q).not.toHaveProperty('adventure');
   // A separate client guesses the ID. The existing 404 echoes the guess.
-  const probe = new BxvttClient({ baseUrl: server.url, token: ben.token });
+  const probe = hearing(server, new BxvttClient({ baseUrl: server.url, token: ben.token }));
   await expect(probe.getPlayableAdventure(dungeon.id)).rejects.toMatchObject({
     problem: { code: 'not_found', id: dungeon.id },
   });

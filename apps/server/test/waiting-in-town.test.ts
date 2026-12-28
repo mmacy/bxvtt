@@ -14,6 +14,8 @@ import {
   createUser,
   importSave,
   startServer,
+  commandFor,
+  ORDER_HEADERS,
 } from './helpers';
 
 const BARROW = 'builtin-barrow';
@@ -75,7 +77,13 @@ const beginWithReferee = async (): Promise<string> => {
 const force = async (id: string, ...commands: Command[]): Promise<GameState> => {
   const user = await alice.client.me();
   for (const command of commands) {
-    const result = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_force');
+    const result = await server.server.ctx.game.command(
+      id,
+      user,
+      'referee',
+      commandFor(server, id, command),
+      'req_force',
+    );
     expect(result.rejections).toEqual([]);
   }
   return alice.client.getGame(id);
@@ -247,7 +255,11 @@ describe('a fallen party in town with no referee', () => {
     const post = async (body: object) => {
       const response = await fetch(`${server.url}/api/tables/${id}/game/commands`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${alice.token}` },
+        headers: {
+          ...ORDER_HEADERS,
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${alice.token}`,
+        },
         body: JSON.stringify(body),
       });
       return `${response.status} ${((await response.json()) as { code?: string }).code ?? ''}`.trim();
@@ -258,9 +270,9 @@ describe('a fallen party in town with no referee', () => {
     // The award would leave out what Odo carries.
     expect(await post({ command, expected_revision, game_number })).toBe('409 revision_conflict');
     const now = (await alice.client.getGame(id)).revision;
-    expect(await post({ command })).toBe('422 validation_error');
+    expect(await post({ command })).toBe('400 bad_request');
     expect(await post({ command, game_number })).toBe('422 validation_error');
-    expect(await post({ command, expected_revision: now })).toBe('422 validation_error');
+    expect(await post({ command, expected_revision: now })).toBe('400 bad_request');
     expect((await alice.client.getGame(id)).view.expedition_open).toBe(true);
     expect(await post({ command, expected_revision: now, game_number })).toBe('200');
     expect((await alice.client.getGame(id)).view.expedition_open).toBe(false);

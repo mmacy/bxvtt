@@ -98,7 +98,7 @@ import type {
   User,
   WalkStep,
 } from '../protocol';
-import { HOST_KEY_HEADER } from '../protocol';
+import { HOST_KEY_HEADER, PROTOCOL_HEADER, PROTOCOL_VERSION } from '../protocol';
 
 /** A problem document that the server returned, thrown by every {@link BxvttClient} method on an error status. */
 export class BxvttProblemError extends Error {
@@ -178,7 +178,7 @@ export class BxvttClient {
   private readonly fetchImpl: typeof fetch;
   private readonly onProblem: BxvttClientOptions['onProblem'];
   private token: string | null;
-  /** The number of the game that this client last heard of, by table ID. */
+  /** The number of the game, or of the lobby, that this client last heard of, by table ID. */
   private readonly gameNumbers = new Map<string, number>();
   /** The number that {@link BxvttClient.orderIn} gives the order it sends now. */
   private chosenGame: number | undefined;
@@ -211,24 +211,30 @@ export class BxvttClient {
    * Records the game that a table plays, so that the user's next orders name it. The client calls it with every game
    * state in a response. A {@link TableConnection} that has this client as its `client` option calls it with every state
    * that arrives on the WebSocket. Without one, the first order after someone else restores a save or starts
-   * another game is refused with `revision_conflict`, and you must call {@link BxvttClient.getGame} before the next.
+   * another game is refused with `revision_conflict`, and you must call {@link BxvttClient.getGame} before the next. A state
+   * can arrive after a newer one, so one of an older game changes nothing.
    *
    * @param game - The game state.
    */
-  noteGame(game: Pick<GameState, 'table_id' | 'game_number'>): void {
-    if (game.game_number !== undefined) this.gameNumbers.set(game.table_id, game.game_number);
+  noteGame({ table_id, game_number }: Pick<GameState, 'table_id' | 'game_number'>): void {
+    this.noteNumber(table_id, game_number);
   }
 
   /**
-   * Forgets the game that this client last heard of when a table has moved on from it, so that the next order doesn't name a
-   * game that is over. The client calls it with every table in a response, and a {@link TableConnection} with every table
-   * that arrives on the WebSocket.
+   * Records the game that a table plays, or its stay in the lobby, as {@link BxvttClient.noteGame} does. An older table than
+   * the last changes nothing. The client calls it with every table in a response, and a {@link TableConnection} with every
+   * table that arrives on the WebSocket.
    *
    * @param table - The table.
    */
   noteTable({ id, game_number }: Pick<TableDetail, 'id' | 'game_number'>): void {
-    const heard = this.gameNumbers.get(id);
-    if (heard !== undefined && game_number !== undefined && game_number > heard) this.gameNumbers.delete(id);
+    this.noteNumber(id, game_number);
+  }
+
+  /** Records the number of a table's game or lobby. The number of a table never goes down. */
+  private noteNumber(tableId: string, number: number | undefined): void {
+    if (number !== undefined && number > (this.gameNumbers.get(tableId) ?? -1))
+      this.gameNumbers.set(tableId, number);
   }
 
   /**
@@ -251,21 +257,23 @@ export class BxvttClient {
     }
   }
 
-  /** The part of an order that names the game it's for, or nothing before the client has heard of the game. */
+  /**
+   * The part of an order that names the game it's for, or nothing before the client has heard of the game. The server refuses
+   * an order that names none.
+   */
   private orderFor(tableId: string): { game_number?: number } {
     const number = this.chosenGame ?? this.gameNumbers.get(tableId);
     return number === undefined ? {} : { game_number: number };
   }
 
-  /** Records the game state in a response. A response can arrive after a newer state, so an older game is ignored. */
+  /** Records the table or the game state in a response. */
   private noteResponse(value: unknown): void {
     if (typeof value === 'object' && value !== null && 'id' in value && 'phase' in value)
       this.noteTable(value as TableDetail);
     for (const state of [value, (value as { game?: unknown } | null)?.game]) {
       if (typeof state !== 'object' || state === null || !('table_id' in state) || !('game_number' in state))
         continue;
-      const { table_id, game_number } = state as { table_id: string; game_number: number };
-      if (game_number > (this.gameNumbers.get(table_id) ?? -1)) this.noteGame({ table_id, game_number });
+      this.noteGame(state as Pick<GameState, 'table_id' | 'game_number'>);
     }
   }
 
@@ -283,7 +291,11 @@ export class BxvttClient {
     for (const [key, value] of Object.entries(options.query ?? {})) {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
-    const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
+      ...options.headers,
+    };
     const token = options.token ?? this.token;
     if (token !== null) headers.Authorization = `Bearer ${token}`;
     let body: string | undefined;
@@ -506,13 +518,15 @@ export class BxvttClient {
 
   /**
    * Renames a table or changes its settings. A referee may. In a game with no referee, any member changes the rules
-   * before the game starts, and nobody changes anything else.
+   * before the game starts, and nobody changes anything else. Turning `auto_resolve` on can resolve a round, so that request
+   * names a game, as an order does.
    *
    * @param tableId - The table ID.
    * @param body - The new name, settings, or both.
    */
-  updateTable(tableId: string, body: UpdateTableRequest): Promise<TableDetail> {
-    return this.request('PATCH', `/api/tables/${enc(tableId)}`, { body });
+  updateTable(tableId: string, body: Omit<UpdateTableRequest, 'game_number'>): Promise<TableDetail> {
+    const order = body.settings?.auto_resolve === true ? this.orderFor(tableId) : {};
+    return this.request('PATCH', `/api/tables/${enc(tableId)}`, { body: { ...body, ...order } });
   }
 
   /**
@@ -1255,10 +1269,13 @@ export class BxvttClient {
    *
    * @param tableId - The table ID.
    * @param body - The adventure, and an optional name and seed. The game plays by the table's stored ruleset.
+   * @throws BxvttProblemError `game_active` while a game is on, and `revision_conflict` when a game has started and ended
+   *   since the lobby that the client last heard of.
    */
-  startGame(tableId: string, body: StartGameRequest): Promise<GameState> {
-    const chosen = this.chosenGame === undefined ? {} : { game_number: this.chosenGame };
-    return this.request('POST', `/api/tables/${enc(tableId)}/game`, { body: { ...chosen, ...body } });
+  startGame(tableId: string, body: Omit<StartGameRequest, 'game_number'>): Promise<GameState> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/game`, {
+      body: { ...body, ...this.orderFor(tableId) },
+    });
   }
 
   /**
@@ -1271,14 +1288,14 @@ export class BxvttClient {
   }
 
   /**
-   * Ends the game and returns the table to its lobby. The saves stay. Referee only.
+   * Ends the game and returns the table to its lobby. The saves stay. Referee only. Without a {@link TableConnection}, call
+   * {@link BxvttClient.getTable} before you start or restore a game from the lobby, because the lobby has a number of its own.
    *
    * @param tableId - The table ID.
    * @throws BxvttProblemError `revision_conflict` when a restored save has taken the game's place.
    */
   async endGame(tableId: string): Promise<void> {
     await this.request('DELETE', `/api/tables/${enc(tableId)}/game`, { query: this.orderFor(tableId) });
-    this.gameNumbers.delete(tableId);
   }
 
   /**

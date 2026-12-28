@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { Command, GameState, Problem, ServerMessageOf, TownPlaceActivity } from '@bxvtt/shared/protocol';
@@ -14,6 +15,8 @@ import {
   viewHere,
   waitFor,
   WITHOUT_A_MAP,
+  commandFor,
+  ORDER_HEADERS,
 } from './helpers';
 import { markedAdventure } from './no-referee-adventure';
 
@@ -126,7 +129,13 @@ const must = async (user: TestUser, id: string, command: Record<string, unknown>
 /** Does what only the engine's referee commands do, which no person in the game can. */
 const force = async (id: string, command: Command, by = alice): Promise<void> => {
   const user = await by.client.me();
-  const result = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_force');
+  const result = await server.server.ctx.game.command(
+    id,
+    user,
+    'referee',
+    commandFor(server, id, command),
+    'req_force',
+  );
   expect(result.rejections).toEqual([]);
 };
 
@@ -157,7 +166,7 @@ describe('every refusal in a game with no referee', () => {
    */
   const refuseAll = async (
     id: string,
-    bodies: unknown[],
+    bodies: object[],
     memberId = 'character-0009',
     users = [bob, cass],
   ): Promise<Problem[]> => {
@@ -165,12 +174,22 @@ describe('every refusal in a game with no referee', () => {
     // Nothing refuses a member who leaves.
     const routes = tableRoutes().filter((route) => !route.endsWith('/leave'));
     for (const route of routes) {
-      const { method, path } = requestFor(route, id, memberId);
+      const { method, path: plain } = requestFor(route, id, memberId);
+      const sent = method === 'GET' || method === 'DELETE' ? [undefined] : bodies;
+      let requests = sent.map((body) => ({ path: plain, body }));
+      // An order needs the game's number to get past that refusal. One goes without it.
+      if (method !== 'GET' && /\/(game(\/.*)?|restore|order-questions)$/.test(plain)) {
+        const game_number = server.server.ctx.tables.gameNumber(id);
+        const path = `${plain}?game_number=${game_number}`;
+        const numbered = sent.map((body) => ({ path, body: body && { ...body, game_number } }));
+        requests = [...requests.slice(0, 1), ...numbered];
+      }
       for (const user of users)
-        for (const body of method === 'GET' || method === 'DELETE' ? [undefined] : bodies) {
+        for (const { path, body } of requests) {
           const response = await fetch(server.url + path, {
             method,
             headers: {
+              ...ORDER_HEADERS,
               authorization: `Bearer ${user.token}`,
               ...(body === undefined ? {} : { 'content-type': 'application/json' }),
             },
@@ -221,6 +240,7 @@ describe('every refusal in a game with no referee', () => {
     const codes = new Set([...before, ...town, ...away].map((problem) => problem.code));
     // The states and the bodies reach these at least.
     for (const code of [
+      'bad_request',
       'forbidden',
       'game_active',
       'no_game',
@@ -316,6 +336,7 @@ describe('every refusal in a game with no referee', () => {
       const { method, path } = requestFor(route, id);
       const body = method === 'GET' || method === 'DELETE' ? {} : { body: '{}' };
       const headers = {
+        ...ORDER_HEADERS,
         authorization: `Bearer ${bob.token}`,
         ...('body' in body ? { 'content-type': 'application/json' } : {}),
       };
@@ -422,6 +443,7 @@ describe('every refusal in a game with no referee', () => {
       const response = await fetch(server.url + path, {
         method,
         headers: {
+          ...ORDER_HEADERS,
           authorization: `Bearer ${user.token}`,
           ...(noBody ? {} : { 'content-type': 'application/json' }),
         },
@@ -628,7 +650,7 @@ describe('what a connection to a game with no referee hears', () => {
     expect(notice?.detail).toBe(
       `You're acting too quickly. Wait ${wait} ${wait === 1 ? 'second' : 'seconds'}.`,
     );
-    bobs.connection.stopWalk(alice.id);
+    bobs.connection.stopWalk(alice.id, randomUUID());
     await waitFor(() => errorsOf(bobs).some((error) => error.refused === 'stop_walk'));
     // The limit is one for a person's walks too, over HTTP.
     await alice.client.sendCommand(id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });

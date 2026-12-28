@@ -76,11 +76,11 @@ export const SERVER_VERSION = (
  * end before the next one. Since osrlib 4.0, a purchase lists each unit in `item_acquired`, `game_over` states its
  * `cause` and no `reason`, and the player view marks an emptied cache with `emptied` alone.
  */
-export const MIN_ENGINE_VERSION = '4.0.0';
+export const MIN_ENGINE_VERSION = '4.1.0';
 
 /**
- * The oldest bxapi that bxvtt runs with. bxapi 0.27.0 requires osrlib 4.0, so the engine's version alone settles
- * it, and the bxapi version is checked as well. Since bxapi 0.26.0, a refusal to start a game has osrlib's `rejections`, and
+ * The oldest bxapi that bxvtt runs with. bxapi 0.28.0 requires osrlib 4.1. bxvtt checks both versions
+ * because bxapi 0.27.0 can also run osrlib 4.1. Since bxapi 0.26.0, a refusal to start a game has osrlib's `rejections`, and
  * a spell's path takes an ID with a slash. Since bxapi 0.25.0, an adventure's info has its size and credits. bxapi
  * 0.25.1 has the same API and adds the command that converts a database from 0.24.0. Since bxapi 0.24.0,
  * `GET /v1/meta` states `max_party_size`, the error for a dice expression has a `type` and a `ctx` of its own, and `GET /v1/generate/adventure-sizes` exists. Since bxapi 0.23.0, the battle previews take `visibility`, which the
@@ -96,7 +96,7 @@ export const MIN_ENGINE_VERSION = '4.0.0';
  * adventure has `errors` and `error_count`, and `GET /v1/adventures/{adventure_id}/parsed` returns an adventure as
  * osrlib reads it.
  */
-export const MIN_BXAPI_VERSION = '0.27.0';
+export const MIN_BXAPI_VERSION = '0.28.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`

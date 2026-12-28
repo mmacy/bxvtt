@@ -616,7 +616,26 @@ describe('the database layout', () => {
     }
   });
 
-  it('starts the games of a version 23 database at number 0', () => {
+  it('raises the number of every table once from version 25, so none from before the upgrade comes back', () => {
+    new Database(dir).close();
+    const older = new DatabaseSync(join(dir, 'bxvtt.db'));
+    older.exec(`${UNDO_VERSION_26}
+      INSERT INTO users (id, name, color, token_hash, created_at) VALUES ('usr_1', 'Rhea', '#e69f00', 'h', 'now');
+      INSERT INTO tables (id, name, invite_code, created_by, created_at, party_control, auto_resolve, autosave, session_id, game_number)
+        VALUES ('tbl_1', 'Playing', 'A', 'usr_1', 'now', 'anyone', 1, 1, 'ses_1', 0),
+               ('tbl_2', 'In the lobby', 'B', 'usr_1', 'now', 'anyone', 1, 1, NULL, 3);
+      PRAGMA user_version = 25;`);
+    older.close();
+    const numbers = (db: Database) => db.all('SELECT game_number FROM tables ORDER BY id');
+    const db = new Database(dir);
+    expect(numbers(db)).toEqual([{ game_number: 1 }, { game_number: 4 }]);
+    db.close();
+    const again = new Database(dir);
+    expect(numbers(again)).toEqual([{ game_number: 1 }, { game_number: 4 }]);
+    again.close();
+  });
+
+  it('numbers the games of a version 23 database', () => {
     new Database(dir).close();
     const older = new DatabaseSync(join(dir, 'bxvtt.db'));
     older.exec(`${UNDO_VERSION_24}
@@ -628,7 +647,7 @@ describe('the database layout', () => {
     const db = new Database(dir);
     expect(db.get('SELECT session_id, game_number FROM tables')).toEqual({
       session_id: 'ses_1',
-      game_number: 0,
+      game_number: 1,
     });
     db.close();
   });

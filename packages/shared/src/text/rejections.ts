@@ -708,6 +708,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'campaign.over': "This party's adventures are over.",
   'campaign.party.can_carry_on': 'Someone in town can carry on.',
   'campaign.run.limit': 'The party has reached its limit of {limit|count:visit}.',
+  'campaign.game.earlier_runs': 'This game has a record of earlier adventures.',
+  'campaign.game.in_campaign': 'This game began in a campaign.',
+  'campaign.game.inconsistent': 'The game records contain errors.',
+  'campaign.ruleset.field_fixed':
+    'The campaign must use the same rules for experience awards, hunger and thirst.',
   'campaign.run.mismatch': 'The campaign has no open visit for this game.',
   'campaign.run.open': 'The campaign still has an open visit.',
   'session.hand_off.key_fixed': 'The adventure must keep its original short name.',
