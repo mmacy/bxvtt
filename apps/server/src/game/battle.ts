@@ -39,6 +39,7 @@ import { checkHere, checkMayActForParty, checkMayOrder, membersOfNobodyHere } fr
 import { inTactical } from './tactical';
 import { attributeRefusals, previewRefusals } from './refusals';
 import type { GameService, LiveGame } from './service';
+import { ORDER } from '../protocol-version';
 
 /** The path parameters of a declaration route. */
 const DeclarationParams = z.object({ tableId: z.string(), memberId: z.string() });
@@ -1038,7 +1039,7 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     return reply.type('application/json').send(JSON.stringify(battle.battleEnd(live)));
   });
 
-  app.put('/api/tables/:tableId/game/declarations/:memberId', async (request) => {
+  app.put('/api/tables/:tableId/game/declarations/:memberId', ORDER, async (request) => {
     const { tableId, memberId } = DeclarationParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
@@ -1064,7 +1065,7 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     );
   });
 
-  app.delete('/api/tables/:tableId/game/declarations/:memberId', async (request) => {
+  app.delete('/api/tables/:tableId/game/declarations/:memberId', ORDER, async (request) => {
     const { tableId, memberId } = DeclarationParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
@@ -1087,7 +1088,7 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     return battle.checkDeclaration(tableId, user, role, body.member_id, body.declaration);
   });
 
-  app.post('/api/tables/:tableId/game/declarations/hold-for-away', async (request) => {
+  app.post('/api/tables/:tableId/game/declarations/hold-for-away', ORDER, async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     ctx.tables.requireMember(tableId, user);
@@ -1095,7 +1096,7 @@ export function registerBattleRoutes(app: FastifyInstance, ctx: Context): void {
     return battle.holdForAway(tableId, user, body.round, body.game_number, request.id);
   });
 
-  app.post('/api/tables/:tableId/game/declarations/resolve', async (request) => {
+  app.post('/api/tables/:tableId/game/declarations/resolve', ORDER, async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
