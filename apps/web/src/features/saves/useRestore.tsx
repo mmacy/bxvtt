@@ -19,6 +19,7 @@ import {
   type ProblemMessage,
 } from '@/app';
 import { Checkbox, ConfirmDialog, toast } from '@/ui';
+import { pendingReason } from '@/features/campaign/choices';
 import { saveTitle } from './words';
 
 const FAILED = "Couldn't restore the save";
@@ -105,11 +106,15 @@ export function useRestore({ nameOf = saveTitle, onDone, onProblem }: RestoreOpt
   }
 
   const blocked =
-    question === null || finished || table === null
-      ? null
-      : question.user_id === me
-        ? "You've already asked to restore a save."
-        : `${personAt(table, question.user_id)} has already asked to restore a save.`;
+    noReferee && table?.campaign?.question
+      ? pendingReason(table.campaign.question)
+      : question === null || finished || table === null
+        ? null
+        : table.campaign
+          ? `${question.user_id === me ? 'You' : personAt(table, question.user_id)} already asked to restore a save.`
+          : question.user_id === me
+            ? "You've already asked to restore a save."
+            : `${personAt(table, question.user_id)} has already asked to restore a save.`;
 
   return {
     restore: (save) => {

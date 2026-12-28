@@ -50,7 +50,7 @@ export function useQuestionShown(): boolean {
  */
 function Questions() {
   const table = useTableDetail();
-  const goingOn = table?.campaign?.question?.kind === 'go_on';
+  const goingOn = table?.campaign?.question != null;
   const card = useRestoreCard();
   const requests = useRejoinRequests();
   const { toAnswer } = useOrderQuestions();

@@ -30,5 +30,5 @@ export function preloadTableScreens(): Promise<unknown> {
 
 /** Whether a path is a table's page, `/tables/:tableId`. */
 export function isTablePath(pathname: string): boolean {
-  return /^\/tables\/[^/]+\/?$/.test(pathname);
+  return /^\/tables\/[^/]+(?:\/adventures)?\/?$/.test(pathname);
 }

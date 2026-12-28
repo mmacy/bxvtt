@@ -182,7 +182,11 @@ export function HomePage() {
   const begun = [...(tables?.games ?? []), ...(tables?.finished ?? [])].some(
     (game) => game.phase !== 'lobby',
   );
-  const playing = new Set(tables?.games.map((game) => game.card.adventure_id));
+  const playing = new Set(
+    tables?.games.flatMap(({ phase, card }) =>
+      phase !== 'finished' && card.adventure_id ? [card.adventure_id] : [],
+    ),
+  );
   return (
     <PageLayout
       headerActions={

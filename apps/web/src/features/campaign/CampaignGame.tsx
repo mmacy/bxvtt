@@ -1,9 +1,10 @@
 import type { CampaignServerMessage, CampaignMessage, CampaignQuestion } from '@bxvtt/shared/protocol';
 import { joinList } from '@bxvtt/shared/text';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { useTableId, useGame, type TableStore } from '@/app';
+import { useMatch, useNavigate } from 'react-router-dom';
+import { getApi, useTableStoreApi, useTableId, useGame, useTableDetail, type TableStore } from '@/app';
 import { Spinner, toast } from '@/ui';
+import { FailedAct } from './FailedAct';
 import { NextAdventure, type Refusal } from './NextAdventure';
 import { Changed } from './Question';
 import { useCampaign } from './useCampaign';
@@ -53,13 +54,32 @@ export function CampaignGame({ end, children }: { end: End | undefined; children
   const game = useGame();
 
   const navigate = useNavigate();
-  const location = useLocation();
-  const list = location.search === '?adventures';
+  const between = useTableDetail()?.phase === 'between';
+  const list = !!useMatch('/tables/:tableId/adventures');
   const [problem, setProblem] = useState<Refusal | null>(null);
   const [agreed, setAgreed] = useState<string>();
   const session = useRef(game?.session_id);
   const pending = campaign?.act?.status === 'pending';
   const lasting = campaign?.lasting;
+  const store = useTableStoreApi();
+  // A fresh read lets the server settle a pending visit after an unanswered request.
+  useEffect(() => {
+    if (!pending || !lasting) return;
+    let active = true;
+    void getApi()
+      .getTable(id)
+      .then(
+        (table) => {
+          if (active) store.getState().receiveTable(table);
+        },
+        () => {
+          if (active) store.getState().reconnect();
+        },
+      );
+    return () => {
+      active = false;
+    };
+  }, [pending, lasting, store, id]);
 
   useLayoutEffect(() => {
     if (pending || session.current === game?.session_id) return;
@@ -86,9 +106,18 @@ export function CampaignGame({ end, children }: { end: End | undefined; children
     setAgreed(undefined);
     const { question: q, ended } = end;
     const text = endText(end);
-    if (text && q.adventure && list && campaign?.adventures.some((a) => a.listing.id === q.adventure)) {
-      setProblem({ adventure: q.adventure, text });
-    } else if (text && (q.adventure || q.agreed || ended.reason === 'failed')) {
+    if (
+      text &&
+      q.confirmed !== undefined &&
+      (list || between) &&
+      (q.departure_only || campaign?.adventures.some((a) => a.listing.id === q.adventure && !a.current))
+    ) {
+      setProblem({ adventure: q.departure_only ? '' : (q.adventure ?? ''), text });
+    } else if (
+      text &&
+      !campaign?.act &&
+      (q.confirmed !== undefined || q.agreed || ended.reason === 'failed')
+    ) {
       setNotice({ text });
     }
   }
@@ -98,13 +127,19 @@ export function CampaignGame({ end, children }: { end: End | undefined; children
   const canRead = campaign && (campaign.going_on?.can || campaign.lasting || campaign.question || problem);
   return (
     <Changed.Provider value={!!agreed && !campaign?.question?.agreed}>
+      {campaign?.act?.status === 'failed' && <FailedAct state={campaign} act={campaign.act} />}
       {pending ? (
         <div className={styles.loading} role="status">
           <Spinner label="" />
           Loading
         </div>
-      ) : list && canRead ? (
-        <NextAdventure state={campaign} problem={problem} onProblem={setProblem} />
+      ) : (list || between) && canRead ? (
+        <NextAdventure
+          key={between ? 'between' : 'list'}
+          state={campaign}
+          problem={problem}
+          onProblem={setProblem}
+        />
       ) : (
         children
       )}

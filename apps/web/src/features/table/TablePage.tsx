@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import type { TableDetail } from '@bxvtt/shared/protocol';
-import { Navigate, Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, Link as RouterLink, useMatch, useNavigate, useParams } from 'react-router-dom';
 import {
   SIGNED_OUT,
   TableProvider,
@@ -20,6 +20,7 @@ import {
 import { Button, EmptyState, PageLayout, Skeleton, Spinner } from '@/ui';
 import { useTownUi } from '@/features/town/townUi';
 import { MovedPlaceScreen, NotInGame, ProfileMenu, homeNoticeState, type HomeNotice } from '@/features/home';
+import { MissingPage } from '@/features/home/NotFoundPage';
 import { CampaignGame, useCampaignMessages } from '@/features/campaign/CampaignGame';
 import { ConnectionBanner } from './ConnectionBanner';
 import { GameMissing } from './GameMissing';
@@ -167,6 +168,7 @@ function TableScreen({ end }: { end: ReturnType<typeof useCampaignMessages> }) {
   const tableId = useTableStore((s) => s.tableId);
   const store = useTableStoreApi();
   const navigate = useNavigate();
+  const list = useMatch('/tables/:tableId/adventures');
   const inGame = table?.kind === 'no_referee';
 
   // The user's own leave or delete navigates home when its request answers. The removal can arrive first.
@@ -245,7 +247,17 @@ function TableScreen({ end }: { end: ReturnType<typeof useCampaignMessages> }) {
       </Centered>
     );
   }
+  if (list && (!inGame || !table?.campaign || !playing)) return <MissingPage />;
   // The people in a game with no referee stay connected when the game service loses it or can't read it.
+  if (inGame && table?.campaign && playing) {
+    return (
+      <Suspense fallback={<LoadingScreen />}>
+        <CampaignGame end={end}>
+          {gameCantLoad(table) ? <GameLostPart table={table} /> : hasGame ? <PlayShell /> : <LoadingScreen />}
+        </CampaignGame>
+      </Suspense>
+    );
+  }
   if (inGame && gameCantLoad(table)) {
     return (
       <Suspense fallback={<LoadingScreen />}>
@@ -256,13 +268,7 @@ function TableScreen({ end }: { end: ReturnType<typeof useCampaignMessages> }) {
   if (hasGame) {
     return (
       <Suspense fallback={<LoadingScreen />}>
-        {inGame && table?.campaign ? (
-          <CampaignGame end={end}>
-            <PlayShell />
-          </CampaignGame>
-        ) : (
-          <PlayShell />
-        )}
+        <PlayShell />
       </Suspense>
     );
   }

@@ -4,7 +4,7 @@ import type {
   CampaignQuestion,
   CampaignState,
 } from '@bxvtt/shared/protocol';
-import { joinList } from '@bxvtt/shared/text';
+import { formatGameClock, joinList } from '@bxvtt/shared/text';
 
 export function lossLine(loss: CampaignLoss): string {
   switch (loss.code) {
@@ -36,8 +36,20 @@ export function lossLine(loss: CampaignLoss): string {
 }
 
 export function pendingReason(question: CampaignQuestion | null | undefined) {
-  if (question?.kind !== 'go_on') return null;
-  return `${question.confirmed === undefined ? question.asker : 'You'} already asked to go on.`;
+  if (!question) return null;
+  const who = question.confirmed === undefined ? question.asker : 'You';
+  switch (question.kind) {
+    case 'go_on':
+      return `${who} already asked to go on.`;
+    case 'visit':
+      return `${who} already asked to ${question.resumes ? 'resume' : 'begin'} an adventure.`;
+    case 'carry_on':
+      return `${who} already asked to carry on.`;
+    case 'undo':
+      return `${who} already asked to undo this visit.`;
+    default:
+      return null;
+  }
 }
 
 const mapReasons = {
@@ -85,4 +97,32 @@ export function destinations(adventures: CampaignAdventure[]) {
     }
     return { choice, date };
   });
+}
+
+export function leavingLine(names: string[]) {
+  return `${joinList(names)} ${names.length === 1 ? 'leaves' : 'leave'} the party for good.`;
+}
+
+export function undoLine(entry: NonNullable<CampaignQuestion['entry']>) {
+  const day =
+    entry.start_hour == null
+      ? 'the start of the visit'
+      : formatGameClock(entry.clock_rounds, { startHour: entry.start_hour }).split(',')[0]?.toLowerCase();
+  return `The party loses this visit's progress. The party goes back to ${day} with ${joinList(entry.party)}.`;
+}
+
+export function vote(question: CampaignQuestion) {
+  const { title, kind, names, resumes, departure_only } = question;
+  switch (kind) {
+    case 'visit': {
+      const action = resumes ? 'Resume' : 'Begin';
+      return { action, prompt: `${action} ${title}?` };
+    }
+    case 'carry_on':
+      return { action: 'Carry on', prompt: `Carry on with ${joinList(names ?? [])}?` };
+    case 'undo':
+      return { action: 'Undo visit', prompt: `Undo this visit to ${title}?` };
+    default:
+      return { action: 'Go on', prompt: departure_only ? 'Go on with this party?' : `Go on to ${title}?` };
+  }
 }

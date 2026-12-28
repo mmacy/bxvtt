@@ -33,9 +33,9 @@ import {
   useTableUser,
 } from '@/app';
 import { Badge, Banner, Button, ConfirmDialog, HpBar, SectionLabel, Skeleton } from '@/ui';
+import { CarryOn } from '@/features/campaign/CarryOn';
 import { GoingOnQuestion } from '@/features/campaign/Question';
 import { adventuresPath, useCampaign, useDeparture } from '@/features/campaign/useCampaign';
-import { pendingReason } from '@/features/campaign/choices';
 import campaignStyles from '@/features/campaign/campaign.module.css';
 import { useHostKey } from '@/features/adventures/useHostKey';
 import { chooseJournalSection } from '@/features/journal';
@@ -183,10 +183,11 @@ function useNewestSaves(): { saves: SaveEntry[] | null; error: string | null } {
 function EndSaves({ title, children }: { title: string; children?: ReactNode }) {
   const noReferee = useNoReferee();
   const setSavesOpen = useTableUi((s) => s.setSavesOpen);
-  const { saves, error } = useNewestSaves();
-  const pending = pendingReason(useCampaign()?.question);
+  const { saves: all, error } = useNewestSaves();
+  const lasting = useCampaign()?.lasting;
+  const saves = lasting ? (all?.filter((s) => s.current) ?? null) : all;
   const nameOf = noReferee ? saveTitle : writtenTitle;
-  const { restore, sending, dialog } = useRestore({ nameOf });
+  const { restore, blocked: pending, sending, dialog } = useRestore({ nameOf });
   return (
     <section className={styles.endChoices} aria-labelledby="end-choices">
       <SectionLabel level={2}>
@@ -232,9 +233,9 @@ function EndSaves({ title, children }: { title: string; children?: ReactNode }) 
         </ul>
       )}
       <div className={styles.endActions}>
-        {saves !== null && saves.length > RECENT_SAVES && (
+        {saves !== null && (saves.length > RECENT_SAVES || (lasting && saves.length !== all?.length)) && (
           <Button variant="ghost" icon="download" onClick={() => setSavesOpen(true)}>
-            All {saves.length} saves
+            {lasting ? 'All saves' : `All ${saves.length} saves`}
           </Button>
         )}
         {children}
@@ -291,7 +292,7 @@ function RefereeChoices() {
 function VictoryChoices() {
   const tableId = useTableId();
   const { state, offered: canGoOn, reason } = useDeparture();
-  const offered = canGoOn && !state?.lasting;
+  const offered = canGoOn;
   const navigate = useNavigate();
   const readJournal = useTableUi((s) => s.readJournal);
   return (
@@ -334,8 +335,11 @@ function LossChoices() {
   const me = useTableUser()?.id ?? null;
   const navigate = useNavigate();
   const { withHostKey, hostKeyDialog } = useHostKey();
+  const lookup = useCampaign()?.carry_on;
+  const secondary = lookup?.status === 'ready' || lookup?.looking;
   const [starting, setStarting] = useState(false);
   if (table === null) return null;
+  const name = table.campaign?.lasting && table.game ? table.game.adventure_name : table.name;
   const next = table.next_game ?? null;
   const joinable = next !== null && next.user_id !== me;
 
@@ -355,24 +359,25 @@ function LossChoices() {
 
   return (
     <>
+      {lookup && <CarryOn />}
       {joinable && (
         <Banner
           tone="info"
           icon="users"
           announce="status"
           actions={
-            <Button asChild size="sm" variant="primary">
+            <Button asChild size="sm" variant={secondary ? 'secondary' : 'primary'}>
               <RouterLink to={`/tables/${next.table_id}`}>Join</RouterLink>
             </Button>
           }
         >
-          {`${personAt(table, next.user_id)} started ${table.name} again.`}
+          {`${personAt(table, next.user_id)} ${lookup ? 'starts' : 'started'} ${name} again.`}
         </Banner>
       )}
-      <div className={styles.endActions}>
+      <div className={secondary ? [styles.endActions, campaignStyles.victory].join(' ') : styles.endActions}>
         {!joinable && (
           <Button
-            variant="primary"
+            variant={secondary ? 'secondary' : 'primary'}
             size="lg"
             icon="refresh"
             loading={starting}
@@ -472,13 +477,15 @@ export function EndScreen() {
       <div className={styles.endCard}>
         <p className={styles.endKicker}>{game.adventure_name}</p>
         <h2 ref={title} tabIndex={-1} data-end-title="" className={styles.endTitle}>
-          {victory
-            ? 'Victory'
-            : game.mode === 'left'
-              ? 'The party has left the adventure'
-              : fell || game.view.party_fallen
-                ? 'The party has fallen'
-                : 'Game over'}
+          {noReferee && table?.campaign && game.view.party_fallen
+            ? 'The party has fallen'
+            : victory
+              ? 'Victory'
+              : game.mode === 'left'
+                ? 'The party has left the adventure'
+                : fell || game.view.party_fallen
+                  ? 'The party has fallen'
+                  : 'Game over'}
         </h2>
         {victory && closing !== null && <p className={styles.endClosing}>{closing}</p>}
 

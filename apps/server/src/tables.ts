@@ -774,6 +774,9 @@ export class TableStore {
         ...(this.ctx.campaigns
           ? {
               lasting: !!row.campaign_id,
+              ...(row.campaign_id && !row.session_id && !cached(this.ctx, str(row, 'campaign_id'))
+                ? { unavailable: true }
+                : {}),
               adventure_name: row.run ? (this.gameSummary(row)?.adventure_name ?? null) : null,
               carry_on: row.session_id
                 ? json<GameRecord>(row, 'game_json').carry_on?.answer.status
@@ -1269,7 +1272,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
             .filter((userId) => userId !== user.id);
       if (others.length > 0) requireName(ctx, user);
       requireRoom(user, true);
-      const id = tables.create(str(old, 'name'), user, tables.settings(tableId), {
+      const name = old.campaign_id ? json<GameRecord>(old, 'game_json').adventure_name : str(old, 'name');
+      const id = tables.create(name, user, tables.settings(tableId), {
         adventureId,
         readyMadeSize: ctx.campaigns ? readyMadeSize(adventure.party ?? null) : num(old, 'ready_made_size'),
         others,

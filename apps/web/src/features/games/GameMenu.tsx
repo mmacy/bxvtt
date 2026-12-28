@@ -20,6 +20,8 @@ export interface GameMenuProps {
  */
 async function playsCharacter(table: TableDetail, userId: string | undefined): Promise<boolean> {
   if (table.phase === 'lobby') return table.roster.some((entry) => entry.owner_user_id === userId);
+  if (table.phase === 'between')
+    return table.campaign?.party?.members.some((m) => m.user_id === userId) ?? true;
   try {
     return (await getApi().getGame(table.id)).seats.some((seat) => seat.user_id === userId);
   } catch {
@@ -85,9 +87,13 @@ export function GameMenu({ game, size = 'sm', onGone }: GameMenuProps) {
         onOpenChange={(next) => !next && setExit(null)}
         title="Delete this game?"
         description={
-          alone
-            ? `This deletes your game of ${game.name}, with its saves and notes.`
-            : 'This deletes the game for everyone, with its saves, messages, and notes.'
+          game.lasting
+            ? alone
+              ? 'You lose the party, its progress in every adventure, your saves and your notes.'
+              : 'Everyone loses the party, its progress in every adventure, the saves, messages and notes.'
+            : alone
+              ? `This deletes your game of ${game.name}, with its saves and notes.`
+              : 'This deletes the game for everyone, with its saves, messages, and notes.'
         }
         confirmLabel="Delete game"
         tone="danger"
