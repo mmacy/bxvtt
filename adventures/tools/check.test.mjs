@@ -8,7 +8,17 @@ import {
   refereeTextLine,
 } from './check.mjs';
 import * as fixtures from './fixtures.mjs';
-import { envelope, faction, flagEquals, fetchEngineVersion, npc, section, setEngineVersion } from './lib.mjs';
+import {
+  envelope,
+  faction,
+  flagEquals,
+  fetchEngineVersion,
+  gate,
+  hasItem,
+  npc,
+  section,
+  setEngineVersion,
+} from './lib.mjs';
 
 const baseUrl = process.env.BXAPI_URL ?? 'http://127.0.0.1:8651';
 
@@ -466,6 +476,21 @@ function withWitness() {
   return file;
 }
 
+const idol = { id: 'idol', item_type: 'gear', name: 'Idol', cost_gp: 0 };
+
+function shoppingQuest(...items) {
+  const file = fixtures.mappedCrypt('completion');
+  file.payload.triggers = [];
+  const [quest] = file.payload.quests;
+  const [objective] = quest.objectives;
+  quest.objectives = items.map((item_id) => ({
+    ...objective,
+    id: item_id,
+    when: { pattern: { pattern_type: 'item_acquired', item_id }, conditions: [] },
+  }));
+  return file;
+}
+
 describe('the route without a referee', () => {
   it('evades a wereboar on the forest table and reports the seed, mode and party', async () => {
     const { failures, report } = await check('forest', terrainMap('forest', 5));
@@ -520,13 +545,62 @@ describe('the route without a referee', () => {
     },
   );
 
-  it('does not grant the missing rope', async () => {
-    const file = fixtures.mappedCrypt('completion');
-    file.payload.quests[0].objectives[0].when.pattern = { pattern_type: 'item_acquired', item_id: 'rope' };
-    const { failures, report } = await check('rope', file);
-    expect(failures, report).toBeGreaterThan(0);
-    expect(report).toContain('no cache or trigger gives rope');
+  it('wins in town by buying the rope', async () => {
+    const { failures, report } = await check('rope', shoppingQuest('rope'));
+    expect(failures, report).toBe(0);
+    expect(report).toContain('the party bought rope in oak');
+    expect(report).toContain('find_crypt: victory at oak');
     expect(report).not.toContain('the referee grants');
+  });
+
+  it('buys rope in town even when a hidden cache also holds some', async () => {
+    const file = shoppingQuest('rope');
+    const hall = file.payload.dungeons[0].levels[0].areas.find((a) => a.id === 'hall');
+    hall.features = [
+      { id: 'box', kind: 'treasure_cache', description: 'A box.', item_ids: ['rope'], hidden: true },
+    ];
+    const { failures, report } = await check('rope', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('the party bought rope in oak');
+    expect(report).toContain('find_crypt: victory at oak');
+  });
+
+  it('walks to the outfitter in another town when home has only a temple', async () => {
+    const file = shoppingQuest('rope');
+    file.payload.setting.towns.find((t) => t.id === 'oak').town.offered_services = [
+      { kind: 'temple', name: 'The shrine' },
+    ];
+    const { failures, report } = await check('rope', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('the party bought rope in mill');
+    expect(report).toContain('find_crypt: victory at mill');
+  });
+
+  it('leaves the quest unchecked when the party runs out of coins', async () => {
+    const file = shoppingQuest(
+      'plate_mail',
+      'chainmail',
+      'long_bow',
+      'crossbow',
+      'silver_dagger',
+      'holy_water',
+      'thieves_tools',
+      'short_bow',
+    );
+    const { failures, report } = await check('equipment', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('the party bought plate_mail in oak');
+    expect(report).toMatch(/Not checked {2}find_crypt: .*the party can't afford/);
+    expect(report).not.toContain('find_crypt: victory');
+  });
+
+  it('still fails a quest for a bundled idol that nobody gives', async () => {
+    const file = shoppingQuest('idol');
+    file.payload.items = [idol];
+    const { failures, report } = await check('idol', file);
+    expect(failures, report).toBeGreaterThan(0);
+    expect(report).toContain('FAIL  review.quest.objective_never_completes');
+    expect(report).not.toContain('bought idol');
   });
 
   it('goes off the road for the witness before returning to town', async () => {
@@ -713,6 +787,121 @@ describe('the party on a mapped quest', () => {
   });
 });
 
+function lowerCrypt(position = [1, 2]) {
+  const file = fixtures.mappedCrypt('completion');
+  const { levels } = file.payload.dungeons[0];
+  const [upper] = levels;
+  const lower = structuredClone(upper);
+  lower.number = 2;
+  lower.name = 'Below';
+  lower.entrance = null;
+  for (const area of lower.areas) area.id += '_below';
+  levels.push(lower);
+  const down = {
+    kind: 'stairs_down',
+    position,
+    side: null,
+    to_dungeon_id: 'crypt',
+    to_level_number: 2,
+    to_position: [1, 1],
+    to_facing: 'east',
+  };
+  upper.transitions = [down];
+  lower.transitions = [
+    {
+      ...down,
+      kind: 'stairs_up',
+      position: [1, 1],
+      to_level_number: 1,
+      to_position: position,
+      to_facing: 'west',
+    },
+  ];
+  const { pattern } = file.payload.quests[0].objectives[0].when;
+  pattern.level_number = 2;
+  pattern.area_id = 'hall_below';
+  return { file, upper, down, hall: upper.areas.find((a) => a.id === 'hall') };
+}
+
+describe('the route to a lower level', () => {
+  it.each(['area_entered', 'level_entered'])(
+    'leaves %s unchecked when the only way down is a trap',
+    async (event) => {
+      const { file, upper, down, hall } = lowerCrypt([4, 1]);
+      if (event === 'level_entered') {
+        file.payload.quests[0].objectives[0].when.pattern = {
+          pattern_type: event,
+          dungeon_id: 'crypt',
+          level_number: 2,
+        };
+      }
+      upper.transitions = [];
+      hall.trap = {
+        kind: 'room',
+        trigger: 'enter',
+        effect: { transition: { ...down, kind: 'trapdoor' } },
+        affects: 'party',
+      };
+      const { failures, report } = await check('chute', file);
+      expect(failures, report).toBe(0);
+      expect(report).toContain('crypt level 2: all 2 areas are reachable');
+      if (event === 'area_entered')
+        expect(report).toMatch(/Not checked {2}crypt level 2: stairs_up .*a trap moved the party/);
+      expect(report).toMatch(/Not checked {2}find_crypt: .*trap/);
+      expect(report).not.toContain('find_crypt: victory');
+    },
+  );
+
+  it('fails a quest on a level with no way down', async () => {
+    const { file, upper } = lowerCrypt();
+    upper.transitions = [];
+    const { failures, report } = await check('cut off', file);
+    expect(failures, report).toBeGreaterThan(0);
+    expect(report).toContain('FAIL  crypt level 2: unreachable areas');
+    expect(report).toMatch(/FAIL {2}find_crypt: .*no passage/);
+  });
+
+  it('goes back to town for the rope the stairs require', async () => {
+    const { file, down } = lowerCrypt();
+    down.requires = gate(hasItem('rope', true));
+    const { failures, report } = await check('rope', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('the party bought rope in oak');
+    expect(report).toContain('find_crypt: victory at crypt');
+  });
+
+  it('stops when the stairs need an idol from the far side', async () => {
+    const { file, down } = lowerCrypt();
+    down.requires = gate(hasItem('idol'));
+    file.payload.items = [idol];
+    const hall = file.payload.dungeons[0].levels[1].areas.find((a) => a.id === 'hall_below');
+    hall.features = [{ id: 'box', kind: 'treasure_cache', description: 'A box.', item_ids: ['idol'] }];
+    const { report } = await check('loop', file);
+    expect(report).toMatch(/Not checked {2}find_crypt: .*gate_refused/);
+    expect(report).not.toContain('find_crypt: victory');
+  });
+
+  it('fetches the idol from the hall and returns to the stairs', async () => {
+    const { file, down, hall } = lowerCrypt();
+    down.requires = gate(hasItem('idol'));
+    file.payload.items = [idol];
+    hall.features = [{ id: 'box', kind: 'treasure_cache', description: 'A box.', item_ids: ['idol'] }];
+    const { failures, report } = await check('idol', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('find_crypt: victory at crypt');
+  });
+
+  it.each(['stairs_down', 'passage'])('visits the hall for the flag that opens the %s', async (kind) => {
+    const { file, down } = lowerCrypt();
+    down.kind = kind;
+    if (kind === 'passage') down.side = 'south';
+    down.requires = gate(flagEquals('found', true));
+    const { failures, report } = await check(kind, file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('find_crypt: victory at crypt');
+  });
+});
+
 function doorCrypt(door) {
   const file = fixtures.mappedCrypt('completion');
   const { edges } = file.payload.dungeons[0].levels[0];
@@ -734,6 +923,21 @@ describe('obstacles on the way to the hall', () => {
       }
     },
   );
+
+  it.each(['normal', 'secret'])('picks the lock when a stuck %s door resists force', async (kind) => {
+    const file = doorCrypt({ kind, stuck: true, locked: true });
+    file.payload.triggers = [];
+    const { failures, report } = await check('door', file, { seed: 1 });
+    expect(failures, report).toBe(0);
+    expect(report).toContain('find_crypt: victory at crypt');
+    expect(report).not.toContain('force_door (12)');
+  });
+
+  it('names the wizard lock when the party cannot open the door', async () => {
+    const { failures, report } = await check('wizard lock', doorCrypt({ wizard_lock_level: 10 }));
+    expect(failures, report).toBe(0);
+    expect(report).toMatch(/Not checked {2}find_crypt: .*wizard-locked door/);
+  });
 
   it('reports where the party stopped after four tries at a gated door', async () => {
     const file = doorCrypt({ requires: { condition: { condition_type: 'party_coin', value_cp: 500000 } } });
