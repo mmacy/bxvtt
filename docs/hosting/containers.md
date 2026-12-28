@@ -17,7 +17,7 @@ On a Linux server, you can run bxvtt and its bxapi as two rootless Podman contai
 
 ## Install
 
-1. Sign in to the server as the user who will run bxvtt, and get the `deploy` directory from the latest bxvtt release. Replace `v0.28.0` with the [latest release tag](https://github.com/mmacy/bxvtt/releases/latest):
+1. Sign in to the server as the user who will run bxvtt, and get the `deploy` directory from the latest bxvtt release. Replace `v0.28.0` with the [latest bxvtt release tag](https://github.com/mmacy/bxvtt/releases/latest):
 
    ```sh
    git clone --depth 1 --branch v0.28.0 https://github.com/mmacy/bxvtt.git
@@ -55,7 +55,7 @@ When a bxvtt release is published, the [release workflow](https://github.com/mma
 | Image | Contents | Version tag |
 | --- | --- | --- |
 | `ghcr.io/mmacy/bxvtt` | The bxvtt server and the built web client. | The bxvtt version, such as `0.28.0`. |
-| `ghcr.io/mmacy/bxvtt-bxapi` | bxapi at the release that this version of bxvtt was built and tested on. | The bxapi version, such as `0.28.0`. |
+| `ghcr.io/mmacy/bxvtt-bxapi` | bxapi at the release that this version of bxvtt was built and tested on. | The bxapi version, such as `0.25.1` for bxvtt 0.28.0. |
 
 The file `.bxapi-version` in the repository names that bxapi release, and CI tests against the same release. bxapi's version changes only when a bxvtt release raises `.bxapi-version`. The workflow rebuilds the bxapi image for every release anyway, so it picks up security updates to its base image, and both containers restart for each release.
 
@@ -179,7 +179,7 @@ The container stops before bxapi can start an empty database. The layout 5 file 
 
 ### Go back to bxvtt 0.28.0
 
-**You lose everything played on layout 6 and all table changes since the backup.** bxapi 0.25.1 uses the original `bxapi-layout-5.db`. It can't import saves that 0.28.0 writes.
+**You lose everything played on layout 6 and all table changes since the backup.** bxapi 0.25.1 uses the original `bxapi-layout-5.db`. It can't import saves that bxapi 0.28.0 writes.
 
 1. Disable hourly updates and stop both services.
 
@@ -199,13 +199,13 @@ The container stops before bxapi can start an empty database. The layout 5 file 
    cp -a "$backup/data" .
    ```
 
-3. [Start the 0.28.0 images](#start-the-0280-images). Leave the timer disabled. Running `deploy/install.sh` would pull the latest images and enable updates again.
+3. [Start the bxvtt 0.28.0 images](#start-the-bxvtt-0280-images). Leave the timer disabled. Running `deploy/install.sh` would pull the latest images and enable updates again.
 
 To [update again](#before-the-update), leave both bxapi files and `bxapi-layout-6.db.converted-from.json` together. The image compares the games, saves, characters and adventures in layout 5 with that record. If anyone added or changed one, the image renames the previous conversion to a name such as `bxapi-layout-6-until-20261230T031608Z.db` and converts layout 5 again. Otherwise it uses the existing layout 6 file. It can't combine changes from the two files.
 
 If your server began on layout 6, it has no conversion record. When both files exist and the record is missing or damaged, the image uses layout 6 and records the current contents of layout 5 for future comparisons. Later backups omit layout 5 until someone adds or changes something there. To continue the games on layout 5 instead, [restore a backup](#restore-a-backup) with that file and the matching `bxvtt.db`.
 
-### Start the 0.28.0 images
+### Start the bxvtt 0.28.0 images
 
 With both services stopped, give the two earlier images the local `stable` tags that the units use. Start bxvtt and [check the versions](#check-which-versions-run). Check for bxvtt `0.28.0` and bxapi `0.25.1`.
 
@@ -225,7 +225,7 @@ If you last played on bxapi 0.24.0, convert those games before you update.
 
 1. Follow steps 1 through 3 of [Before the update](#before-the-update).
 2. If you have a layout 5 file with a missing or damaged record, move that file and its logs out of the directory. Keep `bxapi.db`, its logs and the matching `bxvtt.db` in place.
-3. [Start the 0.28.0 images](#start-the-0280-images) once. bxapi 0.25.1 converts `bxapi.db` to `bxapi-layout-5.db`. Check that your games open.
+3. [Start the bxvtt 0.28.0 images](#start-the-bxvtt-0280-images) once. bxapi 0.25.1 converts `bxapi.db` to `bxapi-layout-5.db`. Check that your games open.
 4. Stop both services and back up the two directories again. Keep both backups. Resume at step 4 of [Before the update](#before-the-update).
 
 ### Go back to bxvtt 0.25.0
@@ -341,7 +341,7 @@ When a copy fails, such as on a full disk, the backup removes what it wrote and 
    systemctl --user stop bxvtt bxvtt-bxapi
    ```
 
-2. Choose a complete copy from `backups/` and the bxapi file that went with `bxvtt.db`. Use `bxapi-layout-6.db` for games on 0.27.0 or 0.28.0 and `bxapi-layout-5.db` for games on 0.25.1. If both files exist, check which version ran at the time. The 0.28.0 image converts a layout 5 backup when it starts. For `bxapi.db` from 0.24.0, [run bxvtt 0.28.0 once](#the-update-to-bxapi-025).
+2. Choose a complete copy from `backups/` and the bxapi file that went with `bxvtt.db`. Use `bxapi-layout-6.db` for games on bxapi 0.27.0 or bxapi 0.28.0 and `bxapi-layout-5.db` for games on bxapi 0.25.1. If both files exist, check which bxapi version ran at the time. The bxapi 0.28.0 image converts a layout 5 backup when it starts. For `bxapi.db` from bxapi 0.24.0, [run bxvtt 0.28.0 once](#the-update-to-bxapi-025).
 3. Move the current directories aside, including all SQLite logs and conversion records. Replace the timestamp and filename below with yours. Check that both copies succeed.
 
    ```sh
