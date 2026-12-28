@@ -73,7 +73,15 @@ Each roll takes a day in the game. The scores wait in town for the whole party: 
 
 ## Leave a character in town
 
-Open the character's sheet, open the menu beside their name, and select **Leave in town**. The character leaves the game for good with everything they carry, except what the party still needs. You can leave your own characters, and ones with no player. The menu states the reason when a character can't stay, such as the last player character standing.
+Open the character's sheet, open the menu beside their name, and select **Leave in town**. The character waits in town with everything they carry, except items the adventure still needs. You can leave your own characters, and ones with no player. The menu states the reason when a character can't stay, such as the last player character standing. A character whom a fallen party leaves in town is gone for good.
+
+The **Party** tab lists the characters who stayed under **Waiting in town**, with their conditions when they left. While the party is in town, select **Bring back** followed by the character's name to have them join again. Only the person who played the character can do this, and anyone can when that person has left the game.
+
+## End an expedition
+
+An expedition usually ends when the party returns to town, and the survivors get their experience then. When something else brings the party to town, the expedition can stay open. A notice on the town page says **Expedition open**, and the party can't set out. Bring back anyone who should share in the experience, and then select **End the expedition**. If your game gives experience on the return to town, spend no coin before you end it, because that can cost the party experience.
+
+If the party has fallen when it reaches town, the notice says **Fallen**. Raise someone at the temple, select **Play as** followed by the name of a retainer or companion who can go on, or select **Restore a save**. To give up instead, select **End the game**, which ends it for everyone.
 
 ## Join a friend's game
 

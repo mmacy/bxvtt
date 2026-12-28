@@ -283,7 +283,7 @@ Each of these sits where you read the thing in **Key**, or in **Now** for the ro
 
 **Quests** lists the adventure's quests, flags, gates, and triggers in four sections that you can collapse. The search field at the top stays in view while you scroll. Type a name, a flag key, or any words from the author's text, and each section shows its matches and how many of its parts match, such as **1 of 4**. A search opens each section that has a match, even one you collapsed. You can close it again until you change the search, and the search doesn't change the sections you saved as open or closed.
 
-- **Quests:** Each quest shows when it starts, the author's **Narration notes** for you, what the players read (**Offer** and **Completion**), and its objectives, rewards, and controls. Each objective shows its own **Narration notes** and the **Reveal** and **Progress** text the players read.
+- **Quests:** Each quest shows when it starts, the author's **Narration notes** for you, what the players read (**Offer** and **Completion**), and its objectives, rewards, and controls. A quest that can win the adventure says whether completing it is enough or the party must also be in town with no expedition under way. Each objective shows its own **Narration notes** and the **Reveal** and **Progress** text the players read.
 - **Flags:** Each flag is listed by its key, exactly as the adventure writes it, such as `priory.sluice`, with its current value or **Not set**. Expand a flag to see every value the adventure uses, what sets or checks each one, and a **Set** button for each value. **Set** sends the value exactly as the adventure writes it, so a trigger or gate that checks it matches. **Set another value** opens a form for any other value, and the form offers the adventure's values as buttons. When a flag holds a value that the adventure never uses, its row shows **No match**. When the adventure reads a flag as a count, the flag also has an amount field and **Add**, which adds that amount to the count. The game refuses to add to a flag that holds text or true or false.
 - **Gates:** Each door or way out that only opens on a condition is listed by where it is, such as "Stairs down in the flooded stair". Expand a gate to see what it needs, the flag's current value when it needs a flag, **Show on map**, a button that sets that flag, your **Narration notes**, and the **Refusal** and **Success** text the players read.
 - **Triggers:** Each trigger is titled by the name the author gave it, or by its ID in words when it has no name, such as **Gashnak falls** for `gashnak_falls`, with what fires it on the line below. The search finds a trigger by its name and by its ID. Expand a trigger to fire it by hand with **Fire trigger**, which skips any part the game doesn't allow and tells you why, record it as fired without running it with **Mark fired**, and read what it does, **When it fires** (your text), its **Narration notes**, and the **Journal entry** the players read.
@@ -375,6 +375,8 @@ To take a member out of the party, open the member's sheet and select **Retire**
 
 A character who left the party stays on the roster under **Left the party**, with **Add back** and **Remove**. **Add back** puts the character at the back of the marching order again, in its owner's seat. In town, the owner can add it back too.
 
+To leave a member in town and bring them back later as they are, turn on the referee lens, open the member's sheet in town, and select **Leave in town**. The member waits with their belongings, except items the adventure still needs, and everyone sees them in the **Party** tab under **Waiting in town**. In town, select **Bring back** followed by their name to add them again, with the same player. A member who waits when the expedition ends gets no experience from it. A member whom a fallen party leaves in town is gone for good.
+
 While the party has as many members as the game allows, every button that adds one is unavailable and says "The party is full." That includes **Add companion** and a quest reward that brings a companion. A dead member counts until someone removes them.
 
 ### Control retainers and companions
@@ -393,6 +395,7 @@ You can act for anyone in the party. [Run retainers and companions](#run-retaine
 What happens on arrival depends on where the party was:
 
 - **Outside the area, such as in another room, on another level, or in town:** Triggers for entering the area fire, and so do triggers for entering the level or the dungeon when the party crosses into it. Quests start or fail, and their objectives are revealed or completed. The room's monsters, its trap, and treasure that the game rolls for the room wait until the party moves inside the room. To bring the monsters in sooner, select **Spawn** followed by their name in the panel in **Act** or **Key**. The room keeps its own monsters until you clear it, so select **Clear room** after the fight, or the party meets them again.
+- **From an expedition to town:** The expedition stays open unless you select **End the expedition** in the form. While it's open, the survivors have no experience from it and the party can't set out. You, or whoever acts for the party, can end it later with **End the expedition** on the town page.
 - **In the same area:** Nothing happens on arrival, and the panel in **Act** and **Key** offers the monsters, each trigger, and each quest step for you to run.
 
 ### Cover for an absent player
@@ -430,6 +433,10 @@ As a referee, you can restore saves from three places:
 When the game service refuses a save, a banner titled **Couldn't restore the save** appears above the list of saves. It tells you to restore another save or ask the server host to check that the game service is up to date, and **Full message** shows the game service's own message.
 
 Open the **More actions for** menu on any save row to **Rename**, **Export save** (downloads a `.bxsave.json` document, referee only), or **Delete**.
+
+### A fallen party in town
+
+If you place a fallen party in town, the game goes on. The town page says **Fallen**, and the party can't win until one of the dead stands again. Raise a member with the temple or a command of yours, restore a save from **View saves**, or select **End the game** to end it for everyone. On the screen that ends a lost game, **Place in town** puts the party in town in the same way.
 
 ### Returning to the lobby resets roster characters
 

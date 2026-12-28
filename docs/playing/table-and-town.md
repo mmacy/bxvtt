@@ -102,6 +102,8 @@ To take a character out of the party, open its sheet and select **Retire** for a
 
 A character who leaves the party stays on the table's roster under **Left the party**, which shows to everyone. In town, its owner can select **Add back** to return it to the party, or **Withdraw** to take it off the roster. A character who rejoins returns as you first created it. A retainer who became a player character isn't on the roster, so they can't rejoin.
 
+The referee can also leave a member in town. The **Party** tab then lists the member under **Waiting in town**, and only the referee can bring them back.
+
 #### When the party is full
 
 The game limits how many members a party can have, and retainers and companions count. While the party is full, **Add a character**, **Add back**, and **Make an offer** are unavailable, and each gives "The party is full." as the reason. A dead member counts until someone removes them. **Offer a character** still works, because the character waits for the referee.
@@ -117,9 +119,9 @@ Between trips into the dungeon, each player buys and equips gear for their chara
 When the party returns from the dungeon, everyone arrives on the town square, whatever page they left from. The card at the top of the square, such as **Back in Hollin Ferry**, has up to two parts:
 
 - **Experience:** How much came from treasure and from monsters, and what each member gained. A member who gained a level has a badge, such as **Level 2**. Select it to read what the level brought.
-- **Fallen:** Who is dead.
+- **Dead on arrival:** Who was dead when the party reached town.
 
-The card stays until you select **Close** or the party sets out. A return that brought no experience, with everyone alive, has no card. **Ready for the dungeon?**, lower on the square, says who is hurt or has a condition.
+The card stays until you select **Close** or the party sets out. When the experience comes after the party has arrived, the card's title is **Expedition experience**. A return that brought no experience, with everyone alive, has no card. **Ready for the dungeon?**, lower on the square, says who is hurt or has a condition.
 
 ### Places in town
 

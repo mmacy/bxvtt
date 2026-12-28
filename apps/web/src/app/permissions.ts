@@ -11,6 +11,8 @@
  *   take orders from. A referee controls empty seats, and the members who take orders from nobody.
  * - A `party` command: a referee or the caller. With `party_control: "anyone"`, any member with a seat.
  * - A `referee` command: a referee, and in this client only while the referee lens is on.
+ * - `leave_behind`, `rejoin`, and `leave_adventure`: a referee, at a table that has one. The server offers
+ *   `leave_adventure` only once the party has fallen.
  * - `resolve_battle_round` (`battle`): nobody. Battle actions go through declarations.
  * - A declaration: the user who gives the member's orders, or a referee. In a game with no referee, anyone here while
  *   that user is away or the round has waited long for the member.
@@ -18,7 +20,7 @@
  *
  * In a game with no referee nobody has a role that the others lack. A person orders the characters they play and those
  * characters' followers, and whoever is here orders the rest: the members nobody plays, and the members whose player is
- * away. Someone who stepped away orders only their own. Anyone who may order a living member acts for the party. The
+ * away. Whoever played a character who waits in town brings them back. Someone who stepped away orders only their own. Anyone who may order a living member acts for the party. The
  * server decides with the same functions, in `packages/shared/src/protocol/authority.ts`.
  */
 import {

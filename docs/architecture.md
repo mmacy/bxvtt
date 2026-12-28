@@ -114,13 +114,19 @@ At a table with a referee, two referee commands have their own routes, where the
 
 A player can't remove a living retainer or companion with this route. A retainer leaves with `dismiss_retainer`.
 
-In a game with no referee, both routes answer `403 referee_required`, and the server never sends `bxapi` a referee command at a person's request. A person sends the play commands `roll_recruit`, `enrol_recruit`, and `leave_behind` instead, in `town`:
+In a game with no referee, both routes answer `403 referee_required`, and the server never sends `bxapi` a referee command at a person's request. A person sends the play commands `roll_recruit`, `enrol_recruit`, `leave_behind`, and `rejoin` instead, in `town`:
 
-- **Who may send them:** anyone who is here may send `roll_recruit` and `enrol_recruit`, including a person with no living character. `leave_behind` needs the person who gives the member's orders, or anyone here when the member has no player. Nobody sends it for a player who is away.
+- **Who may send them:** anyone who is here may send `roll_recruit` and `enrol_recruit`, including a person with no living character. `leave_behind` needs the person who gives the member's orders, or anyone here when the member has no player. Nobody sends it for a player who is away. `rejoin` needs the person who played the waiting character, or anyone here when nobody played them.
 - **Who plays the new character:** `bxapi` has one set of ability scores for the whole party and doesn't record who asked for it. The server gives the seat to the person who sent `enrol_recruit`, from the ID in the `member_added` event, before it stores the event. No stored character stands behind the new member, so the member isn't on the roster.
 - **Two people at once:** everyone sees the same scores in `PlayerView.town_recruit`, and a new roll replaces them. A command that names an older `expected_revision` gets `409 revision_conflict`, so nobody adds a character with scores that they didn't see. The browser treats the scores as belonging to the person who rolled them until that person is away or leaves. It finds the person by the feed entry whose `recruit_rolled` event has the same dice, and without that entry the scores are anyone's. That is an agreement among the people at the game, and neither the server nor `bxapi` enforces it.
 
-A game that began on an earlier version of `bxapi` works the same way. At a table with a referee, the server refuses the three commands from a player with `403 referee_command`.
+A game that began on an earlier version of `bxapi` works the same way. At a table with a referee, the server refuses the four commands from a player with `403 referee_command`, and a referee sends `leave_behind` and `rejoin`.
+
+A character who stays in town waits in `bxapi`'s `PlayerView.away`. The server keeps their row in `seats` with `waits` set, a column that database layout version 26 adds, so it knows who gets the seat back. `GameState.waiting` lists these rows apart from `seats`, and nobody acts for the party through them. A save records them, and a restore puts them back. A retainer or a companion who waits has no row. A character whom a fallen party leaves doesn't wait, and the server deletes their row.
+
+Two commands of `bxapi` have limits of bxvtt's. The server refuses `carry_on` from everyone, because it belongs to a campaign, and it refuses `leave_adventure` until the party has fallen. Then anyone who is here sends it in a game with no referee, and only a referee at a table with one. `GameState.commands` lists neither while the server refuses it.
+
+`end_expedition` is an ordinary command of the party. The server always compares its `expected_revision`, because a purchase or a character who stays in town changes what the expedition pays.
 
 A player's request for another user's stored character gets `404 not_found`, the same answer as for a character that doesn't exist. `bxapi` still decides legality within those limits, such as a full party, a wrong mode for a referee, or a member who carries an item the adventure needs.
 
@@ -533,11 +539,11 @@ The server deletes a game that hasn't started, has no character on its roster, a
 
 Each person has adventures of their own for games with no referee. They add one from a file or roll a dungeon, and keep it for every later game until they remove it. The routes are under `/api/adventures`, and `apps/server/src/personal-adventures.ts` implements them. A refereed table has no access to these adventures. Its uploads and rolled dungeons belong to the table.
 
-The `personal_adventures` table, which database layout version 17 adds, has a row for each adventure: its `bxapi` ID, its owner, whether it was added or rolled, a hash of the document, `bxapi`'s `AdventureInfo`, and the dates it was added and removed. `bxapi` stores the document. The hash identifies a file that a person adds twice, and the server then answers with the adventure they already have. A person can keep 20 adventures. On a server with a host key, adding or rolling one needs the key.
+The `personal_adventures` table, which database layout version 17 adds, has a row for each adventure: its `bxapi` ID, its owner, whether it was added or rolled, a hash of the document, `bxapi`'s `AdventureInfo`, and the dates it was added and removed. `bxapi` stores the document. The hash identifies a file that a person adds twice, and the server then answers with the adventure they already have. The `wins_on_return` column, which database layout version 26 adds, records whether an added adventure is won only once the party is back in town. The server reads it from `GET /v1/adventures/{adventure_id}/parsed`, where `bxapi` fills in the default that depends on the document's version, and it reads the older rows once after the upgrade. A person can keep 20 adventures. On a server with a host key, adding or rolling one needs the key.
 
 The person who adds an adventure might play it, so the server sends them only what a player may read before play:
 
-- **An adventure:** a `PlayableAdventure`, which the server builds by copying named fields from `AdventureInfo`. It has the adventure's size, its credit, and its licence. It never contains the dungeons, a count of levels or rooms, or any text for the referee.
+- **An adventure:** a `PlayableAdventure`, which the server builds by copying named fields from `AdventureInfo`. It has the adventure's size, its credit, its licence, and whether it is won only in town. It never contains the dungeons, a count of levels or rooms, or any text for the referee.
 - **A refused file:** a reason and the number of problems. `bxapi`'s own message names rooms and creatures, so the server drops it. To read the full list, an author checks the file at a table they referee. The server itself refuses a name that is empty or longer than 80 characters, a description, a hook, or a town's name or description longer than 10,000 characters, and more than 20 hooks. It names the first of these causes and its limit.
 - **A rolled dungeon:** the same fields as any other adventure. `bxapi` answers a roll with the document and what the dice put in each room. The server sends the document back to `bxapi` to store and drops the rest, so nobody can read the dungeon's stocking later.
 

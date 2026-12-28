@@ -8,19 +8,22 @@ sidebar_position: 11
 
 All notable changes to bxvtt are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The release version (the root `package.json` version, which the server reads at startup and the web build reads at build time, and which `GET /api/health` reports) covers the HTTP `/api` and WebSocket `/ws` protocol in `@bxvtt/shared/protocol`, the `@bxvtt/shared/client` TypeScript SDK, server environment variables, and the web client. `SCHEMA_VERSION` (`25` in `apps/server/src/db.ts`) versions the SQLite schema in `.data/bxvtt.db`, which the server migrates forward automatically at startup, whereas `bxapi` (the loopback HTTP rules server) and `osrlib` (its B/X rules engine) version game rules and save documents separately.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The release version (the root `package.json` version, which the server reads at startup and the web build reads at build time, and which `GET /api/health` reports) covers the HTTP `/api` and WebSocket `/ws` protocol in `@bxvtt/shared/protocol`, the `@bxvtt/shared/client` TypeScript SDK, server environment variables, and the web client. `SCHEMA_VERSION` (`26` in `apps/server/src/db.ts`) versions the SQLite schema in `.data/bxvtt.db`, which the server migrates forward automatically at startup, whereas `bxapi` (the loopback HTTP rules server) and `osrlib` (its B/X rules engine) version game rules and save documents separately.
 
 ## [Unreleased]
 
-bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxapi-version` names `v0.27.0`. The database layout stays at `SCHEMA_VERSION` 25.
+bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxapi-version` names `v0.27.0`. The database layout goes to `SCHEMA_VERSION` 26, which records who played each character who waits in town and which added adventures are won in town.
 
 `bxapi` 0.27.0 upgrades an older save when you restore it. A game or save from an earlier release still ends when its concluding quest completes.
 
 ### Changed
 
 - **Winning (`@bxvtt/web`).** An adventure can require the party to return to town after its concluding quest. The referee's **Quests** tab says which ending a quest has. Both sample adventures still end when the quest completes.
-- **Return to town (`@bxvtt/server`, `@bxvtt/web`).** When the referee places the party in town, the trip ends and the party earns its experience points. If a trip is still open when the party leaves town, bxvtt ends it first.
-- **Left behind in town (`@bxvtt/shared`, `@bxvtt/web`).** A character whom the party leaves behind waits in town. No screen brings them back.
+- **Return to town (`@bxvtt/server`, `@bxvtt/web`).** When the referee places the party in town, the expedition stays open unless the referee selects **End the expedition**. While it's open, the town page says so and has **End the expedition**, and the party can't set out. A party that an earlier release placed in town can have an open expedition after the upgrade.
+- **Leave in town (`@bxvtt/server`, `@bxvtt/web`).** A character left in town waits there, and the **Party** tab lists them under **Waiting in town**. The person who played them brings them back. At a table with a referee, the referee leaves and brings back members, with the lens on.
+- **A fallen party in town (`@bxvtt/server`, `@bxvtt/web`).** The game goes on when a party of the dead reaches town. The town page has the saves, the temple, and **End the game**. The server refuses `leave_adventure` until the party has fallen, and always refuses `carry_on`.
+- **End of the game (`@bxvtt/web`).** The end screen lists **Dead** and **Turned to stone** apart. After a lost game, a referee can select **Place in town**. The story leaves a winning quest's closing words to the **Victory** screen.
+- **Quests (`@bxvtt/web`).** A quest in the referee's **Quests** tab says who receives each reward, what it takes to win, and which rewards **Complete quest** leaves to the referee.
 - **Purchases (`@bxvtt/shared`).** `item_acquired` lists one ID for each unit bought. `describeEvent` reads `item_quantities` for the totals.
 - **Refused parties (`@bxvtt/server`, `@bxvtt/web`).** When the rules refuse to start a game with a party, you see each reason. A referee also sees each reason when the game service refuses an adventure or a save.
 - **Dungeons on a map (`@bxvtt/server`).** An adventure with a map names only the dungeons on the players' chart. The server reads the dungeon list of each stored adventure again after the upgrade, and lists no dungeons until it has.
@@ -28,6 +31,8 @@ bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxap
 ### Added
 
 - **Adventures with a map (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** The server and the story understand travel in the wilderness. bxvtt has no screens for it. While the party travels, the stage reads **Wilderness**.
+- **Who waits in town (`@bxvtt/shared`).** `GameState.waiting` and `RosterEntry.away_member_id` say who waits and who played them. Feed entries can have `waits_in_town`, `returned_from_kind`, and `dead_on_arrival`.
+- **An adventure won in town (`@bxvtt/server`, `@bxvtt/web`).** The page of an adventure that you added says when a quest wins only once the party is in town. `PlayableAdventure.wins_on_return` has the answer.
 - **Leaving an adventure (`@bxvtt/shared`).** `GameSummary.result` can be `left`, for a party that left the adventure without winning or losing.
 - **Spells from another adventure (`@bxvtt/server`).** `GET /api/tables/{t}/game/rules/spells/{spell_id}` accepts an ID with an adventure's key in front, such as `@mines/glow`, and any characters an author chose. Encode the whole ID, so the slash is `%2F`.
 - **Winning on return (`adventures/tools`).** The checker plays a quest whose `wins_on` is `"return"` back to town. It fails an adventure that has a map of the wilderness.

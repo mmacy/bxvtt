@@ -319,6 +319,7 @@ A `PlayableAdventure` has only these fields:
 - **`town`:** the town's `name` and `description`.
 - **`added_at`:** when the user added or rolled the adventure, or `null` for one of the server's.
 - **`ignored_fields`:** how many fields of the user's file the game ignores.
+- **`wins_on_return`:** `true` for an adventure from the user's file with a quest that wins only when the party is in town with no expedition under way. It is `false` for every other adventure, and until the server has read the file's quests.
 - **`check`:** what stands in the adventure's way with no referee, or `null` when nothing does or the server has no result yet. `verdict` is `unfinishable`, `not_checked`, or `some_gaps`. With the last two, `needs_referee` is how many things need a referee. In the items of `GET /api/adventures`, `check` is the verdict alone, and `null` in place of `some_gaps`. The server never sends the rest of `bxapi`'s review, which names rooms and creatures.
 
 On a server with a host key, `POST /api/adventures` and `POST /api/adventures/roll` need it in the `X-Host-Key` header, percent-encoded as `encodeURIComponent` does it. A missing or wrong key gets `403 host_key_required`. Its [reason](#reasons-and-names-in-a-refusal) tells the two apart.
@@ -550,7 +551,16 @@ In a [game with no referee](../architecture.md#who-may-do-what), the routes that
 | --- | --- | --- |
 | `roll_recruit` | Rolls ability scores for a new character. A new roll replaces scores that wait. | `town_recruit` has the scores and each class's choices. `town_roll_recruit_rejections` has the reasons against a roll. |
 | `enrol_recruit` | Gives the scores a name and a class, and adds the character to the party in the sender's seat. | `town_enrol_recruit_rejections` has the reasons against each class. |
-| `leave_behind` | Takes a member out of the game for good, and their seat with them. | `town_leave_behind_rejections` has the reasons against each member. |
+| `leave_behind` | Leaves a member in town, where they wait. A member whom a fallen party leaves is gone for good. | `town_leave_behind_rejections` has the reasons against each member. |
+| `rejoin` | Brings a character who waits back into the party, with their seat. | `away` lists who waits. |
+
+`GameState.waiting` has a seat for each player character who waits, with the `user_id` of the person who played them, or `null` when nobody did. Only that person sends `rejoin`, or anyone who is here when `user_id` is `null`. At a table with a referee, only a referee sends `leave_behind` and `rejoin`. A `RosterEntry` has `away_member_id` while its character waits.
+
+Three fields of a feed entry say what the events leave out. Each one is missing on every other entry and on entries from before database layout version 26:
+
+- **`waits_in_town`** on a `leave_behind`: whether the character can come back.
+- **`returned_from_kind`** on a `rejoin`: `player_character`, `retainer`, or `companion`, the kind of member that the character was before they stayed.
+- **`dead_on_arrival`** on an entry that brings the party to town: the `id` and `name` of each member who was dead then.
 
 The scores belong to the whole party. Send `expected_revision` with `enrol_recruit`, so that a friend's roll gives you `409 revision_conflict` and doesn't add a character with other scores. While a game with no referee runs, `POST /api/tables/{t}/roster` refuses a stored character with `409 game_active`.
 
