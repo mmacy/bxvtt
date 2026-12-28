@@ -55,19 +55,16 @@ export function hexPlace(view: PlayerView | null): HexPlace | null {
   };
 }
 
-/**
- * What stands with the heading: "Hex 0302", or "Hills · Hex 0302" where the heading is a name. It's `null` for a hex that the
- * map lacks, whose heading is the address.
- */
-export function hexEyebrow(place: HexPlace): string | null {
-  if (!place.named && place.terrain === null) return null;
+/** On a phone the terrain moves from the closed bar to the rules button when you open the hex. */
+export function hexBar(place: HexPlace, open: boolean) {
   const address = `Hex ${place.at}`;
-  return place.named && place.terrain !== null ? `${place.terrain.label} · ${address}` : address;
-}
-
-/** The hex in a few words, for a screen reader: "Alder, Open country, hex 0404", with the terrain once. */
-export function hexName(place: HexPlace): string {
-  if (!place.named && place.terrain === null) return place.heading;
-  const terrain = place.named && place.terrain !== null ? [place.terrain.label] : [];
-  return [place.heading, ...terrain, `hex ${place.at}`].join(', ');
+  if (!place.named && (open || place.terrain === null)) {
+    return { heading: address, meta: null, name: address };
+  }
+  const terrain = !open && place.named ? place.terrain?.label : undefined;
+  return {
+    heading: place.heading,
+    meta: terrain ? `${terrain} · ${address}` : address,
+    name: [place.heading, terrain, `hex ${place.at}`].filter(Boolean).join(', '),
+  };
 }

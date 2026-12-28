@@ -201,6 +201,8 @@ describe('the board view', () => {
     vi.spyOn(board, 'walk').mockImplementation(async (id, path) => {
       if (path.length === 0) return;
       await beforeWalk;
+      // The two promises control the walk. In Vitest, jsdom's frame clock can lag behind performance.now().
+      board.setSpeed(0);
       await walk(id, path);
       await afterWalk;
     });
