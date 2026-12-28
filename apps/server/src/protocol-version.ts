@@ -60,6 +60,13 @@ export const WRITES: Record<
   'POST /api/tables/:tableId/saves/:saveId/restore': 'order',
   'POST /api/tables/:tableId/restore-question/:questionId/answer': QUESTION,
 
+  // The party starts another adventure.
+  'POST /api/tables/:tableId/campaign/go-on': 'order',
+  // The last vote can start the adventure.
+  'POST /api/tables/:tableId/questions/:questionId/answers': 'order',
+  // A retry resumes a change to the game.
+  'POST /api/tables/:tableId/acts/:actId/retry': 'order',
+
   // The table.
   'POST /api/tables': no('It makes a table.'),
   'POST /api/tables/:tableId/again': no('It makes another table, and the game at this one stays as it is.'),

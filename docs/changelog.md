@@ -8,7 +8,7 @@ sidebar_position: 11
 
 All notable changes to bxvtt are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The release version (the root `package.json` version, which the server reads at startup and the web build reads at build time, and which `GET /api/health` reports) covers the HTTP `/api` and WebSocket `/ws` protocol in `@bxvtt/shared/protocol`, the `@bxvtt/shared/client` TypeScript SDK, server environment variables, and the web client. `SCHEMA_VERSION` (`26` in `apps/server/src/db.ts`) versions the SQLite schema in `.data/bxvtt.db`, which the server migrates forward automatically at startup, whereas `bxapi` (the loopback HTTP rules server) and `osrlib` (its B/X rules engine) version game rules and save documents separately.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The release version (the root `package.json` version, which the server reads at startup and the web build reads at build time, and which `GET /api/health` reports) covers the HTTP `/api` and WebSocket `/ws` protocol in `@bxvtt/shared/protocol`, the `@bxvtt/shared/client` TypeScript SDK, server environment variables, and the web client. `SCHEMA_VERSION` (`27` in `apps/server/src/db.ts`) versions the SQLite schema in `.data/bxvtt.db`, which the server migrates forward automatically at startup, whereas `bxapi` (the loopback HTTP rules server) and `osrlib` (its B/X rules engine) version game rules and save documents separately.
 
 ## [Unreleased]
 
@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Campaigns (`@bxvtt/server`).** Database layout 27 adds the records for campaigns. The campaign routes stay off.
 - **The name of a map (`@bxvtt/server`, `@bxvtt/shared`).** `AdventureListing.map_name` and `PlayableAdventure.map_name` name an adventure's map. They're `null` for an adventure with no map.
 - **Rules of the wilderness (`@bxvtt/server`, `@bxvtt/shared`).** `GET /api/rules/wilderness` returns the rules of each terrain. `GET /api/rules/wilderness/march` returns the time to leave a hex, and `GET /api/rules/wilderness/evasion` returns the chance to escape outdoors. A referee can run the generators `wilderness-roll`, `wandering-encounter`, and `high-level-party`.
 - **A fight that moves to the grid (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** A fight in the wilderness starts by range, and moves to the battlefield as the sides close in. The board plays the last round by range, and then the battlefield opens with the rest of the story. A feed entry has `mode_change` when its command changed the game's mode. `EntryNames.towns` can name the town of a hex.

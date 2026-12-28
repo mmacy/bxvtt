@@ -1,3 +1,4 @@
+import { CampaignState } from './campaigns';
 import { z } from 'zod';
 import {
   CharacterId,
@@ -286,6 +287,7 @@ export type TableSummary = z.infer<typeof TableSummary>;
  * copy with each one.
  */
 export const TableDetail = z.object({
+  campaign: CampaignState.optional(),
   id: TableId,
   name: z.string(),
   /** The kind of table. Optional in the type so that older fixtures still compile. This server always sends it. */

@@ -127,9 +127,10 @@ export class FeedStore {
    *
    * @param tableId - The table ID.
    * @param entry - The entry.
+   * @param afterCommit - Queue the notice until the caller commits the transaction.
    * @returns The stored entry's `seq`.
    */
-  append(tableId: string, entry: NewFeedEntry): number {
+  append(tableId: string, entry: NewFeedEntry, afterCommit?: Array<() => void>): number {
     const to = entry.to ?? [];
     const createdAt = now();
     // Nobody in a game with no referee may read a referee's copy, so the server doesn't keep one.
@@ -148,11 +149,14 @@ export class FeedStore {
     );
     const seq = num(this.ctx.db.get('SELECT last_insert_rowid() AS seq') ?? { seq: 0 }, 'seq');
     const base = { seq, created_at: createdAt, user_id: entry.userId, visibility: entry.visibility, to };
-    this.ctx.hub.send(tableId, ({ userId, role }) => {
-      if (!canSeeEntry(entry.visibility, to, entry.userId, userId, role)) return null;
-      const body = role === 'referee' && referee !== undefined ? referee : entry.body;
-      return { type: 'feed', entry: { ...base, ...body } as FeedEntry };
-    });
+    const push = () =>
+      this.ctx.hub.send(tableId, ({ userId, role }) => {
+        if (!canSeeEntry(entry.visibility, to, entry.userId, userId, role)) return null;
+        const body = role === 'referee' && referee !== undefined ? referee : entry.body;
+        return { type: 'feed', entry: { ...base, ...body } as FeedEntry };
+      });
+    if (afterCommit) afterCommit.push(push);
+    else push();
     return seq;
   }
 

@@ -54,6 +54,7 @@ import { addressKey, countOf } from './util';
 
 /** What the server remembers about a table's current game, in the `game_json` column. */
 export interface GameRecord {
+  conversion?: { session: string; map?: string | null; refusal?: string };
   adventure_id: string | null;
   adventure_name: string;
   started_at: string;
@@ -708,6 +709,7 @@ export class TableStore {
     const role = this.roleOf(tableId, userId);
     if (role === null) notFound('table', tableId);
     const table = this.detail(tableId, role);
+    if (this.ctx.campaigns) table.campaign = this.ctx.campaigns.state(tableId, userId);
     if (table.kind === 'refereed') return table;
     const next = this.nextGame(tableId, userId);
     const earlier = this.ctx.places.earlierProfiles(tableId);
@@ -802,6 +804,7 @@ export class TableStore {
    * @param tableId - The table ID.
    */
   broadcastTable(tableId: string): void {
+    this.ctx.campaigns?.changed(tableId);
     if (this.row(tableId) === undefined) return;
     if (!this.isRefereed(tableId)) {
       this.ctx.hub.send(tableId, ({ userId }) => ({ type: 'table', table: this.detailFor(tableId, userId) }));
@@ -1195,6 +1198,13 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     tables.requireMember(tableId, user);
+    if (ctx.campaigns)
+      return ctx.game.locked(tableId, async () => {
+        tables.requireMember(tableId, user);
+        const live = await ctx.game.current(tableId).catch(() => null);
+        await ctx.campaigns?.refresh(tableId, live);
+        return tables.detailFor(tableId, user.id);
+      });
     return tables.detailFor(tableId, user.id);
   });
 

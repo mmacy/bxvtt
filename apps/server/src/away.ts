@@ -469,6 +469,7 @@ export class AwayService {
    * @param tableId - The table.
    */
   announce(tableId: string): void {
+    this.ctx.campaigns?.changed(tableId);
     this.ctx.hub.broadcast(tableId, { type: 'presence', presence: this.presence(tableId) });
     const game = this.games.get(tableId);
     if (game === undefined) return;
@@ -788,6 +789,7 @@ export class AwayService {
     const waits: [string, number][] = [
       ...(restore?.userIds ?? []).map((id): [string, number] => [id, restore?.since ?? now]),
       ...this.ctx.game.orderQuestions.unanswered(tableId),
+      ...(this.ctx.campaigns?.unanswered(tableId) ?? []),
     ];
     for (const [id, since] of waits) {
       const person = game.people.get(id);
