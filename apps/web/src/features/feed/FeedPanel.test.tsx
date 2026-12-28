@@ -526,6 +526,42 @@ describe('FeedPanel', () => {
     expect(sheets().map((sheet) => sheet.textContent)).toEqual(before);
   });
 
+  it('names the adventure the party resumed even when the table plays another game', () => {
+    const snapshot = fixtureSnapshot('exploring', 'player');
+    const resumed: GameEntry = {
+      seq: 50,
+      created_at: '2026-11-22T05:40:00Z',
+      user_id: RUTH,
+      visibility: 'everyone',
+      to: [],
+      kind: 'game',
+      command_type: 'resume_adventure',
+      revision: 1,
+      session_id: 'return',
+      adventure_name: 'The Old Well',
+      events: [
+        {
+          event_type: 'adventure_resumed',
+          code: 'session.adventure.resumed',
+          visibility: 'player',
+          rounds_away: 0,
+        },
+      ],
+      messages: [],
+    };
+    snapshot.feed.entries.push(resumed, {
+      ...resumed,
+      seq: 51,
+      session_id: 'older',
+      adventure_name: undefined,
+    });
+    renderWithTable(<Story />, { snapshot });
+    const story = within(screen.getByRole('region', { name: 'Story' }));
+    expect(story.getByText('The Old Well')).toBeVisible();
+    expect(story.getByText('Play continues')).toBeVisible();
+    expect(story.queryByText(/New session/)).toBeNull();
+  });
+
   it("shows the adventure's description under the start divider, and nothing for an empty one (F-03)", () => {
     const described = fixtureSnapshot('exploring', 'player');
     described.feed.entries = described.feed.entries.map((entry) =>

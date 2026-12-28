@@ -98,6 +98,11 @@ async function waitingInTown(ctx: Context, live: LiveGame): Promise<CampaignLoss
   });
 }
 
+function mapCause(partyMap: string | null, adventureMap: string | null) {
+  if (!partyMap) return 'no_map';
+  return adventureMap ? 'other_map' : 'unplaced';
+}
+
 function losses(
   live: LiveGame,
   game: ReturnType<typeof conversionGame>,
@@ -117,7 +122,8 @@ function losses(
   if (share) list.push({ code: 'shares', adventure: share });
   if (!live.ended) list.push({ code: 'leaves', adventure, resumes: kept });
   if (!kept) {
-    list.push({ code: 'starts_over', adventure });
+    const cause = destination !== departureMap ? mapCause(destination, departureMap) : undefined;
+    list.push({ code: 'starts_over', adventure, cause });
     const names = Object.entries(view.town_sell_rejections).flatMap(([id, rejections]) => {
       const name = view.valuable_names[id];
       return name && rejections.some((r) => r.code === 'town.sell.still_needed') ? [name] : [];
@@ -223,7 +229,9 @@ export class Offers {
     this.source = game.map;
     const originalId = live?.source?.adventure_id;
     const campaign = this.campaign;
-    const map = campaign ? ctx.db.get('SELECT map_hash FROM campaigns WHERE id=?', campaign)?.map_hash : null;
+    const map = campaign
+      ? strOrNull(ctx.db.get('SELECT map_hash FROM campaigns WHERE id=?', campaign) ?? {}, 'map_hash')
+      : null;
     if (campaign && destination) await settle(ctx, campaign, destination);
     const refereed = ctx.tables.isRefereed(table);
     if (refereed)
@@ -458,13 +466,7 @@ export class Offers {
         status: f.stored?.status ?? 'new',
         starts_over: f.stored?.startsOver ?? false,
         journal: !current && (f.stored?.journal ?? false),
-        ...(!fits
-          ? {
-              fits: false as const,
-              cause:
-                map === null ? ('no_map' as const) : !f.map ? ('unplaced' as const) : ('other_map' as const),
-            }
-          : {}),
+        ...(!fits ? { fits: false as const, cause: mapCause(map, f.map) } : {}),
         ...(live?.view.expedition_open && !campaign && !conversionKeeps(game, f) ? { leave: [road] } : {}),
         ...facts(f),
       });

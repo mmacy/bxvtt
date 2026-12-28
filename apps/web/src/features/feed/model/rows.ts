@@ -32,7 +32,7 @@ export type CommandPart =
 /** One row of the feed list. */
 export type FeedRow =
   | { type: 'day'; key: string; label: string }
-  | { type: 'session'; key: string; entry: SystemEntry | null; sessionId: string | null }
+  | { type: 'session'; key: string; entry: SystemEntry | null; sessionId: string | null; adventure?: string }
   | { type: 'unread'; key: string }
   | { type: 'messages'; key: string; userId: string | null; entries: MessageEntry[] }
   | {
@@ -298,7 +298,13 @@ export function buildRows(entries: readonly FeedEntry[], options: RowOptions): F
 
     if (entry.kind === 'game') {
       if (lastSession !== null && entry.session_id !== lastSession && previous?.type !== 'session') {
-        rows.push({ type: 'session', key: `c${entry.seq}`, entry: null, sessionId: entry.session_id });
+        rows.push({
+          type: 'session',
+          key: `c${entry.seq}`,
+          entry: null,
+          sessionId: entry.session_id,
+          adventure: entry.adventure_name,
+        });
       }
       lastSession = entry.session_id;
       const movement =
@@ -487,7 +493,12 @@ function sameRow(a: FeedRow, b: FeedRow): boolean {
     case 'unread':
       return true;
     case 'session':
-      return b.type === 'session' && a.entry === b.entry && a.sessionId === b.sessionId;
+      return (
+        b.type === 'session' &&
+        a.entry === b.entry &&
+        a.sessionId === b.sessionId &&
+        a.adventure === b.adventure
+      );
     case 'system':
       return b.type === 'system' && a.entry === b.entry;
     case 'messages':

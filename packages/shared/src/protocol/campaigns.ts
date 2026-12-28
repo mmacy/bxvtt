@@ -51,9 +51,11 @@ export const CarryLookup = z.object({
   ),
 });
 export type CarryLookup = z.infer<typeof CarryLookup>;
+const MapCause = z.enum(['no_map', 'other_map', 'unplaced']);
 const Loss = z.discriminatedUnion('code', [
   z.object({ code: z.literal('leaves'), adventure: z.string(), resumes: z.boolean() }),
-  z.object({ code: z.enum(['starts_over', 'saves', 'shares']), adventure: z.string() }),
+  z.object({ code: z.literal('starts_over'), adventure: z.string(), cause: MapCause.optional() }),
+  z.object({ code: z.enum(['saves', 'shares']), adventure: z.string() }),
   z.object({ code: z.literal('unsold'), names: z.array(z.string()) }),
   z.object({ code: z.enum(['chart', 'autosaves', 'goods', 'award']) }),
   z.object({ code: z.literal('place'), next: z.boolean() }),
@@ -84,7 +86,7 @@ const Adventure = z.object({
   journal: z.boolean(),
   fits: z.literal(false).optional(),
   leave: z.array(z.string()).optional(),
-  cause: z.enum(['no_map', 'other_map', 'unplaced']).optional(),
+  cause: MapCause.optional(),
   ...facts,
 });
 export type CampaignAdventure = z.infer<typeof Adventure>;

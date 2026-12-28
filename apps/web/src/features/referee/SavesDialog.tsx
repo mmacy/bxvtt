@@ -1,5 +1,5 @@
 import { LIMITS, type SaveEntry } from '@bxvtt/shared/protocol';
-import { formatClockReading } from '@bxvtt/shared/text';
+import { formatClockReading, joinList } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   displayStringProblem,
@@ -143,6 +143,10 @@ function useSaves(open: boolean) {
   return { saves, error, reload, setSaves };
 }
 
+function savedParty(save: SaveEntry, grouped = false) {
+  return [grouped ? '' : save.adventure_name, joinList(save.party ?? [])].filter(Boolean).join(' · ');
+}
+
 function SaveRow({
   save,
   current,
@@ -255,6 +259,7 @@ function SaveRow({
             )}
           </div>
         )}
+        {save.party && <span>{savedParty(save, campaign?.lasting)}</span>}
         {save.restore === 'apart' && <p>You can't go on from this save while the original party exists.</p>}
         <div className={styles.meta}>
           {mode && <ModeBadge mode={mode} />}
@@ -520,9 +525,14 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
         onOpenChange={(next) => !next && setDeleting(null)}
         title={deleting ? `Delete “${saveTitle(deleting)}”?` : 'Delete the save?'}
         description={
-          deleting?.last_for_visit
-            ? 'This is the last save that brings the party back. You lose the party and its progress in every adventure.'
-            : undefined
+          deleting?.last_for_visit ? (
+            <>
+              <strong>{savedParty(deleting)}</strong>
+              <br />
+              This is the last save that brings the party back. You lose the party and its progress in every
+              adventure.
+            </>
+          ) : undefined
         }
         confirmLabel="Delete"
         tone="danger"

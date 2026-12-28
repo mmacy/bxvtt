@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { campaignServer } from './support/campaign';
 import { REPO_ROOT } from './support/env';
@@ -29,7 +29,29 @@ function shortBell(dir: string) {
   quest.rewards.shift();
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, file), JSON.stringify(doc));
+  copyFileSync(resolve(REPO_ROOT, 'adventures/the-second-ram.json'), join(dir, 'the-second-ram.json'));
 }
+
+test('both friends see why they cannot return to the Bell before they agree to go on', async ({ crew }) => {
+  const cy = await crew.person('Cy', { origin });
+  const ben = await crew.person('Ben', { origin });
+  const { tableId } = await startGameWithNoReferee({ starter: cy, friends: [ben], grid: 'default' });
+  for (const actor of [cy, ben]) await openGame(actor.page, tableId);
+  const { page } = cy;
+  const dialog = page.getByRole('dialog');
+  await partyActions(page).getByRole('button', { name: 'Set out' }).click();
+  await dialog.getByRole('button', { name: 'Set out' }).click();
+  await page.getByRole('button', { name: 'Return to town' }).click();
+  await page.getByRole('button', { name: 'Go on with this party' }).click();
+  await page.getByRole('button', { name: 'Begin The Second Ram' }).click();
+  const warning =
+    "The party can't return to The Drowned Bell. This adventure has no place on the party's map.";
+  await expect(dialog).toContainText(warning);
+  await dialog.getByRole('button', { name: 'Go on' }).click();
+  const vote = ben.page.getByRole('group', { name: /Asked by Cy.*The Second Ram/ });
+  await expect(vote).toContainText(warning);
+  await expect(vote).not.toContainText('starts over');
+});
 
 test('two friends win the Bell and take their party into the barrow', async ({ crew }) => {
   const cy = await crew.person('Cy', { origin });

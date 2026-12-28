@@ -7,6 +7,7 @@ import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { saveGroups } from '@/features/saves/visitSaves';
 import { GameLost } from '@/features/table/GameLost';
 import { CampaignGame } from './CampaignGame';
+import { CarryOn } from './CarryOn';
 import { GoingOnQuestion } from './Question';
 import { adventuresPath } from './useCampaign';
 import { blocked, destinations, lossLine } from './choices';
@@ -212,6 +213,43 @@ it('shows a refused first departure once on its card and asks again with the new
   expect(screen.getByRole('dialog')).toHaveTextContent('The Bell starts over if the party returns.');
   expect(screen.queryByText(detail)).toBeNull();
   expect(post.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+});
+
+it('names who can ask to carry on even when the waiting character is yours', async () => {
+  const snapshot = fixtureSnapshot('exploring', 'player');
+  const game = snapshot.game;
+  if (!game) throw new Error('Missing game');
+  const candidate = { id: 'waiting', name: 'Wenna', starter: true };
+  game.view.away = [
+    {
+      id: candidate.id,
+      name: candidate.name,
+      class_id: 'cleric',
+      class_name: 'Cleric',
+      kind: 'player_character',
+      conditions: [],
+      dead: false,
+    },
+  ];
+  game.waiting = [{ member_id: candidate.id, name: candidate.name, user_id: snapshot.user.id }];
+  snapshot.table.kind = 'no_referee';
+  snapshot.table.campaign = {
+    ...state,
+    may_ask: false,
+    asker: 'Dan',
+    carry_on: {
+      status: 'ready',
+      revision: game.revision,
+      looking: false,
+      leaving: ['Varek'],
+      groups: [{ town: null, candidates: [candidate] }],
+    },
+  };
+  const { user } = renderWithTable(<CarryOn />, { snapshot });
+  const carry = screen.getByRole('button', { name: 'Carry on' });
+  expect(carry).toHaveAccessibleDescription('Dan can ask.');
+  await user.click(carry);
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('shows the party at entry before a player declines an undo', async () => {

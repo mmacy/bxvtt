@@ -9,6 +9,7 @@ export const SaveEntry = z.object({
   restore: z.enum(['game', 'visit', 'apart', 'new_game', 'busy']).optional(),
   lobby_return: z.boolean().optional(),
   last_for_visit: z.boolean().optional(),
+  party: z.array(z.string()).optional(),
   id: SaveId,
   session_id: z.string(),
   label: z.string().nullable(),
