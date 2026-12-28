@@ -103,6 +103,21 @@ test('two friends have names, the message box, and four map tools', async ({ cre
   await expect(bo.page.getByRole('menuitem', { name: 'Delete game' })).toHaveCount(0);
 });
 
+test('a friend can read the rumours on the invitation and return to them during play', async ({ crew }) => {
+  const wren = await crew.person('Wren');
+  const { page } = await crew.person('Bo', { viewport: { width: 390, height: 844 } });
+  const { inviteCode, tableId } = await startGameWithNoReferee({ starter: wren });
+  await page.goto(`/join/${inviteCode}`);
+  const rumours = page.getByRole('region', { name: 'Why go' });
+  await expect(rumours).toContainText('Reeve Tamsin Hale');
+  await page.getByRole('button', { name: 'Join as Bo' }).click();
+  await page.getByRole('button', { name: 'Game menu' }).click();
+  await page.getByRole('menuitem', { name: 'Adventure page' }).click();
+  await expect(rumours).toContainText('Reeve Tamsin Hale');
+  await page.getByRole('link', { name: 'Continue', exact: true }).click();
+  await expect(page).toHaveURL(`/tables/${tableId}`);
+});
+
 test('on a phone the story has a tab, and the room stays over the map', async ({ crew }) => {
   const wren = await crew.person('Wren', { viewport: { width: 390, height: 844 } });
   const { tableId } = await gameInThePriory({ starter: wren });

@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Fleeing through a door (`@bxvtt/shared`).** The story reports when the door closes without saying the party crossed it. The players' guide explains how pursuers can catch the party before the spike goes in.
+- **Adventure rumours (`@bxvtt/web`).** Friends can read **Why go** on the invitation. During play with no referee, **Game menu** includes **Adventure page** for adventures you can open from Home.
 - **Hex map (`@bxvtt/web`).** When you open a hex on a phone, the terrain appears once. Select its name to read the rules.
 - **Tactical board test (`@bxvtt/web`).** The test moves a goblin into view instantly and checks that the button at the edge of the board disappears. It no longer depends on two clocks that can disagree in CI.
 

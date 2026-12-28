@@ -4538,19 +4538,6 @@ export function describeEvents(
     }
     if (event.event_type === 'door') {
       const side = doorSide(String(event.direction));
-      const later = list.slice(index + 1);
-      if (
-        dropRedundant &&
-        event.code === 'exploration.door.closed' &&
-        later.some((o) => o.event_type === 'evasion')
-      ) {
-        // The party shuts a door behind it as it flees (spec F-20).
-        lines.push({
-          ...describeEvent(event, learned, messageOption(index)),
-          text: `The party closes the door to the ${side} behind it.`,
-        });
-        continue;
-      }
       if (
         dropRedundant &&
         event.code === 'exploration.door.opened' &&
