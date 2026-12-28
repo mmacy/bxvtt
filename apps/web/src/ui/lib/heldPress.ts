@@ -15,7 +15,7 @@ interface Press {
 
 /** The last press of each pointer, by its `pointerId`, until its click or another press. */
 const presses = new Map<number, Press>();
-/** The keys that are down, and those of them whose press is over. */
+/** The keys that are down, and the keys whose press is over until they come up or go down anew. */
 const keysDown = new Set<string>();
 const keysEnded = new Set<string>();
 /** The pointer that went down last, for a browser whose click doesn't name its pointer. */
@@ -66,8 +66,11 @@ if (typeof window !== 'undefined') {
   });
   listen('blur', (event) => {
     if (event.target !== window) return;
+    // The page hears nothing of a key while another window or tab has the focus. A key that is still down when the person
+    // comes back can repeat, and that would click a button that they pressed before they left. So its press ends here, until
+    // the key comes up or goes down anew.
+    for (const key of keysDown) keysEnded.add(key);
     keysDown.clear();
-    keysEnded.clear();
   });
 }
 
