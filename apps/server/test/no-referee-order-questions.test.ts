@@ -19,6 +19,7 @@ import {
   startGamesAsBefore,
   startServer,
   waitFor,
+  commandFor,
 } from './helpers';
 import { clock, pass, Tab, tabs } from './tabs';
 
@@ -43,7 +44,7 @@ const GOBLINS: Command = {
   stance: 'uncertain',
 };
 const NOT_OFFERED = "forbidden: That didn't work.";
-const ENDED = 'not_found: The question ended before you answered.';
+const ENDED = 'not_found: The question closes before you can answer.';
 
 let server: TestServer;
 let alice: TestUser;
@@ -104,7 +105,13 @@ afterAll(async () => {
 /** Does what only the engine's referee commands do, which no person in the game can. */
 const force = async (id: string, command: Command): Promise<void> => {
   const user = await alice.client.me();
-  const result = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_force');
+  const result = await server.server.ctx.game.command(
+    id,
+    user,
+    'referee',
+    commandFor(server, id, command),
+    'req_force',
+  );
   expect(result.rejections).toEqual([]);
 };
 
@@ -222,7 +229,7 @@ describe.each([
     expect(await ended(open.bob)).toMatchObject({ id: second.id, reason: 'withdrawn' });
     // The person whose answer crossed it reads who cancelled, and nobody else learns that there was a question.
     expect(await outcome(bob.client.answerOrder(id, second.id, 'agree'))).toBe(
-      'not_found: Alice cancelled the question.',
+      'not_found: Alice cancels the question.',
     );
     expect(await outcome(cass.client.answerOrder(id, second.id, 'agree'))).toBe(ENDED);
   });
@@ -410,7 +417,7 @@ describe.each([
     const save = await alice.client.createSave(id, 'In the barrow');
     const question = await ask(alice, id, SEARCH);
     const { ctx } = server.server;
-    await ctx.game.saves.restore(id, await alice.client.me(), save.id);
+    await ctx.game.saves.restore(id, await alice.client.me(), save.id, ctx.tables.gameNumber(id));
     expect(await ended(open.alice)).toMatchObject({ id: question.id, reason: 'over' });
     expect(await ended(open.bob)).toMatchObject({ id: question.id, reason: 'over' });
     const { revision } = await alice.client.getGame(id);

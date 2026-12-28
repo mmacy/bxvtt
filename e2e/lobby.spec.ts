@@ -411,7 +411,7 @@ test.describe('first run and lobby', () => {
     };
 
     await choose(broken);
-    const refused = ruth.page.getByRole('alert').filter({ hasText: "This file isn't a valid adventure" });
+    const refused = ruth.page.getByRole('alert').filter({ hasText: "Couldn't add the adventure" });
     await expect(refused.getByText('broken.json has problems.')).toBeVisible();
     await expect(refused.getByRole('list', { name: 'Problems' }).getByRole('listitem')).toHaveText([
       'Town: Field required',
@@ -469,7 +469,7 @@ test.describe('first run and lobby', () => {
     const chooser = ruth.page.waitForEvent('filechooser');
     await ruth.page.getByRole('button', { name: 'Upload an adventure' }).click();
     await (await chooser).setFiles(path);
-    const banner = ruth.page.getByRole('alert').filter({ hasText: "This file isn't a valid adventure" });
+    const banner = ruth.page.getByRole('alert').filter({ hasText: "Couldn't add the adventure" });
     await expect(banner.getByRole('listitem')).toHaveCount(2);
     for (const width of [1440, 390]) {
       await ruth.page.setViewportSize({ width, height: 900 });
@@ -512,7 +512,7 @@ test.describe('first run and lobby', () => {
     await ruth.page.getByRole('menuitem', { name: 'Return to lobby' }).click();
     const returning = ruth.page.getByRole('alertdialog', { name: 'Return to lobby?' });
     // The dialog says what returning does to the characters (R-530).
-    await expect(returning).toContainText('A new game returns characters to the sheets they were made with.');
+    await expect(returning).toContainText('Characters start a new game with their original sheets.');
     await returning.getByRole('button', { name: /lobby/i }).click();
     for (const page of [ruth.page, sam.page]) {
       await expect(page.getByRole('heading', { name: 'Party', level: 2 })).toBeVisible({ timeout: 20_000 });

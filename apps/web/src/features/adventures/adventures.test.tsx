@@ -7,7 +7,7 @@ import {
   type Problem,
   type User,
 } from '@bxvtt/shared/protocol';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -36,8 +36,10 @@ const reeds = {
   license_notice: '',
   document_version: '',
   town: { name: 'Sallow End', description: 'Nine houses on stilts.' },
+  map_name: null,
   added_at: null,
   ignored_fields: 0,
+  wins_on_return: false,
   check: null,
 } satisfies PlayableAdventure;
 const nobody: User = {
@@ -100,32 +102,36 @@ describe('addProblem', () => {
     [{ code: 'content_invalid', reason: 'not_adventure' }, "This file isn't an adventure."],
     [
       { code: 'content_invalid', reason: 'problems', problem_count: 4 },
-      "This adventure can't be played / It has 4 problems. To see them, add the file at a table you referee.",
+      "Couldn't add the adventure / reeds.json has 4 problems.",
     ],
     [
       { code: 'content_invalid', reason: 'problems', problem_count: 1 },
-      "This adventure can't be played / It has 1 problem. To see it, add the file at a table you referee.",
+      "Couldn't add the adventure / reeds.json has a problem.",
     ],
-    [{ code: 'content_invalid', reason: 'name_empty' }, "This adventure can't be added / It has no name."],
+    [
+      { code: 'content_invalid', reason: 'problems' },
+      "Couldn't add the adventure / reeds.json has a problem.",
+    ],
+    [{ code: 'content_invalid', reason: 'name_empty' }, "Couldn't add the adventure / It has no name."],
     [
       { code: 'content_invalid', reason: 'name_too_long', limit: 80 },
-      "This adventure can't be added / Its name is longer than 80 characters.",
+      "Couldn't add the adventure / Its name is longer than 80 characters.",
     ],
     [
       { code: 'content_invalid', reason: 'description_too_long', limit: 10_000 },
-      "This adventure can't be added / Its description is longer than 10,000 characters.",
+      "Couldn't add the adventure / Its description is longer than 10,000 characters.",
     ],
     [
       { code: 'content_invalid', reason: 'too_many_hooks', limit: 20 },
-      "This adventure can't be added / It has more than 20 lines under Why go.",
+      "Couldn't add the adventure / It has more than 20 lines under Why go.",
     ],
     [
       { code: 'content_invalid', reason: 'hook_too_long', limit: 10_000 },
-      "This adventure can't be added / A line under Why go is longer than 10,000 characters.",
+      "Couldn't add the adventure / A line under Why go is longer than 10,000 characters.",
     ],
     [
       { code: 'content_invalid', reason: 'town_too_long', limit: 10_000 },
-      "This adventure can't be added / Its town's name or description is longer than 10,000 characters.",
+      "Couldn't add the adventure / Its town's name or description is longer than 10,000 characters.",
     ],
     [
       { code: 'version_unsupported' },
@@ -215,6 +221,22 @@ describe('the size and the credit', () => {
     expect(about.getByText(/Keep this notice\.\s+Copy the rest\./)).toBeInTheDocument();
   });
 
+  it('shows the map even when an included adventure has no credits', async () => {
+    api.getPlayableAdventure.mockResolvedValue({ ...reeds, map_name: 'The Grey Marsh' });
+    renderAt(PAGE);
+    const about = within(await screen.findByRole('region', { name: 'About' }));
+    expect(about.getByRole('term')).toHaveTextContent('Map');
+    expect(about.getByRole('definition')).toHaveTextContent('The Grey Marsh');
+  });
+
+  it('shows the home town without a Map row when the map has no name', async () => {
+    api.getPlayableAdventure.mockResolvedValue({ ...reeds, map_name: '', document_version: '3' });
+    renderAt(PAGE);
+    const about = within(await screen.findByRole('region', { name: 'About' }));
+    expect(about.getByRole('term')).toHaveTextContent('Version');
+    expect(screen.getByRole('heading', { name: reeds.town.name })).toBeVisible();
+  });
+
   it('leave out what the file lacks', async () => {
     api.getPlayableAdventure.mockResolvedValue({ ...reeds, size: null, document_version: '3' });
     renderAt(PAGE);
@@ -229,6 +251,18 @@ describe('the size and the credit', () => {
     expect(screen.queryByRole('region', { name: 'About' })).toBeNull();
   });
 
+  it('say when an added adventure is won only at home, and nothing when it is won on the spot', async () => {
+    const line = /ends the game only when the party is home/;
+    api.getPlayableAdventure.mockResolvedValue({ ...reeds, source: 'added', wins_on_return: true });
+    renderAt(PAGE);
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    cleanup();
+    api.getPlayableAdventure.mockResolvedValue({ ...reeds, source: 'added' });
+    renderAt(PAGE);
+    expect(await screen.findByText('A small adventure')).toBeInTheDocument();
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
   it('are on the card too', async () => {
     api.listPlayableAdventures.mockResolvedValue({ items: [{ ...reeds, author: 'Produced by Nobody' }] });
     renderAt('/');
@@ -240,24 +274,23 @@ describe('the size and the credit', () => {
 });
 
 describe('the check of an adventure', () => {
-  const gaps = 'need a referee. The game goes on without them.';
-  const large = 'This adventure is too large to tell whether a party can finish it.';
-  it.each<[AdventureCheck, string, string]>([
-    [{ verdict: 'unfinishable' }, 'Unfinishable', 'No party can complete a quest that ends this adventure.'],
-    [{ verdict: 'not_checked', needs_referee: 0 }, 'Not checked', large],
-    [{ verdict: 'not_checked', needs_referee: 2 }, 'Not checked', `${large} 2 things ${gaps}`],
-    [{ verdict: 'some_gaps', needs_referee: 3 }, 'Some gaps', `3 things ${gaps}`],
-    [
-      { verdict: 'some_gaps', needs_referee: 1 },
-      'Some gaps',
-      '1 thing needs a referee. The game goes on without it.',
-    ],
-  ])('words %o on the page, and leaves Play on', async (check, badge, text) => {
-    api.getPlayableAdventure.mockResolvedValue({ ...reeds, check });
-    renderAt(PAGE);
-    expect(await screen.findByText(badge)).toBeInTheDocument();
-    expect(screen.getByText(text)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled();
+  const large = 'The adventure is too large to check in full.';
+  describe.each([null, 'The Grey Marsh'])('with map_name %s', (map_name) => {
+    it.each<[AdventureCheck, string, string]>([
+      [{ verdict: 'unfinishable' }, 'Unfinishable', ''],
+      [{ verdict: 'not_checked', needs_referee: 0 }, 'Not checked', large],
+      [{ verdict: 'some_gaps', needs_referee: 3 }, 'Some gaps', '3 things need a referee.'],
+      [{ verdict: 'not_checked', needs_referee: 2 }, 'Not checked', `${large} 2 things need a referee.`],
+      [{ verdict: 'some_gaps', needs_referee: 1 }, 'Some gaps', '1 thing needs a referee.'],
+    ])('shows the verdict and any gap count for %o and leaves Play on', async (check, badge, reason) => {
+      api.getPlayableAdventure.mockResolvedValue({ ...reeds, map_name, check });
+      renderAt(PAGE);
+      const label = await screen.findByText(badge);
+      if (reason) expect(screen.getByText(reason)).toBeInTheDocument();
+      else expect(label.parentElement).toHaveTextContent(/^Unfinishable$/);
+      expect(screen.queryByText(/No party can complete|The game goes on/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled();
+    });
   });
 
   it('is on the card as a badge alone, and on neither when there is nothing to say', async () => {

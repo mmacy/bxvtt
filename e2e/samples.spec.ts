@@ -5,9 +5,18 @@
 import type { Command, GameState } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';
 import { liveTexts } from './support/a11y';
+import { battleBoard, fightOn } from './support/combat';
+import { marchHome, marchToBridge, marchToGibbet } from './support/kingsway';
 import { SCREENS_DIR } from './support/env';
 import { expect, test, type Actor } from './support/fixtures';
-import { force, lightTorchOf, openGame, startGameWithNoReferee, type StartedGame } from './support/game';
+import {
+  force,
+  lightTorchOf,
+  openGame,
+  startGameWithNoReferee,
+  takeCoins,
+  type StartedGame,
+} from './support/game';
 import { openScene, scenePanel } from './support/map';
 import { ADVENTURES, enterDungeon, openStory, send } from './support/table';
 
@@ -45,15 +54,7 @@ function copper(game: GameState): number {
 /** Takes every coin from the party. */
 async function emptyPurses(person: Actor, started: StartedGame): Promise<void> {
   const { view } = await person.client.getGame(started.tableId);
-  await force(
-    person,
-    started,
-    view.party.map(({ id, inventory }) => ({
-      command_type: 'remove_coins',
-      character_id: id,
-      coins: (inventory as { purse: object }).purse,
-    })),
-  );
+  await force(person, started, takeCoins(view.party));
 }
 
 /** Goes north through a door to the monsters of a room. */
@@ -237,7 +238,7 @@ test('alone in The Toll at Crookback Bridge: the miller, the ledger, the clerk, 
 }) => {
   const wren = await crew.person('Wren');
   const { page, client } = wren;
-  const started = await startGameWithNoReferee({ starter: wren, adventure: ADVENTURES.toll });
+  const started = await startGameWithNoReferee({ starter: wren, adventure: ADVENTURES.toll, seed: 30 });
   const { tableId } = started;
   await openGame(page, tableId);
   await expect(cards(page)).toHaveCount(5);
@@ -253,7 +254,16 @@ test('alone in The Toll at Crookback Bridge: the miller, the ledger, the clerk, 
   // The clerk's price is within a rolled party's coins, after its kit.
   const before = copper(await client.getGame(tableId));
   expect(before).toBeGreaterThan(1000);
-  await enterDungeon(client, tableId, 'bridge');
+  await test.step('the party escapes the ambush and finds the bridge', async () => {
+    await marchToGibbet(page);
+    await expect(battleBoard(page)).toBeVisible();
+    const { view } = await client.getGame(tableId);
+    for (const member of view.encounter?.declarers ?? []) {
+      await client.declare(tableId, member, { action: 'move', move: 'retreat' });
+    }
+    await marchToBridge(page);
+    await expect(scenePanel(page).getByRole('heading', { name: 'The Kingsway' })).toBeVisible();
+  });
   await force(wren, started, [placeAt('bridge', 1, 12, 5, 'north')]);
   await meet(wren, tableId);
   await expect(encounter(page).getByText(CLERK)).toBeVisible();
@@ -287,6 +297,25 @@ test('alone in The Toll at Crookback Bridge: the miller, the ledger, the clerk, 
       'The wire pulls taut, a bowstring snaps behind the bundle, and iron hisses out of the crack.',
     ),
   ).toBeVisible();
+
+  await test.step('the party beats Mag and raises the portcullis', async () => {
+    for (const [x, y, order] of [
+      [12, 4, { command_type: 'use_stairs' }],
+      [19, 6, { command_type: 'move_party', direction: 'east' }],
+    ] as const) {
+      await force(wren, started, [placeAt('bridge', 1, x, y, 'north')]);
+      const game = await send(client, tableId, order);
+      if (game.mode === 'encounter') await send(client, tableId, { command_type: 'engage_battle' });
+      expect((await fightOn(wren, tableId)).mode).toBe('exploring');
+    }
+  });
+
+  await test.step('the party wins in Wethercote', async () => {
+    await force(wren, started, [placeAt('bridge', 1, 1, 6, 'west')]);
+    await send(client, tableId, { command_type: 'leave_dungeon' });
+    await marchHome(page);
+    await expect(page.getByRole('heading', { name: 'Victory' })).toBeVisible();
+  });
 });
 
 test('three friends in The Drowned Bell: who may act, and what the others read', async ({ crew }) => {

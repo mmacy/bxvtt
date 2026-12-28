@@ -1,13 +1,14 @@
 import type { TacticalMagicOption } from '@bxvtt/shared/bxapi';
-import type { FeedEntry, GameState, TacticalState } from '@bxvtt/shared/protocol';
+import type { FeedEntry, GameEvent, GameState, TacticalState } from '@bxvtt/shared/protocol';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShortcutLayer, ShownModeProvider, useCombatStage, useHeldMode, usePreferences } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { ActionBar } from '@/ui';
+import { ActionBar, Button, Popover } from '@/ui';
 import { StoryProvider } from '../../feed';
 import { Stage } from '../../table/Stage';
+import { openingEntry } from './playbackOpening.fixtures';
 import { BattleTab } from './BattleTab';
 import type { Board } from './board';
 import { installCanvas } from './board/testSupport';
@@ -90,6 +91,166 @@ describe('the board view', () => {
   const press = (name: string) => act(() => screen.getByRole('button', { name }).click());
   const control = (name: string) => screen.getByRole('button', { name });
 
+  it('keeps the fight open with only chips and does not locate a group with no public figure', () => {
+    const { api, snapshot } = round();
+    const view = snapshot.game?.view;
+    const encounter = view?.encounter;
+    const group = encounter?.groups[0];
+    if (!view || !encounter?.tactical || !group) throw new Error('Missing battle');
+    view.location = { kind: 'wilderness' };
+    encounter.tactical.combatants = encounter.tactical.combatants.filter((c) => c.side === 'party');
+    encounter.groups = [
+      { ...group, label: 'orc', label_plural: 'orcs', count: 2, distance_feet: null, approaching: false },
+      {
+        ...group,
+        id: 'far',
+        label: 'wolf',
+        label_plural: 'wolves',
+        count: 2,
+        distance_feet: 160,
+        approaching: true,
+      },
+      { ...group, id: 'gone', count: 0 },
+    ];
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    const list = screen.getByRole('list', { name: 'Foes' });
+    expect(list.children).toHaveLength(2);
+    expect(screen.getByRole('listitem', { name: '2 orcs' })).toHaveTextContent(/^Orcs ×2$/);
+    expect(
+      screen.getByRole('listitem', {
+        name: '2 wolves, approaching, 160 feet from where the party formed up',
+      }),
+    ).toHaveTextContent('Approaching');
+    expect(screen.getByRole('region', { name: 'Battlefield' })).toBeVisible();
+  });
+
+  it('frames the member and the exit when the exit button takes focus', async () => {
+    sizeCanvas();
+    const { snapshot, api } = round();
+    const game = snapshot.game;
+    const view = game?.view.encounter?.tactical;
+    const preview = snapshot.tactical?.turns['character-0001'];
+    if (!game || !view || !preview) throw new Error('Missing turn');
+    game.view.location = { kind: 'wilderness' };
+    Object.assign(view, {
+      width: 37,
+      height: 25,
+      origin: [0, 0],
+      seen: null,
+      exits: ['0,12:west'],
+      acting: ['character-0001'],
+    });
+    const member = view.combatants.find((c) => c.id === 'character-0001');
+    if (!member) throw new Error('Missing member');
+    member.square = [7, 12];
+    preview.exits = [{ exit: '0,12:west', square: [0, 12], cost: 16, movement_left: 0 }];
+    renderWithTable(
+      <>
+        <TacticalStage />
+        <BattleTab />
+      </>,
+      { snapshot, api },
+    );
+    const board = useTacticalUi.getState().board;
+    if (!board) throw new Error('Missing board');
+    const exit = await screen.findByRole('button', { name: 'Leave by the west exit' });
+    expect(board.pointOf([0, 12])?.[0]).toBeLessThan(0);
+    act(() => exit.focus());
+    for (const square of [member.square, [0, 12] as const]) {
+      const at = board.pointOf(square);
+      expect(at?.[0]).toBeGreaterThan(0);
+      expect(at?.[0]).toBeLessThan(board.clearSize.width);
+      expect(at?.[1]).toBeGreaterThan(0);
+      expect(at?.[1]).toBeLessThan(board.clearSize.height);
+    }
+  });
+
+  it('changes the chip and edge button as the figures enter and walk, before the turn ends', async () => {
+    sizeCanvas();
+    const { snapshot, api } = round();
+    const game = snapshot.game;
+    const view = game?.view.encounter?.tactical;
+    const group = game?.view.encounter?.groups[0];
+    if (!game || !view || !group) throw new Error('Missing battle');
+    game.view.location = { kind: 'wilderness' };
+    Object.assign(view, { width: 37, height: 30, origin: [0, 0], seen: null });
+    view.combatants = view.combatants.filter((c) => c.side === 'party');
+    group.approaching = true;
+    group.distance_feet = 120;
+    game.view.encounter?.groups.push({
+      ...group,
+      id: 'far',
+      label: 'wolf',
+      label_plural: 'wolves',
+      members: [],
+      distance_feet: 340,
+    });
+    const { store } = renderWithTable(<TacticalStage />, { snapshot, api, preferences: { motion: 'full' } });
+    const board = useTacticalUi.getState().board;
+    if (!board) throw new Error('Missing board');
+    board.setFollow(false);
+    const walk = board.walk.bind(board);
+    let start: () => void = () => {};
+    let finish: () => void = () => {};
+    const beforeWalk = new Promise<void>((resolve) => {
+      start = resolve;
+    });
+    const afterWalk = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    vi.spyOn(board, 'walk').mockImplementation(async (id, path) => {
+      if (path.length === 0) return;
+      await beforeWalk;
+      await walk(id, path);
+      await afterWalk;
+    });
+    const goblins = () => screen.queryByRole('listitem', { name: /2 goblins, approaching/i });
+    expect(goblins()).toBeVisible();
+    const events = [
+      ...['monster-0001', 'monster-0002'].map((combatant_id, i) => ({
+        event_type: 'combatant_placed',
+        code: 'tactical.combatant.entered',
+        combatant_id,
+        square: [36, 23 + i],
+      })),
+      {
+        event_type: 'combatant_moved',
+        code: 'tactical.combatant.moved',
+        combatant_id: 'monster-0002',
+        path: [
+          [36, 24],
+          [16, 23],
+        ],
+      },
+    ].map((e) => ({ ...e, group_id: group.id, visibility: 'player' })) as GameEvent[];
+    events.unshift({
+      event_type: 'group_approached',
+      code: 'tactical.group.approached',
+      visibility: 'player',
+      group_id: 'far',
+      label: 'wolf',
+      label_plural: 'wolves',
+      count: 2,
+      distance_feet: 280,
+    });
+    const entry = openingEntry(
+      { ...game, revision: game.revision + 1 },
+      (store.getState().feed.at(-1)?.seq ?? 0) + 1,
+      events,
+    );
+    act(() => store.getState().receive({ type: 'feed', entry }));
+    const edge = () => screen.queryByRole('button', { name: /Show 2 goblins, east/ });
+    await waitFor(() => expect(edge()).toBeVisible());
+    expect(goblins()).toBeNull();
+    expect(screen.getByRole('listitem', { name: /2 wolves, approaching/i })).toHaveTextContent('280 feet');
+    expect(edge()).not.toHaveTextContent('120 feet');
+    start();
+    await waitFor(() => expect(edge()).toBeNull());
+    expect(useCombatStage.getState().playing).toBe(true);
+    expect(goblins()).toBeNull();
+    await act(async () => finish());
+  });
+
   it('starts close in on whoever acts when the browser opens in the middle of a battle', async () => {
     sizeCanvas();
     const { api, snapshot } = round();
@@ -109,6 +270,44 @@ describe('the board view', () => {
     }
     press('Show the whole battlefield');
     expect(control('Show the whole battlefield')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('leaves F to a popover, a menu or playback until the board has the front', async () => {
+    const { api, snapshot } = round();
+    const { user } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <TacticalStage />
+        <Popover title="Friends" trigger={<Button>Friends</Button>}>
+          <Button>Invite friends</Button>
+        </Popover>
+      </>,
+      { snapshot, api },
+    );
+    const follow = control('Follow the fight');
+    await user.click(control('Friends'));
+    await user.keyboard('f');
+    expect(follow).toHaveAttribute('aria-pressed', 'true');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const move = snapshot.tactical?.turns['character-0001']?.moves[0];
+    if (!move) throw new Error('Missing move');
+    act(() => useTacticalUi.getState().board?.setCursor(move.square));
+    fireEvent.keyDown(screen.getByRole('application'), { key: 'F10', shiftKey: true });
+    await screen.findByRole('menu');
+    // The menu can mount before it takes focus.
+    fireEvent.keyDown(document.body, { key: 'f' });
+    expect(follow).toHaveAttribute('aria-pressed', 'true');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+    act(() => useCombatStage.getState().setPlaying(true));
+    fireEvent.keyDown(document.body, { key: 'f' });
+    expect(follow).toHaveAttribute('aria-pressed', 'true');
+    act(() => useCombatStage.getState().setPlaying(false));
+    fireEvent.keyDown(document.body, { key: 'f' });
+    expect(follow).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('keeps Follow the fight as the person left it, whatever moves the view', () => {
@@ -192,6 +391,42 @@ describe('the board in a round', () => {
       command_type: 'take_tactical_action',
       action: { targets: ['monster-0002'] },
     });
+  });
+
+  it('keeps an exit under the acting member in the menu alone', async () => {
+    sizeCanvas();
+    const { api, snapshot } = round();
+    const game = snapshot.game;
+    const view = game?.view.encounter?.tactical;
+    const turn = snapshot.tactical?.turns['character-0001'];
+    const member = view?.combatants.find((c) => c.id === 'character-0001');
+    if (!game || !view || !turn || !member) throw new Error('Missing turn');
+    game.view.location = { kind: 'wilderness' };
+    Object.assign(view, {
+      width: 37,
+      height: 30,
+      origin: [0, 0],
+      seen: null,
+      exits: ['0,12:west'],
+      acting: [member.id],
+    });
+    member.square = [0, 12];
+    turn.exits = [{ exit: '0,12:west', square: member.square, cost: 2, movement_left: 4 }];
+    renderWithTable(<TacticalStage />, { snapshot, api });
+    const board = useTacticalUi.getState().board;
+    if (!board) throw new Error('Missing board');
+    await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+    const [clientX, clientY] = board.pointOf(member.square) ?? [0, 0];
+    const mouse = { clientX, clientY, pointerId: 1, pointerType: 'mouse' };
+    fireEvent.pointerDown(board.canvas, mouse);
+    fireEvent.pointerUp(board.canvas, mouse);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    chooseSquare(member.square);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.keyDown(board.canvas, { key: 'F10', shiftKey: true });
+    const exit = await screen.findByRole('menuitem', { name: 'Leave by the west exit' });
+    fireEvent.click(exit);
+    expect(await screen.findByText('Leave the battle?')).toBeVisible();
   });
 
   it('lists an exit in the menu of a square without saying that it ends the turn', async () => {
@@ -1437,7 +1672,7 @@ describe('the focus when the keyboard selects another member who acts', () => {
 
 describe('the keyboard in a battle', () => {
   /** Starts the round with Mod+Enter, from wherever `from` puts the focus. */
-  async function starting(from: () => void = () => undefined) {
+  async function starting(from: () => void = () => undefined, onStart?: () => void) {
     sizeCanvas();
     const api = createFakeApi();
     const snapshot = fixtureSnapshot('tactical-declare', 'referee');
@@ -1445,10 +1680,13 @@ describe('the keyboard in a battle', () => {
     const game = next.game as GameState;
     game.session_id = snapshot.game?.session_id ?? '';
     game.revision = (snapshot.game?.revision ?? 0) + 1;
-    api.openTacticalRound.mockResolvedValue({
-      accepted: true,
-      game,
-      tactical: { ...(next.tactical as TacticalState), revision: game.revision },
+    api.openTacticalRound.mockImplementation(async () => {
+      onStart?.();
+      return {
+        accepted: true,
+        game,
+        tactical: { ...(next.tactical as TacticalState), revision: game.revision },
+      };
     });
     const { user } = renderWithTable(
       <>
@@ -1480,9 +1718,10 @@ describe('the keyboard in a battle', () => {
   });
 
   it('takes the focus after a dialog that gives it back once it has closed', async () => {
-    const dialog = document.body.appendChild(document.createElement('div'));
+    const dialog = document.createElement('div');
     dialog.setAttribute('role', 'dialog');
-    await starting();
+    // The dialog opens after the key starts the round and before the answer gives the board focus.
+    await starting(undefined, () => document.body.appendChild(dialog));
     expect(screen.getByRole('application')).not.toHaveFocus();
     const opener = within(screen.getByRole('toolbar')).getAllByRole('button')[0];
     // The page is busy until the board looks for the dialog again, and the dialog gives focus back a moment later.
@@ -1503,6 +1742,39 @@ describe('the keyboard in a battle', () => {
   it('leaves the focus with the story when it starts the round', async () => {
     await starting(() => screen.getByRole('log').focus());
     expect(screen.getByRole('log')).toHaveFocus();
+  });
+
+  it('comes back to Start round when the state for a changed game turns it on again', async () => {
+    sizeCanvas();
+    const snapshot = fixtureSnapshot('tactical-declare', 'referee');
+    const { store, user } = renderWithTable(
+      <>
+        <TacticalStage />
+        <ActionBar aria-label="Party actions">
+          <TacticalActions />
+        </ActionBar>
+      </>,
+      { snapshot },
+    );
+    vi.spyOn(screen.getByRole('application'), 'matches').mockReturnValue(true);
+    /** The board looks at the focus in a timer of its own, which is set before this one. */
+    const looked = () => act(() => new Promise((done) => setTimeout(done, 0)));
+    const start = screen.getByRole('button', { name: /^Start round/ });
+    act(() => start.focus());
+    await user.keyboard('{Shift}');
+    const game = structuredClone(store.getState().game as GameState);
+    const tactical = store.getState().tactical as TacticalState;
+    game.revision += 1;
+    act(() => store.getState().receiveGame(game));
+    await looked();
+    expect(start).toBeDisabled();
+    expect(screen.getByRole('application')).not.toHaveFocus();
+    // The browser takes the focus of a button that is off, and jsdom doesn't.
+    act(() => start.blur());
+    act(() => store.getState().receiveTactical({ ...tactical, revision: game.revision }));
+    await looked();
+    expect(start).toBeEnabled();
+    expect(start).toHaveFocus();
   });
 
   it('goes to the board when Skip leaves the bar and the same member acts on', async () => {

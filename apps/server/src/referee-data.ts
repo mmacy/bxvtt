@@ -56,6 +56,10 @@ const PARENTS_OF_AUTHORED_KIND = new Set(['effects', 'params']);
  */
 const REFEREE_FIELDS: Record<string, (value: unknown, parent: string) => boolean> = {
   // The referee's part of a game state, and the referee's notes in a snapshot.
+  opening_digest: () => true,
+  opened: (value) => typeof value === 'boolean',
+  placed: (value) => typeof value === 'boolean',
+  published: (value) => typeof value === 'boolean',
   referee: isObject,
   started_unread: (value) => typeof value === 'boolean',
   referee_text: isObject,
@@ -86,6 +90,9 @@ const REFEREE_FIELDS: Record<string, (value: unknown, parent: string) => boolean
   hooks_in_journal: Array.isArray,
   // Where the party truly is on the map. The player view's `travel` has where the party believes it is.
   journey: isObject,
+  // The whole map of an adventure, and the hex of each dungeon, found or not.
+  region: isObject,
+  placement: isObject,
   // An adventure's triggers, and what each one does.
   triggers: Array.isArray,
   consequences: Array.isArray,

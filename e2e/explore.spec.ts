@@ -1217,7 +1217,7 @@ test.describe('exploration', () => {
     const page = sam.page;
     const scene = scenePanel(page);
 
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await page
       .getByRole('list', { name: 'Marching order' })
       .getByRole('button', { name: 'Mazpar', exact: true })
@@ -1256,7 +1256,7 @@ test.describe('exploration', () => {
       character_id: mazpar,
       item_id: scroll,
     });
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await page
       .getByRole('list', { name: 'Marching order' })
       .getByRole('button', { name: 'Mazpar', exact: true })
@@ -1407,7 +1407,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
 
     await sam.page.keyboard.press('Shift+F');
     const menu = sam.page.getByRole('dialog', { name: 'Flee' });
-    await expect(menu.getByRole('option')).toHaveText([/^Run/, /^Scatter every coin/, /^Drop food/]);
+    await expect(menu.getByRole('option')).toHaveText([/^Run/, /^Scatter coins/, /^Drop food/]);
     await expect(menu.getByRole('group')).toHaveCount(0);
     await expect(menu.getByRole('option').first()).toBeFocused();
     await sam.page.keyboard.press('Enter');
@@ -1480,7 +1480,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
       const door = menu.getByRole('group', { name: 'Through the north door' });
       await expect(menu.getByRole('option')).toHaveText([
         /^Run/,
-        /^Scatter every coin/,
+        /^Scatter coins/,
         /^Drop food/,
         'Close it',
         'Wedge it shut',
@@ -1507,7 +1507,7 @@ test.describe('fleeing through a door, waking a sleeper, and fighting', () => {
       await expect(encounterPanel(sam.page)).toHaveCount(0, { timeout: 30_000 });
       // The player sees it twice: the scene panel says the door, now behind the party, is wedged shut, and the feed narrates the wedge.
       // On a phone the account of the chase covers the scene panel until it is closed.
-      const escaped = sam.page.getByRole('region', { name: 'The party escaped' });
+      const escaped = sam.page.getByRole('region', { name: 'The party escapes' });
       if (await escaped.isVisible()) await escaped.getByRole('button', { name: 'Close' }).click();
       await openScene(sam.page);
       await expect(doorRow(scenePanel(sam.page), 'south', 'wedged shut')).toBeVisible();

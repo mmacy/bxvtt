@@ -7,7 +7,7 @@ sidebar_position: 1
 
 # Included and custom adventures
 
-An adventure is an `osrlib` JSON document defining a town, one or more multi-level dungeons, monster rosters, treasure caches, traps, triggers, and quests. `bxapi` runs the adventure. bxvtt shows the players what their party sees, and shows a referee everything.
+An adventure is an `osrlib` JSON file. It can include a [wilderness map](authoring-and-checking.md#put-an-adventure-on-a-wilderness-map) with towns and dungeon entrances, as well as monsters, treasure, traps, triggers and quests. `bxapi` runs the adventure. bxvtt shows the players what their party sees, and shows a referee everything.
 
 ## Ready-to-play adventures
 
@@ -40,11 +40,17 @@ The adventure's main events need no referee:
 
 Mag Corrie's bandits have seized the toll tower on Crookback Bridge. The first time the party passes under the west arch, the bandits take one gold piece from each traveller who has one. Reeve Odo Pell of Wethercote wants the bandits beaten, the east portcullis raised, and word of it brought home. Miller Aske wants his stolen strongbox back.
 
-On the Kingsway map, the bridge lies four hexes east of Wethercote by road. Staddon, the second town, lies one hex beyond the bridge. The party needs food and a waterskin. It marches from hex to hex and camps at the end of the day's march. A party in leather or no armour can reach the bridge in a day. Allow a night in camp if anyone wears chainmail or plate. A forced march can get the party to the bridge in a day but costs a day of rest afterwards.
+On the Kingsway map, the bridge lies four hexes east of Wethercote by road. Staddon, the second town, lies one hex beyond the bridge.
+
+1. In Wethercote, choose **Set out**. [March](../playing/wilderness-travel.md) southeast, northeast and southeast to the Gibbet.
+2. March northeast to Crookback Bridge. On a phone, tap the name above the map to find **Enter**.
+3. Leave the dungeon at the west end of the bridge. March southwest, northwest, southwest and northwest. Choose **Enter town** in Wethercote.
+
+With **Hunger and thirst** on, the party needs food and a waterskin. The party camps at the end of the day's march. A party in leather or no armour can reach the bridge in a day. Allow a night in camp if anyone wears chainmail or plate. A forced march can get the party to the bridge in a day but costs a day of rest afterwards.
 
 Mag Corrie's bandits lie in wait with wolves at the Gibbet, one hex before the bridge. This patrol attacks once. You can fight, flee, or leave the road and go round by the fell to the north. More of Mag's bandits wander the toll road, which covers the Gibbet and bridge hexes. Once you beat Mag, her patrol leaves the Gibbet and her bandits leave the road. Wolves and pedlars still travel the toll road. Elsewhere on land you might also meet sheep, shepherds, or brigands.
 
-The party wins when it enters Wethercote with Mag Corrie beaten and the portcullis up. If the party meets only one of the two conditions, the quest stays open and the party can return to the bridge. Entering Staddon ends the expedition. The party gains experience for the treasure it brings out, and the adventure continues. The party leaves the bridge by its west end, even on the way to Staddon.
+The party wins when it enters Wethercote with Mag Corrie beaten and the portcullis up. If the party meets only one of the two conditions, the quest stays open and the party can return to the bridge. Entering Staddon ends the expedition. The party gains experience for the treasure it brings out, and the adventure continues. Even on the way to Staddon, the party leaves the bridge by its west end.
 
 In Wethercote, Miller Aske tells his story free of charge as often as you ask. Until you beat Mag Corrie, he warns you about the armed men and wolves at the Gibbet and describes the shepherds' way round. In Staddon, Jennet Crake charges nothing to tell you what lies under the bridge. You can buy food and gear, change money, and hire retainers in Staddon. The town has no temple or treasure buyer. In the counting room on the bridge, you can read the open ledger. Before you beat Mag Corrie, you can pay the toll clerk 10 gp for information if he and his bandit are calm. He won't change sides for that sum.
 
@@ -62,7 +68,9 @@ A plundered burial mound outside town contains an idol that the local temple wan
 
 On the home page, select **Add an adventure** to add an `osrlib` JSON file of up to 8 MB, or **Roll a dungeon** to make one with dice. The adventure is yours: only you see it on the home page, and friends play it when you invite them. See [Add an adventure of your own](../playing/play-with-no-referee.md#add-an-adventure-of-your-own).
 
-The page never shows what the file contains, so when the game refuses a file, it gives a short reason. To read the full list of problems, check the file at a table you referee.
+If the adventure has a named map, look under **About** for its name. You can read about the home town before you play. The page leaves the dungeons for you to discover.
+
+If the game finds problems in the adventure, you see the file name. You see a count only when the game reports more than one problem.
 
 ## Upload a custom adventure to one table
 

@@ -1,5 +1,16 @@
+import { CampaignState } from './campaigns';
 import { z } from 'zod';
-import { CharacterId, LIMITS, Role, TableId, Timestamp, UserColor, UserId, displayString } from './common';
+import {
+  CharacterId,
+  GameNumber,
+  LIMITS,
+  Role,
+  TableId,
+  Timestamp,
+  UserColor,
+  UserId,
+  displayString,
+} from './common';
 import type { Ruleset } from './rulesets';
 import { AbilityScoreRerolls, CreationRules, RulesetPatch } from './rulesets';
 
@@ -97,8 +108,8 @@ export const RosterEntry = z.object({
   rolled_at_other_table: z.boolean(),
   /**
    * The party member this character became in the game now playing, such as `character-0003`, or `null` for a
-   * character that isn't in the game: any entry in the lobby, and an entry that a player put on the roster during a
-   * game for a referee to add. The server always sends it. Optional in the type so that older fixtures still
+   * character that isn't in the game: any entry in the lobby, a character who waits in town, and an entry that a player
+   * put on the roster during a game for a referee to add. The server always sends it. Optional in the type so that older fixtures still
    * compile.
    */
   member_id: z.string().nullable().optional(),
@@ -111,6 +122,12 @@ export const RosterEntry = z.object({
    * fixtures still compile.
    */
   left_game: z.boolean().optional(),
+  /**
+   * The ID in the player view's `away` of a character who waits in town, such as `character-0003`, or `null` for any other
+   * entry. Such an entry has no `member_id` and hasn't left the game, and the `rejoin` command brings the character back.
+   * Optional in the type so that older fixtures still compile. This server always sends it.
+   */
+  away_member_id: z.string().nullable().optional(),
   /**
    * `true` for a character that the server made for this `no_referee` game (`POST /api/tables/{table_id}/roster/roll`).
    * It belongs to the game: it isn't in anyone's list of characters, and it goes when it's replaced, when it leaves the
@@ -270,6 +287,7 @@ export type TableSummary = z.infer<typeof TableSummary>;
  * copy with each one.
  */
 export const TableDetail = z.object({
+  campaign: CampaignState.optional(),
   id: TableId,
   name: z.string(),
   /** The kind of table. Optional in the type so that older fixtures still compile. This server always sends it. */
@@ -292,6 +310,11 @@ export const TableDetail = z.object({
    */
   invite_code: z.string().optional(),
   phase: TablePhase,
+  /**
+   * The number of the game that the table plays, or of its lobby (see {@link GameNumber}). A restore and a start from the
+   * lobby send it. Optional in the type so that older fixtures still compile. This server always sends it.
+   */
+  game_number: GameNumber.optional(),
   settings: TableSettings,
   members: z.array(Member),
   /**
@@ -376,8 +399,13 @@ export type StartAgainRequest = z.infer<typeof StartAgainRequest>;
  * only the rules to change, which the server merges into the table's ruleset. Each key must be a `Ruleset` field
  * and each value one that bxapi's `Ruleset` schema allows, or the server answers 422 `validation_error`. A change
  * of rules applies to the next ability roll and the next game. An ability roll keeps the rules it was made under.
+ *
+ * Turning `auto_resolve` on can resolve the round of the battle that is on, so a request that does needs `game_number`, as
+ * an order does. No other change looks at it.
  */
 export const UpdateTableRequest = z.strictObject({
+  /** The game or the lobby that a change to `auto_resolve: true` is for (see {@link GameNumber}). */
+  game_number: GameNumber.optional(),
   name: displayString(LIMITS.tableName).optional(),
   settings: z
     .strictObject({

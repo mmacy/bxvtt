@@ -346,8 +346,28 @@ describe('lightUnavailableReason', () => {
     const { ctx } = context('player');
     const empty = { ...ctx, view: { ...ctx.view, party: [], effects: [] } };
     expect(lightUnavailableReason(empty, () => ({ allowed: true, reason: null }))).toBe(
-      'No one in the party carries a torch or lantern.',
+      'No living member carries a torch or lantern.',
     );
+  });
+
+  it('speaks of the viewer alone while a companion whose pack nobody sees is alive', () => {
+    const { ctx } = context('player');
+    const wat = { id: 'character-0009', name: 'Wat', class_id: 'fighter', class_name: 'Fighter' };
+    const reason = (dead: boolean) =>
+      lightUnavailableReason(
+        {
+          ...ctx,
+          view: {
+            ...ctx.view,
+            party: [],
+            effects: [],
+            companions: [{ ...wat, wielded: [], conditions: [], dead }],
+          },
+        },
+        () => ({ allowed: true, reason: null }),
+      );
+    expect(reason(false)).toBe('No torch or lantern available to you.');
+    expect(reason(true)).toBe('No living member carries a torch or lantern.');
   });
 
   it('gives the permission’s reason when a member holds a light the viewer may not use', () => {

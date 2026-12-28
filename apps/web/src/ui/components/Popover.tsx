@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { cx } from '../lib/cx';
 import { useControllableState } from '../lib/hooks';
+import { useCloseWithScope } from './choiceScope';
 import { Kbd } from './Kbd';
 import styles from './Popover.module.css';
 
@@ -57,9 +58,11 @@ export function Popover({
 }: PopoverProps) {
   const titleId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const [isOpen, setOpen] = useControllableState(open, defaultOpen ?? false, onOpenChange);
+  useCloseWithScope(isOpen, () => setOpen(false));
   const named = title ? { 'aria-labelledby': titleId } : label ? { 'aria-label': label } : {};
   return (
-    <PopoverPrimitive.Root open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
+    <PopoverPrimitive.Root open={isOpen} onOpenChange={setOpen}>
       <PopoverPrimitive.Trigger ref={triggerRef} asChild>
         {trigger}
       </PopoverPrimitive.Trigger>

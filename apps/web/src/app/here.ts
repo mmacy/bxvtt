@@ -133,6 +133,15 @@ export function partyHere(view: PlayerView): Here | null {
   };
 }
 
+/**
+ * The pile of goods that the party stands on, in a dungeon or on a hex, or `null`. `take_treasure` takes it with
+ * `feature_id: "pile"` in both.
+ */
+export function pileHere(view: PlayerView): PileView | null {
+  if (view.location.kind === 'wilderness') return view.piles['pile'] ?? null;
+  return partyHere(view)?.pile ?? null;
+}
+
 /** The caches the treasure commands accept where the party stands: in reach and not emptied. */
 export function cachesToTake(here: Here | null): HereFeature[] {
   return (here?.caches ?? []).filter((cache) => cache.inReach && !cache.emptied);

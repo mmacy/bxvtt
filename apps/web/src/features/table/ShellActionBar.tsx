@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import {
-  getApi,
   personAt,
   reportError,
   scopedStorage,
@@ -8,6 +7,7 @@ import {
   useCaller,
   useGame,
   useGameMode,
+  useGiveOrder,
   useMySeats,
   useNoReferee,
   useOrderQuestions,
@@ -32,6 +32,7 @@ import { useStory } from '@/features/feed';
 import { useFriendNews } from '@/features/friends';
 import { WHEN_TO_ADD } from '@/features/sheet';
 import { TownActions } from '@/features/town';
+import { MarchLine, TravelActions } from '@/features/travel';
 import styles from './table.module.css';
 
 /**
@@ -175,6 +176,7 @@ function ActionLine() {
   const stop = news?.stop;
   // What a friend did before the answer to the person's question is older than the answer, so it doesn't take the line back.
   const answered = told?.tone === 'answer' ? told.id : null;
+  const order = useGiveOrder();
   const [before, setBefore] = useState<{ id: number; text: string | undefined } | null>(null);
   if (answered !== null && before?.id !== answered) setBefore({ id: answered, text: news?.text });
   const old = answered !== null && stop === undefined && before?.text === news?.text;
@@ -198,7 +200,7 @@ function ActionLine() {
   }
   if (asked !== null && table !== null && said === null) {
     const cancel = () => {
-      getApi().answerOrder(table.id, asked.id, 'withdraw').catch(reportError);
+      order((api) => api.answerOrder(table.id, asked.id, 'withdraw')).catch(reportError);
     };
     return (
       <div className={styles.actionLine}>
@@ -234,6 +236,7 @@ export function ShellActionBar() {
     <ActionBar aria-label="Party actions" afterAct={mode === 'exploring' ? mapCanvas : undefined}>
       {mode === 'exploring' && <ExploreActions />}
       {mode === 'town' && <TownActions />}
+      {mode === 'traveling' && <TravelActions />}
       {(mode === 'encounter' || mode === 'battle') && <CombatActions />}
       {mode === 'tactical' && <TacticalActions />}
     </ActionBar>
@@ -242,6 +245,7 @@ export function ShellActionBar() {
     return (
       <div className={styles.actions}>
         <ActionLine />
+        <MarchLine />
         {bar}
       </div>
     );
@@ -253,6 +257,7 @@ export function ShellActionBar() {
           <CallerStatus />
         </div>
       </div>
+      <MarchLine />
       {bar}
     </div>
   );

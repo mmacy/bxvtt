@@ -4,6 +4,7 @@ import type { GeneratorKind } from '@bxvtt/shared/protocol';
 import {
   DiceRollRequest,
   GeneratorKind as GeneratorKindSchema,
+  HighLevelPartyGeneratorRequest,
   MonstersGeneratorRequest,
   NpcPartyGeneratorRequest,
   RoomGeneratorRequest,
@@ -11,6 +12,10 @@ import {
   RULES_QUERY_PARAMETERS,
   TreasureGeneratorRequest,
   CharacterRequest,
+  WanderingEncounterGeneratorRequest,
+  WILDERNESS_EVASION_QUERY_PARAMETERS,
+  WILDERNESS_MARCH_QUERY_PARAMETERS,
+  WildernessRollRequest,
 } from '@bxvtt/shared/protocol';
 import { limitVisitorRead } from './auth';
 import type { BxapiClient } from './bxapi';
@@ -38,11 +43,20 @@ const MAX_ENTRIES = 2000;
 
 /**
  * The rules paths the proxy serves: a catalog, and optionally one entry of it, the standard wandering table for a
- * dungeon level (`encounter-table?level_number=3`), or the sizes of a rolled dungeon (`adventure-sizes`). The last two
- * have no entries.
+ * dungeon level (`encounter-table?level_number=3`), the sizes of a rolled dungeon (`adventure-sizes`), or the rules of the
+ * wilderness, the time of a march there, and the chance to escape there. Only the catalogs have entries.
  */
 const RULES_PATH =
-  /^((classes|monsters|spells|equipment|magic-items|languages|tables|commands|license)(\/[A-Za-z0-9_.-]{1,100})?|encounter-table|adventure-sizes)$/;
+  /^((classes|monsters|spells|equipment|magic-items|languages|tables|commands|license)(\/[A-Za-z0-9_.-]{1,100})?|encounter-table|adventure-sizes|wilderness(\/(march|evasion))?)$/;
+
+/** The query parameters of each rules path that isn't a catalog. */
+const PATH_PARAMETERS: Readonly<Record<string, readonly string[]>> = {
+  'encounter-table': ENCOUNTER_TABLE_QUERY_PARAMETERS,
+  'adventure-sizes': [],
+  wilderness: [],
+  'wilderness/march': WILDERNESS_MARCH_QUERY_PARAMETERS,
+  'wilderness/evasion': WILDERNESS_EVASION_QUERY_PARAMETERS,
+};
 
 /** The rules paths that bxapi serves outside `/v1/rules/`, with their paths there. */
 const PATHS_OUTSIDE_RULES: Readonly<Record<string, string>> = {
@@ -179,6 +193,9 @@ const GENERATOR_BODIES: Record<GeneratorKind, z.ZodType> = {
   room: RoomGeneratorRequest,
   monsters: MonstersGeneratorRequest,
   character: CharacterRequest,
+  'wilderness-roll': WildernessRollRequest,
+  'wandering-encounter': WanderingEncounterGeneratorRequest,
+  'high-level-party': HighLevelPartyGeneratorRequest,
 };
 
 /** The path parameters of a generator route. */
@@ -222,15 +239,8 @@ export function registerRulesRoutes(app: FastifyInstance, ctx: Context): void {
     if (!RULES_PATH.test(path)) notFound('rules path', path);
     const incoming = new URLSearchParams(rawQuery);
     const query = new URLSearchParams();
-    // Each path passes its own parameters: the standard wandering table takes a level, the dungeon sizes take none, and
-    // the catalogs take a page.
-    const allowed: readonly string[] =
-      path === 'encounter-table'
-        ? ENCOUNTER_TABLE_QUERY_PARAMETERS
-        : path in PATHS_OUTSIDE_RULES
-          ? []
-          : RULES_QUERY_PARAMETERS;
-    for (const name of allowed) {
+    // The catalogs take a page, and each other path takes its own parameters.
+    for (const name of PATH_PARAMETERS[path] ?? RULES_QUERY_PARAMETERS) {
       const value = incoming.get(name);
       if (value !== null) query.set(name, value.slice(0, 200));
     }

@@ -214,6 +214,33 @@ export function levelNames(view: PlayerView, events: readonly GameEvent[]): Reco
   return names;
 }
 
+/**
+ * The town where the party stands in a game with a map, as the address of its hex and its name, or `null`. It reads the
+ * town that the view says is here, never the one that the map has at the same address, because a party that lost its way
+ * can stand somewhere else.
+ */
+function townHere(view: PlayerView | undefined): [address: string, name: string] | null {
+  const travel = view?.travel;
+  if (view === undefined || travel == null) return null;
+  if (view.location.kind === 'town') return [travel.at, view.town_name];
+  if (view.location.kind !== 'wilderness' || travel.town_id == null) return null;
+  const hex = travel.chart.hexes.find(({ town_id: id }) => id === travel.town_id);
+  return hex?.town_name ? [travel.at, hex.town_name] : null;
+}
+
+/**
+ * The names of the towns where the party stood before and after a command, by the address of the hex, as
+ * `EntryNames.towns` has them.
+ *
+ * @param before - The player view before the command.
+ * @param after - The player view after it.
+ * @returns The names, or `undefined` when the party stood in no town or the game has no map.
+ */
+export function townNames(before: PlayerView | undefined, after: PlayerView): EntryNames['towns'] {
+  const towns = [townHere(before), townHere(after)].filter((town) => town !== null);
+  return towns.length === 0 ? undefined : Object.fromEntries(towns);
+}
+
 /** Every string in a JSON value. */
 function strings(value: unknown, into: Set<string>): Set<string> {
   if (typeof value === 'string') into.add(value);
@@ -283,6 +310,8 @@ export function entryNames(
       };
     }
   }
+  // The player view's town, and never the adventure's own: on a map, the adventure's `town` is none of the map's towns.
+  if (context.view?.town_name) names.town = context.view.town_name;
   // The stance of the open encounter, so a talk that changes nothing says how the groups stay.
   const stance = context.view?.encounter?.stance;
   if (stance) names.stance = stance;

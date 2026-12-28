@@ -10,7 +10,13 @@
  * setRoomTrap(snapshot, 'found');
  * ```
  */
-import type { EnteredAreaView, ExploredLevelView, MapFeatureView, PileView } from '@bxvtt/shared/bxapi';
+import type {
+  EnteredAreaView,
+  ExploredLevelView,
+  MapFeatureView,
+  PileView,
+  TravelView,
+} from '@bxvtt/shared/bxapi';
 import type { GameState, PlayerView } from '@bxvtt/shared/protocol';
 import type { HereFeature } from '../here';
 import type { Snapshot } from './fixtures';
@@ -170,6 +176,49 @@ export function pileView(fields: Partial<PileView> = {}): PileView {
     contents: [],
     ...fields,
   };
+}
+
+/** A hex map that shows no hexes, with the party at `at` on foot, with `fields` on top. */
+export function travelView(at: string, fields: Partial<TravelView> = {}): TravelView {
+  return {
+    chart: { setting_id: 'marsh', name: 'The marsh', width: 8, height: 8, hexes: [], sites: [], piles: [] },
+    at,
+    crossed_percent: 0,
+    landmarks: [],
+    town_id: null,
+    entrances: [],
+    set_out_rejections: [],
+    enter_town_rejections: [],
+    leave_dungeon_rejections: [],
+    rest_rejections: [],
+    day: {
+      marched_rounds: 0,
+      rounds_left: 0,
+      forced_rounds_left: 0,
+      can_force: false,
+      days_since_rest: 0,
+      rest_owed: false,
+    },
+    moves: [],
+    ...fields,
+  };
+}
+
+/** Puts the party of a snapshot on the hex `at` of a map, in the `traveling` mode, and returns the snapshot. */
+export function onHex(snapshot: Snapshot, at: string, fields: Partial<TravelView> = {}): Snapshot {
+  if (snapshot.game === null) throw new Error('The snapshot has no game.');
+  const { game } = snapshot;
+  game.mode = 'traveling';
+  game.view = {
+    ...game.view,
+    mode: 'traveling',
+    location: { kind: 'wilderness' },
+    explored: [],
+    features_here: [],
+    piles: {},
+    travel: travelView(at, fields),
+  };
+  return snapshot;
 }
 
 /** A cache where the party stands, in reach, not emptied, and with no known trap, with `fields` on top. */

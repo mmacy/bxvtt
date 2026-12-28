@@ -180,7 +180,7 @@ test.describe('the map on a phone', () => {
 
     // Each control under it is inert, so Tab skips it and a screen reader doesn't reach it.
     await expect(sam.page.locator('[inert]')).toHaveCount(inertBefore + 2);
-    const covered = /^(Zoom in|Zoom out|Center on the party|Follow the party|Map$|Light: |The Undercroft)/;
+    const covered = /^(Zoom in|Zoom out|Centre on the party|Follow the party|Map$|Light: |The Undercroft)/;
     for (let press = 0; press < 14; press += 1) {
       await sam.page.keyboard.press('Tab');
       const name = await sam.page.evaluate(

@@ -192,8 +192,8 @@ describe('buildBeats', () => {
     });
     const lines = beats.flatMap((beat) => beat.lines.map((line) => line.text));
     expect(lines.filter((text) => text.includes('feet away'))).toEqual([
-      'The goblins are now 10 feet away.',
-      'The goblin is now 5 feet away.',
+      'The goblins are 10 feet away.',
+      'The goblin is 5 feet away.',
     ]);
   });
 });
@@ -548,7 +548,7 @@ describe('the melee on the track during playback', () => {
     const { beats } = blowOnTheRun('combat.attack.hit');
     expect(beats.map((beat) => beat.lines.map((line) => line.text))).toEqual([
       ["The goblins' morale breaks."],
-      ['The goblins are now 90 feet away.'],
+      ['The goblins are 90 feet away.'],
       ['Brenna hits Goblin 2 from behind with a dagger for 4 damage.'],
     ]);
     expect(beats[2]?.lines[0]?.detail).toBe('Rolled 16 +2 = 18. Damage dice: 4.');
@@ -1491,7 +1491,7 @@ describe('a whole-party retreat that ends the encounter at once (osrlib 2.18.0)'
     ];
     const summary = summarizeFight(events, emptyContext());
     expect(summary.outcome).toBe('fled');
-    expect(summary.title).toBe('The party escaped');
+    expect(summary.title).toBe('The party escapes');
     expect(digestRound(events, () => null).outcome).toBe('fled');
   });
 });
@@ -1506,7 +1506,7 @@ describe('a chase that ends a battle', () => {
       ],
       emptyContext(),
     );
-    expect(summary).toMatchObject({ outcome: 'escaped', title: 'The party escaped', sentence: '' });
+    expect(summary).toMatchObject({ outcome: 'escaped', title: 'The party escapes', sentence: '' });
   });
 });
 

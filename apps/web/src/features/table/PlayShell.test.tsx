@@ -7,6 +7,7 @@ import {
   END_STALL_MS,
   ShortcutLayer,
   useCombatStage,
+  useMapBus,
   usePreferences,
   useRefereePerson,
   useRegisteredShortcuts,
@@ -14,6 +15,7 @@ import {
 } from '@/app';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
+import { onHex } from '@/app/testing/views';
 import type { AftermathProps } from '@/features/combat/Aftermath';
 import { PlayShell } from './PlayShell';
 
@@ -43,6 +45,50 @@ describe('PlayShell', () => {
     expect(screen.queryByRole('tab', { name: /Referee/ })).not.toBeInTheDocument();
   });
 
+  describe('the end of the game behind the drawer of a phone', () => {
+    const phone = () =>
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query.includes('max-width'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    afterEach(() => vi.unstubAllGlobals());
+
+    /** Opens the drawer, focuses something in it, and wins the game. */
+    async function win(prepare: (drawer: HTMLElement) => void | Promise<void>) {
+      phone();
+      const snapshot = fixtureSnapshot('town', 'player');
+      const rendered = renderWithTable(<PlayShell />, { snapshot, preferences: { dockTab: 'story' } });
+      await rendered.user.click(screen.getByRole('button', { name: 'Open panels' }));
+      await prepare(await screen.findByRole('dialog', { name: 'Panels' }));
+      const { game } = rendered.store.getState();
+      if (game === null) throw new Error('The fixture has no game.');
+      act(() =>
+        rendered.store.setState({
+          game: { ...game, mode: 'victory', view: { ...game.view, mode: 'victory' } },
+        }),
+      );
+      return rendered;
+    }
+
+    it('closes the drawer and puts focus on the result', async () => {
+      await win(() => {});
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Panels' })).toBeNull());
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Victory' })).toHaveFocus());
+    });
+
+    it('stays out of the way of someone who is writing', async () => {
+      await win((drawer) => {
+        const field = within(drawer).getByRole('textbox');
+        field.focus();
+        fireEvent.change(field, { target: { value: 'Well played' } });
+      });
+      expect(screen.getByRole('dialog', { name: 'Panels' })).toBeInTheDocument();
+      expect(document.activeElement).toHaveValue('Well played');
+    });
+  });
+
   it('shows the town stage without map tools in town', () => {
     renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('town', 'player') });
     expect(screen.getByText('In town')).toBeInTheDocument();
@@ -50,19 +96,34 @@ describe('PlayShell', () => {
     expect(screen.getByRole('button', { name: 'Rules reference' })).toBeInTheDocument();
   });
 
-  it.each(['traveling', 'returning', 'encounter'] as const)(
-    'has a plain stage for a party in the wilderness, in the mode %s',
-    (mode) => {
-      const snapshot = fixtureSnapshot('town', 'player');
+  it('has a plain stage for a party on its way back to an adventure', () => {
+    const snapshot = onHex(fixtureSnapshot('town', 'player'), '0404');
+    if (snapshot.game === null) throw new Error('The fixture has no game.');
+    snapshot.game.mode = 'returning';
+    snapshot.game.view.mode = 'returning';
+    renderWithTable(<PlayShell />, { snapshot });
+    expect(within(screen.getByRole('main')).getByText('Resuming')).toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Map tools' })).not.toBeInTheDocument();
+  });
+
+  it.each(['traveling', 'encounter'] as const)(
+    'has the map of the country outdoors, with its two tools, in the mode %s',
+    async (mode) => {
+      const snapshot = onHex(fixtureSnapshot('town', 'referee'), '0404');
       if (snapshot.game === null) throw new Error('The fixture has no game.');
       snapshot.game.mode = mode;
       snapshot.game.view.mode = mode;
-      snapshot.game.view.location = { kind: 'wilderness' };
-      snapshot.game.view.dungeons = [];
       renderWithTable(<PlayShell />, { snapshot });
-      const stage = screen.getByRole('main');
-      expect(within(stage).getByText(mode === 'returning' ? 'Resuming' : 'Wilderness')).toBeInTheDocument();
-      expect(screen.queryByRole('toolbar', { name: 'Map tools' })).not.toBeInTheDocument();
+      act(() => useMapBus.getState().setTool('draw'));
+      expect(await screen.findByRole('application', { name: 'Map of The marsh' })).toBeInTheDocument();
+      const tools = within(screen.getByRole('toolbar', { name: 'Map tools' }));
+      expect(tools.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
+        'Select',
+        'Pan the map',
+        'Rules reference',
+      ]);
+      // A tool from the dungeon has no button here, so it's put away.
+      expect(useMapBus.getState().tool).toBe('select');
       expect(screen.queryByRole('button', { name: 'Set out' })).not.toBeInTheDocument();
     },
   );
@@ -73,6 +134,21 @@ describe('PlayShell', () => {
     unmount();
     renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot('battle', 'player') });
     expect(screen.getByRole('region', { name: /^Battle, round/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['town', () => screen.getByRole('heading', { name: 'Town services' })],
+    ['encounter', () => screen.getByRole('region', { name: 'Encounter' })],
+    ['battle', () => screen.getByRole('region', { name: /^Battle, round/ })],
+  ] as const)('starts the stage again when someone restores a save: %s', (stage, part) => {
+    const { store } = renderWithTable(<PlayShell />, { snapshot: fixtureSnapshot(stage, 'player') });
+    const before = part();
+    const { game } = store.getState();
+    if (game === null) throw new Error('The fixture has no game.');
+    act(() => store.setState({ game: { ...game, revision: game.revision + 1 } }));
+    expect(part()).toBe(before);
+    act(() => store.setState({ game: { ...game, session_id: 'restored' } }));
+    expect(part()).not.toBe(before);
   });
 
   it('has the encounter on a card over the map while the page column is folded', async () => {
@@ -289,7 +365,14 @@ describe('PlayShell at the end of a game', () => {
       // The round that ends the game comes at the next revision, with its own entry.
       end: () =>
         act(() =>
-          result.store.setState({ game: { ...game, mode: 'game_over', revision: game.revision + 1 } }),
+          result.store.setState({
+            game: {
+              ...game,
+              mode: 'game_over',
+              revision: game.revision + 1,
+              view: { ...game.view, party_fallen: true },
+            },
+          }),
         ),
     };
   }

@@ -176,16 +176,36 @@ export interface TextContext {
    */
   entryRounds?: number | null;
   /**
-   * Whether the events being described are those of a rest in town, where the town feeds whoever carries no rations, so
-   * no line counts any. The events are the same as those of a rest in a dungeon. `describeGameEntry` sets it from the
-   * entry's `rest_in_town`.
+   * The names of the towns where the party stood before and after a feed entry's command, by the address of the hex:
+   * `{ '0302': 'Wethercote' }`. `extendContextWithEntryNames` fills it from the entry's `names.towns`, and nothing else
+   * does. An event states only the hex that the party reached, so its line takes the town's name from here.
    */
-  restInTown?: boolean;
+  hexTowns?: Record<string, string>;
+  /**
+   * The names of the towns on the party's map, by town ID, from the latest player view. A refusal names a town only by
+   * its ID.
+   */
+  townNames?: Record<string, string>;
+  /**
+   * The game's mode before and after a feed entry's command, when it changed. `describeGameEntry` sets it from the
+   * entry's `mode_change`. A `battlefield_set` event doesn't say whether the fight has moved to the battlefield.
+   */
+  modeChange?: ModeChangeLike;
   /**
    * The members who were dead when the party changed its marching order, whom the line about the new order leaves out.
    * `describeGameEntry` sets it from the entry's `dead_members`.
    */
   deadMembers?: readonly string[];
+  /**
+   * Whether the character whom the party left behind waits in town and can come back. `describeGameEntry` sets it from the
+   * entry's `waits_in_town`, and it's absent when the entry doesn't say.
+   */
+  waitsInTown?: boolean;
+  /**
+   * What a character who comes back was when they left, such as `retainer`. `describeGameEntry` sets it from the entry's
+   * `returned_from_kind`.
+   */
+  returnedFromKind?: string;
   /**
    * The `command_type` of the command whose events are being described, for an event that doesn't say who caused it, such
    * as the end of an encounter. `describeGameEntry` sets it from the entry.
@@ -201,7 +221,10 @@ export interface TextContext {
    * differently in such a game. Absent at a refereed table.
    */
   noReferee?: boolean;
-  /** The name of the base town, when known. */
+  /**
+   * The name of the town where the party is, or the last one where it was, from the latest player view. For a feed entry,
+   * `extendContextWithEntryNames` replaces it with the one that the entry recorded.
+   */
   townName?: string;
   /**
    * Each adventure trigger's title, such as `Gashnak falls`, by trigger ID, from `triggerTitle`.
@@ -238,6 +261,12 @@ export interface TextContext {
    * `names.stance`. `describeGameEntry` sets it. An entry stored before the server recorded it has none.
    */
   stance?: string;
+}
+
+/** The game's mode before and after a command. */
+export interface ModeChangeLike {
+  from: string;
+  to: string;
 }
 
 /** A hidden cache or transition of the adventure, for the referee's text. */
@@ -361,6 +390,10 @@ export interface PlayerViewLike {
     }>;
   } | null;
   town_name?: string;
+  /** The party's map of the wilderness, with the town on each hex that has one. */
+  travel?: {
+    chart: { hexes: ReadonlyArray<{ town_id?: string | null; town_name?: string }> };
+  } | null;
   /** What to call one of each item whose ID the view shows, by item ID. */
   item_names?: Readonly<Record<string, string>>;
   /** What to call two or more of each item in `item_names`, by item ID. */
@@ -660,6 +693,12 @@ export function contextFromPlayerView(view: PlayerViewLike, base?: TextContext):
     ctx.monsters[creature.id] = { ...known, tableName: creature.name, groupId: creature.group_id };
   }
   if (view.town_name) ctx.townName = view.town_name;
+  if (view.travel !== undefined)
+    ctx.townNames = Object.fromEntries(
+      (view.travel?.chart.hexes ?? []).flatMap(({ town_id, town_name }) =>
+        town_id && town_name ? [[town_id, town_name]] : [],
+      ),
+    );
   return ctx;
 }
 
@@ -744,8 +783,9 @@ function readAdventure(ctx: TextContext, adventure: unknown): void {
     const name = asString(character.name);
     if (id && name) (ctx.cast ??= {})[id] = name;
   }
+  // On a map, the party's town is one of the map's, which only the player view names.
   const town = adventure.town;
-  if (isRecord(town) && asString(town.name)) ctx.townName = asString(town.name);
+  if (ctx.townName === undefined && isRecord(town) && asString(town.name)) ctx.townName = asString(town.name);
   for (const dungeon of asArray(adventure.dungeons)) {
     if (!isRecord(dungeon)) continue;
     const dungeonId = asString(dungeon.id);
@@ -1034,6 +1074,10 @@ export interface EntryNamesLike {
    * with `""` for a level with no name. An entry stored before the server recorded them has none.
    */
   levels?: Readonly<Record<string, string>>;
+  /** The names of the towns where the party stood before and after the command, by the address of the hex. */
+  towns?: Readonly<Record<string, string>>;
+  /** The town where the party was after the command, or the last one where it was. An older entry has none. */
+  town?: string;
   /** The stance of the encounter open after the command, such as `hostile`. An older entry has none. */
   stance?: string;
 }
@@ -1093,6 +1137,9 @@ export function extendContextWithEntryNames(
   // A level's name comes from the entry alone, never from a view, so an entry reads as it was recorded. An empty
   // name is kept: it records that the level has none.
   if (names.levels !== undefined) next.levels = { ...next.levels, ...names.levels };
+  if (names.towns !== undefined) next.hexTowns = { ...names.towns };
+  // The party can be in another town by now, or in another game.
+  if (names.town !== undefined && names.town.trim() !== '') next.townName = names.town;
   for (const [id, entry] of Object.entries(names.monsters ?? {})) {
     if (entry.label.trim() === '') continue;
     // The entry's label and table name replace the context's, and a real name the context has, such as a
@@ -1272,7 +1319,9 @@ export function cloneContext(ctx: TextContext): TextContext {
   if (ctx.audienceGroups !== undefined) copy.audienceGroups = [...ctx.audienceGroups];
   if (ctx.stance !== undefined) copy.stance = ctx.stance;
   if (ctx.entryRounds !== undefined) copy.entryRounds = ctx.entryRounds;
-  if (ctx.restInTown !== undefined) copy.restInTown = ctx.restInTown;
+  if (ctx.hexTowns !== undefined) copy.hexTowns = { ...ctx.hexTowns };
+  if (ctx.townNames !== undefined) copy.townNames = { ...ctx.townNames };
+  if (ctx.modeChange !== undefined) copy.modeChange = ctx.modeChange;
   if (ctx.deadMembers !== undefined) copy.deadMembers = [...ctx.deadMembers];
   if (ctx.command !== undefined) copy.command = ctx.command;
   return copy;
@@ -1651,11 +1700,15 @@ export function groupInPlay(group: GroupInfo): boolean {
  * follows.
  */
 export function encounterAudience(ctx: TextContext): Audience {
+  return audienceOf(groupsInPlay(ctx), ctx) ?? { text: 'the monsters', plural: true };
+}
+
+/** The groups that {@link encounterAudience} names, by ID. */
+export function groupsInPlay(ctx: TextContext): Array<[string, GroupInfo]> {
   const only = ctx.audienceGroups === undefined ? undefined : new Set(ctx.audienceGroups);
-  const groups = Object.entries(ctx.groups)
+  return Object.entries(ctx.groups)
     .filter(([groupId]) => only === undefined || only.has(groupId))
     .filter(([, group]) => groupInPlay(group));
-  return audienceOf(groups, ctx) ?? { text: 'the monsters', plural: true };
 }
 
 /** Groups as one company, or `null` when there are none. */

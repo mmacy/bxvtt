@@ -3,12 +3,18 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { SaveInfo, SessionInfo } from '@bxvtt/shared/bxapi';
 import type { DoorMark, GameState, PlayerView, SaveEntry, User } from '@bxvtt/shared/protocol';
-import { CreateSaveRequest, LIMITS, RenameSaveRequest } from '@bxvtt/shared/protocol';
+import {
+  CreateSaveRequest,
+  LIMITS,
+  OrderQuery,
+  partyMovesAbout,
+  RenameSaveRequest,
+} from '@bxvtt/shared/protocol';
 import { BxapiProblem, REFUSED_DOCUMENT, callBxapi, callBxapiWithDocument } from '../bxapi';
 import type { Context } from '../context';
 import type { Row } from '../db';
 import { json, num, str, strOrNull } from '../db';
-import { ApiError, notFound, parseBody } from '../errors';
+import { ApiError, notFound, parseBody, parseQuery } from '../errors';
 import type { GameRecord } from '../tables';
 import { personName } from './authority';
 import { dungeonNames } from './labels';
@@ -54,9 +60,10 @@ function toEntry(row: Row): SaveEntry {
 const BATTLE_MODES: ReadonlySet<string> = new Set(['battle', 'tactical']);
 
 /**
- * Whether a command took the party from town or from exploring straight into a battle, as when monsters that surprise
- * the party attack. The battle can be over by the end of the command, when the monsters' free round leaves nobody
- * standing, so the command's events count too.
+ * Whether a command took the party from town, a dungeon, or the wilderness straight into a battle, as when monsters that
+ * surprise the party attack, or some that attack come upon a march, a rest, or the party as it leaves a dungeon. The battle
+ * can be over by the end of the command, when the monsters' free round leaves nobody standing, so the command's events
+ * count too.
  *
  * @param before - The view before the command.
  * @param after - The view after it.
@@ -68,15 +75,15 @@ export function openedBattle(
   events: ReadonlyArray<{ event_type: string }> = [],
 ): boolean {
   return (
-    (before.mode === 'exploring' || before.mode === 'town') &&
+    partyMovesAbout(before.mode) &&
     (BATTLE_MODES.has(after.mode) || events.some((event) => event.event_type === 'battle_started'))
   );
 }
 
 /**
- * Decides whether a command reached a moment worth an autosave, and labels it: a battle that opens from exploring
- * ("Before the battle in …"), entering a dungeon, reaching another level, meeting monsters from exploring ("Met 4
- * bandits in Crookback Bridge, level 1"), and returning to town.
+ * Decides whether a command reached a moment worth an autosave, and labels it: a battle that opens
+ * ("Before the battle in …", or "Before the battle" in the wilderness, because no save names a hex), entering a dungeon,
+ * reaching another level, meeting monsters ("Met 4 bandits in Crookback Bridge, level 1"), and arriving in a town.
  *
  * The label is true of the moment that the save restores. A save "Before the battle" has the state before the command
  * (see {@link SaveService.captureLocked}), and every other autosave has the state after it. A command that opens a
@@ -103,14 +110,14 @@ export function autosaveLabel(
   } else if (from.kind !== 'dungeon' && to.kind === 'dungeon') {
     label = `Entered ${nameInSentence(dungeon)}`;
   } else if (from.kind !== 'town' && to.kind === 'town') {
-    label = `Returned to ${nameInSentence(after.town_name)}`;
+    label = `Arrived in ${nameInSentence(after.town_name)}`;
   } else if (
     from.kind === 'dungeon' &&
     to.kind === 'dungeon' &&
     (from.dungeon_id !== to.dungeon_id || from.level_number !== to.level_number)
   ) {
     label = `${dungeon}, level ${to.level_number ?? '?'}`;
-  } else if (['exploring', 'town', 'traveling'].includes(before.mode) && after.mode === 'encounter') {
+  } else if (partyMovesAbout(before.mode) && after.mode === 'encounter') {
     // An encounter isn't a battle yet: the party may talk, wait, or slip away.
     const groups = (after.encounter?.groups ?? []).filter((group) => group.count > 0);
     const met = joinList(
@@ -246,8 +253,8 @@ export class SaveService {
     const seq = num(this.ctx.db.get('SELECT coalesce(max(seq), 0) + 1 AS s FROM saves') ?? { s: 1 }, 's');
     this.ctx.db.run(
       `INSERT INTO saves (id, table_id, session_id, label, autosave, mode, clock_json, adventure_name, created_by,
-       created_at, seq, seats_json, start_hour, started_on, started_unread, door_marks_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       created_at, seq, seats_json, start_hour, started_on, started_unread, door_marks_json, campaign_id, run)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       info.id,
       tableId,
       taken.sessionId,
@@ -264,6 +271,8 @@ export class SaveService {
       taken.startedOn,
       taken.startedUnread ? 1 : 0,
       taken.doorMarks,
+      info.campaign?.id ?? null,
+      info.campaign?.run ?? null,
     );
     this.ctx.feed.system(tableId, userId, 'save_created', {
       save_id: info.id,
@@ -271,6 +280,7 @@ export class SaveService {
       autosave,
       after_seq: taken.afterSeq,
     });
+    this.ctx.campaigns?.changed(tableId);
     if (autosave) await this.pruneAutosaves(tableId, keepSaveId);
     const row = this.ctx.db.get('SELECT * FROM saves WHERE id = ?', info.id);
     if (row === undefined) throw new Error('The save just written is missing.');
@@ -279,8 +289,8 @@ export class SaveService {
 
   /**
    * Saves the moment before a command that could open a battle, when the table's `autosave` setting is on. Nothing says
-   * beforehand that monsters will surprise the party, so the server saves before every command while the party explores,
-   * and before it sets out. {@link SaveService.autosaveAfterLocked} keeps the save when a battle opened, and the caller
+   * beforehand that monsters will surprise the party, so the server saves before every command while the party is in a
+   * dungeon or the wilderness, where a march or a rest can meet them, and before it enters a dungeon. {@link SaveService.autosaveAfterLocked} keeps the save when a battle opened, and the caller
    * always calls {@link SaveService.releaseLocked} afterwards. The caller holds the table's lock.
    *
    * It costs two calls to bxapi for each such command: the save, and its deletion.
@@ -290,7 +300,8 @@ export class SaveService {
    * @returns The save, or `null` when none was needed or bxapi couldn't take it, which doesn't fail the command.
    */
   async captureLocked(live: LiveGame, commandType: string): Promise<TakenSave | null> {
-    if (live.mode !== 'exploring' && commandType !== 'enter_dungeon') return null;
+    if (live.mode !== 'exploring' && live.mode !== 'traveling' && commandType !== 'enter_dungeon')
+      return null;
     if (!this.ctx.tables.settings(live.tableId).autosave) return null;
     try {
       const taken = await this.takeLocked(live, null);
@@ -450,9 +461,14 @@ export class SaveService {
    * @param tableId - The table ID.
    * @param user - The person who restores it. The answer is the game state for their role.
    * @param saveId - The save ID.
+   * @param madeFor - The number of the game, or of the lobby, that the person chose the save in.
+   * @throws ApiError `revision_conflict` when the table has moved on since.
    */
-  async restore(tableId: string, user: User, saveId: string): Promise<GameState> {
-    return this.game.locked(tableId, () => this.restoreLocked(tableId, user, saveId));
+  async restore(tableId: string, user: User, saveId: string, madeFor: number): Promise<GameState> {
+    return this.game.lockedOrder(tableId, user.id, madeFor, () => {
+      this.game.checkNumber(tableId, madeFor);
+      return this.restoreLocked(tableId, user, saveId);
+    });
   }
 
   /**
@@ -655,6 +671,7 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
           await callBxapi(() => Promise.reject(error));
       }
       await saves.forget(tableId, saveId);
+      ctx.campaigns?.changed(tableId);
       ctx.game.restores.saveDeleted(tableId, saveId, user);
     };
     // In a game with no referee, a restore of this save may be bringing back a character that only the save keeps.
@@ -667,10 +684,12 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
     const user = ctx.auth.user(request);
     if (ctx.tables.isRefereed(tableId)) {
       ctx.tables.requireReferee(tableId, user);
-      return reply.status(201).send(await saves.restore(tableId, user, saveId));
+      const { game_number } = parseQuery(OrderQuery, request);
+      return reply.status(201).send(await saves.restore(tableId, user, saveId, game_number));
     }
     ctx.tables.requireMember(tableId, user);
-    const answer = await ctx.game.restores.ask(tableId, user, saveId, request.signInId);
+    const { game_number } = parseQuery(OrderQuery, request);
+    const answer = await ctx.game.restores.ask(tableId, user, saveId, request.signInId, game_number);
     return reply.status(answer.game === null ? 202 : 201).send(answer);
   });
 

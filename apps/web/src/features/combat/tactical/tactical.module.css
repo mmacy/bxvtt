@@ -318,3 +318,91 @@
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
+
+/* The field fits between the two rows of foes and above the sheet. */
+.stage[data-field] {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--covered-bottom);
+  container-type: size;
+}
+
+.battlefield {
+  position: relative;
+  height: 100%;
+  flex: 1;
+  min-height: 0;
+}
+
+.north,
+.south {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  overflow: auto;
+  max-height: calc(2 * var(--control-md) + 3 * var(--space-1));
+  scroll-padding: var(--space-1);
+}
+
+/* A short field can spare two rows in all. Give both to one edge if the other is empty. */
+@container (height < 240px) {
+  .north:has(+ .south:not(:empty)),
+  .north:not(:empty) + .south {
+    max-height: calc(var(--control-md) + 2 * var(--space-1));
+  }
+}
+
+@container (height < 150px) {
+  .north,
+  .south {
+    max-height: calc(var(--control-md) + 2 * var(--space-1));
+  }
+}
+
+.north:empty,
+.south:empty {
+  display: none;
+}
+
+.north {
+  order: -1;
+}
+
+.north button,
+.south button {
+  max-width: 100%;
+  flex: none;
+}
+
+.south button[data-side='west'] {
+  margin-right: auto;
+}
+
+.south button[data-side='east'] {
+  margin-left: auto;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: 0;
+  margin: 0 auto 0 0;
+  list-style: none;
+}
+
+.chips li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-surface-2);
+  border: var(--border-hair) solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-1);
+  font-size: var(--text-sm);
+}

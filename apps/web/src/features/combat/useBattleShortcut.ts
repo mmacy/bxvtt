@@ -1,19 +1,18 @@
-import { useShortcut } from '@/app';
-import { useDialogOpen } from '@/ui';
+import { useCombatStage, useShortcut } from '@/app';
 
-/**
- * Registers a keyboard shortcut of a fight. While a dialog is open, such as a character's sheet, the key does nothing,
- * so nobody declares an action or ends a turn behind it. The shortcut stays registered, because the list of keyboard
- * shortcuts is a dialog too and shows only the shortcuts that are enabled.
- *
- * @param definition - The shortcut, as `useShortcut` takes it.
- */
-export function useBattleShortcut(definition: Parameters<typeof useShortcut>[0]): void {
-  const dialogOpen = useDialogOpen();
+export const BATTLE_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+
+/** Leave shortcuts in the help list while a dialog, popover or menu has the keyboard. */
+export function useBattleShortcut({
+  duringPlayback,
+  ...definition
+}: Parameters<typeof useShortcut>[0] & { duringPlayback?: boolean }): void {
   useShortcut({
     ...definition,
     run: (event) => {
-      if (!dialogOpen) definition.run(event);
+      if (document.querySelector(BATTLE_LAYER)) return;
+      if (!duringPlayback && useCombatStage.getState().playing) return;
+      definition.run(event);
     },
   });
 }

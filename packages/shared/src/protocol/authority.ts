@@ -6,7 +6,8 @@
  * says whose orders the member takes, and `order` and `order_fields` in the command catalog say whom a command orders.
  * Every rule of bxvtt's own that differs is here too: {@link orderSeat}'s deserter, {@link memberFieldOf}'s commands,
  * {@link CALLERS_CHOICE}, {@link VARIES_BUT_NAMES_ONE}, {@link END_TACTICAL_TURN}, {@link RESOLVE_ROUND},
- * {@link RECRUIT_COMMANDS}, {@link NO_REFEREE_ONLY}, and {@link LASTING_COMMANDS}.
+ * {@link RECRUIT_COMMANDS}, {@link NO_REFEREE_ONLY}, {@link LASTING_COMMANDS}, {@link isOffered}, and
+ * {@link rulingOnRejoin}.
  *
  * bxvtt's own record of the table says whether it has a referee, and never the session's ruleset. A game with no referee
  * that began on bxapi 0.24 or earlier has `referee: "present"` in its ruleset for as long as it lasts.
@@ -16,6 +17,12 @@ import type { CommandClass, Seat } from './game';
 
 /** The parts of the player view that say who gives each party member's orders. */
 export type OrdersView = Pick<PlayerView, 'party'> & Partial<Pick<PlayerView, 'encounter'>>;
+
+/** The command that brings back a character who waits in town, in `character_id`. */
+export const REJOIN = 'rejoin';
+
+/** The command that ends a visit in town. bxvtt has it only as the way out of a fall. */
+export const LEAVE_ADVENTURE = 'leave_adventure';
 
 /** What the command catalog says about whose order a command is. */
 export type CatalogOrder = Pick<CommandSummary, 'command_type' | 'kind' | 'order' | 'order_fields'>;
@@ -66,10 +73,28 @@ export const RECRUIT_COMMANDS: ReadonlySet<string> = new Set(['roll_recruit', 'e
 export const COMMAND_TIME_LIMIT_MS = 15_000;
 
 /**
- * The town commands that only a game with no referee has. At a table with a referee, the referee adds and removes members
- * with commands of their own, so the server refuses these from a player.
+ * The town commands that players send only in a game with no referee. At a table with a referee they are the referee's, who
+ * decides who is in the party and when the game ends.
  */
-const NO_REFEREE_ONLY: ReadonlySet<string> = new Set([...RECRUIT_COMMANDS, 'leave_behind', 'rejoin']);
+const NO_REFEREE_ONLY: ReadonlySet<string> = new Set([
+  ...RECRUIT_COMMANDS,
+  'leave_behind',
+  REJOIN,
+  LEAVE_ADVENTURE,
+]);
+
+/**
+ * Whether bxvtt has a use for a command that the game service would accept. It has none for `carry_on`, which belongs to a
+ * campaign. `leave_adventure` ends the game for everyone, so it is only for a party that has fallen. The server refuses
+ * both from everyone, a referee included, and leaves them out of `GameState.commands`.
+ *
+ * @param commandType - The command.
+ * @param view - The player view.
+ */
+export function isOffered(commandType: string, view: Partial<Pick<PlayerView, 'party_fallen'>>): boolean {
+  if (commandType === 'carry_on') return false;
+  return commandType !== LEAVE_ADVENTURE || view.party_fallen === true;
+}
 
 /** The command that opens a tactical round, which goes through the tactical round route. */
 export const OPEN_TACTICAL_ROUND = 'declare_tactical_round';
@@ -258,6 +283,8 @@ export function membersOrderedBy(view: OrdersView, seats: readonly Seat[], userI
 export interface OrdersQuestion {
   view: OrdersView;
   seats: readonly Seat[];
+  /** Who plays each player character who waits in town (`GameState.waiting`). */
+  waiting: readonly Seat[];
   /** The person who would give the order. */
   userId: string;
   /** Whether that person chose to step away. The other ways to be away end when they act. */
@@ -371,13 +398,38 @@ export function rulingForParty(question: OrdersQuestion): OrderRuling {
 }
 
 /**
- * Decides whether a person may send a command that names no member. They act for the party, except that
- * {@link RECRUIT_COMMANDS} are open to a person with no living character.
+ * Decides whether a person may bring back a character who waits in town. The person who played the character may, with or
+ * without a living character in the party. Anyone who is here may when nobody played the character or that person has left
+ * the game. As for {@link rulingOnLasting}, standing in for a player isn't enough.
+ *
+ * @param question - The game and the person.
+ * @param characterId - The character, by `AwayView.id`.
+ */
+export function rulingOnRejoin(question: OrdersQuestion, characterId: string): OrderRuling {
+  const playerId = question.waiting.find((seat) => seat.member_id === characterId)?.user_id ?? null;
+  if (playerId === question.userId) return YES;
+  if (playerId !== null) return { allowed: false, because: 'played', playerId };
+  return question.steppedAway ? STEPPED_AWAY : YES;
+}
+
+/**
+ * Decides whether a person may send a command that orders no member of the party. They act for the party, except that:
+ *
+ * - {@link RECRUIT_COMMANDS} are open to a person with no living character.
+ * - {@link REJOIN} is for the person who played the character ({@link rulingOnRejoin}).
+ * - {@link LEAVE_ADVENTURE} is open to anyone who is here, because nobody acts for a party in which nobody lives.
  *
  * @param question - The game and the person.
  * @param commandType - The command.
+ * @param characterId - The character whom {@link REJOIN} brings back.
  */
-export function rulingOnPartyCommand(question: OrdersQuestion, commandType: string): OrderRuling {
+export function rulingOnPartyCommand(
+  question: OrdersQuestion,
+  commandType: string,
+  characterId = '',
+): OrderRuling {
+  if (commandType === REJOIN) return rulingOnRejoin(question, characterId);
+  if (commandType === LEAVE_ADVENTURE) return question.steppedAway ? STEPPED_AWAY : YES;
   const ruling = rulingForParty(question);
   if (ruling.allowed || !RECRUIT_COMMANDS.has(commandType)) return ruling;
   return question.steppedAway ? STEPPED_AWAY : YES;
@@ -407,8 +459,8 @@ export function rulingOnMember(question: OrdersQuestion, commandType: string, me
  * @param question - The game and the person.
  * @param entry - The command's entry in the catalog.
  * @param command - The command. Every member it names is in the party.
- * @returns The ruling, and the member it is about, or `null` for the party. The person stands in for a player only when
- *   the command orders nobody but that player's members.
+ * @returns The ruling, and the member or the waiting character it is about, or `null` for the party. The person stands in
+ *   for a player only when the command orders nobody but that player's members.
  */
 export function rulingOnCommand(
   question: OrdersQuestion,
@@ -416,8 +468,13 @@ export function rulingOnCommand(
   command: Readonly<Record<string, unknown>>,
 ): { ruling: OrderRuling; memberId: string | null } {
   const members = membersOrdered(entry, command, question.view);
-  if (members.length === 0)
-    return { ruling: rulingOnPartyCommand(question, entry.command_type), memberId: null };
+  if (members.length === 0) {
+    const returning = entry.command_type === REJOIN ? (memberOf(command, 'character_id') ?? null) : null;
+    return {
+      ruling: rulingOnPartyCommand(question, entry.command_type, returning ?? undefined),
+      memberId: returning,
+    };
+  }
   const players = new Set<string | null>();
   for (const memberId of members) {
     const ruling = rulingOnMember(question, entry.command_type, memberId);

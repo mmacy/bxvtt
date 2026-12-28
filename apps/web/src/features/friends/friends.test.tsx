@@ -24,6 +24,7 @@ afterEach(() => {
 
 const OSRIC = 'character-0003';
 const AT = '2026-12-23T12:00:00Z';
+const WALK_ID = '3f0c9a52-6a1e-4b7d-9d55-0c5a2f1e7b10';
 
 /** Sam's game with Ruth, or Sam's alone. Sam plays Brenna and Wren, and Ruth plays Osric and Tamsin. */
 function game(mode: 'exploring' | 'town' | 'encounter' = 'exploring', alone = false) {
@@ -309,7 +310,7 @@ describe('the line beside the actions', () => {
   });
 
   describe('for a friend who comes while the party is out of town', () => {
-    const WHEN = 'You can add a character when the party is back in town.';
+    const WHEN = 'You can add a character only in town.';
     const reasons = (container: HTMLElement) => {
       const bar = container.querySelector<HTMLElement>('[role="toolbar"][aria-label="Party actions"]');
       if (bar === null) throw new Error('No action bar.');
@@ -390,7 +391,8 @@ describe('the line beside the actions', () => {
       // The store has nobody to buy for, and the hiring page nobody to make an offer.
       for (const section of ['outfitter', 'retainers'] as const) {
         act(() => useTownUi.getState().setSection(section));
-        expect(screen.queryByText('You have no living character in the party.')).toBeNull();
+        // The card that adds one says it, and no place in town does.
+        expect(screen.getAllByText('You have no living character in the party.')).toHaveLength(1);
         expect(new Set(Object.values(offReasons()))).toEqual(
           new Set(['You have no character in the party.']),
         );
@@ -438,11 +440,17 @@ describe('the line beside the actions', () => {
     const stopped: string[] = [];
     act(() =>
       store.setState({
-        stopWalk: (id: string) => void stopped.push(id),
+        stopWalk: (id: string, walkId: string) => void stopped.push(id, walkId),
         activities: [
           {
             user_id: ruth,
-            activity: { kind: 'walk', dungeon_id: 'priory', level_number: 1, to: { kind: 'way_out' } },
+            activity: {
+              kind: 'walk',
+              walk_id: WALK_ID,
+              dungeon_id: 'priory',
+              level_number: 1,
+              to: { kind: 'way_out' },
+            },
           },
         ],
       }),
@@ -454,7 +462,7 @@ describe('the line beside the actions', () => {
     act(() => useActionLine.getState().setHint('Walk here.'));
     expect(statusLine(container)).toHaveTextContent('Ruth is walking the party to the way back to town.');
     await user.click(within(statusLine(container)).getByRole('button', { name: 'Stop' }));
-    expect(stopped).toEqual([ruth]);
+    expect(stopped).toEqual([ruth, WALK_ID]);
   });
 
   it('says which place in town a friend has open', () => {
@@ -1020,7 +1028,7 @@ describe('who plays a character', () => {
     seats(town.snapshot, () => town.ruth);
     const { unmount } = play(town.snapshot);
     expect(screen.getByRole('region', { name: 'Your characters' })).toHaveTextContent(
-      'You have no character in the party.',
+      'You have no living character in the party.',
     );
     expect(screen.getByRole('button', { name: 'Add a character' })).toBeInTheDocument();
     unmount();
@@ -1029,7 +1037,7 @@ describe('who plays a character', () => {
     seats(dungeon.snapshot, () => dungeon.ruth);
     play(dungeon.snapshot);
     expect(screen.getByRole('region', { name: 'Your characters' })).toHaveTextContent(
-      'You can add a character when the party is back in town.',
+      'You can add a character only in town.',
     );
     expect(screen.queryByRole('button', { name: 'Add a character' })).toBeNull();
   });

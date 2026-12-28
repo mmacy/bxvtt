@@ -1,12 +1,26 @@
 import type { TableDetail } from '@bxvtt/shared/protocol';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
-import { getApi, SiteInfo, useApiAction, useIdentity, useTableStore, useTableStoreApi } from '@/app';
+import {
+  getApi,
+  SiteInfo,
+  useApiAction,
+  useGiveOrder,
+  useIdentity,
+  useTableStore,
+  useTableStoreApi,
+} from '@/app';
 import { Button, ConfirmDialog, EmptyState, PageLayout, Spinner, toast, Wordmark } from '@/ui';
 import { ProfileMenu, RulesReference } from '@/features/home';
 import { leaveKind, useTableExitFor } from '@/features/lobby/TableExit';
 import { RETURN_TO_LOBBY_CONFIRM } from './returnToLobby';
 import styles from './table.module.css';
+
+/** Why the server refuses to end a game that isn't the table's any more: another one runs, or none. */
+const MOVED_ON: readonly string[] = ['revision_conflict', 'no_game'];
+
+/** How often the screen asks whether the table has another game, in milliseconds. */
+const CHECK_MS = 5000;
 
 /** The frame of the page for a game that can't be loaded, which has the header of the pages around the game. */
 export function CantLoadPage({ children }: { children: ReactNode }) {
@@ -42,6 +56,10 @@ export function CantLoadPage({ children }: { children: ReactNode }) {
  * lobby, which ends the missing game and keeps the saves, and delete the table from the lobby's menu. A player can
  * leave. Everyone can try once more.
  *
+ * The screen is about the game that failed. Someone can restore a save or end the game while it shows, and with no
+ * connection nothing tells the page. So the screen asks for the table every few seconds. When the table says that its game
+ * isn't missing, the screen closes its questions and connects again.
+ *
  * @param props.tableId - The table.
  */
 export function GameMissing({ tableId }: { tableId: string }) {
@@ -51,21 +69,34 @@ export function GameMissing({ tableId }: { tableId: string }) {
   const [table, setTable] = useState<TableDetail | null>(null);
   const [retrying, setRetrying] = useState(false);
   const wasRetrying = useRef(false);
-  const [confirmEnd, setConfirmEnd] = useState(false);
+  // The table as it was when the referee pressed Return to lobby, whose number names the missing game.
+  const [ending, setEnding] = useState<TableDetail | null>(null);
   const { run } = useApiAction();
+  const order = useGiveOrder();
 
   useEffect(() => {
+    if (status !== 'closed') return;
     let cancelled = false;
-    getApi()
-      .getTable(tableId)
-      .then(
-        (detail) => !cancelled && setTable(detail),
-        () => undefined,
-      );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
+      const detail = await getApi()
+        .getTable(tableId)
+        .catch(() => null);
+      if (cancelled) return;
+      if (detail !== null && detail.game?.missing !== true) {
+        setTable(null);
+        store.getState().reconnect();
+        return;
+      }
+      if (detail !== null) setTable(detail);
+      timer = setTimeout(() => void check(), CHECK_MS);
+    };
+    void check();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [tableId]);
+  }, [tableId, status, store]);
 
   // A retry that ends with the connection closed again found the game still missing. A snapshot takes the
   // table page off this screen instead.
@@ -90,10 +121,13 @@ export function GameMissing({ tableId }: { tableId: string }) {
 
   // The lobby's snapshot needs no game, so the connection opens once the game has ended.
   const returnToLobby = async () => {
-    const result = await run(() => getApi().endGame(tableId), {
+    // The page never had the game, so the table says which one it is.
+    const end = () => order((api) => api.orderIn(ending?.game_number, () => api.endGame(tableId)));
+    const result = await run(end, {
       errorTitle: "Couldn't end the game",
     });
-    if (result.ok) store.getState().reconnect();
+    // The table has moved on from the missing game too when the server refuses to end it for that.
+    if (result.ok || MOVED_ON.includes(result.problem.code)) store.getState().reconnect();
   };
 
   return (
@@ -111,7 +145,7 @@ export function GameMissing({ tableId }: { tableId: string }) {
             action={
               <div className={styles.missingActions}>
                 {referee && (
-                  <Button variant="primary" icon="undo" onClick={() => setConfirmEnd(true)}>
+                  <Button variant="primary" icon="undo" onClick={() => setEnding(table)}>
                     Return to lobby
                   </Button>
                 )}
@@ -129,8 +163,10 @@ export function GameMissing({ tableId }: { tableId: string }) {
         )}
         {exit.dialogs}
         <ConfirmDialog
-          open={confirmEnd}
-          onOpenChange={setConfirmEnd}
+          open={ending !== null && ending.game_number === table?.game_number}
+          onOpenChange={(open) => {
+            if (!open) setEnding(null);
+          }}
           {...RETURN_TO_LOBBY_CONFIRM}
           tone="danger"
           onConfirm={returnToLobby}

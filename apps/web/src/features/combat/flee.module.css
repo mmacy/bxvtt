@@ -4,6 +4,20 @@
   overflow-y: auto;
 }
 
+/* The ways to run that cost the party something, under a line. */
+.losses {
+  margin-top: var(--space-1);
+  border-top: var(--border-hair) solid var(--color-border);
+}
+
+.hint {
+  margin: var(--space-2) 0 0;
+  padding-top: var(--space-2);
+  border-top: var(--border-hair) solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 .door {
   list-style: none;
   margin-top: var(--space-2);

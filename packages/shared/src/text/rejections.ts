@@ -45,6 +45,12 @@ export const GRID_PARAM = 'grid';
 export const COMMAND_PARAM = 'for_command';
 
 /**
+ * The param that `describeRejection` adds, with the value `yes`, when the refused command chose a hex of the party's map.
+ * The square of a dungeon and the hex have the same codes.
+ */
+export const HEX_PARAM = 'for_hex';
+
+/**
  * The param that `describeRejection` adds, with the value `yes`, when the text context says that the game has no
  * referee. A template variant with `is: { no_referee: 'yes' }` words a code for such a game.
  */
@@ -55,6 +61,12 @@ const NOT_CALM: Template = [
   { is: { audience_one: 'yes' }, text: "{audience} isn't calm." },
   { text: "{audience} aren't calm." },
 ];
+
+const progressRefused = {
+  when: ['adventure'],
+  text: 'The party would lose its progress in {adventure|raw}.',
+};
+const unexpected = { text: "That didn't work." };
 
 export const REJECTION_TEMPLATES: Record<string, Template> = {
   // Battle declarations ----------------------------------------------------------------------------------------
@@ -145,7 +157,7 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { text: "{action|action} isn't a valid battle action." },
   ],
-  'battle.declaration.unknown_group': 'The group {character|member} targeted is no longer in the fight.',
+  'battle.declaration.unknown_group': '{character|possessive} target is no longer in the fight.',
   'battle.declaration.unknown_target': [
     // An attack, a shot, or a thrown flask can name one creature of the declared group, and no one else.
     {
@@ -192,41 +204,39 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'combat.attack.attacker_blind': '{attacker|entity} is blind.',
   'combat.attack.attacker_incapacitated': "{attacker|entity} can't attack while {condition|condition}.",
   'combat.attack.no_launcher': '{attacker|entity} has no weapon that shoots {item|itemplural}.',
+  // The distance is the one after the move that the member declared, so the text never says that the member is there.
   'combat.attack.out_of_range': [
-    {
-      when: ['attacker', 'distance_feet'],
-      text: '{attacker|entity} is {distance_feet|feet} from the target, out of range for that weapon.',
-    },
-    {
-      when: ['character', 'distance_feet'],
-      text: '{character|member} is {distance_feet|feet} from the target, out of range for that weapon.',
-    },
-    { text: 'The target is out of range for that weapon.' },
+    ...['attacker', 'character'].flatMap((member) => [
+      {
+        when: [member, 'target', 'distance_feet'],
+        text: `{${member}|entity} would be {distance_feet|feet} from {target|entity}, beyond the weapon's range.`,
+      },
+      {
+        when: [member, 'distance_feet'],
+        text: `{${member}|entity} would be {distance_feet|feet} from the target, beyond the weapon's range.`,
+      },
+    ]),
+    { when: ['target'], text: "{target|entity} would be beyond the weapon's range." },
+    { text: "The target is beyond the weapon's range." },
   ],
   'combat.attack.out_of_reach': [
-    {
-      when: ['attacker', 'distance_feet'],
-      text: '{attacker|entity} is {distance_feet|feet} from the target, too far to attack in melee.',
-    },
-    {
-      when: ['character', 'target', 'distance_feet'],
-      text: '{character|member} is {distance_feet|feet} from {target|entity}, too far to attack in melee.',
-    },
-    {
-      when: ['character', 'distance_feet'],
-      text: '{character|member} is {distance_feet|feet} from the target, too far to attack in melee.',
-    },
+    ...['attacker', 'character'].flatMap((member) => [
+      {
+        when: [member, 'target', 'distance_feet'],
+        text: `{${member}|entity} would be {distance_feet|feet} from {target|entity}, too far to attack in melee.`,
+      },
+      {
+        when: [member, 'distance_feet'],
+        text: `{${member}|entity} would be {distance_feet|feet} from the target, too far to attack in melee.`,
+      },
+    ]),
     {
       when: ['target', 'distance_feet'],
-      text: '{target|entity} is {distance_feet|feet} away, too far to attack in melee.',
+      text: '{target|entity} would be {distance_feet|feet} away, beyond reach.',
     },
-    {
-      when: ['distance_feet'],
-      text: 'The target is {distance_feet|feet} away, too far to attack in melee.',
-    },
-    {
-      text: 'The target is too far away to attack in melee.',
-    },
+    { when: ['distance_feet'], text: 'The target would be {distance_feet|feet} away, beyond reach.' },
+    { when: ['target'], text: '{target|entity} would be out of reach.' },
+    { text: 'The target is out of reach.' },
   ],
   'combat.attack.wrong_ammunition': "The {weapon|itemnoun} can't shoot that.",
   'combat.attack.reload': '{attacker|entity} fired last round and must reload this round.',
@@ -310,17 +320,16 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     },
     { when: ['character'], text: '{character|member} is held.' },
     { is: { reason: 'overloaded' }, text: 'A party member is carrying too much to run.' },
-    { text: "The party can't flee right now." },
+    { text: "The party can't run." },
   ],
   'encounter.evade.caught': 'The pursuers have caught up.',
   'encounter.evade.surprised': 'The party is surprised.',
   'encounter.evade.door_shut': 'The door to the {direction|direction} is shut.',
   'encounter.evade.nobody_able_to_act': 'No one in the party can act.',
-  // Only the living members' coins and rations count, so the text says "living".
   'encounter.evade.not_a_door_spell': "{spell|spellcap} can't hold a door shut.",
   'encounter.evade.nothing_to_drop': [
-    { is: { drop: 'treasure' }, text: 'No living party member has any coins.' },
-    { is: { drop: 'food' }, text: 'No living party member carries food.' },
+    { is: { drop: 'treasure' }, text: 'No coins to scatter.' },
+    { is: { drop: 'food' }, text: 'No rations to drop.' },
     { text: 'The party has nothing to drop.' },
   ],
   'encounter.group.unknown': 'That group is gone.',
@@ -662,7 +671,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'party.carry_on.not_fallen': "The party hasn't fallen.",
   'party.rejoin.employer_away': '{character|possessive} employer, {employer|member}, is still in town.',
   'party.rejoin.not_away': "{character|character} isn't waiting in town.",
-  'party.rejoin.other_town': '{character|member} is in another town.',
+  // The refusal has the town's ID, so `describeRejection` adds the name from the party's map as `town_name`.
+  'party.rejoin.other_town': [
+    { when: ['town_name'], text: '{character|member} is in {town_name|raw}.' },
+    { text: '{character|member} is in another town.' },
+  ],
 
   'party.control.controller_not_player_character': "{character|member} isn't a player character.",
   'party.control.deserting': '{character|member} is deserting.',
@@ -703,25 +716,33 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'party.retainer.own_employer': "{character|member} can't be their own employer.",
   'party.retainer.unchanged': 'Nothing would change for {character|member}.',
   // Campaigns, and the start and the end of an adventure -------------------------------------------------------
-  'campaign.adventure.unknown': "That adventure isn't in this campaign.",
-  'campaign.adventure.unplaced': "That adventure isn't on the campaign's map.",
-  'campaign.over': 'The campaign is over.',
-  'campaign.party.can_carry_on': 'Someone in town can carry on.',
-  'campaign.run.limit': 'This campaign has reached its limit of {limit|number} visits.',
-  'campaign.run.mismatch': 'The campaign has no open visit for this game.',
-  'campaign.run.open': 'The campaign still has an open visit.',
-  'session.hand_off.key_fixed': 'The adventure must keep its original short name.',
-  'session.hand_off.key_in_use': 'That short name is already in use.',
-  'session.hand_off.reserved_id': 'The adventure uses a name reserved for other adventures.',
-  'session.hand_off.still_playing': 'The game is still in progress.',
+  'campaign.adventure.unknown': unexpected.text,
+  'campaign.adventure.unplaced': "This adventure has no place on the party's map.",
+  'campaign.game.earlier_runs': [progressRefused, unexpected],
+  'campaign.game.in_campaign': [progressRefused, unexpected],
+  'campaign.game.inconsistent': [progressRefused, unexpected],
+  'campaign.over': "This party's adventures are over.",
+  'campaign.party.can_carry_on': unexpected.text,
+  'campaign.ruleset.field_fixed': unexpected.text,
+  'campaign.run.limit': 'The party has reached its limit of {limit|count:visit}.',
+  'campaign.run.mismatch': unexpected.text,
+  'campaign.run.open': unexpected.text,
+  'session.hand_off.key_fixed': unexpected.text,
+  'session.hand_off.key_in_use': unexpected.text,
+  'session.hand_off.reserved_id': [
+    { when: ['adventure'], text: "The party can't go on from this older game of {adventure|raw}." },
+    unexpected,
+  ],
+  'session.hand_off.still_playing': unexpected.text,
   'session.start.adventure_invalid': 'The adventure contains errors.',
-  'session.start.adventure_state_invalid': 'The saved progress for this adventure is invalid.',
+  'session.start.adventure_state_invalid': "The game can't read this adventure's saved progress.",
   'session.start.expedition_open': "The expedition isn't over.",
-  'session.start.key_in_use': 'That short name is already in use.',
+  'session.start.key_in_use': unexpected.text,
   'session.start.party_fallen': 'The party has fallen.',
-  'session.start.party_invalid': 'The party or town records contain errors.',
+  'session.start.party_invalid':
+    'The party or town records contain errors. Ask the server host to check the game service.',
   'session.start.placement_invalid': "The adventure's locations don't fit the map.",
-  'session.start.setting_invalid': 'The wilderness map contains errors.',
+  'session.start.setting_invalid': [progressRefused, { text: 'The wilderness map contains errors.' }],
   'session.start.wrong_adventure': "The saved progress doesn't match this adventure.",
   'session.start.wrong_party': "The saved progress doesn't match this party.",
   'session.start.wrong_setting': "The saved locations don't match this wilderness map.",
@@ -770,7 +791,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { when: ['feature'], text: "That treasure isn't hidden." },
     { text: "That way isn't hidden." },
   ],
-  'session.command.out_of_bounds': 'That square is outside the level map.',
+  // The refusal names no place. `for_hex` says that the command chose a hex.
+  'session.command.out_of_bounds': [
+    { is: { for_hex: 'yes' }, text: "The party can't stand on that hex." },
+    { text: 'That square is outside the level map.' },
+  ],
   'session.command.quest_state': [
     { when: ['objective', 'state'], text: 'That objective is already {state|raw}.' },
     { is: { state: 'failed' }, text: 'That quest has already failed.' },
@@ -878,16 +903,13 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'tactical.declaration.unknown_member': "{character|member} isn't on the battlefield.",
   'tactical.door.no_side': 'Choose which door {character|member} uses.',
   'tactical.door.supplied_field': 'This battlefield has no doors.',
-  'tactical.field.abstract': [
-    { is: { no_referee: 'yes' }, text: "Battles in this game aren't fought on a grid." },
-    { text: "Battles at this table aren't fought on a grid." },
-  ],
+  'tactical.field.abstract': 'This table fights by range.',
   'tactical.field.bad_anchor': [
-    { is: { anchor: 'party' }, text: "The party's square is off the battlefield or on solid rock." },
-    { is: { anchor: 'monsters' }, text: "The monsters' square is off the battlefield or on solid rock." },
-    { text: 'That square is off the battlefield or on solid rock.' },
+    { is: { anchor: 'party' }, text: "The party's square is outside the field or blocked." },
+    { is: { anchor: 'monsters' }, text: "The monsters' square is outside the field or blocked." },
+    { text: 'That square is outside the field or blocked.' },
   ],
-  'tactical.field.round_declared': 'The battle has started.',
+  'tactical.field.round_declared': 'A round on the grid has begun.',
   'tactical.field.same_anchors': "The party and the monsters can't start on the same square.",
   'tactical.move.cannot_move': "{character|member} can't move.",
   'tactical.move.casting': '{character|member} is casting a spell this round.',
@@ -1011,8 +1033,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'town.retainers.retainer_deserting': '{character|member} is deserting.',
   'town.retainers.retainer_petrified': '{character|member} is turned to stone.',
   'town.retainers.unsettled': "The party hasn't settled up with {retainers|members}.",
-  'town.recruit.none_held': 'No new character is waiting in town.',
-  'town.recruit.party_full': 'The party is full.',
+  'town.recruit.none_held': 'No recruit is waiting.',
+  'town.recruit.party_full': [
+    { is: { limit: '1' }, text: 'This adventure allows only one living player character.' },
+    { text: 'This adventure allows at most {limit} living player characters.' },
+  ],
   'town.sell.no_fixed_value': 'Merchants in town buy only gems and jewellery.',
   'town.sell.still_needed': 'The party still needs {item|item}.',
   'town.service.not_offered': [
@@ -1065,6 +1090,12 @@ export const DECLARATION_CODES: ReadonlySet<string> = new Set([
  */
 export const OPTIONAL_PARAMS: Readonly<Record<string, readonly string[]>> = {
   'town.exchange.inexact': ['coin', 'exact_amount'],
+  // Only the server supplies the title of the game that the party leaves.
+  'campaign.game.earlier_runs': ['adventure'],
+  'campaign.game.in_campaign': ['adventure'],
+  'campaign.game.inconsistent': ['adventure'],
+  'session.hand_off.reserved_id': ['adventure'],
+  'session.start.setting_invalid': ['adventure'],
   // Text-layer params that `describeRejection` adds from the text context.
   'exploration.move.cannot_move': ['overloaded', 'overloaded_many'],
   'exploration.feature.gate_refused': ['act'],
@@ -1074,6 +1105,9 @@ export const OPTIONAL_PARAMS: Readonly<Record<string, readonly string[]>> = {
   'encounter.part_ways.not_calm': ['audience', 'audience_one'],
   'exploration.feature.not_calm': ['audience', 'audience_one'],
   'exploration.feature.cannot_pay': ['price'],
+  'party.rejoin.other_town': ['town_name'],
+  // The attack that was refused names its target, and the refusal often doesn't.
+  'combat.attack.out_of_range': ['target'],
   // A battle's wake declaration names the sleeper in `target`, and the waker in `character` (bxapi 0.11.0).
   'exploration.wake.not_asleep': ['target'],
   'exploration.wake.not_enchanted': ['target'],
@@ -1165,7 +1199,7 @@ function pursuingAudience(ctx: TextContext): Audience {
 function withContextParams(
   rejection: { code: string; params?: ParamMap | undefined },
   ctx: TextContext,
-  command: string | undefined,
+  { command, hex }: DescribeRejectionOptions,
 ): ParamMap {
   // A battle on the grid has its own wording for a few codes whose usual sentence describes the range track.
   const params: ParamMap = {
@@ -1173,6 +1207,7 @@ function withContextParams(
     ...(ctx.mode === 'tactical' ? { [GRID_PARAM]: 'yes' } : {}),
     ...(ctx.noReferee === true ? { [NO_REFEREE_PARAM]: 'yes' } : {}),
     ...(command === undefined ? {} : { [COMMAND_PARAM]: command }),
+    ...(hex === true ? { [HEX_PARAM]: 'yes' } : {}),
   };
   const audience = AUDIENCE_CODES[rejection.code]?.(ctx);
   if (audience !== undefined) {
@@ -1181,6 +1216,10 @@ function withContextParams(
       audience: capitalizeFirst(audience.text),
       ...(audience.plural ? {} : { audience_one: 'yes' }),
     };
+  }
+  if (rejection.code === 'party.rejoin.other_town') {
+    const town = typeof params.town === 'string' ? ctx.townNames?.[params.town] : undefined;
+    return town === undefined ? params : { ...params, town_name: town };
   }
   if (rejection.code === 'exploration.feature.gate_refused') {
     const act = [params.use, params.feature]
@@ -1209,6 +1248,8 @@ export interface DescribeRejectionOptions {
    * purchase with the same code when the money runs short, and the party's purses pay for a search together.
    */
   command?: string | undefined;
+  /** Whether the command chose a hex of the map. bxapi refuses a hex and a square of a dungeon with the same code. */
+  hex?: boolean | undefined;
 }
 
 /**
@@ -1228,7 +1269,7 @@ export function describeRejection(
   const template = Object.hasOwn(REJECTION_TEMPLATES, key) ? REJECTION_TEMPLATES[key] : undefined;
   if (template === undefined)
     return ctx.noReferee === true ? "That didn't work." : fallbackRejectionText(rejection.code);
-  return removeDashes(renderTemplate(template, withContextParams(rejection, ctx, options.command), ctx));
+  return removeDashes(renderTemplate(template, withContextParams(rejection, ctx, options), ctx));
 }
 
 /** What starts a sentence that tells the reader what to do. */
@@ -1301,7 +1342,7 @@ export function recordRejections(
       ]),
     );
     const params: RecordedRejection['params'] = {};
-    for (const [name, value] of Object.entries(withContextParams(rejection, ctx, options.command)))
+    for (const [name, value] of Object.entries(withContextParams(rejection, ctx, options)))
       if (used.has(name) && value != null) params[name] = typeof value === 'object' ? [...value] : value;
     const recorded = { code: rejection.code, params };
     return storySentence(recorded, ctx) === '' ? [] : [recorded];

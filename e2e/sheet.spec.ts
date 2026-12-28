@@ -72,7 +72,7 @@ async function setup(crew: Crew) {
 }
 
 async function openSheet(page: Page, name = 'Mazpar') {
-  await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+  await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
   await page.getByRole('list', { name: 'Marching order' }).getByRole('button', { name, exact: true }).click();
   const sheet = page.getByRole('dialog', { name: new RegExp(name) });
   await expect(sheet).toBeVisible();
@@ -96,11 +96,8 @@ test.describe('the character sheet', () => {
       await ruth.page.setViewportSize({ width, height: 844 });
       await openTable(ruth.page, path);
       // Below 1100 px the dock is a drawer that a button opens.
-      if (width < 1100) await ruth.page.getByRole('button', { name: 'Open table panels' }).click();
-      await ruth.page
-        .getByRole('tablist', { name: 'Table panels' })
-        .getByRole('tab', { name: 'Party' })
-        .click();
+      if (width < 1100) await ruth.page.getByRole('button', { name: 'Open panels' }).click();
+      await ruth.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
       const row = ruth.page
         .getByRole('list', { name: 'Marching order' })
         .getByRole('button', { name: 'Clarence', exact: true });
@@ -135,10 +132,7 @@ test.describe('the character sheet', () => {
       seed: 4,
     });
     await openTable(ruth.page, path);
-    await ruth.page
-      .getByRole('tablist', { name: 'Table panels' })
-      .getByRole('tab', { name: 'Party' })
-      .click();
+    await ruth.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     const marker = ruth.page.getByRole('button', { name: 'No spells memorized for Mazpar' });
     await marker.click();
     const sheet = ruth.page.getByRole('dialog', { name: /Mazpar/ });
@@ -222,8 +216,8 @@ test.describe('the character sheet', () => {
     await openTable(sam.page, path);
     await sam.page.setViewportSize({ width: 390, height: 844 });
     // The play screen loads in parts, and B is its shortcut, so wait until the phone layout of the play screen
-    // shows: the table panels' button exists only there.
-    await expect(sam.page.getByRole('button', { name: 'Open table panels' })).toBeVisible();
+    // shows: the panels' button exists only there.
+    await expect(sam.page.getByRole('button', { name: 'Open panels' })).toBeVisible();
     await sam.page.keyboard.press('b');
     const book = sam.page.getByRole('dialog', { name: 'Rules reference' });
     await expect(book).toBeVisible();
@@ -261,16 +255,14 @@ test.describe('the character sheet', () => {
     await openTable(ruth.page, path);
     await openTable(bea.page, path);
     const partyTab = (page: Page) =>
-      page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+      page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await partyTab(bea.page);
     await partyTab(ruth.page);
 
     // Bea has no character in the game, so the party panel says so and offers one.
     const waiting = bea.page.getByRole('heading', { name: 'Waiting to join' });
     await expect(waiting).toBeVisible();
-    await expect(
-      bea.page.getByText('You have no living character in this game. Offer one and the referee can add it.'),
-    ).toBeVisible();
+    await expect(bea.page.getByText('You have no living character in the party.')).toBeVisible();
     // Sam has a living character, so he doesn't see the section, but he can offer another character too.
     await openTable(sam.page, path);
     await partyTab(sam.page);
@@ -346,7 +338,7 @@ test.describe('the character sheet', () => {
     await send(ruth.client, tableId, { command_type: 'remove_member', character_id: clarence ?? '' });
 
     const partyTab = (page: Page) =>
-      page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+      page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     for (const person of [ruth, sam, alice]) {
       await openTable(person.page, path);
       await partyTab(person.page);
@@ -365,14 +357,14 @@ test.describe('the character sheet', () => {
     await expect(alice.page.getByRole('button', { name: 'Add a character' })).toBeVisible();
     await expect(left(sam.page).getByRole('button')).toHaveCount(0);
     await expect(left(alice.page).getByRole('button', { name: 'Withdraw Clarence' })).toBeVisible();
-    await expect(left(alice.page).getByRole('button', { name: 'Add back for Clarence' })).toBeVisible();
-    await expect(left(ruth.page).getByRole('button', { name: 'Add back for Clarence' })).toBeVisible();
+    await expect(left(alice.page).getByRole('button', { name: 'Add back Clarence' })).toBeVisible();
+    await expect(left(ruth.page).getByRole('button', { name: 'Add back Clarence' })).toBeVisible();
     await expect(left(ruth.page).getByRole('button', { name: 'Remove Clarence' })).toBeVisible();
     await screenshot(ruth.page, 'left-the-party-referee');
 
     // The referee adds the character back with the keyboard. It joins at the back in Alice's seat, the entry
     // leaves the list, and focus goes to the new member's name in the marching order.
-    await left(ruth.page).getByRole('button', { name: 'Add back for Clarence' }).press('Enter');
+    await left(ruth.page).getByRole('button', { name: 'Add back Clarence' }).press('Enter');
     const game = await waitForGame(
       alice.client,
       tableId,
@@ -406,7 +398,7 @@ test.describe('the character sheet', () => {
     const tableId = table.id;
     await createCharacter(sam.client, { name: 'Tinks', classId: 'elf' }, tableId);
     await openTable(sam.page, path);
-    await sam.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await sam.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     const order = sam.page.getByRole('list', { name: 'Marching order' });
 
     // Sam retires Flarg from his sheet, and Brenna takes Flarg's belongings.
@@ -422,9 +414,7 @@ test.describe('the character sheet', () => {
     await expect(sam.page.getByRole('heading', { name: 'Marching order' })).toBeFocused();
     await expect(order.getByRole('button', { name: 'Flarg', exact: true })).toHaveCount(0);
     await expect(
-      sam.page
-        .getByRole('list', { name: 'Left the party' })
-        .getByRole('button', { name: 'Add back for Flarg' }),
+      sam.page.getByRole('list', { name: 'Left the party' }).getByRole('button', { name: 'Add back Flarg' }),
     ).toBeVisible();
 
     // Sam adds Tinks at once, in his seat, with no word from the referee.
@@ -460,7 +450,7 @@ test.describe('the character sheet', () => {
     await createCharacter(sam.client, { name: 'Tinks', classId: 'elf' }, tableId);
     await sam.seedAbilityRolls([ROLL_SEEDS.fighter]);
     await openTable(sam.page, path);
-    await sam.page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await sam.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     const order = sam.page.getByRole('list', { name: 'Marching order' });
 
     // The dialog lists Tinks and still offers a new character.
@@ -506,10 +496,7 @@ test.describe('the character sheet', () => {
     await createCharacter(ruth.client, { name: 'Mazpar', classId: 'magic_user' }, tableId);
     await enterDungeon(sam.client, tableId, 'priory');
     await openTable(ruth.page, path);
-    await ruth.page
-      .getByRole('tablist', { name: 'Table panels' })
-      .getByRole('tab', { name: 'Party' })
-      .click();
+    await ruth.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await ruth.page.getByRole('button', { name: 'Add a character' }).click();
     const dialog = ruth.page.getByRole('dialog', { name: 'Add a character' });
     await dialog.getByRole('radio', { name: /Mazpar/ }).click();
@@ -560,7 +547,7 @@ test.describe('the character sheet', () => {
   }
 
   async function openMemberSheet(page: Page, name: string) {
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await page
       .getByRole('list', { name: 'Marching order' })
       .getByRole('button', { name, exact: true })
@@ -621,10 +608,7 @@ test.describe('the character sheet', () => {
     crew,
   }) => {
     const { ruth, id } = await sleepers(crew);
-    await ruth.page
-      .getByRole('tablist', { name: 'Table panels' })
-      .getByRole('tab', { name: 'Party' })
-      .click();
+    await ruth.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     const width = ruth.page.getByRole('combobox', { name: 'Width' });
     await expect(width).toHaveText('As the space allows');
     await width.click();

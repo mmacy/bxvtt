@@ -4,6 +4,15 @@ import { Timestamp, UserId, displayString } from './common';
 
 export type { AdventureInfo, UnknownField };
 
+/** The most characters of a map's name in bxapi. An emoji counts once here, as it does there. */
+export const MAP_NAME_MAX = 200;
+
+/**
+ * The name of the map of the wilderness that a party crosses in an adventure, which can be empty, or `null` for an
+ * adventure with no map. A copy without the field reads as `null`.
+ */
+const MapName = z.string().max(MAP_NAME_MAX).nullable().default(null);
+
 /**
  * Where an adventure comes from: `builtin` adventures come with bxapi, `sample` adventures are the documents in
  * the repository's `adventures/` directory, `uploaded` adventures are documents a referee of the table
@@ -34,19 +43,22 @@ export type RefereeTextCounts = z.infer<typeof RefereeTextCounts>;
  * to bxapi the first time a table plays it. `info` is bxapi's adventure info. A player's copy has an empty
  * description, no hooks, no party recommendation, and an empty town, and its dungeons keep only `id` and `name`. The
  * `size` is missing from a player's copy, and from the listing of a game whose adventure the table no longer has.
+ * `map_name` is the name of its map, which can be empty, or `null` for an adventure with no map.
  *
  * A referee's copy of a `rolled` adventure also has `unread`, true until a referee reads its stocking or a game
  * starts on it, and `setting_name`, the rolled setting's name before any parenthesis, which is `null` while the
  * dungeon is unread. A player's copy never has either field.
  *
  * A referee's copy of a `builtin`, `sample`, or `uploaded` adventure also has `referee_text`, the counts of the text
- * its author wrote for the referee. It's missing when the server couldn't read the document, and on a `rolled`
- * adventure, which has only the stocking. A player's copy never has it.
+ * its author wrote for the referee. It's missing while the counts are unknown, because the server hasn't read the
+ * document or couldn't, and that isn't the same as counts of 0. A `rolled` adventure, which has only the stocking, and a
+ * player's copy never have it.
  */
 export const AdventureListing = z.object({
   id: z.string(),
   source: AdventureSource,
   info: z.custom<Omit<AdventureInfo, 'size'> & Partial<Pick<AdventureInfo, 'size'>>>(),
+  map_name: MapName,
   uploaded_by: UserId.nullable(),
   uploaded_at: Timestamp.nullable(),
   unread: z.boolean().optional(),
@@ -238,7 +250,7 @@ export type PlayableSource = z.infer<typeof PlayableSource>;
 /**
  * What stands in the way of an adventure when it is played with no referee, from the game service's review of it:
  *
- * - `unfinishable`: no party can complete a quest that ends it.
+ * - `unfinishable`: the review reports that the party can't finish the adventure. The count gives no cause.
  * - `not_checked`: it is too large for the game service to tell whether a party can finish it.
  * - `some_gaps`: it leaves some things to a referee, and neither of the others applies.
  *
@@ -255,7 +267,7 @@ export type AdventureCheck = z.infer<typeof AdventureCheck>;
 
 /**
  * An adventure that a person can start a game with no referee from, with only what a player may read before play. It
- * never says how many dungeons, levels, or rooms the adventure has. `id` is what `POST /api/tables` takes as
+ * never says how many dungeons, levels, or rooms the adventure has, or what is on its map. `id` is what `POST /api/tables` takes as
  * `adventure_id`.
  */
 export const PlayableAdventure = z.strictObject({
@@ -286,10 +298,20 @@ export const PlayableAdventure = z.strictObject({
   /** The author's version of the file, in any form, or `""`. */
   document_version: z.string(),
   town: z.strictObject({ name: z.string(), description: z.string() }),
+  /**
+   * The name of the map that the party crosses, which can be empty, or `null` for an adventure with no map and for one
+   * that the server hasn't read since it gained the field.
+   */
+  map_name: MapName,
   /** When the person added or rolled it, or `null` for an adventure that comes with the server. */
   added_at: Timestamp.nullable(),
   /** How many fields of the person's file the game ignores. 0 for an adventure that the person didn't add. */
   ignored_fields: z.number().int().nonnegative(),
+  /**
+   * Whether the party wins only once it's back in town after the last quest, which no screen tells the players in play.
+   * `false` for an adventure that the person didn't add, and `null` until the server has read the quests.
+   */
+  wins_on_return: z.boolean().nullable(),
   /** What stands in its way with no referee, or `null` when nothing does or the server doesn't know. */
   check: AdventureCheck.nullable(),
 });

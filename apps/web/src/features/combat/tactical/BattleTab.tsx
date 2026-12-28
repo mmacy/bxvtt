@@ -10,6 +10,7 @@ import { audienceClause, capitalizeFirst, confusedTurnLine, describeRejection } 
 import { useEffect, useRef } from 'react';
 import { Badge, SectionLabel, Spinner, useReducedMotion } from '@/ui';
 import { useRefereeLens, useTextContext } from '@/app';
+import { InTown } from '@/features/sheet/InTown';
 import { MonstersAccount } from './AccountPanel';
 import type { BattlePerson } from '../people';
 import { useNothingToDeclare } from './autoRound';
@@ -147,6 +148,7 @@ export function BattleBody() {
       )}
       {/* The declare step lists everyone itself, unless its choices didn't load. */}
       {(view.round_open || nothing || state.unavailable) && <MembersList fighters={fighters} />}
+      <InTown withButtons={false} />
     </>
   );
 }

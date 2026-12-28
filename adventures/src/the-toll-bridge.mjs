@@ -20,7 +20,7 @@ import {
   valuable,
   wanderingTable,
 } from '../tools/lib.mjs';
-import { KINGSWAY, WETHERCOTE } from './kingsway.mjs';
+import { CROOKBACK, KINGSWAY, WETHERCOTE } from './kingsway.mjs';
 import { named } from './named-monsters.mjs';
 
 const DUNGEON = 'bridge';
@@ -574,7 +574,7 @@ const payload = {
   placement: {
     town: 'wethercote',
     // The road on the starting map leads there, and the party sees the bridge when it arrives.
-    dungeons: { [DUNGEON]: { at: '0503', charted: false } },
+    dungeons: { [DUNGEON]: { at: CROOKBACK.at, charted: false } },
     // The towns and the wandering tables of the map read these.
     flags: { 'bridge.captain': 'bridge.captain', 'bridge.portcullis': 'bridge.portcullis' },
   },
@@ -593,9 +593,8 @@ const payload = {
   dungeons: [
     {
       id: DUNGEON,
-      name: 'Crookback Bridge',
-      description:
-        'Crookback Bridge crosses the gorge on three humped arches of black stone, high over a white and roaring river. A squat toll tower stands in the middle of the span, and a gatehouse closes each end.',
+      name: CROOKBACK.name,
+      description: `${CROOKBACK.description} A squat toll tower stands in the middle of the span, and a gatehouse closes each end.`,
       referee_notes: prose(
         'The bridge has two levels. The Deck is open to the sky: the roadway over the bridge, its towers, the road at each end, the ledge under the arch, the river, and the shingle beach. The Pier is the dark inside of the central pier. The iron ladder from the roadway joins them, and so does the passage from the ledge under the arch.',
         "Mag Corrie's band holds five posts: the toll gate at the west end, the bunkroom beside it, the counting room in the toll tower, the captain's loft above it, and the east gatehouse. The wolf in the kennel is theirs too.",

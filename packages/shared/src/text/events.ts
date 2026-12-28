@@ -28,10 +28,10 @@ import {
   extendContextWithEvents,
   flagName,
   flagValueText,
-  groupInPlay,
   groupIsSingle,
   groupName,
   groupNameIsPlural,
+  groupsInPlay,
   isDefiniteLabel,
   isProperLabel,
   isUnnamedReference,
@@ -53,6 +53,7 @@ import {
   spellName,
   type LearnableEvent,
   type GroupInfo,
+  type ModeChangeLike,
   type TextContext,
 } from './context';
 import {
@@ -78,6 +79,7 @@ import {
   placeInSentence,
   areaPlace,
   areaNameInSentence,
+  roomName,
   lowerFirst,
   pluralize,
   prettifyId,
@@ -310,7 +312,7 @@ export const SILENT_EVENT_TYPES: ReadonlySet<string> = new Set([
   'party_line_moved',
   // A tactical battle's board shows where each combatant stands, which way it faces, how it moved, and whose turn it is.
   // A turn that the session plays for a confused member still has a line, which `describeEvents` adds from
-  // `DescribeEventsOptions.confusedTurns`.
+  // `DescribeEventsOptions.confusedTurns`. A battlefield that a fight moves to has one too.
   'battlefield_set',
   'combatant_placed',
   'combatant_moved',
@@ -885,6 +887,16 @@ function spoken(
   const who = speaker?.trim();
   if (!who || !narrative) return withNarrative(text, narrative);
   return `${text} From ${who}: ${narrative}`;
+}
+
+/** The same with the speaker on a line of their own, above the words. The screens that show it keep the line breaks. */
+function spokenBelow(
+  text: string,
+  speaker: string | null | undefined,
+  narrative: string | null | undefined,
+): string {
+  const who = speaker?.trim();
+  return who && narrative ? `${text}\nFrom ${who}\n${narrative}` : withNarrative(text, narrative);
 }
 
 /**
@@ -2181,8 +2193,8 @@ function describeKnown(
         text: `${who} ${verb} ${goodsText(goods.ids, event.coins, event.coins_gp_value, ctx, { lots: goods.lots, worth: share })}.${paymentText(event, ctx)}`,
         detail: share
           ? exact
-            ? 'Every coin is shared out, and the odd ones go to the front of the marching order.'
-            : 'Coins count by their worth in whole gold pieces, rounded down. Every coin is shared out, and the odd ones go to the front of the marching order.'
+            ? COIN_SHARES
+            : `Coins count by their worth in whole gold pieces, rounded down. ${COIN_SHARES}`
           : undefined,
         category: event.origin === 'treasure' ? 'treasure' : 'item',
         tone: 'good',
@@ -2329,7 +2341,7 @@ function describeKnown(
               : restKindLabel(event.kind).toLowerCase();
       if (event.code === 'exploration.rest.interrupted') {
         return {
-          text: "The party's rest is interrupted.",
+          text: "The party's rest ends early.",
           category: 'exploration',
           tone: 'bad',
           icon: 'rest',
@@ -2361,8 +2373,8 @@ function describeKnown(
         return {
           text:
             giver === null
-              ? `${who} ${event.kind === 'water' ? 'drinks' : 'eats'} the day's ${supply}.`
-              : `${who} eats the day's ${supply}, shared by ${memberName(giver, ctx)}.`,
+              ? `${who} ${event.kind === 'water' ? 'drinks' : 'eats'}.`
+              : `${memberName(giver, ctx)} shares food with ${who}.`,
           category: 'exploration',
           tone: 'neutral',
           icon: 'food',
@@ -2431,8 +2443,8 @@ function describeKnown(
       const verb = event.side === 'party' || !them.plural ? 'is' : 'are';
       const detail =
         event.roll === null || event.roll === undefined
-          ? 'No roll was needed.'
-          : `Rolled ${event.roll} on d6, surprised on 1-${event.threshold}.`;
+          ? 'No roll.'
+          : `Surprise roll · ${event.roll}${surpriseRange(event.threshold)}`;
       return {
         text: `${side} ${verb}${event.surprised ? '' : ' not'} surprised.`,
         detail,
@@ -2462,7 +2474,7 @@ function describeKnown(
       return event.code === 'encounter.evasion.succeeded'
         ? { text: 'The party slips away.', category: 'encounter', tone: 'good', icon: 'run' }
         : {
-            text: groupSentence(ctx, 'give chase', 'gives chase'),
+            text: pursuitSentence(ctx),
             category: 'encounter',
             tone: 'danger',
             icon: 'run',
@@ -2627,7 +2639,10 @@ function describeKnown(
         icon: 'run',
         ids: [event.combatant_id],
       };
-    case 'battlefield_set':
+    case 'battlefield_set': {
+      const text = battlefieldSentence(event, ctx, entry);
+      return text === null ? unknownCode(event) : { text, category: 'battle', tone: 'info', icon: 'sword' };
+    }
     case 'combatant_placed':
     case 'combatant_moved':
     case 'combatant_faced':
@@ -2645,7 +2660,7 @@ function describeKnown(
       };
     case 'group_moved':
       return {
-        text: `${capitalizeFirst(groupName(event.group_id, ctx))} ${groupIsPlural(event.group_id, ctx) ? 'are' : 'is'} now ${formatFeet(event.distance_feet)} away.`,
+        text: `${capitalizeFirst(groupName(event.group_id, ctx))} ${groupIsPlural(event.group_id, ctx) ? 'are' : 'is'} ${formatFeet(event.distance_feet)} away.`,
         category: 'battle',
         tone: 'neutral',
         icon: 'arrow',
@@ -2956,8 +2971,8 @@ function describeKnown(
       const share = `${formatInteger(event.share)} XP`;
       const award =
         event.survivors.length === 1
-          ? `The base award for the only survivor is ${share}.`
-          : `Divided among ${count(event.survivors.length, 'survivor')}, the base award is ${share}.`;
+          ? `The base award is ${share}.`
+          : `Each of the ${count(event.survivors.length, 'survivor')} has a base award of ${share}.`;
       return {
         text: `The party earns ${formatInteger(event.monster_xp)} XP from monsters and ${formatInteger(event.treasure_xp)} XP from treasure. ${award}`,
         category: 'xp',
@@ -3077,7 +3092,7 @@ function describeKnown(
     }
     case 'leveled_up': {
       const who = memberName(event.character_id, ctx);
-      const title = event.title ? ` ${who}'s title is now ${event.title}.` : '';
+      const title = event.title ? ` ${who} earns the title ${event.title}.` : '';
       const detailParts: string[] = [];
       if (event.hp_roll !== null && event.hp_roll !== undefined)
         detailParts.push(
@@ -3171,7 +3186,7 @@ function describeKnown(
     }
     case 'quest_completed':
       return {
-        text: spoken(`Quest complete: ${event.name}.`, event.speaker, event.narrative),
+        text: spokenBelow(`${event.name} is complete.`, event.speaker, event.narrative),
         category: 'quest',
         tone: 'good',
         icon: 'quest',
@@ -3183,15 +3198,14 @@ function describeKnown(
         tone: 'danger',
         icon: 'quest',
       };
-    case 'adventure_completed': {
-      const name = event.name || prettifyId(event.quest_id);
+    case 'adventure_completed':
+      // The quest's own line and the closing words came with `quest_completed`, perhaps many commands ago.
       return {
-        text: spoken(`${name} is complete. The party wins the adventure.`, event.speaker, event.narrative),
+        text: 'The party wins the adventure.',
         category: 'quest',
         tone: 'good',
         icon: 'star',
       };
-    }
     // New in osrlib 2.18.0: a mirror image, a parley in a fixed stance, and three referee events.
     case 'mirror_image_destroyed': {
       const target = entityName(event.target_id, ctx);
@@ -3482,7 +3496,7 @@ function describeKnown(
           : `until ${formatGameClock(event.rounds_total, { startHour: ctx.startHour })}`;
       const text = {
         completed: `The party rests ${until}.`,
-        interrupted: `The party's rest is interrupted${after}.`,
+        interrupted: `The party's rest ends early${after}.`,
         death: `A death ends the party's rest${after}.`,
         changed: `The party's rest ends${after}.`,
         food: `The party's food runs out, and its rest ends${after}.`,
@@ -3511,7 +3525,7 @@ function describeKnown(
       };
     }
     case 'hex_entered': {
-      const name = nonEmpty(event.name)?.trim();
+      const name = nonEmpty(ctx.hexTowns?.[event.at])?.trim() ?? nonEmpty(event.name)?.trim();
       return {
         text:
           name === undefined
@@ -3581,10 +3595,8 @@ function describeKnown(
     case 'foraging': {
       const found = event.code === 'travel.foraging.found';
       return {
-        text: found
-          ? `The party finds food for ${count(event.people, 'person', 'people')}.`
-          : 'The party forages but finds no food.',
-        detail: `Rolled ${event.roll} on d6.`,
+        text: found ? 'The party finds food.' : 'The party forages but finds no food.',
+        detail: `Foraging roll · ${event.roll}`,
         category: 'exploration',
         tone: found ? 'good' : 'neutral',
         icon: 'food',
@@ -3600,23 +3612,38 @@ function describeKnown(
       };
     }
     case 'flight': {
-      const direction = event.direction == null ? '' : ` ${event.direction}`;
+      const { direction } = event;
       const base = { detail: `Day ${event.day} of the flight.`, category: 'encounter', icon: 'run' } as const;
       switch (event.code) {
         case 'encounter.flight.caught':
           return {
             ...base,
-            text: `The pursuers catch the party after a day of flight${direction}.`,
+            text:
+              direction == null
+                ? 'The pursuers catch the party.'
+                : `The pursuers catch the party as it flees ${direction}.`,
             tone: 'danger',
           };
         case 'encounter.flight.pursued':
-          return { ...base, text: `The pursuit continues after a day of flight${direction}.`, tone: 'bad' };
-        case 'encounter.flight.sheltered':
           return {
             ...base,
-            text: `The party escapes pursuit at a town after a day of flight${direction}.`,
+            text:
+              direction == null
+                ? 'The pursuit continues.'
+                : `The party flees ${direction}, but the pursuit continues.`,
+            tone: 'bad',
+          };
+        case 'encounter.flight.sheltered': {
+          const town = shelterTown(event, entry, ctx);
+          return {
+            ...base,
+            text:
+              direction == null
+                ? `The party escapes pursuit at ${town}.`
+                : `The party flees ${direction} and escapes pursuit at ${town}.`,
             tone: 'good',
           };
+        }
         default:
           return unknownCode(event);
       }
@@ -3634,7 +3661,7 @@ function describeKnown(
     }
     case 'course_rolled': {
       const base = {
-        detail: `Rolled ${event.roll}. The chance of losing the way was ${event.chance} in 6.`,
+        detail: `Course roll · ${event.roll}. Losing direction · ${event.chance} in 6.`,
         category: 'referee',
         icon: 'dice',
       } as const;
@@ -3644,16 +3671,13 @@ function describeKnown(
       return { ...base, text: `The course roll calls for a turn to the ${side}.`, tone: 'bad' };
     }
     case 'encounter_check': {
-      const rolled =
-        event.roll == null
-          ? `No die rolled. The chance was ${event.chance} in 6.`
-          : `Rolled ${event.roll} on d6 against ${event.chance} in 6.`;
+      const rolled = `${event.roll == null ? 'No roll' : `Encounter roll · ${event.roll}`}. Chance · ${event.chance} in 6.`;
       const absent = nonEmpty(event.absent_row);
       return {
         text: event.encounter
           ? `The party meets a wandering group in hex ${event.at}.`
           : `No wandering group appears in hex ${event.at}.`,
-        detail: absent === undefined ? rolled : `${rolled} The condition for "${absent}" failed.`,
+        detail: absent === undefined ? rolled : `${rolled} The condition for “${absent}” fails.`,
         category: 'referee',
         tone: event.encounter ? 'danger' : 'info',
         icon: 'dice',
@@ -3662,21 +3686,19 @@ function describeKnown(
     case 'evasion_rolled':
       return {
         text: event.escaped ? 'The party evades pursuit.' : 'The party fails to evade pursuit.',
-        detail:
-          event.roll == null
-            ? `No dice rolled. The chance was ${event.chance}%.`
-            : `Rolled ${event.roll} on d% against ${event.chance}%.`,
+        detail: event.roll == null ? 'No roll.' : `Evasion roll · ${event.roll}`,
         category: 'referee',
         tone: event.escaped ? 'good' : 'danger',
         icon: 'dice',
       };
     case 'flight_rolled':
       return {
-        // The party can turn aside from what the die says, so only the `flight` event names a direction.
-        text:
+        // The party can turn aside from what the die says, so only the `flight` event says which way it went.
+        text: `The flight roll points ${HEADINGS[event.heading - 1] ?? 'the way'}.`,
+        detail:
           event.catch_up == null
-            ? `Rolled ${event.heading} for flight direction.`
-            : `Rolled ${event.heading} for direction and ${event.catch_up} for pursuit.`,
+            ? `Direction roll · ${event.heading}`
+            : `Direction roll · ${event.heading}. Pursuit roll · ${event.catch_up}.`,
         category: 'referee',
         tone: 'info',
         icon: 'dice',
@@ -3688,6 +3710,63 @@ function describeKnown(
   }
 }
 
+/**
+ * What a new battlefield means for a fight that is under way, or `null` when it says nothing new. The board shows the
+ * battlefield, and a battle that starts on it has its own line. A fight on a hex that began by range moves to it, and a
+ * referee can lay it out again before the first round. The event doesn't tell the two apart, and the mode does.
+ */
+function battlefieldSentence(
+  event: Extract<GameEvent, { event_type: 'battlefield_set' }>,
+  ctx: TextContext,
+  entry: ReadonlyArray<GameEvent | LooseEvent>,
+): string | null {
+  const { modeChange } = ctx;
+  if (entry.some((other) => other.event_type === 'battle_started')) return null;
+  if (modeChange?.from === 'battle' && modeChange.to === 'tactical') {
+    if (event.code === 'tactical.field.open') return 'The fight continues on open ground.';
+    if (event.code === 'tactical.field.supplied') return "The fight continues on the referee's field.";
+    return null;
+  }
+  return modeChange === undefined && event.code === 'tactical.field.supplied'
+    ? 'The referee lays out the battlefield again.'
+    : null;
+}
+
+/** The directions that a flight roll of 1 to 6 points, clockwise from north. */
+const HEADINGS = ['north', 'northeast', 'southeast', 'south', 'southwest', 'northwest'] as const;
+
+/** The name of the one town that a feed entry recorded, or `undefined` when it recorded none or several. */
+function onlyTown(ctx: TextContext): string | undefined {
+  const names = new Set(Object.values(ctx.hexTowns ?? {}));
+  return names.size === 1 ? nonEmpty([...names][0])?.trim() : undefined;
+}
+
+/**
+ * The town that sheltered a party in flight, by the name that the feed entry recorded for the last hex that the party
+ * reached before the event. A party that left no hex was in the entry's only town all along.
+ */
+function shelterTown(
+  event: GameEvent,
+  entry: ReadonlyArray<GameEvent | LooseEvent>,
+  ctx: TextContext,
+): string {
+  const at = entry.findIndex((other) => other === event);
+  const [reached] = (entry.slice(0, Math.max(at, 0)) as readonly GameEvent[])
+    .flatMap((other) => (other.event_type === 'hex_entered' ? [other.at] : []))
+    .slice(-1);
+  const name = reached === undefined ? onlyTown(ctx) : nonEmpty(ctx.hexTowns?.[reached])?.trim();
+  return name ?? 'a town';
+}
+
+/** The rolls that surprise a side, after its roll: `. Surprise on 1 to 2.` An event that states none adds nothing. */
+function surpriseRange(threshold: number | null | undefined): string {
+  if (threshold == null || threshold < 1) return '';
+  return threshold === 1 ? '. Surprise on 1.' : `. Surprise on 1 to ${threshold}.`;
+}
+
+/** How the party divides the coins that it takes. */
+const COIN_SHARES = 'The party shares the coins. Any odd coins go to the front of the marching order.';
+
 /** How the party found its bearings, by the reason the game gives. */
 const BEARINGS: Record<string, string> = {
   town: 'The party finds its bearings at a town.',
@@ -3696,7 +3775,7 @@ const BEARINGS: Record<string, string> = {
   place: 'The party recognizes the place and finds its bearings.',
   chart: 'The party corrects its map to match the land.',
   arrival: 'The party finds its bearings.',
-  fall: 'The map shows the correct hex for the fallen party.',
+  fall: 'The map shows where the party fell.',
 };
 
 /** How a group's stance reads after "who" or the group's name, plural and singular, by whether it changed. */
@@ -3775,6 +3854,16 @@ export function escapesAtOnce(
 function groupIsPlural(groupId: string, ctx: TextContext): boolean {
   const known = ctx.groups[groupId];
   return known === undefined || groupNameIsPlural(known);
+}
+
+/**
+ * Who starts a chase: "The goblins give chase." The event names nobody, and of several groups some can stay behind, so
+ * only a company of one group has its name here.
+ */
+function pursuitSentence(ctx: TextContext): string {
+  return groupsInPlay(ctx).length === 1
+    ? groupSentence(ctx, 'give chase', 'gives chase')
+    : 'The pursuit begins.';
 }
 
 /** A sentence about the company the party faces, with the verb phrase that agrees with it: "The goblins give chase." */
@@ -3938,7 +4027,7 @@ function describeLocation(
   switch (event.location_kind) {
     case 'town': {
       // Since osrlib 2.12, the event names the town. An older event reads the name from the player view.
-      const town = nonEmpty(event.display_name)?.trim() ?? ctx.townName ?? 'town';
+      const town = nonEmpty(event.display_name)?.trim() ?? onlyTown(ctx) ?? ctx.townName ?? 'town';
       return {
         text: withNarrative(`The party arrives in ${town}.`, event.narrative),
         category: 'town',
@@ -3959,7 +4048,14 @@ function describeLocation(
       };
     }
     case 'area': {
-      const name = areaPlace(areaName(event.location_id, ctx, event.dungeon_id, level));
+      // The event names the room since osrlib 2.19.0. The view names only the rooms that the party has entered in the game
+      // that it plays now, and a restored save can be from before that.
+      const recorded = nonEmpty(event.area_name);
+      const name = areaPlace(
+        recorded === undefined
+          ? areaName(event.location_id, ctx, event.dungeon_id, level)
+          : roomName(recorded),
+      );
       return {
         text: withNarrative(`The party enters ${name}.`, event.narrative),
         detail: roomLevelDetail(event.dungeon_id, level, ctx),
@@ -4065,6 +4161,55 @@ export interface DescribeEventsOptions {
    * no turn has a line.
    */
   confusedTurns?: readonly string[];
+  /**
+   * For a list that runs over several commands, such as the referee's log, what the table recorded with each event, one
+   * per event of the unfiltered list in order. `undefined` is an event that no record is known for. Without the option,
+   * the list is one command.
+   */
+  recorded?: ReadonlyArray<RecordedEvent | undefined>;
+}
+
+/** What the table recorded with one event of a list that runs over several commands. */
+export interface RecordedEvent {
+  /** Tells one command from another: the same for every event of a command. */
+  command: number;
+  /** The entry's `waits_in_town`. */
+  waitsInTown?: boolean;
+  /** The entry's `returned_from_kind`. */
+  returnedFromKind?: string;
+  /** The entry's `names.towns`. */
+  hexTowns?: Record<string, string>;
+  /** The entry's `names.town`. */
+  townName?: string;
+  /** The entry's `mode_change`. */
+  modeChange?: ModeChangeLike;
+}
+
+/**
+ * The events as they read beside the end screen, which has the adventure's closing words. A quest that won the
+ * adventure with the same words in the same command loses them here. A quest that completed in an earlier command keeps
+ * its words, and so does another quest with the same words.
+ */
+function withoutClosingWords(
+  events: ReadonlyArray<GameEvent | LooseEvent>,
+  options: DescribeEventsOptions,
+): ReadonlyArray<GameEvent | LooseEvent> {
+  const { recorded, entry } = options;
+  return events.map((event, index) => {
+    if (event.event_type !== 'quest_completed' || typeof event.narrative !== 'string') return event;
+    const command = recorded?.[index]?.command;
+    const inCommand =
+      recorded === undefined
+        ? (entry ?? events)
+        : events.filter((_, other) => command !== undefined && recorded[other]?.command === command);
+    const won = inCommand.some(
+      (other) =>
+        other.event_type === 'adventure_completed' &&
+        other.quest_id === event.quest_id &&
+        other.narrative === event.narrative,
+    );
+    return won ? { ...event, narrative: null } : event;
+  });
 }
 
 /** The line for a turn that the session played for a confused member, before the lines of what they did in it. */
@@ -4100,13 +4245,13 @@ interface DayLines {
 /**
  * A day's food and water for the party, from one day's provisions events. Every line is true of every member it
  * names, and it accounts for each member's food and water once. Members with the same outcome share a line, in the
- * order of their first event: those who ate and drank share "eat and drink the day's rations", and a member who went
+ * order of their first event: those who ate and drank share "eat and drink", and a member who went
  * short of a supply has the "has no ... for the day" line and then a line for what they did get. A shared ration
  * counts as a meal, and each companion who shared it gets a line at the end, in marching order (osrlib 2.30.0). A
  * companion who went hungry while others ate their rations "gives" the food rather than "shares" it.
  *
  * @param run - The day's events.
- * @param ctx - The text context. In a rest in town the line counts no rations, because the town feeds whoever carries none.
+ * @param ctx - The text context.
  * @param daysRested - Whether the day is one of a rest of several. When everyone eats, such a day doesn't say who shared,
  *   because the same member shares on each of them.
  */
@@ -4147,15 +4292,9 @@ function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext, daysRest
     const [food, water] = key.split('/') as [Outcome, Outcome];
     if (food === 'short') push(ids, 'food', (plural) => `${plural ? 'have' : 'has'} no food for the day`);
     if (water === 'short') push(ids, 'water', (plural) => `${plural ? 'have' : 'has'} no water for the day`);
-    if (food === 'ate' && water === 'ate')
-      push(
-        ids,
-        'food',
-        (plural) => eatsAndDrinks(plural) + (ctx.restInTown === true ? '' : " the day's rations"),
-      );
-    else if (food === 'ate') push(ids, 'food', (plural) => `${plural ? 'eat' : 'eats'} the day's food`);
-    else if (water === 'ate')
-      push(ids, 'water', (plural) => `${plural ? 'drink' : 'drinks'} the day's water`);
+    if (food === 'ate' && water === 'ate') push(ids, 'food', eatsAndDrinks);
+    else if (food === 'ate') push(ids, 'food', (plural) => (plural ? 'eat' : 'eats'));
+    else if (water === 'ate') push(ids, 'water', (plural) => (plural ? 'drink' : 'drinks'));
   }
   // The events come in marching order, so a giver's place is where their own meal is, or failing that, the first
   // ration they shared.
@@ -4183,7 +4322,7 @@ function describeDay(run: readonly ProvisionsEvent[], ctx: TextContext, daysRest
       text:
         outcome(giver, 'food') === 'short'
           ? `${memberName(giver, ctx)} gives the day's food to ${fed}.`
-          : `${memberName(giver, ctx)} shares the day's food with ${fed}.`,
+          : `${memberName(giver, ctx)} shares food with ${fed}.`,
       actorIds: [giver, ...fedIds],
     });
   }
@@ -4247,10 +4386,11 @@ function searchesFirst(events: ReadonlyArray<GameEvent | LooseEvent>, indexes: r
  * `Brenna hits a goblin for 5 damage.`, and drops a `dead` condition that a death event repeats.
  */
 export function describeEvents(
-  events: ReadonlyArray<GameEvent | LooseEvent>,
+  told: ReadonlyArray<GameEvent | LooseEvent>,
   ctx: TextContext,
   options: DescribeEventsOptions = {},
 ): EventLine[] {
+  const events = withoutClosingWords(told, options);
   const merge = options.mergeAttacks ?? true;
   const dropRedundant = options.dropRedundant ?? true;
   const collapse = options.collapseChecks ?? true;
@@ -4282,7 +4422,28 @@ export function describeEvents(
     return message === undefined ? {} : { message };
   };
   const base = extendContextWithEvents(ctx, list as readonly LearnableEvent[]);
-  const contextAt = groupCountContexts(base, list, options.groupCounts);
+  const counted = groupCountContexts(base, list, options.groupCounts);
+  const contextAt = (index: number): TextContext => {
+    const record = options.recorded?.[kept[index] ?? -1];
+    if (record === undefined) return counted(index);
+    const { waitsInTown, returnedFromKind, hexTowns, townName, modeChange } = record;
+    return {
+      ...counted(index),
+      ...(hexTowns === undefined ? {} : { hexTowns }),
+      ...(townName === undefined ? {} : { townName }),
+      ...(modeChange === undefined ? {} : { modeChange }),
+      ...(waitsInTown === undefined ? {} : { waitsInTown }),
+      ...(returnedFromKind === undefined ? {} : { returnedFromKind }),
+    };
+  };
+  /** The events of the command that an event belongs to, when the list runs over several. */
+  const commandAt = (index: number): ReadonlyArray<GameEvent | LooseEvent> => {
+    const { recorded } = options;
+    const command = recorded?.[kept[index] ?? -1]?.command;
+    return recorded === undefined || command === undefined
+      ? entry
+      : list.filter((_, other) => recorded[kept[other] ?? -1]?.command === command);
+  };
   const lines: EventLine[] = [];
   const confused = confusedTurns(list as readonly LooseEvent[], options.confusedTurns);
   // The last hit point report for each creature, so a report that repeats it can be dropped.
@@ -4296,7 +4457,18 @@ export function describeEvents(
   for (let index = 0; index < list.length; index += 1) {
     const event = list[index];
     for (const turn of confused) if (turn.at === index) lines.push(confusedTurnLine(turn, contextAt(index)));
-    if (event === undefined || isSilentEvent(event) || saidElsewhere(event, entry)) continue;
+    if (event === undefined) continue;
+    if (event.event_type === 'battlefield_set') {
+      // In a log of several commands, an event that no record is known for could be either of the two.
+      if (options.recorded !== undefined && options.recorded[kept[index] ?? -1] === undefined) continue;
+      const context = contextAt(index);
+      const command = commandAt(index);
+      const set = event as Extract<GameEvent, { event_type: 'battlefield_set' }>;
+      if (battlefieldSentence(set, context, command) !== null)
+        lines.push(describeEvent(event, context, { entry: command }));
+      continue;
+    }
+    if (isSilentEvent(event) || saidElsewhere(event, commandAt(index))) continue;
     // A roll that nobody could win, with no fixed place to name, has no line.
     if (
       (event.event_type === 'initiative_rolled' || event.event_type === 'tactical_initiative_rolled') &&
@@ -4603,10 +4775,9 @@ export function describeEvents(
           last === ordinaryDays.line &&
           ordinaryDays.who === ordinary.who
         ) {
-          // Ordinary days in a row read as one line: "The party eats and drinks 3 days' rations."
+          // Ordinary days in a row read as one line: "The party eats and drinks for 3 days."
           const days: number = ordinaryDays.days + 1;
-          const meals = learned.restInTown === true ? `for ${days} days` : `${days} days' rations`;
-          const text = `${ordinary.who} ${eatsAndDrinks(ordinary.plural)} ${meals}.`;
+          const text = `${ordinary.who} ${eatsAndDrinks(ordinary.plural)} for ${days} days.`;
           const joined: EventLine = { ...last, text };
           lines[at] = joined;
           ordinaryDays = { line: joined, days, who: ordinary.who, plural: ordinary.plural };
@@ -4758,7 +4929,7 @@ export function describeEvents(
         continue;
       }
     }
-    lines.push(describeEvent(event, learned, { ...messageOption(index), entry }));
+    lines.push(describeEvent(event, learned, { ...messageOption(index), entry: commandAt(index) }));
   }
   return lines;
 }
@@ -4857,10 +5028,14 @@ export interface GameEntryLike {
   start_hour?: number | null;
   /** The confused members whose turns the session played in the command. */
   confused_turns?: readonly string[];
-  /** Whether the command was a rest in town. */
-  rest_in_town?: boolean;
+  /** The game's mode before and after the command, when it changed. */
+  mode_change?: ModeChangeLike;
   /** The members who were dead when the command changed the marching order. */
   dead_members?: readonly string[];
+  /** Whether the character whom the party left behind waits in town. */
+  waits_in_town?: boolean;
+  /** What a character who comes back was when they left. */
+  returned_from_kind?: string;
 }
 
 /**
@@ -4890,8 +5065,10 @@ export function describeGameEntry(
     // An entry names the groups it recorded, and never those of a later encounter the context also knows.
     ...(entry.names === undefined ? {} : { audienceGroups: Object.keys(entry.names.groups ?? {}) }),
     ...(stance === undefined ? {} : { stance }),
-    restInTown: entry.rest_in_town === true,
+    ...(entry.mode_change === undefined ? {} : { modeChange: entry.mode_change }),
     deadMembers: entry.dead_members ?? [],
+    ...(entry.waits_in_town === undefined ? {} : { waitsInTown: entry.waits_in_town }),
+    ...(entry.returned_from_kind === undefined ? {} : { returnedFromKind: entry.returned_from_kind }),
     command: entry.command_type ?? null,
   };
   const counts = options.groupCounts ?? entryGroupCounts(entry.names);
@@ -4905,7 +5082,14 @@ export function describeGameEntry(
   // A wait's own line says that the round passed.
   const lines =
     entry.command_type === 'wait' ? told.filter((line) => line.eventType !== 'encounter_round_passed') : told;
-  if (lines.length === 0 && entry.command_type === 'wait') return [waitLine(entry, context)];
+  if (lines.length === 0 && entry.command_type === 'wait') return [waitLine(entry)];
+  // An expedition that gained nothing ends with no event, and the others still learn that it's over.
+  if (lines.length === 0 && entry.command_type === 'end_expedition') return [EXPEDITION_ENDED];
+  // Only a fallen party can leave its adventure, and what ends the game is that nobody goes on with the rescue.
+  if (entry.command_type === 'leave_adventure')
+    return lines.map((line) =>
+      line.eventType === 'game_over' ? { ...line, text: 'The party gives up the rescue.' } : line,
+    );
   if (entry.command_type !== 'parley' || !entry.actor_id) return lines;
   // An answered parley's line names the speaker and the answer (osrlib 2.29.0), and an unanswered parley's line
   // says who called out, so neither needs a lead.
@@ -4925,6 +5109,18 @@ export function describeGameEntry(
   };
   return [line, ...lines];
 }
+
+/** The line for an expedition that ended with nothing to tell of it. */
+const EXPEDITION_ENDED: EventLine = {
+  text: 'The party ends its expedition.',
+  category: 'town',
+  tone: 'info',
+  icon: 'town',
+  actorIds: [],
+  code: 'bxvtt.expedition.ended',
+  eventType: 'end_expedition',
+  visibility: 'player',
+};
 
 /** Why a member gained less than the award, as bxapi's `clamped` field defines it. */
 const LEVEL_LIMIT = 'One award can raise a character only one level.';
@@ -4954,16 +5150,10 @@ function cappedAwards(lines: EventLine[], entry: GameEntryLike, ctx: TextContext
   });
 }
 
-/** The line for a wait that changed nothing the players can see: "The party waits. The goblins hold back." */
-function waitLine(entry: GameEntryLike, ctx: TextContext): EventLine {
-  // The entry's own groups, as every line about the company names them. With none, the line names nobody.
-  const known = Object.entries(ctx.groups).some(
-    ([groupId, group]) =>
-      (ctx.audienceGroups === undefined || ctx.audienceGroups.includes(groupId)) && groupInPlay(group),
-  );
-  const rest = known ? ` ${groupSentence(ctx, 'hold back', 'holds back')}` : '';
+/** The line for a wait that changed nothing the players can see. */
+function waitLine(entry: GameEntryLike): EventLine {
   return {
-    text: `The party waits.${rest}`,
+    text: 'The party waits a round.',
     category: 'encounter',
     tone: 'info',
     icon: 'clock',

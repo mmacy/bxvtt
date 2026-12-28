@@ -40,6 +40,7 @@ export {
   noCharacterReason,
   orderableMemberIds,
   orderedMemberIds,
+  mayBringBack,
   partyFullReason,
   seatedMemberIds,
 } from './permissions';
@@ -96,6 +97,7 @@ export {
   calmGroups,
   featuresToUse,
   partyHere,
+  pileHere,
   rolledTreasureNumbers,
   treasureRowText,
   placeNews,
@@ -121,6 +123,7 @@ export { resetMyCharacters, useMyCharacters, useStoredCharacter } from './charac
 export { resetTableDefaults, useTableDefaults } from './tableDefaults';
 export type { TableDefaultsState } from './tableDefaults';
 export { useMapBus } from './mapBus';
+export { useForgetWithGame, useGiveOrder, useUpdateTable } from './orders';
 export type {
   CellPick,
   EdgePick,
@@ -154,6 +157,7 @@ export {
   ShortcutLayer,
   formatShortcut,
   matchesShortcut,
+  somethingInFront,
   useAction,
   useRegisteredShortcuts,
   useShortcut,
@@ -239,6 +243,7 @@ export { lazyPart, type LazyPart } from './lazyPart';
 export { placeKey } from './places';
 export { useReaderInput } from './readerInput';
 export { isChaseEntry, isRunningOn } from './chase';
+export { moveToGrid } from './fightMove';
 export { usePlaceNews, useWatchPlace } from './placeNews';
 export { useActionLine } from './actionLine';
 export { actedFirstText, friendActText } from './friendActs';

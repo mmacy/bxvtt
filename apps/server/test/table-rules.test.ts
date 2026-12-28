@@ -6,7 +6,7 @@ import type { CreationRules, Ruleset } from '@bxvtt/shared/protocol';
 import openapi from '../../../packages/shared/src/bxapi/openapi.json' with { type: 'json' };
 import { findRepoRoot } from '../src/config';
 import type { TestServer, TestUser } from './helpers';
-import { createCharacter, createTable, createUser, recordBxapi, startServer } from './helpers';
+import { createCharacter, createTable, createUser, recordBxapi, startServer, ORDER_HEADERS } from './helpers';
 
 /** osrlib's defaults, read here straight from the `default` of each property of bxapi's OpenAPI `Ruleset`. */
 const OSRLIB_DEFAULTS = Object.fromEntries(
@@ -396,8 +396,12 @@ describe('the table ruleset', () => {
     // A start request that names a ruleset is refused: the table's settings are the only place for rules.
     const response = await fetch(`${server.url}/api/tables/${table.id}/game`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${referee.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ adventure_id: 'builtin-barrow', ruleset: {} }),
+      headers: {
+        ...ORDER_HEADERS,
+        Authorization: `Bearer ${referee.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ adventure_id: 'builtin-barrow', game_number: 1, ruleset: {} }),
     });
     expect(response.status).toBe(422);
   });

@@ -199,6 +199,7 @@ export function PlaybackStrip({
   if (beatKey !== null && beatKey !== readBeat) setReadBeat(beatKey);
   const group = 'Battle';
   useBattleShortcut({
+    duringPlayback: true,
     id: 'combat.playback.skip',
     keys: PLAYBACK_KEYS.skip,
     label: 'Skip round playback',
@@ -207,6 +208,7 @@ export function PlaybackStrip({
     run: skip,
   });
   useBattleShortcut({
+    duringPlayback: true,
     id: 'combat.playback.pause',
     keys: PLAYBACK_KEYS.pause,
     label: paused ? 'Resume round playback' : 'Pause round playback',
@@ -215,6 +217,7 @@ export function PlaybackStrip({
     run: playback.togglePause,
   });
   useBattleShortcut({
+    duringPlayback: true,
     id: 'combat.playback.forward',
     keys: PLAYBACK_KEYS.forward,
     label: 'Step forward one beat',
@@ -223,6 +226,7 @@ export function PlaybackStrip({
     run: playback.stepForward,
   });
   useBattleShortcut({
+    duringPlayback: true,
     id: 'combat.playback.back',
     keys: PLAYBACK_KEYS.back,
     label: playing ? 'Step back one beat' : 'Step back into the last round',

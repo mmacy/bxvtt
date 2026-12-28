@@ -147,7 +147,7 @@ test('a player receives no referee data through a whole game of The Drowned Bell
     await sam.page.reload();
     await expect(sam.page.getByRole('banner')).toBeVisible();
     await sam.page
-      .getByRole('tablist', { name: 'Table panels' })
+      .getByRole('tablist', { name: 'Panels' })
       .getByRole('tab', { name: /^Journal/ })
       .click();
     // The landing text arrived after Sam's page loaded, and Sam never opened the journal, so the tab opens on the

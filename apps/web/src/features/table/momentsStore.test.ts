@@ -83,7 +83,7 @@ describe('trackEntries', () => {
     expect(next.queue.journals.map((j) => j.text)).toEqual(['The gate creaks open.']);
     expect(next.queue.levels).toMatchObject([{ memberId: 'character-0001', levelAfter: 2, hpGained: 5 }]);
     expect(next.queue.levels[0]?.sentence).toBe(
-      "Wren reaches level 2 and gains 5 hit points. Wren's title is now Warrior.",
+      'Wren reaches level 2 and gains 5 hit points. Wren earns the title Warrior.',
     );
   });
 

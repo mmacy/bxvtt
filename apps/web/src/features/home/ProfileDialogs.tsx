@@ -148,6 +148,7 @@ function DeleteDetails({ tables }: { tables: ProfileTablesState }) {
 function BlockedDialog({ open, onOpenChange, tables }: ProfileDialogProps & { tables: TableSummary[] }) {
   return (
     <Dialog
+      stays
       open={open}
       onOpenChange={onOpenChange}
       size="sm"

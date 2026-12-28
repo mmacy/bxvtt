@@ -873,7 +873,7 @@ describe('entries without player events', () => {
     expect(isEntryVisible(wait, SAM, false)).toBe(true);
     const narration = narrateEntry(wait, ctx, { lens: false });
     expect(narration.items).toHaveLength(1);
-    expect(narration.text).toContain('The party waits.');
+    expect(narration.text).toContain('The party waits a round.');
   });
 
   it('says when an award was capped at one level, from the event of osrlib 2.7', () => {
@@ -1212,7 +1212,7 @@ describe('the blocks of the story in a game with no referee', () => {
     ]);
   });
 
-  it("leaves the adventure's closing words to the end screen, and keeps them at a table with a referee", () => {
+  it("leaves the adventure's closing words to the end screen, with a referee and without one", () => {
     const closing = 'The carts roll again.';
     const won = [
       {
@@ -1234,11 +1234,61 @@ describe('the blocks of the story in a game with no referee', () => {
     ];
     const words = (context: TextContext) =>
       items('move_party', won, context).flatMap((item) => (item.kind === 'line' ? [item.line.text] : []));
-    expect(words(party)).toEqual([
-      'Quest complete: The road.',
-      'The road is complete. The party wins the adventure.',
+    for (const noReferee of [true, false])
+      expect(words({ ...party, noReferee })).toEqual([
+        'The road is complete.',
+        'The party wins the adventure.',
+      ]);
+  });
+
+  it("keeps a quest's completion words in the story when the win comes with a later command", () => {
+    const [item] = items('move_party', [
+      {
+        event_type: 'quest_completed',
+        code: 'q',
+        visibility: 'player',
+        quest_id: 'road',
+        name: 'The road',
+        narrative: 'The carts roll again.',
+      },
     ]);
-    expect(words({ ...party, noReferee: false }).filter((text) => text.includes(closing))).toHaveLength(2);
+    expect(item?.kind === 'line' ? item.line.text : '').toContain('The carts roll again.');
+  });
+
+  it("folds the survivors' gains under the expedition's award, and leaves out what a trigger grants after it", () => {
+    const gained = (id: string, xp: number) => ({
+      event_type: 'xp_awarded',
+      code: 'xp',
+      visibility: 'player',
+      character_id: id,
+      award: xp,
+      modified_award: xp,
+      gained: xp,
+      clamped: false,
+    });
+    const story = items('travel_to_town', [
+      {
+        event_type: 'adventure_xp_award',
+        code: 'session.xp.awarded',
+        visibility: 'player',
+        treasure_xp: 400,
+        monster_xp: 0,
+        share: 200,
+        survivors: ['character-0001', 'character-0002'],
+      },
+      gained('character-0001', 160),
+      gained('character-0002', 200),
+      gained('character-0001', 2239),
+      gained('character-0002', 3500),
+    ]);
+    const [award, ...rest] = story;
+    if (award?.kind !== 'shares') throw new Error('No award.');
+    expect(award.shares.map((line) => line.text)).toEqual([
+      expect.stringMatching(/^Brenna .*160/),
+      expect.stringMatching(/^Wren .*200/),
+    ]);
+    const after = rest.flatMap((item) => (item.kind === 'line' ? [item.line.text] : []));
+    expect(after.join(' ')).toMatch(/2,239.*3,500/);
   });
 
   it('counts what each member gains in XP', () => {

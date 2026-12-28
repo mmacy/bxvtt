@@ -7,14 +7,16 @@ sidebar_position: 3
 
 # The table screen and town
 
-When a game begins or a save is restored, the play screen opens for everyone in it. A game with no referee has the same screen without the referee's parts, and [Play alone or with friends](play-with-no-referee.md#the-play-screen) says what differs.
+When a game begins or someone restores a save, the play screen opens for everyone in the game. A game with no referee has the same screen without the referee's parts, and [Play alone or with friends](play-with-no-referee.md#the-play-screen) says what differs.
+
+When someone restores a save, the browser closes questions, menus and forms about the old game. It cancels any press you're holding and drops orders it hasn't sent. You keep your message drafts, unsaved private notes and any character you're creating. Choose again whether to bring that character into the game.
 
 ## Tour the play screen
 
-- **Top bar:** Displays the name of the table, or of the adventure in a game with no referee, mode badge (**In town**, **Exploring**, **Encounter**, **Battle**, **Game over**, or **Victory**), game clock (the day and the time of day, such as `Day 1, 08:00`, with a sun named **Day** or a moon named **Night** beside it, plus the round counter in battle), the party's light and food left (such as `17 hours` and `7 days`, where the days are how long the party's rations last, and hover or keyboard focus on the light shows what burns now and what's spare), with **Hunger and thirst** on, a red **No water** badge while no one in the party carries a waterskin, online avatars, and the **Table menu** (the **Game menu** in a game with no referee). The party eats and drinks from what it carries together: a member with no rations eats from a companion's pack, and one waterskin waters everyone. After the day's meal line, the story names each member who shared, such as "Flarg shares the day's food with Tinks and Clarence." With the game's **Hunger and thirst** rule on, the food badge is amber at one day. It reads **Short** in amber when the party carries too few rations for everyone to eat the next day, and its tooltip names who goes hungry. It is red only when no one carries rations. With **Hunger and thirst** off, as it is by default, nobody goes hungry or thirsty, so the food badge shows the days in the neutral tone and the water badge doesn't appear. Hover or focus the clock to read how many turns have passed ("Turn 1,204 of the adventure."). Use **Collapse table panels** / **Show table panels** at the right end to collapse or expand the dock (on windows narrower than 1100 pixels, the dock becomes a drawer opened with **Open table panels**).
-- **Tool rail (left):** Contains the dungeon map tools (shown while in a dungeon, and hidden during a battle on a grid) and, at the bottom, **Rules reference** (`B`). A game with no referee has only the tools you share with friends, and no rail when you play alone. Under the rail, **Docs** opens this documentation in a new tab, **OGL** opens the Open Game License, and the lines below them show the bxvtt version, and the bxapi and osrlib versions after you sign in, each as a name over its version, such as `bxvtt` over `0.28.0`. Every other screen shows the same items on one line in its bottom left corner.
+- **Top bar:** Displays the name of the table, or of the adventure in a game with no referee, mode badge (**In town**, **Exploring**, **Encounter**, **Battle**, **Game over**, or **Victory**), game clock (the day and the time of day, such as `Day 1, 08:00`, with a sun named **Day** or a moon named **Night** beside it, plus the round counter in battle), the party's light and food left (such as `17 hours` and `7 days`, where the days are how long the party's rations last, and hover or keyboard focus on the light shows what burns now and what's spare, such as "Burning · 1 hour. Spare · 5 hours."), with **Hunger and thirst** on, a red **No water** badge while no one in the party carries a waterskin, online avatars, and the **Table menu** (the **Game menu** in a game with no referee). The party eats and drinks from what it carries together: a member with no rations eats from a companion's pack, and one waterskin waters everyone. After the day's meal line, the story names each member who shared, such as "Flarg shares food with Tinks and Clarence." With the game's **Hunger and thirst** rule on, the food badge is amber at one day. It reads **Short** in amber when the party carries too few rations for everyone to eat the next day, and its tooltip names who goes hungry. It is red only when no one carries rations. With **Hunger and thirst** off, as it is by default, nobody goes hungry or thirsty, so the food badge shows the days in the neutral tone and the water badge doesn't appear. Hover or focus the clock to read how many turns have passed ("Turn 1,204 of the adventure."). Use **Collapse panels** / **Show panels** at the right end to collapse or expand the dock (on windows narrower than 1100 pixels, the dock becomes a drawer opened with **Open panels**).
+- **Tool rail (left):** Contains the dungeon map tools (shown while in a dungeon, and hidden during a battle on a grid) and, at the bottom, **Rules reference** (`B`). A game with no referee has only the tools you share with friends, and no rail when you play alone. Under the rail, **Docs** opens this documentation in a new tab, **OGL** opens the Open Game License, and the lines below them show the bxvtt version, and the bxapi and osrlib versions after you sign in, each as a name over its version, such as `bxvtt` over `0.29.0`. Every other screen shows the same items on one line in its bottom left corner.
 - **Page column (left):** Shows the room or the town the party is in, with the story below it. During an encounter, the monsters and the party's choices are under the story. See [Read the story](chat-journal-compendium.md#read-the-story). **Collapse the room and story** folds it into a strip. In a window narrower than 640 pixels, the column is left out.
-- **Stage (center):** Displays the active scene for the current game mode: town services, the dungeon map, the battle board (a range track at a table that fights without a map, or a map of squares at a table that fights on a grid), or the end-of-adventure summary.
+- **Stage (center):** Displays the active scene for the current game mode: town services, the dungeon map, the battle board (a range track at a table that fights by range, or a map of squares at a table that fights on a grid), or the end-of-adventure summary.
 - **Action bar (bottom):** Displays contextual actions for the current mode. The line above the actions shows a hint such as what a click on the map does, and a walk with its **Stop** button. At a table with a referee, it also says who the caller is. In a game with no referee, it shows what the last action did until you act again. The action bar is hidden after the game ends. On narrower screens, buttons condense to icons and excess items move into **More actions**.
 - **Dock (right):** Contains the **Party** (`Alt+1`) and **Journal** (`Alt+3`) tabs, plus **Referee** (`Alt+4`) for referees with the referee lens enabled. During a battle on a grid, the **Battle** tab takes the place of **Party**. On a phone, the dock also has a **Story** tab.
 
@@ -100,26 +102,34 @@ If the game refuses a character, a banner in the dialog says why, and the dialog
 
 To take a character out of the party, open its sheet and select **Retire** for a living character or **Remove from party** for a dead one. You can retire a character only in town, and you can remove a dead one in town or while exploring. In the dialog, choose who takes the character's belongings. With **No one**, everything the character carries leaves the party with them. A character's retainers leave with them, and the dialog names each one. To keep a retainer after your character dies, select **Play as** followed by their name before you remove the character. When the temple could raise a dead character, the dialog says so. If the game refuses, for example because the character carries an item the adventure needs, a banner says why and you can choose someone to take the belongings and try again. You can retire or remove only the characters in your seats, and you can also remove a dead retainer or companion who followed your orders.
 
-A character who leaves the party stays on the table's roster under **Left the party**, which shows to everyone. In town, its owner can select **Add back** to return it to the party, or **Withdraw** to take it off the roster. A character who rejoins returns as you first created it. A retainer who became a player character isn't on the roster, so they can't rejoin.
+A stored character you retire or remove stays on the table's roster under **Left the party**, which shows to everyone. In town, its owner can select **Add back** to return it to the party, or **Withdraw** to take it off the roster. **Add back** returns the character as you first created them. A retainer who became a player character isn't on the roster, so they can't rejoin.
+
+To sit out a trip without losing your character's progress, ask the referee to select **Leave in town** on your sheet. Your character appears under **Waiting in town** in the **Party** tab. Only the referee can select **Bring back**. If the party has fallen, anyone it leaves in town is gone for good.
 
 #### When the party is full
 
 The game limits how many members a party can have, and retainers and companions count. While the party is full, **Add a character**, **Add back**, and **Make an offer** are unavailable, and each gives "The party is full." as the reason. A dead member counts until someone removes them. **Offer a character** still works, because the character waits for the referee.
 
-A referee sees each waiting character with **Add to party** and **Decline**. **Add to party** puts the character at the back of the marching order, in its owner's seat. It is unavailable during an encounter, during a battle, and after the game ends. If the game refuses the character, a banner above the list says why and the character stays in the list so you can try again. A declined or withdrawn character goes back to its owner's list of characters.
+A referee sees each character under **Waiting to join** with **Add to party** and **Decline**. **Add to party** puts the character at the back of the marching order, in its owner's seat. It is unavailable during an encounter, during a battle, and after the game ends. If the game refuses the character, a banner above the list says why and the character stays in the list so you can try again. A declined or withdrawn character goes back to its owner's list of characters.
 
 ## Prepare in town
 
-Between trips into the dungeon, each player buys and equips gear for their characters and prepares any spells, then the caller, or anyone in a game with no referee, selects **Set out** (`G`) to travel to the dungeon.
+Between trips into the dungeon, each player buys and equips gear for their characters and prepares any spells, then the caller, or anyone in a game with no referee, selects **Set out** (`G`) to leave town.
 
 ### Come home
 
-When the party returns from the dungeon, everyone arrives on the town square, whatever page they left from. The card at the top of the square, such as **Back in Hollin Ferry**, has up to two parts:
+When you return from the dungeon, the expedition usually ends and the town square opens. Some adventures end in [victory](encounters-and-battle.md#end-of-the-game) when you get home.
+
+If you see **Expedition open**, the referee or whoever acts for the party must select **End the expedition** before the party can set out again. If you earn experience on return, bring back anyone who should share in it before you end the expedition. Spending coin while the expedition is open can reduce the award.
+
+If you see **Fallen**, the party can still try a rescue. See [A fallen party in town](../refereeing/running-the-game.md#a-fallen-party-in-town) or [End an expedition](play-with-no-referee.md#end-an-expedition) for a game with no referee.
+
+The card at the top of the square, such as **Back in Hollin Ferry**, has up to two parts:
 
 - **Experience:** How much came from treasure and from monsters, and what each member gained. A member who gained a level has a badge, such as **Level 2**. Select it to read what the level brought.
-- **Fallen:** Who is dead.
+- **Dead on arrival:** Who was dead when the party reached town.
 
-The card stays until you select **Close** or the party sets out. A return that brought no experience, with everyone alive, has no card. **Ready for the dungeon?**, lower on the square, says who is hurt or has a condition.
+The card stays until you select **Close** or the party sets out. When the experience comes after the party has arrived, the card's title is **Expedition experience**. A return that brought no experience, with everyone alive, has no card. **Ready for the dungeon?**, lower on the square, says who is hurt or has a condition.
 
 ### Places in town
 
@@ -133,7 +143,7 @@ The town square's **Town services** card lists the places where the party can do
 | **Heal** | **Temple** | `T` |
 | **Hire** | **Hiring hall** | `H` |
 
-**Exchange** opens a dialog, and each other button opens a page. Select **Town square** at the top of the page, or press `Esc`, to return to the square. The bar under the town has **Rest** and **Set out** in every town. **Rest** opens [the rest card](#rest-and-prepare-spells).
+**Exchange** opens a dialog, and each other button opens a page. Select **Town square** at the top of the page, or press `Esc`, to return to the square. The bar under the town has **Rest** and **Set out** in every town, and **Map** in an adventure with [a map of the country](wilderness-travel.md). **Rest** opens [the rest card](#rest-and-prepare-spells).
 
 ### People and places in town
 
@@ -155,7 +165,7 @@ The town square's picture follows the time of day. By day the sky is blue with a
 
 ![The page of Ostler's store with a Town square button at the top, the characters to shop for with 4 items in Tinks's cart, and the list of items with an Add button each, with Rest and Set out in the bar below](../images/town.webp)
 
-The **Ready for the dungeon?** card starts with who is hurt or has a condition, and **Go to** followed by the temple's name opens its page when the town has a temple. It then checks whether the party has prepared spells (**Spells to prepare**), a light source, a tinder box, rations, and rope. **Go to** followed by the store's name, beside a line, opens the store with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
+The **Ready for the dungeon?** card lists who is hurt or has a condition. It skips anyone you can already see under **Dead on arrival**. If the **Fallen** notice offers the temple, use that button to open it. Otherwise, look for **Go to** followed by the temple's name on the card. The card also checks whether the party has prepared spells (**Spells to prepare**), a light source, a tinder box, rations, and rope. **Go to** followed by the store's name, beside a line, opens the store with that item listed. With the **Hunger and thirst** rule on, the rations line counts only when the party's rations last a day, and otherwise names who goes hungry on the first day out of town. A **Waterskin** line follows it, which one waterskin anywhere in the party covers. These reminders are advisory and never block departure.
 
 ### Heal and recover at the temple
 
@@ -190,13 +200,15 @@ When a caster in the party has nothing memorized and could prepare spells, the t
 
 ![The rest card over the town square, with 8 hours chosen: the rest ends on Day 1 at 16:00, and spell casters can prepare spells. Under that are the Rest and Spells and gear buttons](../images/rest.webp)
 
-Select **Rest** in the bar under the town, or press `Shift+R`, to open the rest card. A night's rest is already chosen, with its length as the label, such as **8 hours**. Select **Rest** or press `Enter` to start it. For a longer rest, select **Days** and enter how many, up to 28. `Enter` in that field starts the rest too. To close the card without a rest, press `Esc` or `Shift+R` again.
+Select **Rest** in the bar under the town, or press `Shift+R`, to open the rest card. A night's rest is already chosen, and its label shows how long it takes, such as **Night · 8 hours**. Select **Rest** or press `Enter` to start it. For a longer rest, select **Full day** and enter how many days, up to 28. `Enter` in that field starts the rest too. To close the card without a rest, press `Esc` or `Shift+R` again.
 
 The card shows what the rest does before you start it:
 
 - **Ends:** The day and the time when the rest is over.
 - **Heals:** Who recovers hit points. For one day, it also shows the dice that each of them rolls.
 - **Lifts:** Fatigue or exhaustion that the rest ends.
+- **Meals:** How many times the party eats during the rest.
+- **Marching days since rest:** In an adventure with a map of the country, how many days the party has marched since it last rested for a full day.
 
 Below that, the card says when the rest lets spell casters prepare spells. In town, each character eats a ration a day from their own pack during a rest, and nobody goes short of food or water when the rations run out.
 
@@ -226,7 +238,7 @@ The **Employers** card lists each player character with the retainers who work f
 
 ### Settle up with retainers
 
-A retainer earns their share of the treasure when the party returns to town, and the party can't leave again until it settles up. Until then, the town square shows **Settle up before you leave town** with who is owed what, and **Set out** is unavailable. You settle up even when the party owes nothing, because each retainer decides then whether to stay, unless the table turns that rule off.
+A retainer earns their share of the treasure when the expedition ends, and the party can't leave again until it settles up. Until then, the town square shows **Settle up before you leave town** with who is owed what, and **Set out** is unavailable. You settle up even when the party owes nothing, because each retainer decides then whether to stay, unless the table turns that rule off.
 
 1. Select **Settle up** in the banner. The **Settle up** card lists each retainer with what they are owed and what it is for, such as **share of treasure** or **back pay**.
 2. If the party has gems or jewellery to sell, select **Sell treasure first** to open the treasure buyer's page. **Retainers** at the top of that page brings you back, with any bonuses you ticked still there.
@@ -245,17 +257,19 @@ Only the caller or a referee can settle up, unless anyone with a character can a
 
 Select **Dismiss** beside a retainer on the **Employers** card. The dialog says what the party pays them first, or what happens if it can't pay. A dismissed retainer leaves for good with their own gear, and the party keeps any coins, treasure, and magic items they carry. You can dismiss the retainers of the characters you play, and a referee can dismiss any retainer.
 
-### Leave for the dungeon
+### Set out
 
 1. Select **Set out** in the bar under the town (`G`).
-2. When the adventure has more than one dungeon, choose where to go.
+2. When the adventure has more than one dungeon and no map of the country, choose where to go.
 3. Read what the dialog lists, such as who is hurt, or "Nobody carries rations." To shop first, select **Go to** followed by the store's name, such as **Go to Ostler's store**, in a town that has one.
-4. Leave **Prepare spells first** on to prepare the spells of the casters you play before the party leaves. The dialog says what each one prepares, and whether the party rests for a night first. The party stays in town if the game refuses a step.
+4. Leave **Prepare spells first** on to prepare the spells of the casters you play before the party leaves. The dialog says what each one prepares, and whether the party rests overnight. The party stays in town if the game refuses a step.
 5. Select **Set out** in the dialog.
 
-In a game with no referee, the dialog also names each friend who has a place in town open, such as "Ben is in Ostler's store." A friend who was in a shop when the party left sees who set out, and that nothing in their cart was bought.
+In a game with no referee, the dialog also names each friend who has a place in town open, such as "Ben is in Ostler's store." A friend who was in a shop when the party left sees who led the party out, and that they don't buy the items in their cart.
 
 **Set out** is unavailable while the party has retainers to settle up with, or while someone in it carries too much to move. Hover or focus the button to read which.
+
+In an adventure with a map of the country, the party goes onto the map. See [Travel in the wilderness](wilderness-travel.md).
 
 ## Use the character sheet
 

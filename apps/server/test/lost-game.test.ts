@@ -14,6 +14,7 @@ import {
   findRefereeData,
   startServer,
   waitFor,
+  hearing,
 } from './helpers';
 
 /** The problem code an SDK call failed with. */
@@ -28,7 +29,7 @@ async function failure(call: Promise<unknown>): Promise<string> {
 
 /** A user's SDK client for another server on the same data directory. */
 function clientOf(server: TestServer, user: TestUser): BxvttClient {
-  return new BxvttClient({ baseUrl: server.url, token: user.token });
+  return hearing(server, new BxvttClient({ baseUrl: server.url, token: user.token }));
 }
 
 /**

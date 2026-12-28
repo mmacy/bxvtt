@@ -144,8 +144,10 @@ describe('the adventures that belong to a person', () => {
       license_notice: '',
       document_version: '',
       town: { name: 'Ashby', description: 'A village of potters.' },
+      map_name: null,
       added_at: expect.any(String),
       ignored_fields: 2,
+      wins_on_return: false,
       check: null,
     });
     const { id } = one.adventure;
@@ -161,6 +163,63 @@ describe('the adventures that belong to a person', () => {
     const bobs = await bob.client.addPlayableAdventure(file);
     expect(bobs.added).toBe(true);
     expect(bobs.adventure.id).not.toBe(id);
+  });
+
+  it('says that an adventure is won back in town, as the game reads the file and not as the file is written', async () => {
+    const quests = (more: object = {}) => ({
+      quests: [
+        {
+          id: 'kiln_out',
+          name: 'Put out the kiln',
+          concludes_adventure: true,
+          objectives: [
+            {
+              id: 'vault',
+              name: 'Reach the vault',
+              when: {
+                pattern: {
+                  pattern_type: 'area_entered',
+                  dungeon_id: 'kiln',
+                  level_number: 1,
+                  area_id: 'vault',
+                },
+              },
+            },
+          ],
+          ...more,
+        },
+      ],
+    });
+    const add = async (name: string, schema_version: number, more: Record<string, unknown>) =>
+      (await alice.client.addPlayableAdventure({ ...adventureFile(name, more), schema_version })).adventure;
+    // A file of schema 6 or later that leaves `wins_on` out is won on the return, and an older one on the spot.
+    const later = await add('Won at home', 6, quests());
+    expect(later.wins_on_return).toBe(true);
+    expect((await add('Won on the spot', 5, quests())).wins_on_return).toBe(false);
+    expect((await add('Won below', 6, quests({ wins_on: 'completion' }))).wins_on_return).toBe(false);
+    expect((await add('Won by nobody', 6, {})).wins_on_return).toBe(false);
+
+    // A file from before the server kept the answer gets it from the hourly cleanup.
+    const { bxapi, db, personalAdventures } = server.server.ctx;
+    db.run('UPDATE personal_adventures SET wins_on_return = NULL WHERE id = ?', later.id);
+    const listed = async () =>
+      (await alice.client.listPlayableAdventures()).items.find((item) => item.id === later.id)
+        ?.wins_on_return;
+    expect(await listed()).toBeNull();
+    // An older bxapi would say nothing of it, so the server doesn't ask one.
+    const meta = await bxapi.get<object>('/v1/meta');
+    const older = vi
+      .spyOn(bxapi, 'get')
+      .mockResolvedValueOnce({ ...meta, api_version: '0.25.1', engine_version: '2.38.0' });
+    await personalAdventures.refreshInfo();
+    expect(older).toHaveBeenCalledTimes(1);
+    older.mockRestore();
+    await personalAdventures.refreshInfo({ again: true });
+    expect(await listed()).toBe(true);
+
+    // The adventure's own page doesn't wait for the cleanup.
+    db.run('UPDATE personal_adventures SET wins_on_return = NULL WHERE id = ?', later.id);
+    expect((await alice.client.getPlayableAdventure(later.id)).wins_on_return).toBe(true);
   });
 
   it('shows the credit as the author wrote it, and no count of levels or rooms', async () => {
@@ -250,8 +309,7 @@ describe('the adventures that belong to a person', () => {
     const two = await add(adventureFile('Broken', { dungeons, hooks: [7] }));
     expect(two).toMatchObject({
       code: 'content_invalid',
-      detail:
-        "This adventure can't be played. It has 2 problems. To see them, add the file at a table you referee.",
+      detail: 'This file has 2 problems.',
       reason: 'problems',
       problem_count: 2,
     });
@@ -264,8 +322,7 @@ describe('the adventures that belong to a person', () => {
       }),
     );
     expect(one).toMatchObject({
-      detail:
-        "This adventure can't be played. It has 1 problem. To see it, add the file at a table you referee.",
+      detail: 'This file has a problem.',
       problem_count: 1,
     });
     expect(Object.keys(one).sort()).toEqual(members);
@@ -369,6 +426,7 @@ describe('the adventures that belong to a person', () => {
       document_version: '',
       town: { name: 'Hollin', description: '' },
       ignored_fields: 0,
+      wins_on_return: false,
     });
     // The second dungeon of the same setting gets a name of its own.
     const setting = 'temple';
@@ -457,7 +515,7 @@ describe('the adventures that belong to a person', () => {
     // The game that hadn't started still starts, and its members read the names of its dungeons.
     const character = await createCharacter(alice, 'Wren', 'fighter', 21, game.id);
     await alice.client.addToRoster(game.id, character.id);
-    await ctx.game.start(game.id, await alice.client.me(), { adventure_id: adventure.id });
+    await ctx.game.start(game.id, await alice.client.me(), { adventure_id: adventure.id, game_number: 0 });
     expect((await alice.client.listAdventures(game.id)).items).toMatchObject([
       { id: adventure.id, info: { dungeons: [{ id: 'kiln', name: 'The Hollow Kiln' }] } },
     ]);
@@ -518,7 +576,10 @@ describe('the adventures that belong to a person', () => {
     ]);
     const character = await createCharacter(bob, 'Odo', 'fighter', 24, game.id);
     await bob.client.addToRoster(game.id, character.id);
-    const started = await ctx.game.start(game.id, await bob.client.me(), { adventure_id: played.id });
+    const started = await ctx.game.start(game.id, await bob.client.me(), {
+      adventure_id: played.id,
+      game_number: 0,
+    });
     expect(started.adventure_name).toBe('Played by a friend');
     await bob.client.leaveTable(game.id);
     expect(await inBxapi(played.id)).toBe(false);
@@ -584,7 +645,11 @@ describe('an adventure whose own IDs are the names of the referee’s fields', (
         cleric.created_at,
       );
       await alice.client.addToRoster(id, cleric.id);
-      await ctx.game.start(id, await alice.client.me(), { adventure_id: adventure.id, seed: 3 });
+      await ctx.game.start(id, await alice.client.me(), {
+        adventure_id: adventure.id,
+        seed: 3,
+        game_number: 0,
+      });
       const connection = await connect(server, alice, id);
       const must = async (command: Record<string, unknown>): Promise<GameState> => {
         const result = await alice.client.sendCommand(id, command as never);

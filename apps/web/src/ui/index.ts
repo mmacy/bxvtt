@@ -50,6 +50,7 @@ export type {
 // Navigation and overlays
 export { Tabs, TabsList, TabsTrigger, TabsContent } from './components/Tabs';
 export type { TabsProps, TabsListProps, TabsTriggerProps, TabsContentProps } from './components/Tabs';
+export { ChoiceScope } from './components/choiceScope';
 export { Dialog, DialogClose, ConfirmDialog, Drawer } from './components/Dialog';
 export { isPageCovered, useDialogOpen } from './components/dialogPresence';
 export type { DialogProps, ConfirmDialogProps, DrawerProps, InitialFocus } from './components/Dialog';

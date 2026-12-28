@@ -38,6 +38,7 @@ export function useMemberCommand(commandType: string, memberId: string): MemberC
 const EFFECT_KINDS: Record<string, string> = {
   light: 'Light',
   fatigue: 'Fatigue',
+  march_fatigue: 'Weary',
   darkness: 'Darkness',
   bless: 'Bless',
   haste: 'Haste',

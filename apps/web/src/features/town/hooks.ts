@@ -83,9 +83,14 @@ export function usePartyAccess(commandType: string): { allowed: boolean; explana
   return { allowed: permission.allowed, explanation: permission.reason ?? '' };
 }
 
+/** The command that takes the party out of town: onto the map of the country in a game with one, and else into a dungeon. */
+export function useLeaveCommand(): 'set_out' | 'enter_dungeon' {
+  return useTableStore((s) => s.game?.view.travel != null) ? 'set_out' : 'enter_dungeon';
+}
+
 /** Whether the viewer may lead the party out of town. See {@link usePartyAccess}. */
 export function useLeaveAccess(): { allowed: boolean; explanation: string } {
-  return usePartyAccess('enter_dungeon');
+  return usePartyAccess(useLeaveCommand());
 }
 
 /**
@@ -133,21 +138,21 @@ export function shopRefusal(member: MemberView): string | null {
 }
 
 /**
- * Whether the party can set out now, and why it can't: the viewer may not send the command, or bxapi would refuse it,
- * such as while the party hasn't settled up with its retainers. A trip that is still open doesn't stop the party, because
- * the **Set out** dialog ends it.
+ * Whether the party can set out now, and why it can't: bxapi would refuse it, such as while the last expedition isn't over,
+ * or the viewer may not send the command. What stops the party comes first, because it's true for everyone.
  */
 export function useSetOut(): { allowed: boolean; reason: string | null } {
   const access = useLeaveAccess();
   const services = useTownServices();
-  const rejections = usePlayerView()?.town_enter_dungeon_rejections?.filter(
-    (rejection) => rejection.code !== 'town.expedition.open',
-  );
-  const firstReason = useFirstReason();
+  const command = useLeaveCommand();
+  const view = usePlayerView();
+  const rejections =
+    view?.travel == null ? view?.town_enter_dungeon_rejections : view.travel.set_out_rejections;
+  const reason = useFirstReason()(rejections, command);
+  if (reason !== null) return { allowed: false, reason };
   if (!access.allowed) return { allowed: false, reason: access.explanation };
   if (!services.leave) return { allowed: false, reason: services.reasons.leave };
-  const reason = firstReason(rejections, 'enter_dungeon');
-  return { allowed: reason === null, reason };
+  return { allowed: true, reason: null };
 }
 
 /**
@@ -214,7 +219,8 @@ export function useTownServices(): TownServices {
   const healing = useCanSend('purchase_healing');
   const treasure = useCanSend('sell_treasure');
   const rest = useCanSend('rest');
-  const leave = useCanSend('enter_dungeon');
+  const leaveCommand = useLeaveCommand();
+  const leave = useCanSend(leaveCommand);
   const seek = useCanSend('seek_retainers');
   const prices = view?.town_healing_prices ?? {};
   const town = view?.town_name || 'town';
@@ -228,7 +234,7 @@ export function useTownServices(): TownServices {
     rest: has('rest'),
     retainers,
     hire: has('seek_retainers'),
-    leave: has('enter_dungeon'),
+    leave: has(leaveCommand),
     reasons: {
       outfitter: has('purchase_equipment') ? null : equipment.reason,
       temple: serviceReason(
@@ -240,7 +246,7 @@ export function useTownServices(): TownServices {
       treasure: has('sell_treasure') ? null : treasure.reason,
       rest: has('rest') ? null : rest.reason,
       retainers: retainers ? null : seek.reason,
-      leave: has('enter_dungeon') ? null : leave.reason,
+      leave: has(leaveCommand) ? null : leave.reason,
     },
   };
 }

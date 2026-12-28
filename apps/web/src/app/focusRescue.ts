@@ -63,10 +63,14 @@ function firstControl(root: Element | undefined): HTMLElement | null {
  * list row (a banner's Close button, say) hands focus to the section's first control, or its heading when it
  * has none. A section that went away entirely hands focus to the next heading.
  *
+ * @param follow - Finds a better place for the control that went, such as the row that its person moved to. `null` leaves
+ * the places above. Pass a function that stays the same between renders.
  * @returns A ref callback for a container that stays on screen while the control goes, such as a card or a panel
  * section.
  */
-export function useFocusRescue(): (element: HTMLElement | null) => void {
+export function useFocusRescue(
+  follow?: (lost: Element) => HTMLElement | null,
+): (element: HTMLElement | null) => void {
   const [root, setRoot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (root === null) return undefined;
@@ -92,8 +96,11 @@ export function useFocusRescue(): (element: HTMLElement | null) => void {
       // Focus went somewhere on purpose, or the whole container went with the control.
       if (!root.isConnected) return;
       const active = document.activeElement;
-      if (active !== null && active !== document.body && root.contains(active)) return;
-      let target: HTMLElement | null = null;
+      // A dialog around the container takes the focus that the control dropped, which nobody chose.
+      if (active !== null && !active.contains(root)) return;
+      if (active === root) return;
+      let target = follow?.(lost.element) ?? null;
+      if (target !== null) return target.focus();
       if (lost.list !== null && lost.list.isConnected && lost.row >= 0) {
         const rows = Array.from(lost.list.children).filter((child) => child.tagName === 'LI');
         target = firstControl(rows[Math.min(lost.row, rows.length - 1)]);
@@ -114,6 +121,6 @@ export function useFocusRescue(): (element: HTMLElement | null) => void {
       root.removeEventListener('focusin', onFocusIn);
       observer.disconnect();
     };
-  }, [root]);
+  }, [root, follow]);
   return setRoot;
 }

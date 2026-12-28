@@ -32,6 +32,7 @@ import type {
 } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, emptyContext, type TextContext } from '@bxvtt/shared/text';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import type { ModeLeft } from '../fightMove';
 import type { OwnWalk } from '../walk';
 
 /** Why the server removed this user from the table. */
@@ -62,12 +63,12 @@ export interface TableTransport {
   /** Tells the others which place in town the person has open, or that they have none. */
   sendActivity?: (activity: ReportedActivity | null, takeOverFrom?: string) => void;
   /** Stops the walk that a friend is taking the party on. */
-  stopWalk?: (userId: string) => void;
+  stopWalk?: (userId: string, walkId: string) => void;
   resync: () => void;
   /** Opens the connection again after it stopped because the game couldn't be loaded. */
   reconnect?: () => void;
   /** Tells the friends in the game that this person's walk is over. */
-  walkOver?: () => void;
+  walkOver?: (walkId: string) => void;
 }
 
 export interface TableData {
@@ -104,6 +105,11 @@ export interface TableData {
   orderQuestions: readonly OrderQuestion[];
   /** The game for this user's role, or `null` in the lobby. */
   game: GameState | null;
+  /**
+   * The highest `game_number` that this client has heard of, from the table or a game, or `null` before it has heard one. In
+   * the lobby it's the lobby's own.
+   */
+  gameNumber: number | null;
   declarations: DeclarationsState | null;
   /** The tactical battle's state, or `null` outside a tactical battle. */
   tactical: TacticalState | null;
@@ -116,6 +122,11 @@ export interface TableData {
    * later than the snapshot because its code is still loading.
    */
   modeStartSeq: number;
+  /**
+   * The game as this client had it before its mode last changed, or `null` when it didn't see the change, as after a
+   * reload or a restored save.
+   */
+  modeLeft: ModeLeft | null;
   /** Whether older feed entries exist on the server than the first one here. */
   feedHasOlder: boolean;
   /** Annotations by level key (`dungeon_id:level_number`). */
@@ -172,8 +183,8 @@ export interface TableActions {
    * they give. `takeOverFrom` is the person whom the orders come from.
    */
   sendActivity: (activity: ReportedActivity | null, takeOverFrom?: string) => void;
-  /** Stops the walk that a friend is taking the party on. */
-  stopWalk: (userId: string) => void;
+  /** Stops the walk that a friend is taking the party on, and no other walk of theirs. */
+  stopWalk: (userId: string, walkId: string) => void;
   /** Asks the server for a new snapshot. */
   resync: () => void;
   /** Begins a walk. The steps come from the feature that has the map. */
@@ -212,10 +223,12 @@ export function initialTableData(tableId: string): TableData {
     restoreQuestion: null,
     orderQuestions: [],
     game: null,
+    gameNumber: null,
     declarations: null,
     tactical: null,
     feed: [],
     modeStartSeq: 0,
+    modeLeft: null,
     feedHasOlder: false,
     annotations: {},
     notes: { party: null, referee: null },
@@ -234,13 +247,21 @@ export function initialTableData(tableId: string): TableData {
 
 /**
  * Picks the game state to keep: the incoming one, unless it is an older revision of the same session, or a late answer
- * from the game before a restore. A seat or caller change arrives at the same revision, so an equal revision replaces the
- * game.
+ * from a game that has ended or given way to another. A seat or caller change arrives at the same revision, so an equal
+ * revision replaces the game.
+ *
+ * @param current - The game on the screen, or `null` in the lobby.
+ * @param incoming - The game that arrived.
+ * @param known - The highest number that this client has heard of, such as the lobby's.
  */
-export function newerGame(current: GameState | null, incoming: GameState | null): GameState | null {
-  if (incoming === null || current === null) return incoming;
-  if (incoming.session_id !== current.session_id)
-    return (incoming.game_number ?? 0) < (current.game_number ?? 0) ? current : incoming;
+export function newerGame(
+  current: GameState | null,
+  incoming: GameState | null,
+  known: number | null = null,
+): GameState | null {
+  if (incoming === null) return incoming;
+  if (incoming.session_id !== current?.session_id)
+    return (incoming.game_number ?? 0) < Math.max(current?.game_number ?? 0, known ?? 0) ? current : incoming;
   return incoming.revision >= current.revision ? incoming : current;
 }
 
@@ -262,6 +283,29 @@ export function buildBaseTextContext(previous: TextContext, game: GameState | nu
  */
 function contextForTable(previous: TextContext, table: TableDetail): TextContext {
   return table.kind === 'no_referee' ? { ...previous, noReferee: true } : previous;
+}
+
+/** The highest of the numbers that the client knew and has just heard of. */
+function highest(known: number | null, heard: number | undefined): number | null {
+  return heard === undefined ? known : Math.max(known ?? heard, heard);
+}
+
+/**
+ * The change that a new game state makes, or nothing when the client keeps the one it has. The orders of another session's
+ * game go with that game.
+ */
+function withGame(state: TableData, incoming: GameState | null): Partial<TableData> {
+  const game = newerGame(state.game, incoming, state.gameNumber);
+  if (game === state.game) return {};
+  return {
+    game,
+    gameNumber: highest(state.gameNumber, game?.game_number),
+    modeStartSeq: modeStartSeq(state, game, state.feed),
+    modeLeft: modeLeft(state, game),
+    ...(state.game?.session_id === game?.session_id ? {} : { declarations: null, tactical: null }),
+    baseTextContext: buildBaseTextContext(state.baseTextContext, game),
+    annotations: pruneAnnotations(state.annotations, state.game, game),
+  };
 }
 
 function exploredKeys(game: GameState | null): Set<string> {
@@ -328,6 +372,19 @@ function modeStartSeq(
   return feed.at(-1)?.seq ?? 0;
 }
 
+/** The `modeLeft` after a new game state. */
+function modeLeft(state: Pick<TableData, 'game' | 'modeLeft'>, game: GameState | null): ModeLeft | null {
+  const was = state.game;
+  if (was === null || was.session_id !== game?.session_id) return null;
+  if (was.mode === game.mode) return state.modeLeft;
+  return { mode: was.mode, session_id: was.session_id, revision: was.revision };
+}
+
+/** Whether a tactical state is of another game than the one on screen, as a late answer from before a restore is. */
+function isOtherGames(state: Pick<TableData, 'game'>, tactical: TacticalState | null): boolean {
+  return tactical !== null && state.game !== null && tactical.session_id !== state.game.session_id;
+}
+
 /**
  * Computes the change one server message makes to the table state. It never mutates `state`.
  *
@@ -361,10 +418,13 @@ export function reduceServerMessage(
         restoreQuestion: message.restore_question ?? null,
         orderQuestions: message.order_questions ?? [],
         game,
+        gameNumber: message.table.game_number ?? game?.game_number ?? null,
         declarations: message.declarations,
         tactical: message.tactical ?? null,
         feed,
         modeStartSeq: modeStartSeq(state, game, feed),
+        // The board that would play what this browser missed while it was away opens on the game as it is now.
+        modeLeft: null,
         feedHasOlder: catchingUp ? state.feedHasOlder : message.feed.has_more,
         annotations,
         notes: { party: message.notes.party, referee: message.notes.referee },
@@ -381,19 +441,12 @@ export function reduceServerMessage(
     case 'table':
       return {
         table: message.table,
+        gameNumber: highest(state.gameNumber, message.table.game_number),
         role: roleFromTable(message.table, state.user?.id, state.role),
         user: userFromTable(message.table, state.user),
       };
-    case 'game': {
-      const game = newerGame(state.game, message.game);
-      if (game === state.game) return {};
-      return {
-        game,
-        modeStartSeq: modeStartSeq(state, game, state.feed),
-        baseTextContext: buildBaseTextContext(state.baseTextContext, game),
-        annotations: pruneAnnotations(state.annotations, state.game, game),
-      };
-    }
+    case 'game':
+      return withGame(state, message.game);
     case 'feed': {
       const last = state.feed.at(-1);
       if (last !== undefined && message.entry.seq <= last.seq) {
@@ -404,7 +457,7 @@ export function reduceServerMessage(
     case 'declarations':
       return { declarations: message.declarations };
     case 'tactical':
-      return { tactical: message.tactical };
+      return isOtherGames(state, message.tactical) ? {} : { tactical: message.tactical };
     case 'annotations':
       return {
         annotations: { ...state.annotations, [levelKey(message.annotations)]: message.annotations },
@@ -429,6 +482,9 @@ export function reduceServerMessage(
     }
     case 'heartbeat':
       return { serverTimeOffsetMs: serverOffset(message.server_time, now) };
+    case 'idle_check':
+      // The connection answers it.
+      return {};
     case 'removed':
       return { removed: message.reason, removedBy: message.name ?? null };
     case 'error':
@@ -472,28 +528,21 @@ export function createTableStore(
 
     receive: (message) => set(reduceServerMessage(get(), message)),
 
-    receiveGame: (incoming) => {
-      const state = get();
-      const game = newerGame(state.game, incoming);
-      if (game === state.game) return;
-      set({
-        game,
-        modeStartSeq: modeStartSeq(state, game, state.feed),
-        baseTextContext: buildBaseTextContext(state.baseTextContext, game),
-        annotations: pruneAnnotations(state.annotations, state.game, game),
-      });
-    },
+    receiveGame: (incoming) => set((state) => withGame(state, incoming)),
 
     receiveTable: (table) =>
       set((state) => ({
         table,
+        gameNumber: highest(state.gameNumber, table.game_number),
         role: roleFromTable(table, state.user?.id, state.role),
         user: userFromTable(table, state.user),
       })),
 
     receiveDeclarations: (declarations) => set({ declarations }),
 
-    receiveTactical: (tactical) => set({ tactical }),
+    receiveTactical: (tactical) => {
+      if (!isOtherGames(get(), tactical)) set({ tactical });
+    },
 
     receiveNotes: (notes) => set((state) => ({ notes: { ...state.notes, [notes.kind]: notes } })),
 
@@ -521,16 +570,17 @@ export function createTableStore(
 
     sendActivity: (activity, takeOverFrom) => transport.sendActivity?.(activity, takeOverFrom),
 
-    stopWalk: (userId) => transport.stopWalk?.(userId),
+    stopWalk: (userId, walkId) => transport.stopWalk?.(userId, walkId),
 
     resync: () => transport.resync(),
 
     beginWalk: (walk) => set({ walk }),
 
     endWalk: () => {
-      if (get().walk === null) return;
+      const { walk } = get();
+      if (walk === null) return;
       set({ walk: null });
-      transport.walkOver?.();
+      transport.walkOver?.(walk.id);
     },
 
     reconnect: () => transport.reconnect?.(),

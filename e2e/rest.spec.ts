@@ -20,8 +20,8 @@ test('a night in town takes two keys, and ends when the card said', async ({ cre
   await expect(clock(page)).toBeVisible();
   await page.keyboard.press('Shift+R');
   await expect(restNow(page)).toBeFocused();
-  await expect(restCard(page).getByRole('radio', { name: '8 hours' })).toBeChecked();
-  await expect(restCard(page).getByRole('radio', { name: 'One turn' })).toHaveCount(0);
+  await expect(restCard(page).getByRole('radio', { name: 'Night · 8 hours' })).toBeChecked();
+  await expect(restCard(page).getByRole('radio', { name: /^Turn/ })).toHaveCount(0);
   await expect(restCard(page)).not.toContainText('Monsters');
   const end = (await ends(page).textContent()) ?? '';
   await page.keyboard.press('Enter');
@@ -51,7 +51,9 @@ test('the days field takes one day until the limit comes, and then no more than 
   });
   await openGame(page, tableId);
   await page.keyboard.press('Shift+R');
-  await restCard(page).getByRole('radio', { name: 'Days' }).click();
+  await restCard(page)
+    .getByRole('radio', { name: /^Full day/ })
+    .click();
   const days = restCard(page).getByRole('spinbutton', { name: 'Days' });
   await days.fill('29');
   await expect(ends(page)).toHaveText(/^Day 2, /);
@@ -74,7 +76,9 @@ test('28 days in town are one entry of a few lines for both friends', async ({ c
   await openGame(page, tableId);
   await openGame(cy.page, tableId);
   await partyActions(page).getByRole('button', { name: 'Rest' }).click();
-  await restCard(page).getByRole('radio', { name: 'Days' }).click();
+  await restCard(page)
+    .getByRole('radio', { name: /^Full day/ })
+    .click();
   await restCard(page).getByRole('spinbutton', { name: 'Days' }).fill('28');
   await expect(ends(page)).toHaveText(/^Day 29, /);
   const end = (await ends(page).textContent()) ?? '';
@@ -97,13 +101,15 @@ test('in a dungeon the card has one turn, and says that monsters can interrupt',
   await expect(clock(page)).toBeVisible();
   await page.keyboard.press('z');
   await expect(restNow(page)).toBeFocused();
-  await expect(restCard(page).getByRole('radio', { name: 'One turn' })).toBeChecked();
+  await expect(restCard(page).getByRole('radio', { name: /^Turn/ })).toBeChecked();
   await expect(restCard(page)).toContainText('Monsters can interrupt the rest.');
   await expect(restCard(page)).not.toContainText('rations');
   await expect(restCard(page).getByRole('button', { name: 'Spells and gear' })).toHaveCount(0);
-  await restCard(page).getByRole('radio', { name: 'Days' }).click();
+  await restCard(page)
+    .getByRole('radio', { name: /^Full day/ })
+    .click();
   await restCard(page).getByRole('spinbutton', { name: 'Days' }).fill('28');
-  await expect(restCard(page)).toContainText("The party's rations won't last that long.");
+  await expect(restCard(page)).toContainText("The party doesn't have enough rations for the whole rest.");
   await restNow(page).click();
   await expect(story(page).getByText(/^(The party's|A death).* rest .*\.$/)).toHaveCount(1, {
     timeout: 20_000,
@@ -117,7 +123,9 @@ test('on a phone the card fits over the stage, and the room goes under it', asyn
   const { tableId } = await gameInThePriory({ starter: wren });
   await openGame(page, tableId);
   await partyActions(page).getByRole('button', { name: 'Rest' }).click();
-  await restCard(page).getByRole('radio', { name: 'Days' }).click();
+  await restCard(page)
+    .getByRole('radio', { name: /^Full day/ })
+    .click();
   await expect(restNow(page)).toBeInViewport({ ratio: 1 });
   await expect(restCard(page).getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
   const [card, room] = [await restCard(page).boundingBox(), await scenePanel(page).boundingBox()];
@@ -142,7 +150,9 @@ test('a rest that ends the game leaves the end screen, with nothing of the card'
   ]);
   await openGame(page, tableId);
   await partyActions(page).getByRole('button', { name: 'Rest' }).click();
-  await restCard(page).getByRole('radio', { name: 'Days' }).click();
+  await restCard(page)
+    .getByRole('radio', { name: /^Full day/ })
+    .click();
   await restCard(page).getByRole('spinbutton', { name: 'Days' }).fill('28');
   await page.keyboard.press('Enter');
   await expect(page.getByText('The sea fills the cave.').first()).toBeVisible({ timeout: 20_000 });

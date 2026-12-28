@@ -10,7 +10,7 @@ import { TownShortcuts } from '@/features/town/TownShortcuts';
 import { accepted, makeCaster, refused } from '@/features/town/testKit';
 import { TownActions } from '@/features/town';
 import { ActionBar } from '@/ui';
-import { previewRest, restKinds, restLengthLabel } from './restPreview';
+import { previewRest, restKinds, restLabel } from './restPreview';
 import { RestCard } from './RestCard';
 
 type View = GameState['view'];
@@ -57,7 +57,7 @@ describe('what a rest will do', () => {
   });
 
   it('warns of food and water only where going short ends the rest or costs something', () => {
-    const FOOD = "The party's rations won't last that long.";
+    const FOOD = "The party doesn't have enough rations for the whole rest.";
     const WATER = 'The party has no water.';
     const notes = (view: View, kind: 'turn' | 'day', days: number, hunger: boolean) =>
       previewRest(view, kind, days, hunger)?.notes.filter((note) => note === FOOD || note === WATER);
@@ -105,12 +105,12 @@ describe('what a rest will do', () => {
     expect(notes('town', 2, 'night', 0)).not.toContain(OWN);
   });
 
-  it('calls a night by its length in the view, whatever the hour', () => {
-    const label = (rounds: number) => restLengthLabel([{ kind: 'night', rounds }], 'night');
-    expect(label(2880)).toBe('8 hours');
-    expect(label(2820)).toBe('7 hours 50 minutes');
-    expect(restLengthLabel([{ kind: 'day', rounds: 8640 }], 'day')).toBe('Days');
-    expect(restLengthLabel([{ kind: 'turn', rounds: 60 }], 'turn')).toBe('One turn');
+  it('names each rest by its kind and its length in the view', () => {
+    const label = (rounds: number) => restLabel([{ kind: 'night', rounds }], 'night');
+    expect(label(2880)).toBe('Night · 8 hours');
+    expect(label(2820)).toBe('Night · 7 hours 50 minutes');
+    expect(restLabel([{ kind: 'day', rounds: 8640 }], 'day')).toBe('Full day · 24 hours');
+    expect(restLabel([{ kind: 'turn', rounds: 60 }], 'turn')).toBe('Turn · 10 minutes');
   });
 
   it('offers one turn only away from town', () => {
@@ -170,8 +170,8 @@ describe('the rest card in town', () => {
     const button = within(card).getByRole('button', { name: 'Rest' });
     expect(button).toHaveFocus();
     expect(button).toHaveAccessibleDescription(/Day 1, 16:00/);
-    expect(within(card).getByRole('radio', { name: '8 hours' })).toBeChecked();
-    expect(within(card).queryByRole('radio', { name: 'One turn' })).not.toBeInTheDocument();
+    expect(within(card).getByRole('radio', { name: 'Night · 8 hours' })).toBeChecked();
+    expect(within(card).queryByRole('radio', { name: /^Turn/ })).not.toBeInTheDocument();
     await user.keyboard('{Enter}');
     expect(api.sendCommand).toHaveBeenCalledExactlyOnceWith(
       expect.any(String),
@@ -188,7 +188,7 @@ describe('the rest card in town', () => {
     const { api, user, game, bar, card } = setup();
     api.sendCommand.mockResolvedValue(accepted(game));
     await user.click(bar().getByRole('button', { name: 'Rest' }));
-    await user.click(card().getByRole('radio', { name: 'Days' }));
+    await user.click(card().getByRole('radio', { name: /^Full day/ }));
     expect(card().getByText('Day 2, 08:00')).toBeInTheDocument();
     const days = card().getByRole('spinbutton', { name: 'Days' });
     await user.clear(days);
@@ -210,7 +210,7 @@ describe('the rest card in town', () => {
     const { api, user, game, bar, card } = setup();
     api.sendCommand.mockResolvedValue(accepted(game));
     await user.click(bar().getByRole('button', { name: 'Rest' }));
-    await user.click(card().getByRole('radio', { name: 'Days' }));
+    await user.click(card().getByRole('radio', { name: /^Full day/ }));
     const days = card().getByRole('spinbutton', { name: 'Days' });
     const type = async (text: string) => {
       await user.clear(days);
@@ -245,7 +245,7 @@ describe('the rest card in town', () => {
     const { api, user, game, bar, card } = setup();
     api.sendCommand.mockResolvedValue(accepted(game));
     await user.click(bar().getByRole('button', { name: 'Rest' }));
-    await user.click(card().getByRole('radio', { name: 'Days' }));
+    await user.click(card().getByRole('radio', { name: /^Full day/ }));
     await user.click(card().getByRole('button', { name: 'Rest' }));
     expect(api.sendCommand).toHaveBeenCalledWith(
       expect.any(String),
@@ -260,7 +260,7 @@ describe('the rest card in town', () => {
   ])('takes no more than one day %s', async (_when, schema) => {
     const { user, bar, card } = setup(undefined, schema);
     await user.click(bar().getByRole('button', { name: 'Rest' }));
-    await user.click(card().getByRole('radio', { name: 'Days' }));
+    await user.click(card().getByRole('radio', { name: /^Full day/ }));
     const days = card().getByRole('spinbutton', { name: 'Days' });
     await user.clear(days);
     await user.type(days, '29');
@@ -273,7 +273,7 @@ describe('the rest card in town', () => {
     const openDays = async () => {
       await user.keyboard('{Shift>}r{/Shift}');
       const card = within(screen.getByRole('region', { name: 'Rest' }));
-      await user.click(card.getByRole('radio', { name: 'Days' }));
+      await user.click(card.getByRole('radio', { name: /^Full day/ }));
       await user.click(card.getByRole('spinbutton', { name: 'Days' }));
     };
     await openDays();
@@ -322,6 +322,16 @@ describe('the rest card in town', () => {
       const game = store.getState().game;
       const next = gameOf(fixtureSnapshot('exploring', 'player'));
       if (game) store.getState().receiveGame({ ...next, session_id: game.session_id, revision: 99 });
+    });
+    expect(screen.queryByRole('region', { name: 'Rest' })).not.toBeInTheDocument();
+  });
+
+  it('closes when someone restores a save', async () => {
+    const { user, bar, store } = setup();
+    await user.click(bar().getByRole('button', { name: 'Rest' }));
+    act(() => {
+      const { game } = store.getState();
+      if (game) store.setState({ game: { ...game, session_id: 'restored' } });
     });
     expect(screen.queryByRole('region', { name: 'Rest' })).not.toBeInTheDocument();
   });

@@ -554,6 +554,8 @@
 }
 
 .lineText {
+  /* A quest's words have their speaker on a line of its own. */
+  white-space: pre-line;
   flex: 1;
   min-width: 0;
   /* What the game did is quieter than the adventure's words: the interface face, one size down. */

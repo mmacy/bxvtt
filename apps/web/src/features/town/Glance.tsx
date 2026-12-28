@@ -2,11 +2,13 @@
 import { useId, useMemo } from 'react';
 import { useHungerRule, useParty, usePlayerView } from '@/app';
 import { Button, Icon, Panel, Prose } from '@/ui';
+import { useTempleButton } from '@/features/table/LastStanding';
 import { gaps, readinessChecklist } from './checklist';
 import { useExchangers } from './ExchangeDialog';
 import { usePlaceInText, useTownServices } from './hooks';
 import { hasSpellAdvice, useSpellAdvice } from './SpellAdvice';
 import { cardLabel, townCards } from './services';
+import { usePartyState } from './PartyState';
 import { useTownUi } from './townUi';
 import styles from './Glance.module.css';
 
@@ -68,29 +70,42 @@ export function ServicesPanel() {
 /**
  * The "ready for the dungeon?" checklist, with a button that sends you shopping for what is missing, and one for the
  * temple. The banner above it has the spells to prepare, so the checklist has no line for them.
+ *
+ * @param told - The dead whom the return card names, whom the checklist doesn't name again.
  */
-export function ChecklistPanel() {
+export function ChecklistPanel({ told }: { told: readonly { id: string }[] }) {
   const party = useParty();
   const services = useTownServices();
   const setSection = useTownUi((s) => s.setSection);
   const setSearch = useTownUi((s) => s.setOutfitterSearch);
   const spells = hasSpellAdvice(useSpellAdvice());
+  const state = usePartyState();
+  // The notice of a fallen party has the same button.
+  const rescued = useTempleButton() !== null && state === 'fallen';
   const view = usePlayerView();
   const supplies = view?.supplies ?? null;
   const temple = usePlaceInText('temple');
   const store = usePlaceInText('outfitter');
   const hunger = useHungerRule();
   const checklist = useMemo(
-    () => readinessChecklist(party, undefined, { supplies, hunger }),
-    [party, supplies, hunger],
+    () =>
+      readinessChecklist(
+        party,
+        undefined,
+        { supplies, hunger },
+        told.map(({ id }) => id),
+      ),
+    [party, supplies, hunger, told],
   );
+  const dead = party.some((member) => member.conditions.includes('dead'));
   const missing = gaps(checklist).length;
   const baseId = useId();
   const shop = (search: string) => {
     setSearch(search);
     setSection('outfitter');
   };
-  const meta = missing > 0 ? `${missing} to check` : spells ? undefined : 'Ready';
+  // While something else keeps the party in town, carrying everything isn't an answer.
+  const meta = missing > 0 ? `${missing} to check` : spells || dead || state !== null ? undefined : 'Ready';
   return (
     <Panel title="Ready for the dungeon?" meta={meta}>
       <ul className={styles.checklist}>
@@ -110,7 +125,7 @@ export function ChecklistPanel() {
               </span>
               {line.detail !== '' && <span className={styles.checkDetail}>{line.detail}</span>}
             </div>
-            {line.key === 'health' && services.temple && (
+            {line.key === 'health' && services.temple && !rescued && (
               <Button size="sm" variant="ghost" onClick={() => setSection('temple')}>
                 {`Go to ${temple}`}
               </Button>

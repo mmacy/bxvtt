@@ -12,17 +12,27 @@ import type { MemberView } from '@bxvtt/shared/bxapi';
 import type { RosterEntry } from '@bxvtt/shared/protocol';
 import { describeRejectionsText } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useRef } from 'react';
-import { addMemberUnavailable, describeProblem, getApi, useTableStoreApi, useTextContext } from '@/app';
+import {
+  addMemberUnavailable,
+  describeProblem,
+  getApi,
+  useGiveOrder,
+  useTableStoreApi,
+  useTextContext,
+} from '@/app';
 
 /**
  * The characters that wait for the referee: offered by their owner, and neither in the party nor removed from it.
  * A roster entry with no `member_id` field comes from a fixture that predates the field, and the server always
- * sends one, so only an explicit `null` waits. An entry with no `left_game` field hasn't left.
+ * sends one, so only an explicit `null` waits. An entry with no `left_game` field hasn't left. A character who stayed in
+ * town belongs to the game, and the referee brings them back from the party panel's own list.
  *
  * @param roster - The table's roster.
  */
 export function waitingEntries(roster: readonly RosterEntry[]): RosterEntry[] {
-  return roster.filter((entry) => entry.member_id === null && entry.left_game !== true);
+  return roster.filter(
+    (entry) => entry.member_id === null && entry.left_game !== true && entry.away_member_id == null,
+  );
 }
 
 /**
@@ -99,6 +109,7 @@ export interface JoinGame {
 /** Hooks the three requests up to the open table. */
 export function useJoinGame(): JoinGame {
   const store = useTableStoreApi();
+  const order = useGiveOrder();
   const ctx = useTextContext();
   const ctxRef = useRef(ctx);
   useEffect(() => {
@@ -153,7 +164,9 @@ export function useJoinGame(): JoinGame {
     async (target: AddTarget): Promise<AddOutcome> => {
       const state = store.getState();
       try {
-        const result = await getApi().addGameMember(state.tableId, target.character_id, state.game?.revision);
+        const result = await order((api) =>
+          api.addGameMember(state.tableId, target.character_id, state.game?.revision),
+        );
         store.getState().receiveGame(result.game);
         if (result.accepted) {
           const joined = result.events.find((event) => event.event_type === 'member_added');
@@ -182,14 +195,16 @@ export function useJoinGame(): JoinGame {
         };
       }
     },
-    [store, conflict],
+    [store, order, conflict],
   );
 
   const removeMember = useCallback(
     async (memberId: string, giveTo: string | null, onRemoved?: () => void): Promise<RemoveOutcome> => {
       const state = store.getState();
       try {
-        const result = await getApi().removeGameMember(state.tableId, memberId, giveTo, state.game?.revision);
+        const result = await order((api) =>
+          api.removeGameMember(state.tableId, memberId, giveTo, state.game?.revision),
+        );
         if (result.accepted) onRemoved?.();
         store.getState().receiveGame(result.game);
         if (result.accepted) return { status: 'removed' };
@@ -204,7 +219,7 @@ export function useJoinGame(): JoinGame {
         };
       }
     },
-    [store, conflict],
+    [store, order, conflict],
   );
 
   return { offer, remove, add, removeMember };

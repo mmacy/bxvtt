@@ -29,7 +29,7 @@ Your top bar includes a **Referee lens** switch (`Shift+L`).
 
 A game that starts on a dungeon added unread starts your lens off once. See [Add a dungeon unread](lobby-and-setup.md#add-a-dungeon-unread).
 
-Turning the lens off changes only what your browser renders; the server still treats your account as a referee, and your seat and round-resolution permissions remain active.
+With the lens off, you still have your seats and can resolve rounds. Turn the lens on to give referee commands, including **Leave in town**, **Bring back** and **Place in town**.
 
 ### Play solo
 
@@ -73,7 +73,7 @@ The module's pages follow the adventure's order:
 
 A page with no text is left out of the module, but each dungeon keeps its page so that its levels have a place in the contents. The contents list every page, with the levels under their dungeon and each level's number of rooms after its name, and the names under **NPCs and factions** and **Companions** while that page is open. The contents sit beside the page when the module is at least 656 pixels wide, and on a narrower module they open from the **Contents** button. Each page ends with links to the previous and next page.
 
-**Back** (`Alt+Left`) and **Forward** (`Alt+Right`) move through the pages you opened since you opened the module. During play the module remembers the page you were reading and how far down it, for each table in this browser, so it opens there again, even after a reload. A game of another adventure opens at the overview.
+**Back** (`Alt+Left`) and **Forward** (`Alt+Right`) move through pages you've opened since you opened the module. Your browser saves your last page and how far you scrolled at this table. If you restore a save with the module open, it returns to that place if it belongs to the restored adventure. Otherwise it opens at the overview.
 
 ### Find in the adventure module
 
@@ -194,7 +194,7 @@ In a dungeon rolled with **Roll a dungeon**, the game states what the dice put i
 - **Lair:** The level's lair.
 - **Hidden:** A room whose only way in is a secret door.
 
-**Key** shows the badges in each room's row and the dungeon's setting above the levels, such as "Setting: Temple". The find field in **Key** matches the words **Special**, **Lair**, and **Hidden**, as it matches every badge in a row, and a trap room's example trap. A trap room's example trap also shows with its trap control, as [Change a trap's state](#change-a-traps-state) describes. **Now** shows the same badges for the room the party is in. The badges work the same for a dungeon you added unread, because the server stores the stocking for referees. Players never receive it. A game restored from a save shows the stocking of the adventure it started on, and a save made before this release restores with no stocking badges. See [Roll a dungeon](lobby-and-setup.md#roll-a-dungeon) for how to roll and read one.
+**Key** shows the badges in each room's row and the dungeon's setting above the levels, such as "Setting: Temple". The find field in **Key** matches the words **Special**, **Lair**, and **Hidden**, as it matches every badge in a row, and a trap room's example trap. A trap room's example trap also shows with its trap control, as [Change a trap's state](#change-a-traps-state) describes. **Now** shows the same badges for the room the party is in. The badges work the same for a dungeon you added unread, because the server stores the stocking for referees. Players never receive it. When you restore a save, you see the stocking for the saved adventure. An older save that doesn't identify the adventure shows no stocking badges. See [Roll a dungeon](lobby-and-setup.md#roll-a-dungeon) for how to roll and read one.
 
 ## Change a trap's state
 
@@ -283,18 +283,18 @@ Each of these sits where you read the thing in **Key**, or in **Now** for the ro
 
 **Quests** lists the adventure's quests, flags, gates, and triggers in four sections that you can collapse. The search field at the top stays in view while you scroll. Type a name, a flag key, or any words from the author's text, and each section shows its matches and how many of its parts match, such as **1 of 4**. A search opens each section that has a match, even one you collapsed. You can close it again until you change the search, and the search doesn't change the sections you saved as open or closed.
 
-- **Quests:** Each quest shows when it starts, the author's **Narration notes** for you, what the players read (**Offer** and **Completion**), and its objectives, rewards, and controls. Each objective shows its own **Narration notes** and the **Reveal** and **Progress** text the players read.
+- **Quests:** Each quest shows when it starts, the author's **Narration notes** for you, what the players read (**Offer** and **Completion**), and its objectives, rewards, and controls. A quest that can win the adventure says whether completing it is enough or the party must also be in town with no expedition under way. Each objective shows its own **Narration notes** and the **Reveal** and **Progress** text the players read.
 - **Flags:** Each flag is listed by its key, exactly as the adventure writes it, such as `priory.sluice`, with its current value or **Not set**. Expand a flag to see every value the adventure uses, what sets or checks each one, and a **Set** button for each value. **Set** sends the value exactly as the adventure writes it, so a trigger or gate that checks it matches. **Set another value** opens a form for any other value, and the form offers the adventure's values as buttons. When a flag holds a value that the adventure never uses, its row shows **No match**. When the adventure reads a flag as a count, the flag also has an amount field and **Add**, which adds that amount to the count. The game refuses to add to a flag that holds text or true or false.
 - **Gates:** Each door or way out that only opens on a condition is listed by where it is, such as "Stairs down in the flooded stair". Expand a gate to see what it needs, the flag's current value when it needs a flag, **Show on map**, a button that sets that flag, your **Narration notes**, and the **Refusal** and **Success** text the players read.
 - **Triggers:** Each trigger is titled by the name the author gave it, or by its ID in words when it has no name, such as **Gashnak falls** for `gashnak_falls`, with what fires it on the line below. The search finds a trigger by its name and by its ID. Expand a trigger to fire it by hand with **Fire trigger**, which skips any part the game doesn't allow and tells you why, record it as fired without running it with **Mark fired**, and read what it does, **When it fires** (your text), its **Narration notes**, and the **Journal entry** the players read.
 
-A name inside one part, such as a flag key in a trigger's consequences or a trigger in a flag's uses, is a link. Select it to open that part and move to it. Long author text shows its first lines with **Show more**. **Show IDs** adds each trigger's, quest's, and objective's ID and each gate's cell. Two triggers whose IDs read the same in words, such as `dup_x` and `dup.x`, always show their IDs after the title, and two gates with the same title show their cells. On a phone, **Show on map** closes the table panels so the map you moved is in view.
+A name inside one part, such as a flag key in a trigger's consequences or a trigger in a flag's uses, is a link. Select it to open that part and move to it. Long author text shows its first lines with **Show more**. **Show IDs** adds each trigger's, quest's, and objective's ID and each gate's cell. Two triggers whose IDs read the same in words, such as `dup_x` and `dup.x`, always show their IDs after the title, and two gates with the same title show their cells. On a phone, **Show on map** closes the panels so the map you moved is in view.
 
 Players never receive any of this. bxvtt sends the adventure document and the referee state only to referees.
 
 ## Run a battle on a grid
 
-At a table whose **Battles in dungeons** rule is **On a grid** (see [Rules of play](lobby-and-setup.md#rules-of-play)), a battle in a dungeon plays out on a map of squares. Players read the screen in [Fight a battle on a grid](../playing/encounters-and-battle.md#fight-a-battle-on-a-grid). `bxapi` still applies every rule and runs the monsters' turns inside the party's commands, so you don't move or roll for the monsters. This section covers what you do differently.
+At a table whose **Battles** rule is **On a grid** (see [Rules of play](lobby-and-setup.md#rules-of-play)), a battle in a dungeon plays out on a map of squares. Players read the screen in [Fight a battle on a grid](../playing/encounters-and-battle.md#fight-a-battle-on-a-grid). `bxapi` still applies every rule and runs the monsters' turns inside the party's commands, so you don't move or roll for the monsters. This section covers what you do differently.
 
 ### Read the board with the lens
 
@@ -310,7 +310,7 @@ The **Battle** tab adds the **Referee lens** badge to its heading, and the **Ref
 
 ### Start the rounds
 
-Each round begins at the declare step, and a round never starts by itself. You can start any round, as the caller can, with **Start round** and its number in the action bar (`Ctrl+Enter`, or `Cmd+Enter` on macOS). **Resolve rounds automatically** applies only to battles without a map, so the table settings show it disabled and keep its value. The button is unavailable while a declaration that a player saved would be refused, and the row says why, so the player or you can change it.
+Each round begins at the declare step, and a round never starts by itself. You can start any round, as the caller can, with **Start round** and its number in the action bar (`Ctrl+Enter`, or `Cmd+Enter` on macOS). **Resolve rounds automatically** applies only to battles fought by range, so the table settings show it disabled and keep its value. The button is unavailable while a declaration that a player saved would be refused, and the row says why, so the player or you can change it.
 
 If another player still has a choice to make, **Start round** asks you to confirm. The question names the players who haven't finished giving orders and lists what each character gives up if you start. You can wait for their orders or start the round. The game skips seats you control, characters who **Declared nothing** and characters whose only choice is a guard against a gaze.
 
@@ -322,7 +322,7 @@ You control every character, with the lens on or off. Select a character in the 
 
 You give the orders of a companion unless you hand them to a player's character. Turn on the **Referee lens** (`Shift+L`) to declare for the companion and take their turn, because their choices show what the players mustn't know, such as a thief whom the party takes for a fighter. With the lens on, the companion has the same controls as anyone else. With it off, your screen shows what the players see and reminds you to turn it on.
 
-This works in a battle without a map too. There, the companion has a row with **Actions**, and the round waits for you to declare. Both with and without a map, the players see whether you have declared, but not what. Without a map, the range track also shows them where the companion will stand once the declared moves are made, so a companion who closes in gives that away. On a grid, they see what the companion declared once the round starts.
+This works in a battle by range too. There, the companion has a row with **Actions**, and the round waits for you to declare. On a grid and by range, the players see whether you have declared, but not what. By range, the range track also shows them where the companion will stand once the declared moves are made, so a companion who closes in gives that away. On a grid, they see what the companion declared once the round starts.
 
 When the companion is confused and doesn't make the round's saving throw, the game takes their turn, and you give no order. Everyone sees the **Confused** status and what the companion does. With the lens on, their card also tells you that they act without your orders. See [When a character is confused](../playing/encounters-and-battle.md#when-a-character-is-confused).
 
@@ -334,7 +334,7 @@ The game builds the battlefield from the dungeon map. To fight on a different on
 - **Party's square:** The square the party forms up around, facing the monsters.
 - **Monsters' square:** The square the monsters gather around.
 
-Send it during the encounter or before the first round. Once the first round is declared, the game refuses it with "The battle has started." A square off the battlefield or on solid rock isn't a valid anchor. A battlefield you supply has no doors.
+Send it during the encounter or before the first round. Once the first round is declared, the game refuses it with "A round on the grid has begun." A square outside the battlefield or on solid rock is refused too. A battlefield you supply has no doors.
 
 ## Handle common table situations
 
@@ -353,11 +353,11 @@ The encounter closes for everyone. Unless the party fought a battle in the encou
 
 ### Award quest rewards, treasure, or experience
 
-Completing a quest in `bxapi` never transfers items, coins, or XP automatically. When the party fulfills a quest:
+When the game completes a quest, it gives the rewards automatically. To complete a quest yourself, open **Quests** and expand the quest. Check whether the party wins on completion or needs to get back to town.
 
-1. Open **Quests** (**Quests, flags, gates, and triggers**) and expand the quest.
-2. Mark objectives or select **Complete quest** if an automatic trigger has not already done so.
-3. Choose the recipient beside each listed reward and select **Give**.
+1. Under **Rewards**, check who receives each reward. Where the row offers a choice, select the recipient.
+2. Select **Give** for each reward.
+3. Select **Complete quest**. This marks the quest complete without giving any rewards.
 
 When the party can no longer do what a quest asks, expand the quest and select **Fail quest**. The dialog asks first, because nothing brings a failed quest back. The players read the adventure's text about the failure, and the quest moves to **Failed** in their Journal. A quest can also fail by the adventure's own rule, which **Fails when** states under the objectives. Placing the party in an area counts as entering it, so a quest with that rule fails at once.
 
@@ -373,9 +373,11 @@ To bring in one of your own characters, select **Add a character** under the mar
 
 To take a member out of the party, open the member's sheet and select **Retire** for a living member or **Remove from party** for a dead one. Choose who takes the member's belongings, or **No one**. The member's retainers leave with them, and the dialog names each one. You can do this for any member, in town and while exploring. A player can retire their own living characters in town, and remove their own dead characters in town or while exploring. The game never removes the last member who is still standing, so add a replacement first.
 
-A character who left the party stays on the roster under **Left the party**, with **Add back** and **Remove**. **Add back** puts the character at the back of the marching order again, in its owner's seat. In town, the owner can add it back too.
+A stored character you retire or remove stays on the roster under **Left the party**, with **Add back** and **Remove**. **Add back** puts the character at the back of the marching order again, in its owner's seat. In town, the owner can add it back too.
 
-While the party has as many members as the game allows, every button that adds one is unavailable and says "The party is full." That includes **Add companion** and a quest reward that brings a companion. A dead member counts until someone removes them.
+To let a member sit out a trip, turn on the referee lens, open their sheet in town and select **Leave in town**. They wait with their belongings except for items the adventure still needs. In the **Party** tab, find their name under **Waiting in town** and select **Bring back** while the party is in town. They return with the same player. If you award experience on return, anyone still waiting when the expedition ends gets no share. Anyone a fallen party leaves in town is gone for good.
+
+A dead member counts toward the party limit until someone removes them. A companion due to join after an encounter already takes a place. When the party is full, **Add companion** and rewards that would add another member say "The party is full."
 
 ### Control retainers and companions
 
@@ -393,11 +395,12 @@ You can act for anyone in the party. [Run retainers and companions](#run-retaine
 What happens on arrival depends on where the party was:
 
 - **Outside the area, such as in another room, on another level, or in town:** Triggers for entering the area fire, and so do triggers for entering the level or the dungeon when the party crosses into it. Quests start or fail, and their objectives are revealed or completed. The room's monsters, its trap, and treasure that the game rolls for the room wait until the party moves inside the room. To bring the monsters in sooner, select **Spawn** followed by their name in the panel in **Act** or **Key**. The room keeps its own monsters until you clear it, so select **Clear room** after the fight, or the party meets them again.
+- **From an expedition to town:** Select **End the expedition** to settle the trip on arrival. Otherwise the expedition stays open and the party can't set out again. You or whoever acts for the party can select **End the expedition** later in town. If you award experience on return, spending coin before the expedition ends can reduce the award.
 - **In the same area:** Nothing happens on arrival, and the panel in **Act** and **Key** offers the monsters, each trigger, and each quest step for you to run.
 
 ### Cover for an absent player
 
-Select **Seats** in the **Table menu** and set each absent player's character to **Empty seat (referee controls)** or assign them temporarily to another player. If the absent player was the caller, select **Table settings** in the **Table menu** and pick a new **Caller** on the **Running the table** tab. During a battle round, you can also declare for any character directly. In a battle without a map, the footer of the battle board lists who still has to declare, by player and character. Select **Resolve now** to resolve the round before everyone has declared: each character without an action holds that round, except a deserting retainer, who flees. An action that someone already chose is never replaced, and bxvtt asks you to confirm first. While a character's action won't work, **Resolve now** and **Resolve round** are unavailable until someone chooses a different action for that character. In a battle on a grid, see [Act for empty seats](#act-for-empty-seats).
+Select **Seats** in the **Table menu** and set each absent player's character to **Empty seat (referee controls)** or assign them temporarily to another player. If the absent player was the caller, select **Table settings** in the **Table menu** and pick a new **Caller** on the **Running the table** tab. During a battle round, you can also declare for any character directly. In a battle by range, the footer of the battle board lists who still has to declare, by player and character. Select **Resolve now** to resolve the round before everyone has declared: each character without an action holds that round, except a deserting retainer, who flees. An action that someone already chose is never replaced, and bxvtt asks you to confirm first. While a character's action won't work, **Resolve now** and **Resolve round** are unavailable until someone chooses a different action for that character. In a battle on a grid, see [Act for empty seats](#act-for-empty-seats).
 
 ### Go on when only a retainer or a companion is left
 
@@ -419,17 +422,25 @@ Pick the lightest tool that corrects the error:
 
 ## Save, restore, and return to the lobby
 
-Any table member can create a manual save (`Ctrl+S` / `Cmd+S`, or **Saves** in the **Table menu**, up to 100 manual saves per table). When **Save automatically** is on, the server also retains the newest 10 autosaves whenever the party enters a dungeon, returns to town, changes dungeon levels, meets monsters, or enters battle from exploration. The autosave for a battle that starts while the party explores restores the moment before the action that started it.
+Any table member can create a manual save (`Ctrl+S` / `Cmd+S`, or **Saves** in the **Table menu**, up to 100 manual saves per table). When **Save automatically** is on, the server also retains the newest 10 autosaves whenever the party enters a dungeon, arrives in a town, changes dungeon levels, meets monsters, or enters battle while it explores or travels. That last autosave restores the moment before the action that started it.
 
 As a referee, you can restore saves from three places:
 
-1. **Mid-game (**Table menu** > **Saves**):** Select **Restore** on any save. Leave **Save current game first** checked so bxvtt creates a backup save of the current moment before switching sessions.
-2. **End screen (`Victory` or `The party has fallen`):** Select **Restore** beside one of the 3 most recent saves (or select **All** followed by the number of saves, such as **All 12 saves**, to browse older ones).
-3. **Lobby (`Continue from a save`):** Select **Continue from a save** under **Start game** when resuming between sessions.
+1. During play, open **Saves** in the **Table menu**. Select **Restore** beside a save. Leave **Save current game first** checked to save this moment before you restore.
+2. On the end screen, select **Restore** beside one of the three most recent saves. Select **All** followed by the number of saves, such as **All 12 saves**, to browse older ones.
+3. In the lobby, select **Continue from a save** under **Start game**.
 
-When the game service refuses a save, a banner titled **Couldn't restore the save** appears above the list of saves. It tells you to restore another save or ask the server host to check that the game service is up to date, and **Full message** shows the game service's own message.
+The restored game opens for everyone, even if another referee still sees the error from a game that won't load. **Set out** lists the dungeons in the saved adventure. The browser closes [choices about the previous game](../playing/table-and-town.md).
+
+If a restore fails, read the reason under **Couldn't restore the save** above the list. If the game service gives more detail, select **Full message** to read it.
 
 Open the **More actions for** menu on any save row to **Rename**, **Export save** (downloads a `.bxsave.json` document, referee only), or **Delete**.
+
+### A fallen party in town
+
+After a loss, turn on the referee lens and select **Place in town** on the end screen to try a rescue. While the town page says **Fallen**, adding a character won't let the party set out. Until one of the fallen stands again, the party can't bring back a waiting member, end the expedition or win.
+
+The notice offers the temple when the party can pay to raise someone. You can also use a referee command to help a fallen member or select **View saves** to restore an earlier game. With the lens on, **End the game** gives up the rescue for everyone and costs the party any experience still due for the expedition.
 
 ### Returning to the lobby resets roster characters
 

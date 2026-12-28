@@ -16,6 +16,8 @@ import {
   startServer,
   viewHere,
   waitFor,
+  commandFor,
+  ORDER_HEADERS,
 } from './helpers';
 import {
   fieldsIn,
@@ -186,6 +188,8 @@ const FRAMES: Record<ServerMessage['type'], boolean> = {
   notes: true,
   notice: true,
   heartbeat: true,
+  // Only a person's own pages receive it, and the play never waits so long.
+  idle_check: false,
   error: true,
   removed: true,
   rejoin_requests: true,
@@ -245,6 +249,7 @@ describe.each([
     const response = await fetch(`${server.url}${path}`, {
       method,
       headers: {
+        ...ORDER_HEADERS,
         authorization: `Bearer ${user.token}`,
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
@@ -427,7 +432,7 @@ describe.each([
     const next = { ...walk, id: randomUUID() };
     const east = { command_type: 'move_party', direction: 'east' } as const;
     const { revision } = await alice.client.sendCommand(tableId, east, undefined, next);
-    bobs?.connection.stopWalk(alice.id);
+    bobs?.connection.stopWalk(alice.id, next.id);
     await waitFor(() => count('walk_stopped') > 0);
     const late = alice.client.sendCommand(tableId, east, revision, next);
     await expect(late).rejects.toMatchObject({ problem: { code: 'walk_stopped', stopped_by: bob.id } });
@@ -619,7 +624,7 @@ describe.each([
     expect(restored).toMatchObject({ mode: 'encounter', referee: null });
     expect(restored).not.toHaveProperty('started_unread');
     // Every state has the number of its game, and an order for the game before the restores is refused.
-    expect([started.game_number, restored?.game_number]).toEqual([0, 2]);
+    expect([started.game_number, restored?.game_number]).toEqual([1, 3]);
     const late = await request(alice, 'POST', `/api/tables/${tableId}/game/commands`, {
       command: { command_type: 'engage_battle' },
       game_number: started.game_number,
@@ -660,7 +665,7 @@ describe.each([
 
     await throughRouteOrService(
       () => alice.client.endGame(tableId),
-      () => server.server.ctx.game.end(tableId, aliceUser),
+      () => server.server.ctx.game.end(tableId, aliceUser, server.server.ctx.tables.gameNumber(tableId)),
     );
     await waitFor(() =>
       connections.every((each) =>
@@ -783,7 +788,13 @@ describe.each([
     await alice.client.addToRoster(id, character.id);
     await start(id);
     const command = { command_type: 'damage_member', character_id: 'character-0001', amount: 1000 };
-    await server.server.ctx.game.command(id, aliceUser, 'referee', { command }, 'req_lose');
+    await server.server.ctx.game.command(
+      id,
+      aliceUser,
+      'referee',
+      commandFor(server, id, command),
+      'req_lose',
+    );
     expect((await alice.client.getGame(id)).last_standing).toBeNull();
     const again = await alice.client.startAgain(id);
     expect((await alice.client.getTable(id)).next_game?.table_id).toBe(again.id);
@@ -1026,4 +1037,45 @@ describe.each([
       [],
     );
   });
+});
+
+it.each(['opening_digest', 'opened', 'published', 'placed'])(
+  '24. refuses %s in a campaign frame and route answer',
+  async (field) => {
+    const { assertNoRefereeData, RefereeDataError } = await import('../src/referee-data');
+    const campaign = { adventures: [{ [field]: field === 'opening_digest' ? 'digest' : false }] };
+    for (const value of [{ campaign }, { type: 'campaign', campaign }])
+      expect(() => assertNoRefereeData(value)).toThrow(RefereeDataError);
+  },
+);
+
+it('24. exposes the three campaign routes only with the switch on', async () => {
+  const flags = await import('../src/campaigns/switch');
+  const flag = vi.spyOn(flags, 'CAMPAIGNS_ENABLED', 'get').mockReturnValue(true);
+  const enabled = await startServer();
+  try {
+    const extra = enabled.server.routes.filter((r) => !(r in ROUTES) && !(r in OTHER_ROUTES));
+    const member = await createUser(enabled, 'Cy');
+    const table = await member.client.createTable({ kind: 'no_referee', adventure_id: 'builtin-barrow' });
+    for (const path of ['campaign/go-on', 'questions/q/answers', 'acts/a/retry']) {
+      const response = await enabled.server.app.inject({
+        method: 'POST',
+        url: '/api/tables/' + table.id + '/' + path,
+        headers: { authorization: 'Bearer ' + member.token },
+        payload: {},
+      });
+      expect(response.json()).toMatchObject({
+        code: 'bad_request',
+        detail: expect.stringContaining('protocol version'),
+      });
+    }
+    expect(extra.sort()).toEqual([
+      'POST /api/tables/:tableId/acts/:actId/retry',
+      'POST /api/tables/:tableId/campaign/go-on',
+      'POST /api/tables/:tableId/questions/:questionId/answers',
+    ]);
+  } finally {
+    await enabled.close();
+    flag.mockRestore();
+  }
 });

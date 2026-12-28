@@ -235,6 +235,13 @@ const LAND = ROWS.flatMap((row, y) =>
   [...row].flatMap((terrain, x) => (terrain === 'W' ? [] : [`0${x + 1}0${y + 1}`])),
 );
 
+export const CROOKBACK = {
+  at: '0503',
+  name: 'Crookback Bridge',
+  description:
+    'Crookback Bridge crosses the gorge on three humped arches of black stone, high over a white and roaring river.',
+};
+
 export const KINGSWAY = {
   id: 'kingsway',
   name: 'The Kingsway',
@@ -246,6 +253,7 @@ export const KINGSWAY = {
       { kind: 'river', name: 'The Crook', path: ['0501', '0502', '0503', '0504', '0505'] },
     ],
     places: [
+      CROOKBACK,
       {
         at: '0403',
         name: 'The Gibbet',

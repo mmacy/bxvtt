@@ -22,7 +22,7 @@ export function SquareMenu({ menu }: { menu: SquareMenuState | null }) {
         <span
           className={styles.menuAnchor}
           style={{ left: menu.at[0], top: menu.at[1] }}
-          aria-hidden="true"
+          aria-label="This square"
         />
       }
     />

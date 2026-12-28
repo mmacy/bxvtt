@@ -14,6 +14,7 @@
 import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { isChaseEntry } from './chase';
 import { useCombatStage } from './combatStage';
+import { moveHold } from './fightMove';
 import { useReduceMotion } from './preferences';
 import { useTableStore } from './table/context';
 import { useGameMode, useRevision } from './table/hooks';
@@ -100,6 +101,8 @@ export function entryPlaysChase(
  *
  * An encounter that ends in a chase, or turns into a battle in one, is held the same way until its rounds have played.
  * With reduced motion they don't play by themselves, so nothing is held.
+ *
+ * A battle by range that moves to the grid is held while its last round plays, and `moveHold` says when there is one.
  */
 export function useHeldMode(): string | null {
   const mode = useGameMode();
@@ -121,6 +124,9 @@ export function useHeldMode(): string | null {
   // Whether the entry that ended the encounter plays a chase, or `null` before it arrives.
   const chase = useTableStore((s) => entryPlaysChase(s, held?.revision ?? revision, session));
   const heldEncounter = held?.mode === 'encounter';
+  // What the range board has to play of a fight that is on the grid.
+  const move = useTableStore((s) => (reduce ? 'none' : moveHold(s)));
+  const toGrid = mode === 'tactical';
   const started = useRef(0);
   const sawPlayback = useRef(false);
 
@@ -142,6 +148,8 @@ export function useHeldMode(): string | null {
     );
   } else if (held !== null && revision !== null && held.revision !== null && revision > held.revision) {
     setHeld(null);
+  } else if (held?.mode === 'battle' && toGrid) {
+    if (move === 'none') setHeld(null);
   } else if (byRound === false || (heldEncounter && !isEndedMode(mode) && chase === false)) {
     setHeld(null);
   } else if (chased !== previous.chased) {

@@ -94,7 +94,7 @@ describe("a companion's turn on the grid", () => {
   it("gives a referee with the lens off the players' card, and says what the lens is for", () => {
     screenOf(withCompany('tactical-round', 'referee'), MIREL, { refereeLens: false });
     expect(screen.getByText(/Fighter, companion/)).toBeInTheDocument();
-    expect(screen.getByText('Turn on the referee lens to declare for Mirel.')).toBeInTheDocument();
+    expect(screen.getByText('The referee lens is off.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Hide in shadows' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^End Mirel/ })).not.toBeInTheDocument();
   });
@@ -122,7 +122,7 @@ describe('a referee with the lens off, beside a companion on the grid', () => {
   it('gets no hint to declare once the companion has acted', () => {
     waitingFor('referee', ['character-0003']);
     expect(screen.getByRole('heading', { name: 'Mirel' })).toBeInTheDocument();
-    expect(screen.queryByText('Turn on the referee lens to declare for Mirel.')).not.toBeInTheDocument();
+    expect(screen.queryByText('The referee lens is off.')).not.toBeInTheDocument();
   });
 });
 

@@ -206,6 +206,12 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
         </RouterLink>
         {adventure.description.trim() !== '' && <p className={styles.lede}>{adventure.description}</p>}
         {adventure.check !== null && <Check check={adventure.check} />}
+        {adventure.wins_on_return && (
+          <p>
+            This adventure has a quest that ends the game only when the party is home with no expedition under
+            way. Send the party home in the quest&apos;s closing words. Players get no other prompt.
+          </p>
+        )}
         {adventure.hooks.length > 0 && (
           <section className={styles.block} aria-labelledby="why-title">
             <h2 id="why-title" className={styles.shelfTitle}>
@@ -234,7 +240,7 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
             <GameRows games={games} onGone={reload} />
           </section>
         )}
-        <About adventure={adventure} />
+        <About adventure={adventure} mapName={adventure.map_name} />
       </div>
       {hostKeyDialog}
     </div>

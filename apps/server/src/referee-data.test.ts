@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import openapi from '../../../packages/shared/src/bxapi/openapi.json' with { type: 'json' };
 import { z } from 'zod';
-import { ServerMessage } from '@bxvtt/shared/protocol';
+import { CampaignServerMessage as ServerMessage } from '@bxvtt/shared/protocol';
 import { assertNoRefereeData, AUTHORED_ID_MAPS, REFEREE_FIELD_NAMES, RefereeDataError } from './referee-data';
 
 interface Schema {
@@ -57,7 +57,7 @@ const OTHER_MAPS =
   'remove_trap_rejections rolls saves scores search_rejections state take_items_rejections thief_skills ' +
   'town_dismiss_rejections town_enrol_recruit_rejections town_healing_caster_levels town_healing_mode_names ' +
   'town_healing_mode_rejections town_healing_prices town_healing_rejections town_leave_behind_rejections ' +
-  'town_offer_rejections town_sell_rejections turn_undead_rejections turns valuable_authored_ids valuable_names ' +
+  'town_offer_rejections town_sell_rejections towns turn_undead_rejections turns valuable_authored_ids valuable_names ' +
   'valuable_values_gp wake_member_rejections xp_gained';
 
 /** The parts of a member that bxapi sends as objects with no description of their fields. */
@@ -74,6 +74,8 @@ describe('assertNoRefereeData', () => {
     ['a feed entry for referees', { entry: { visibility: 'referees' } }, 'entry.visibility'],
     ['a referee command', { commands: [{ kind: 'play' }, { kind: 'referee' }] }, 'commands.1.kind'],
     // The parts of bxapi's referee view, each alone, as a mistake could send it.
+    ['a campaign digest', { campaign: { opening_digest: 'secret' } }, 'campaign.opening_digest'],
+    ['an unpublished adventure', { campaign: { published: false } }, 'campaign.published'],
     ['effects', { ledger: { effects: [] } }, 'ledger'],
     ['where the monsters are', { game: { dungeon_state: { levels: {} } } }, 'game.dungeon_state'],
     ['fired triggers', { fired_triggers: [] }, 'fired_triggers'],
@@ -84,6 +86,9 @@ describe('assertNoRefereeData', () => {
     ],
     ['the counts of a review', { summary: { never_happens: 0 } }, 'summary.never_happens'],
     ['an adventure’s triggers', { triggers: [{ id: 'flood' }] }, 'triggers'],
+    ['where the party truly is', { game: { view: { journey: { at: '0603' } } } }, 'game.view.journey'],
+    ['the whole map', { setting: { name: 'The Kingsway', region: { rows: [] } } }, 'setting.region'],
+    ['where the dungeons are', { adventure: { placement: { town: 'alder' } } }, 'adventure.placement'],
     ['an adventure document', { dungeons: [{ referee_notes: '' }] }, 'dungeons.0.referee_notes'],
   ])('finds %s', (_what, value, path) => {
     expect(() => assertNoRefereeData(value)).toThrow(new RefereeDataError(path));

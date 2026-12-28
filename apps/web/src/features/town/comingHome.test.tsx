@@ -1,11 +1,13 @@
 /** The town in a game with no referee: the return's card, the town's actions, what comes before setting out, and friends. */
-import type { GameState } from '@bxvtt/shared/protocol';
+import type { FeedEntry, GameState } from '@bxvtt/shared/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
+import { travelView } from '@/app/testing/views';
 import { ActionBar } from '@/ui';
 import { resetDungeonCache } from '@/features/explore';
+import { useMapFeedback } from '@/features/explore/feedback';
 import { SetOutCard } from './SetOutCard';
 import { accepted, gameEntry, giveValuables, makeCaster, offer, refused, stubCatalog } from './testKit';
 import { TownActions } from './TownActions';
@@ -47,12 +49,27 @@ function member(snapshot: Snapshot, name: string) {
   return found;
 }
 
-/** Adds the party's return to the feed, with these events. */
-function comeHome(snapshot: Snapshot, events: unknown[]): void {
-  const entry = gameEntry(950, 'travel_to_town', events);
+/** Adds an entry of the game on screen to the feed, with these events. */
+function record(snapshot: Snapshot, seq: number, command: string, events: unknown[], dead?: string[]): void {
+  const entry = gameEntry(seq, command, events);
   if (entry.kind !== 'game') throw new Error('Not a game entry.');
   entry.session_id = gameOf(snapshot).session_id;
+  if (dead !== undefined)
+    entry.dead_on_arrival = dead.map((name) => ({ id: member(snapshot, name).id, name }));
   snapshot.feed.entries.push(entry);
+}
+
+const entered = (location_kind: 'town' | 'dungeon') => ({
+  event_type: 'location_entered',
+  code: 'session.location.entered',
+  visibility: 'player',
+  location_kind,
+  name: 'Somewhere',
+});
+
+/** Adds the party's return to the feed, with these events after the arrival. */
+function comeHome(snapshot: Snapshot, events: unknown[], dead: string[] = []): void {
+  record(snapshot, 950, 'travel_to_town', [entered('town'), ...events], dead);
 }
 
 const AWARD = {
@@ -73,6 +90,17 @@ const GAINED = {
   modified_award: 247,
   gained: 247,
 };
+
+const gained = (character_id: string, gain: number) => ({ ...GAINED, character_id, gained: gain });
+const leveled = (character_id: string) => ({
+  event_type: 'leveled_up',
+  code: 'character.leveled_up',
+  visibility: 'player',
+  character_id,
+  new_level: 4,
+  hp_gained: 5,
+  gain: { level: 4, hit_points_gained: 5 },
+});
 
 function setup(snapshot: Snapshot) {
   const api = createFakeApi();
@@ -102,7 +130,7 @@ beforeEach(() => {
 describe("the return's card", () => {
   it('has the experience by its source, who gained it, and the fallen, and leaves who is hurt to the checklist', () => {
     const snapshot = home();
-    comeHome(snapshot, [AWARD, GAINED]);
+    comeHome(snapshot, [AWARD, GAINED], ['Osric']);
     Object.assign(member(snapshot, 'Osric'), { conditions: ['dead'], current_hp: 0 });
     const brenna = member(snapshot, 'Brenna');
     brenna.current_hp = brenna.max_hp - 1;
@@ -111,11 +139,102 @@ describe("the return's card", () => {
     expect(within(card).getByText('From treasure').nextSibling).toHaveTextContent('900');
     expect(within(card).getByText('From monsters').nextSibling).toHaveTextContent('45');
     expect(within(card).getByText('Wren').closest('li')).toHaveTextContent(/^Wren[^0-9]*\+247$/);
-    expect(within(card).getByText('Fallen')).toBeInTheDocument();
+    expect(within(card).getByText('Dead on arrival')).toBeInTheDocument();
     expect(within(card).getByText('Osric')).toBeInTheDocument();
     expect(within(card).queryByText(/hurt/)).not.toBeInTheDocument();
-    expect(screen.getByText('Osric is dead. Brenna is hurt.')).toBeInTheDocument();
-    expect(within(card).queryByText(/dead/)).not.toBeInTheDocument();
+    // The card names Osric, so the checklist doesn't name him again.
+    expect(screen.getByText('Brenna is hurt.')).toBeInTheDocument();
+  });
+
+  it('names the dead of the arrival after one of them has left the party, and nobody when the entry says nothing', () => {
+    const snapshot = home();
+    comeHome(snapshot, [AWARD, GAINED], ['Osric']);
+    const { view } = gameOf(snapshot);
+    view.party = view.party.filter((each) => each.name !== 'Osric');
+    const first = setup(snapshot);
+    expect(within(returnCard()).getByText('Osric')).toBeInTheDocument();
+    first.unmount();
+    const old = home();
+    record(old, 950, 'travel_to_town', [entered('town'), AWARD, GAINED]);
+    Object.assign(member(old, 'Osric'), { conditions: ['dead'], current_hp: 0 });
+    setup(old);
+    expect(within(returnCard()).queryByText('Dead on arrival')).not.toBeInTheDocument();
+  });
+
+  it('names the town with no way back in a game with a map, where the party can enter a town for the first time', () => {
+    const snapshot = home();
+    comeHome(snapshot, [AWARD, GAINED]);
+    gameOf(snapshot).view.travel = travelView('0404', { town_id: 'hollin' });
+    setup(snapshot);
+    expect(screen.getByRole('region', { name: 'In Hollin Ferry' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Back in Hollin Ferry' })).not.toBeInTheDocument();
+  });
+
+  it('has one gain for each survivor, and leaves what a trigger grants in the same command to the story', () => {
+    const snapshot = home();
+    comeHome(snapshot, [
+      { ...AWARD, treasure_xp: 400, share: 200 },
+      gained('character-0001', 160),
+      gained('character-0002', 200),
+      gained('character-0001', 2239),
+      leveled('character-0001'),
+      gained('character-0002', 3500),
+      leveled('character-0002'),
+    ]);
+    setup(snapshot);
+    const card = returnCard();
+    expect(
+      within(card)
+        .getAllByText(/^\+/)
+        .map((gain) => gain.textContent),
+    ).toEqual(['+160', '+200']);
+    expect(card).not.toHaveTextContent(/level/i);
+  });
+
+  it('gives nobody a gain from an award too small to divide', () => {
+    const snapshot = home();
+    comeHome(snapshot, [
+      { ...AWARD, treasure_xp: 1, monster_xp: 0, share: 0 },
+      gained('character-0001', 2399),
+      gained('character-0002', 3000),
+    ]);
+    setup(snapshot);
+    expect(within(returnCard()).queryByText(/^\+/)).not.toBeInTheDocument();
+  });
+
+  it('never shows the award of an expedition before the one that is open', () => {
+    const snapshot = home();
+    record(
+      snapshot,
+      950,
+      'travel_to_town',
+      [entered('town'), AWARD, GAINED, entered('dungeon'), entered('town')],
+      [],
+    );
+    setup(snapshot);
+    expect(screen.queryByRole('region', { name: 'Back in Hollin Ferry' })).not.toBeInTheDocument();
+  });
+
+  it('comes again with the award when the expedition ends later, with no time and nobody dead', async () => {
+    const snapshot = home();
+    comeHome(snapshot, [], ['Osric']);
+    const first = setup(snapshot);
+    await first.user.click(within(returnCard()).getByRole('button', { name: 'Close' }));
+    first.unmount();
+    record(snapshot, 960, 'end_expedition', [AWARD, GAINED]);
+    setup(snapshot);
+    const card = screen.getByRole('region', { name: 'Expedition experience' });
+    expect(within(card).queryByText('Experience')).not.toBeInTheDocument();
+    expect(within(card).getByText('From treasure')).toBeInTheDocument();
+    expect(within(card).queryByText('Dead on arrival')).not.toBeInTheDocument();
+  });
+
+  it('has the award of a restored game, which has no arrival', () => {
+    const snapshot = home();
+    record(snapshot, 960, 'end_expedition', [AWARD, GAINED]);
+    setup(snapshot);
+    const card = screen.getByRole('region', { name: 'Expedition experience' });
+    expect(within(card).getByText('+247')).toBeInTheDocument();
   });
 
   it('leaves out a source that brought nothing, and has no card for a return that brought nothing at all', () => {
@@ -145,7 +264,7 @@ describe("the return's card", () => {
   it('goes when the party has set out since, and never shows a return from another game', () => {
     const snapshot = home();
     comeHome(snapshot, [AWARD]);
-    snapshot.feed.entries.push(gameEntry(951, 'enter_dungeon', []));
+    record(snapshot, 951, 'enter_dungeon', [entered('dungeon')]);
     const first = setup(snapshot);
     expect(screen.queryByRole('region', { name: 'Back in Hollin Ferry' })).not.toBeInTheDocument();
     first.unmount();
@@ -231,7 +350,7 @@ describe('spells before setting out', () => {
     const { api, store, user, dialog } = await openSetOut(snapshot);
     play(api, store);
     expect(within(dialog).getByRole('checkbox', { name: 'Prepare spells first' })).toBeChecked();
-    expect(within(dialog).getByText('The party rests for a night before it sets out.')).toBeInTheDocument();
+    expect(within(dialog).getByText('The party rests overnight.')).toBeInTheDocument();
     expect(within(dialog).getByText(/^Wren prepares /)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Set out' }));
     await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(3));
@@ -264,6 +383,90 @@ describe('spells before setting out', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Set out' }));
     expect(await within(dialog).findByText("Can't set out")).toBeInTheDocument();
     expect(api.sendCommand).toHaveBeenCalledTimes(1);
+  });
+
+  describe('in a game with a map', () => {
+    /** The town on its hex of the map. */
+    function onMap(
+      rejections: Array<{ code: string; params: Record<string, string | number> }> = [],
+    ): Snapshot {
+      const snapshot = home();
+      const game = gameOf(snapshot);
+      game.view.travel = travelView('0404', { town_id: 'alder', set_out_rejections: rejections });
+      game.commands.push({ command_type: 'set_out', kind: 'play', class: 'party', member_field: null });
+      return snapshot;
+    }
+    async function openOnMap(snapshot: Snapshot) {
+      const rendered = setup(snapshot);
+      await rendered.user.click(screen.getByRole('button', { name: 'Set out' }));
+      return { ...rendered, dialog: await screen.findByRole('dialog', { name: 'Set out?' }) };
+    }
+    const types = (api: ReturnType<typeof createFakeApi>) =>
+      api.sendCommand.mock.calls.map(([, command]) => command);
+
+    it('sets out onto the map with no dungeon to choose', async () => {
+      const { api, store, user, dialog } = await openOnMap(onMap());
+      play(api, store);
+      expect(within(dialog).queryByRole('radio')).toBeNull();
+      expect(dialog).not.toHaveTextContent('priory');
+      await user.click(within(dialog).getByRole('button', { name: 'Set out' }));
+      await waitFor(() => expect(types(api)).toEqual([{ command_type: 'set_out' }]));
+    });
+
+    it('checks again after the rest, and sends nothing for a party that has a reason to stay', async () => {
+      const snapshot = onMap();
+      makeCaster(snapshot, 'Wren', 'magic_user', { book: 1 });
+      gameOf(snapshot).view.spell_levels = { sleep: 1 };
+      const { api, store, user, dialog } = await openOnMap(snapshot);
+      play(api, store);
+      const answer = api.sendCommand.getMockImplementation();
+      api.sendCommand.mockImplementation((table, command, ...rest) => {
+        const game = store.getState().game;
+        if (command.command_type === 'prepare_spells' && game?.view.travel)
+          game.view.travel.set_out_rejections = [{ code: 'travel.party.immobile', params: {} }];
+        if (answer === undefined) throw new Error('No answer.');
+        return answer(table, command, ...rest);
+      });
+      await user.click(within(dialog).getByRole('button', { name: 'Set out' }));
+      const button = within(dialog).getByRole('button', { name: 'Set out' });
+      await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
+      expect(button).toHaveAccessibleDescription(/./);
+      expect(within(dialog).queryByRole('alert')).toBeNull();
+      expect(within(dialog).queryByText("Can't set out")).toBeNull();
+      expect(types(api).map(({ command_type }) => command_type)).toEqual(['rest', 'prepare_spells']);
+    });
+
+    it('sends nothing once a friend has led the party out, and says that the party left', async () => {
+      const snapshot = onMap();
+      makeCaster(snapshot, 'Wren', 'magic_user', { book: 1 });
+      gameOf(snapshot).view.spell_levels = { sleep: 1 };
+      const { api, store, user, dialog } = await openOnMap(snapshot);
+      play(api, store);
+      const answer = api.sendCommand.getMockImplementation();
+      api.sendCommand.mockImplementation(async (table, command, ...rest) => {
+        if (answer === undefined) throw new Error('No answer.');
+        const result = await answer(table, command, ...rest);
+        if (command.command_type !== 'prepare_spells') return result;
+        const game = { ...result.game, revision: result.game.revision + 1, mode: 'traveling' };
+        game.view = { ...game.view, mode: 'traveling', location: { kind: 'wilderness' } };
+        return { ...result, game };
+      });
+      await user.click(within(dialog).getByRole('button', { name: 'Set out' }));
+      await waitFor(() => expect(types(api)).toHaveLength(2));
+      await waitFor(() =>
+        expect(JSON.stringify(useMapFeedback.getState())).toContain('The party leaves town.'),
+      );
+      expect(types(api).map(({ command_type }) => command_type)).toEqual(['rest', 'prepare_spells']);
+    });
+
+    it('shows the map from the town, for reading', async () => {
+      const { user } = setup(onMap());
+      await user.click(screen.getByRole('button', { name: 'Map' }));
+      const dialog = await screen.findByRole('dialog', { name: 'The marsh' });
+      const map = await within(dialog).findByRole('application');
+      await waitFor(() => expect(map).toHaveFocus());
+      expect(within(dialog).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+    });
   });
 
   it('sets out once a caster with a choice has prepared', async () => {
@@ -366,6 +569,37 @@ describe('friends in town', () => {
     expect(sendActivity.mock.calls.at(-1)).toEqual([null]);
   });
 
+  it('says on a map who led the party out of which town, on the hex and in the dungeon after it', async () => {
+    const snapshot = home();
+    gameOf(snapshot).view.travel = travelView('0404', { town_id: 'alder' });
+    const { store } = renderWithTable(<SetOutCard />, { snapshot });
+    const friend = snapshot.table.members.find((other) => other.user_id !== snapshot.user.id);
+    if (!friend) throw new Error('No friend.');
+    act(() => useTownUi.getState().setSection('outfitter', 0));
+    const game = gameOf(snapshot);
+    const entry = {
+      ...gameEntry(990, 'set_out', []),
+      user_id: friend.user_id,
+      session_id: game.session_id,
+      names: { members: {}, groups: {}, monsters: {}, items: {}, towns: { '0404': 'Alder' } },
+    } as FeedEntry;
+    const move = (mode: string, kind: 'wilderness' | 'dungeon', revision: number) =>
+      act(() =>
+        store.getState().receiveGame({
+          ...game,
+          mode,
+          revision: game.revision + revision,
+          view: { ...game.view, mode, location: { ...game.view.location, kind } },
+        }),
+      );
+    act(() => store.setState((state) => ({ feed: [...state.feed, entry] })));
+    move('traveling', 'wilderness', 1);
+    const text = `${friend.name} leads the party out of Alder.`;
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    move('exploring', 'dungeon', 2);
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
   it('says who set out while the reader was in a shop, and that the cart was not bought', async () => {
     const snapshot = home();
     const api = createFakeApi();
@@ -385,7 +619,7 @@ describe('friends in town', () => {
       store.getState().receiveGame({ ...dungeon, session_id: game.session_id, revision: game.revision + 1 });
     });
     expect(await screen.findByText(new RegExp(`^${friend.name} set out for `))).toHaveTextContent(
-      'Nothing in your cart was bought.',
+      "You don't buy the items in your cart.",
     );
     await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByText(/set out for/)).not.toBeInTheDocument();

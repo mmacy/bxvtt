@@ -109,6 +109,65 @@ describe('the end of a game with no referee', () => {
   });
 });
 
+describe('the end of a game with a referee', () => {
+  const ended = (role: 'referee' | 'player', mode: 'game_over' | 'victory') => {
+    const snapshot = fixtureSnapshot('exploring', role);
+    if (snapshot.game === null) throw new Error('The fixture has no game.');
+    snapshot.game.mode = mode;
+    return { snapshot, game: snapshot.game };
+  };
+
+  it('tells the dead from those turned to stone', () => {
+    const { snapshot, game: over } = ended('player', 'game_over');
+    const [brenna, wren] = over.view.party;
+    if (brenna === undefined || wren === undefined) throw new Error('The fixture has no party.');
+    for (const member of over.view.party) member.conditions = [];
+    brenna.conditions = ['petrified'];
+    const first = renderWithTable(<EndScreen />, { snapshot, api: api() });
+    const fact = (term: string) => screen.queryByText(term, { selector: 'dt' })?.nextSibling;
+    expect(fact('Dead')).toHaveTextContent('Nobody');
+    expect(fact('Turned to stone')).toHaveTextContent(brenna.name);
+    first.unmount();
+    wren.conditions = ['petrified', 'dead'];
+    renderWithTable(<EndScreen />, { snapshot, api: api() });
+    expect(fact('Dead')).toHaveTextContent(wren.name);
+    expect(fact('Turned to stone')).toHaveTextContent(new RegExp(`^${brenna.name}$`));
+  });
+
+  it('lets the referee place a fallen party in town with no warning, and only a fallen one', async () => {
+    const fake = api();
+    const { snapshot, game: over } = ended('referee', 'game_over');
+    fake.sendCommand.mockResolvedValue({
+      accepted: true,
+      rejections: [],
+      events: [],
+      messages: [],
+      mode: 'town',
+      ended: false,
+      revision: over.revision + 1,
+      game: { ...over, mode: 'town', revision: over.revision + 1 },
+    });
+    const name = 'Place in town';
+    const first = renderWithTable(<EndScreen />, { snapshot, api: fake });
+    await first.user.click(screen.getByRole('button', { name }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(fake.sendCommand.mock.calls[0]?.[1]).toEqual({
+      command_type: 'place_party',
+      location: { kind: 'town' },
+    });
+    first.unmount();
+    const second = renderWithTable(<EndScreen />, {
+      snapshot: ended('referee', 'game_over').snapshot,
+      api: api(),
+      preferences: { refereeLens: false },
+    });
+    expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+    second.unmount();
+    renderWithTable(<EndScreen />, { snapshot: ended('referee', 'victory').snapshot, api: api() });
+    expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+});
+
 describe('restoring a save during a game with no referee', () => {
   it('confirms with a person alone, and asks friends without a confirmation', async () => {
     const alone = api();

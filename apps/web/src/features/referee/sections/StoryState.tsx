@@ -327,7 +327,10 @@ function RewardRow({
   const { runAll, busy, outcome, clear } = useRefereeCommand();
   const nobodyStanding = selector !== null && target === EVERYONE && standing.length === 0;
   const game = useGame();
-  const full = reward.command_type === 'join_party' && game !== null ? partyFullReason(game) : null;
+  const full =
+    reward.command_type === 'join_party' && game !== null
+      ? partyFullReason(game, reward.character_ref)
+      : null;
   const give = () => {
     const { source: _source, ...rest } = fields;
     const base = { ...rest, source: `quest:${questId}` };
@@ -344,7 +347,7 @@ function RewardRow({
         {selector !== null && (
           <Select
             size="sm"
-            aria-label={`Who receives: ${consequenceText(reward, ctx, adventure)}`}
+            aria-label={`Recipient for ${consequenceText(reward, ctx, adventure)}`}
             value={target ?? undefined}
             placeholder="Choose a member"
             onValueChange={setWho}
@@ -363,7 +366,7 @@ function RewardRow({
             nobodyStanding
               ? 'No one in the party is alive.'
               : selector !== null && !target
-                ? 'Choose who receives this reward.'
+                ? 'No recipient selected.'
                 : full
           }
           onClick={give}
@@ -389,13 +392,15 @@ function QuestBody({
   adventure: Adventure;
   sheets: readonly CharacterSheet[];
 }) {
-  const winningTown = useGame()?.ruleset?.winning_town;
   const state = states[quest.id];
   const status = state?.status ?? 'inactive';
   const { run, busy, outcome, clear } = useRefereeCommand();
   const buttons = useButtons(busy);
   const keepFocus = useFocusAfterAction('quest', quest.id, status);
   const { anchor } = useLinks();
+  const game = useGame();
+  // A map can have more than one town.
+  const homeOnly = game?.view.travel != null && game.ruleset?.winning_town !== 'any';
   const [failing, setFailing] = useState(false);
   const header = useRef<HTMLElement | null>(null);
   const narrative = quest.narrative;
@@ -435,18 +440,16 @@ function QuestBody({
           />
         ))}
       </ul>
-      {status !== 'failed' && (
+      {(status === 'inactive' || status === 'active') && quest.objectives.length > 0 && (
         <p className={styles.secondaryLine}>
-          {quest.completion === 'any'
-            ? 'Completes when any objective is done.'
-            : 'Completes when every objective is done.'}
-          {quest.concludes_adventure
-            ? quest.wins_on === 'completion'
-              ? ' Completing this quest can win the adventure.'
-              : winningTown === 'home'
-                ? ' To win, the party must also be in its home town with no expedition under way.'
-                : ' To win, the party must also be in town with no expedition under way.'
-            : ''}
+          {quest.completion === 'any' ? 'Any objective' : 'All objectives'}
+        </p>
+      )}
+      {quest.concludes_adventure && status !== 'failed' && (
+        <p className={styles.secondaryLine}>
+          {quest.wins_on === 'completion'
+            ? 'Completing this quest can win the adventure.'
+            : `This quest can win the adventure only when the party is in ${homeOnly ? 'its home town' : 'town'} with no expedition under way.`}
         </p>
       )}
       {quest.failure && (status === 'inactive' || status === 'active') && (
@@ -458,7 +461,12 @@ function QuestBody({
       {quest.rewards.length > 0 && status !== 'failed' && (
         <div className={styles.rewards}>
           <h5 className={styles.minorHead}>Rewards</h5>
-          <p className={styles.secondaryLine}>Completing the quest doesn't give its rewards.</p>
+          {status === 'active' && (
+            <p className={styles.secondaryLine}>
+              If the game completes the quest, it gives the rewards. If you use{' '}
+              <strong>Complete quest</strong>, give them separately.
+            </p>
+          )}
           <ul className={styles.rewardList}>
             {quest.rewards.map((reward, index) => (
               <RewardRow
@@ -472,11 +480,6 @@ function QuestBody({
             ))}
           </ul>
         </div>
-      )}
-      {ready && (
-        <p className={styles.readyLine}>
-          {quest.completion === 'any' ? 'An objective is done.' : 'Every objective is done.'}
-        </p>
       )}
       <div className={styles.rowActions}>
         {status === 'inactive' && (
@@ -553,8 +556,8 @@ const Quests = memo(function Quests({
   expanded: string[];
   onExpandedChange: (value: string[]) => void;
 }) {
-  if (adventure.quests.length === 0) return <p className={styles.secondaryLine}>No quests.</p>;
-  if (shown.length === 0) return <p className={styles.secondaryLine}>No matching quests.</p>;
+  if (adventure.quests.length === 0) return <p className={styles.secondaryLine}>No quests</p>;
+  if (shown.length === 0) return <p className={styles.secondaryLine}>No matching quests</p>;
   return (
     <Accordion
       type="multiple"

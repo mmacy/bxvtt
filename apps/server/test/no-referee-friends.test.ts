@@ -27,6 +27,8 @@ import {
   received,
   startServer,
   waitFor,
+  commandFor,
+  hearing,
 } from './helpers';
 import { markedAdventure } from './no-referee-adventure';
 
@@ -50,6 +52,9 @@ class HandClock implements Clock {
     this.works.add(work);
     return () => this.works.delete(work);
   };
+
+  // The repeated work does here what a timer does at its own moment.
+  after = (): (() => void) => () => undefined;
 
   /** Moves the time, and runs the repeated work once. */
   move(ms: number): void {
@@ -246,24 +251,56 @@ describe('what the people in a game with no referee see of each other', () => {
       const walk = walkTo({ kind: 'room', area_id: 'yard' });
       expect((await alice.client.sendCommand(id, WEST, undefined, walk)).accepted).toBe(true);
       await waitFor(() => shown(bobs).length > 0);
-      const { id: walkId, ...place } = walk;
-      expect(shown(bobs)).toEqual([{ user_id: alice.id, activity: { kind: 'walk', ...place } }]);
-      expect(JSON.stringify(bobs.messages)).not.toContain(walkId);
+      const { id: walk_id, ...place } = walk;
+      expect(shown(bobs)).toEqual([{ user_id: alice.id, activity: { kind: 'walk', walk_id, ...place } }]);
       expect(shown(alices)).toEqual([]);
 
-      alices.connection.sendActivity(null);
+      alices.connection.endWalk(walk_id);
       await waitFor(() => shown(bobs).length === 0);
       const late = await problemOf(alice.client.sendCommand(id, WEST, undefined, walk));
       expect(late).toMatchObject({ code: 'walk_stopped' });
       expect(late).not.toHaveProperty('stopped_by');
     });
 
+    it.each(['in the same game', 'in a restored game'])(
+      'is safe from a late end of the one before it, %s',
+      async (where) => {
+        const { id, alices, bobs } = await inTheMill();
+        const save = await alice.client.createSave(id, 'In the mill');
+        const first = walkTo({ kind: 'way_out' });
+        await alice.client.sendCommand(id, WEST, undefined, first);
+        await waitFor(() => shown(bobs).length > 0);
+        if (where === 'in a restored game') {
+          const { question } = await alice.client.askToRestore(id, save.id);
+          if (question === null) throw new Error('The save was restored without a question.');
+          await bob.client.answerRestore(id, question.id, 'agree');
+        }
+        // The same place again, so only the ID tells the two walks apart.
+        const next = walkTo({ kind: 'way_out' });
+        await alice.client.sendCommand(id, WEST, undefined, next);
+        const theirs = { user_id: alice.id, activity: { kind: 'walk', walk_id: next.id } };
+        await waitFor(() =>
+          shown(bobs).some(({ activity }) => 'walk_id' in activity && activity.walk_id === next.id),
+        );
+
+        bobs.connection.stopWalk(alice.id, first.id);
+        alices.connection.endWalk(first.id);
+        alices.connection.sendActivity(null);
+        await settled(alices, bobs);
+        expect(shown(bobs)).toMatchObject([theirs]);
+        expect(alices.messages.some((message) => message.type === 'walk_stopped')).toBe(false);
+        expect((await alice.client.sendCommand(id, EAST, undefined, next)).accepted).toBe(true);
+        bobs.connection.stopWalk(alice.id, next.id);
+        expect(await received(alices, 'walk_stopped')).toMatchObject({ walk_id: next.id });
+      },
+    );
+
     it('stops for a friend, also in a browser that ignores the stop', async () => {
       const { id, alices, bobs } = await inTheMill();
       const walk = walkTo({ kind: 'way_out' });
       const { revision } = await alice.client.sendCommand(id, WEST, undefined, walk);
       await waitFor(() => shown(bobs).length > 0);
-      bobs.connection.stopWalk(alice.id);
+      bobs.connection.stopWalk(alice.id, walk.id);
       const stopped = await received(alices, 'walk_stopped');
       expect(stopped).toEqual({ type: 'walk_stopped', walk_id: walk.id, user_id: bob.id });
       await waitFor(() => shown(bobs).length === 0);
@@ -331,7 +368,7 @@ describe('what the people in a game with no referee see of each other', () => {
       const { game } = server.server.ctx;
       const execute = game.executeLocked.bind(game);
       vi.spyOn(game, 'executeLocked').mockImplementationOnce(async (...step) => {
-        bobs.connection.stopWalk(alice.id);
+        bobs.connection.stopWalk(alice.id, walk.id);
         await received(alices, 'walk_stopped');
         return execute(...step);
       });
@@ -349,7 +386,7 @@ describe('what the people in a game with no referee see of each other', () => {
     it('ends when its browser signs out, while the person is still here in another', async () => {
       const { id, bobs } = await inTheMill();
       const { secret } = await alice.client.createReturnLink();
-      const client = new BxvttClient({ baseUrl: server.url });
+      const client = hearing(server, new BxvttClient({ baseUrl: server.url }));
       const { token } = await client.signInWithReturnLink(secret);
       const second = await connect(server, { ...alice, client, token }, id);
       open.push(second);
@@ -374,8 +411,8 @@ describe('what the people in a game with no referee see of each other', () => {
       const { id, alices, bobs } = await inTheMill();
       const walk = walkTo({ kind: 'way_out' });
       await alice.client.sendCommand(id, WEST, undefined, walk);
-      bobs.connection.stopWalk(alice.id);
-      bobs.connection.stopWalk(alice.id);
+      bobs.connection.stopWalk(alice.id, walk.id);
+      bobs.connection.stopWalk(alice.id, walk.id);
       await settled(bobs, alices);
       expect(alices.messages.filter((message) => message.type === 'walk_stopped')).toHaveLength(1);
       expect(await problemOf(alice.client.sendCommand(id, WEST, undefined, walk))).toMatchObject({
@@ -386,7 +423,7 @@ describe('what the people in a game with no referee see of each other', () => {
       const next = walkTo({ kind: 'way_out' });
       await alice.client.sendCommand(id, WEST, undefined, next);
       await bob.client.leaveTable(id);
-      bobs.connection.stopWalk(alice.id);
+      bobs.connection.stopWalk(alice.id, next.id);
       await settled(alices);
       expect((await alice.client.sendCommand(id, EAST, undefined, next)).accepted).toBe(true);
     });
@@ -479,7 +516,7 @@ describe('what the people in a game with no referee see of each other', () => {
       const coins = { command_type: 'grant_coins', character_id: 'character-0001', coins: { gp: 5000 } };
       const user = await alice.client.me();
       const { game } = server.server.ctx;
-      const given = await game.command(id, user, 'referee', { command: coins }, 'req_coins');
+      const given = await game.command(id, user, 'referee', commandFor(server, id, coins), 'req_coins');
       expect(given.rejections).toEqual([]);
       expect((await bob.client.sendCommand(id, WEST)).accepted).toBe(false);
       await waitFor(() => refusals(bobs).length === 1);
@@ -615,13 +652,13 @@ describe('what the people in a game with no referee see of each other', () => {
     const pims = await connect(server, player, table.id);
     open.push(ruths, pims);
     pims.connection.sendActivity(TEMPLE);
-    pims.connection.stopWalk(referee.id);
+    pims.connection.stopWalk(referee.id, randomUUID());
     const { revision } = await player.client.getGame(table.id);
     await player.client.sendCommand(table.id, { command_type: 'enter_dungeon', dungeon_id: 'mill' });
     // A walk to a place that nobody knows is an ordinary step here, and so is the next one.
     const walk = walkTo({ kind: 'room', area_id: 'no such room' });
     expect((await player.client.sendCommand(table.id, EAST, undefined, walk)).accepted).toBe(true);
-    ruths.connection.stopWalk(player.id);
+    ruths.connection.stopWalk(player.id, walk.id);
     expect((await player.client.sendCommand(table.id, WEST, undefined, walk)).accepted).toBe(true);
     expect((await player.client.sendCommand(table.id, NORTH)).accepted).toBe(false);
     expect((await player.client.sendCommand(table.id, TOO_WIDE)).accepted).toBe(false);

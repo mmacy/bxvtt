@@ -10,7 +10,7 @@ import { BxapiProblem } from '../src/bxapi';
 import { BxapiJanitor } from '../src/cleanup';
 import { BUSY } from '../src/game-words';
 import type { TestServer, TestUser } from './helpers';
-import { createGame, createUser, recordBxapi, startServer } from './helpers';
+import { createGame, createUser, recordBxapi, startServer, commandFor } from './helpers';
 
 const BELL = 'sample:the-drowned-bell';
 const NORTH: Command = { command_type: 'move_party', direction: 'north' };
@@ -48,7 +48,13 @@ const send = async (id: string, command: Command): Promise<GameState> => {
 /** Does what only the engine's referee commands do. */
 const force = async (id: string, command: Command): Promise<GameState> => {
   const user = await alice.client.me();
-  const result = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_force');
+  const result = await server.server.ctx.game.command(
+    id,
+    user,
+    'referee',
+    commandFor(server, id, command),
+    'req_force',
+  );
   expect(result.rejections).toEqual([]);
   return alice.client.getGame(id);
 };
@@ -127,7 +133,7 @@ describe('each autosave restores the moment that its name states', () => {
     expect(home.mode).toBe('town');
 
     expect(moment(await restore(id, "The priory on Corvane's Holm, level 2"))).toEqual(moment(below));
-    expect(moment(await restore(id, 'Returned to Hollin Ferry'))).toEqual(moment(home));
+    expect(moment(await restore(id, 'Arrived in Hollin Ferry'))).toEqual(moment(home));
   });
 });
 

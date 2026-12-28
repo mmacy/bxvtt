@@ -47,12 +47,17 @@ import type { GameRecord } from './tables';
 /** The prefix of a sample adventure's ID in the adventure list. */
 const SAMPLE_PREFIX = 'sample:';
 
+/** bxapi's info about an adventure, and the name of its map. */
+interface DescribedDocument {
+  info: AdventureInfo;
+  mapName: string | null;
+}
+
 /** A sample adventure file. */
-interface Sample {
+interface Sample extends DescribedDocument {
   fileName: string;
   hash: string;
   text: string;
-  info: AdventureInfo;
 }
 
 /** The ID of a sample in every adventure list. */
@@ -93,20 +98,45 @@ export const INFO_VERSION = 1;
  * The JSON of an adventure's info as a row stores it, with the version of the rules it follows.
  *
  * @param info - bxapi's info.
+ * @param mapName - The name of the adventure's map, from {@link mapNameOf}.
  * @param current - Whether the bxapi that gave it is new enough for bxvtt. The info of an older one gets no version, so
  *   {@link storedInfo} shows none of its dungeons and the server reads it again.
  */
-export function infoToStore(info: AdventureInfo, current: boolean): string {
-  return JSON.stringify(current ? { ...info, info_version: INFO_VERSION } : info);
+export function infoToStore(info: AdventureInfo, mapName: string | null, current: boolean): string {
+  const stored = { ...info, map_name: mapName };
+  return JSON.stringify(current ? { ...stored, info_version: INFO_VERSION } : stored);
 }
+
+/** The JSON that {@link infoToStore} writes. A row from an earlier bxvtt has no `map_name`. */
+type StoredInfo = AdventureInfo & { info_version?: number; map_name?: string | null };
 
 /**
  * An adventure's info from its row. A copy from an older bxapi can name a dungeon that the players have to find, so it
  * has no dungeons until the server has read it again.
  */
 export function storedInfo(row: Row): AdventureInfo {
-  const { info_version, ...info } = json<AdventureInfo & { info_version?: number }>(row, 'info_json');
+  const { info_version, map_name: _mapName, ...info } = json<StoredInfo>(row, 'info_json');
   return info_version === INFO_VERSION ? info : { ...info, dungeons: [] };
+}
+
+/**
+ * The name of an adventure's map from its row, or `null` for an adventure with no map. It's also `null` for a row that an
+ * earlier bxvtt wrote, until {@link PersonalAdventures.refreshInfo} reads the adventure again.
+ */
+export function storedMapName(row: Row): string | null {
+  return json<StoredInfo>(row, 'info_json').map_name ?? null;
+}
+
+/**
+ * The name of the map of the wilderness that an adventure has. bxapi's info about an adventure doesn't say that it has a
+ * map (mmacy/bxapi#144), so the server reads the name from the adventure itself.
+ *
+ * @param adventure - The adventure, parsed or as the `payload` of its file has it.
+ * @returns The name, which can be empty, or `null` for an adventure with no map.
+ */
+export function mapNameOf(adventure: unknown): string | null {
+  const name = member(member(adventure, 'setting'), 'name');
+  return typeof name === 'string' ? name : null;
 }
 
 /**
@@ -117,11 +147,14 @@ function playedId(record: GameRecord): string {
   return record.adventure_id ?? '';
 }
 
+/** What a game under way says of its adventure: the name of its map, and the dungeons that the party can know of. */
+type PlayedAdventure = Pick<AdventureListing, 'map_name'> & Pick<AdventureInfo, 'dungeons'>;
+
 /**
- * The listing of the adventure being played, with only what the party's screens read: its name and its dungeons. A rolled
- * one counts as uploaded, so a player doesn't learn that the referee rolled it.
+ * The listing of the adventure being played, with only what the party's screens read: its name, its map's name, and its
+ * dungeons. A rolled one counts as uploaded, so a player doesn't learn that the referee rolled it.
  */
-function playedListing(record: GameRecord, dungeons: AdventureInfo['dungeons']): AdventureListing {
+function playedListing(record: GameRecord, { map_name, dungeons }: PlayedAdventure): AdventureListing {
   const id = playedId(record);
   const builtin = id.startsWith('builtin-');
   return {
@@ -143,6 +176,7 @@ function playedListing(record: GameRecord, dungeons: AdventureInfo['dungeons']):
       document_version: '',
       cover: '',
     },
+    map_name,
     uploaded_by: null,
     uploaded_at: null,
   };
@@ -422,25 +456,27 @@ const DOCUMENT_CACHE_SIZE = 100;
 /** How long the server keeps a built-in adventure's document and counts, which can change when bxapi is updated. */
 const BUILTIN_DOCUMENT_MS = 5 * 60_000;
 /**
- * How long a listing or an upload waits for an adventure's counts. After that it answers without them, and the
- * read goes on and fills the cache for the next listing.
+ * How long a listing or an upload waits for what it reads from the adventures' documents. After that it answers without
+ * it, and the reads go on and fill the cache for the next listing.
  */
-const COUNT_WAIT_MS = 2_000;
-/** How long the server remembers that it couldn't count an adventure's referee text before it tries again. */
-const COUNT_RETRY_MS = 60_000;
+const DOCUMENT_WAIT_MS = 2_000;
+/** How long the server remembers that it couldn't read an adventure's document before it tries again. */
+const DOCUMENT_RETRY_MS = 60_000;
 
-/** The counts of an adventure's referee text, or the time the server failed to read them. */
-interface CountsEntry {
+/** What a listing says of an adventure's document, or the time the server failed to read it. */
+interface DocumentFacts {
   counts: RefereeTextCounts | null;
+  /** The name of the map. After a failure it's the name from the last document that the server read. */
+  mapName: string | null;
   at: number;
   expires: boolean;
   failed: boolean;
 }
 
-/** Whether a counts entry is still good. */
-function countsFresh(entry: CountsEntry): boolean {
+/** Whether the facts of a document are still good. */
+function factsFresh(entry: DocumentFacts): boolean {
   const age = Date.now() - entry.at;
-  if (entry.failed) return age < COUNT_RETRY_MS;
+  if (entry.failed) return age < DOCUMENT_RETRY_MS;
   return !entry.expires || age < BUILTIN_DOCUMENT_MS;
 }
 
@@ -461,10 +497,10 @@ async function within<T, F>(promise: Promise<T>, ms: number, fallback: F): Promi
   }
 }
 
-/** An adventure's document as the server sends it before a game, with the counts of its referee text. */
+/** An adventure's document as the server sends it before a game, with what a listing says of it. */
 interface DocumentEntry {
   body: JsonBody;
-  counts: RefereeTextCounts | null;
+  facts: DocumentFacts;
 }
 
 /** Where the server reads an adventure's document before a game. */
@@ -519,9 +555,9 @@ function requireRoomsInDocument(rolled: RolledDungeonType): void {
  */
 export class AdventureCatalog {
   private builtins: { items: AdventureInfo[]; at: number } | null = null;
-  private readonly validated = new Map<string, Promise<AdventureInfo | null>>();
+  private readonly validated = new Map<string, Promise<DescribedDocument | null>>();
   private readonly documents = new Map<string, { entry: Promise<DocumentEntry>; at: number }>();
-  private readonly counts = new Map<string, CountsEntry>();
+  private readonly facts = new Map<string, DocumentFacts>();
   /** The dungeons of each session's adventure that has no map, by the document that the game service keeps. */
   private readonly withoutMap = new WeakMap<object, AdventureInfo['dungeons']>();
 
@@ -537,10 +573,17 @@ export class AdventureCatalog {
    * @param samples - The sample files, when the caller has read them.
    */
   async list(tableId: string, samples?: Sample[]): Promise<StoredListing[]> {
+    const until = Date.now() + DOCUMENT_WAIT_MS;
+    const listings = await this.listings(tableId, samples);
+    return Promise.all(listings.map((listing) => this.withMapName(listing, until)));
+  }
+
+  /** The listings of {@link AdventureCatalog.list}, before the server reads the names of the built-ins' maps. */
+  private async listings(tableId: string, samples?: Sample[]): Promise<StoredListing[]> {
     const uploaded = this.ctx.db
       .all(`${LISTING_SELECT} WHERE table_id = ? ORDER BY uploaded_at DESC, rowid DESC`, tableId)
       .map((row) => this.listing(row));
-    return [...(await this.serverListings(samples)), ...uploaded].map((listing) => ({
+    return [...(await this.unnamedServerListings(samples)), ...uploaded].map((listing) => ({
       ...listing,
       info: { ...listing.info, license_notice: '' },
     }));
@@ -565,10 +608,18 @@ export class AdventureCatalog {
    * @param samples - The sample files, when the caller has read them.
    */
   async serverListings(samples?: Sample[]): Promise<StoredListing[]> {
+    const until = Date.now() + DOCUMENT_WAIT_MS;
+    const listings = await this.unnamedServerListings(samples);
+    return Promise.all(listings.map((listing) => this.withMapName(listing, until)));
+  }
+
+  /** The listings of {@link AdventureCatalog.serverListings}, before the server reads the names of the built-ins' maps. */
+  private async unnamedServerListings(samples?: Sample[]): Promise<StoredListing[]> {
     const builtins = (await this.builtinInfo()).map((info) => ({
       id: info.id ?? '',
       source: 'builtin' as const,
       info,
+      map_name: null,
       uploaded_by: null,
       uploaded_at: null,
     }));
@@ -576,10 +627,27 @@ export class AdventureCatalog {
       id: sampleId(sample),
       source: 'sample' as const,
       info: sample.info,
+      map_name: sample.mapName,
       uploaded_by: null,
       uploaded_at: null,
     }));
     return [...builtins, ...sampleListings];
+  }
+
+  /** Adds the name of a built-in's map to its listing. The server stores the name for every other adventure. */
+  private async withMapName(listing: StoredListing, until: number): Promise<StoredListing> {
+    if (listing.source !== 'builtin') return listing;
+    return { ...listing, map_name: await this.builtinMapName(listing.id, until) };
+  }
+
+  /** The name of a built-in's map, or `null` when it has none or the server can't read its document in time. */
+  private async builtinMapName(adventureId: string, until: number): Promise<string | null> {
+    try {
+      const read = await this.factsOf(this.builtinSource(adventureId), adventureId, until);
+      return (read ?? this.facts.get(adventureId))?.mapName ?? null;
+    } catch {
+      return this.facts.get(adventureId)?.mapName ?? null;
+    }
   }
 
   /**
@@ -587,9 +655,12 @@ export class AdventureCatalog {
    */
   async serverListingsWithHashes(): Promise<{ listing: StoredListing; hash: string | null }[]> {
     const samples = await this.samples();
-    const hashes = new Map(samples.map((sample) => [sampleId(sample), sample.hash]));
+    const hashes = new Map(samples.map((sample) => [sampleId(sample), sample]));
     const listings = await this.serverListings(samples);
-    return listings.map((listing) => ({ listing, hash: hashes.get(listing.id) ?? null }));
+    return listings.map((listing) => ({
+      listing,
+      hash: hashes.get(listing.id)?.hash ?? null,
+    }));
   }
 
   /**
@@ -611,8 +682,18 @@ export class AdventureCatalog {
   async listForReferee(tableId: string): Promise<AdventureListing[]> {
     await this.ctx.personalAdventures.refreshInfo();
     const samples = await this.samples();
-    const listings = await this.list(tableId, samples);
-    const counted = await Promise.all(listings.map((listing) => this.withCounts(tableId, listing, samples)));
+    const listings = await this.listings(tableId, samples);
+    // The server reads every document in one wait, so a slow one costs no other adventure its counts.
+    const until = Date.now() + DOCUMENT_WAIT_MS;
+    const counted = await Promise.all(
+      listings.map(async (listing) => {
+        const [{ map_name }, withCounts] = await Promise.all([
+          this.withMapName(listing, until),
+          this.withCounts(tableId, listing, samples, until),
+        ]);
+        return { ...withCounts, map_name };
+      }),
+    );
     return this.withPlayed(tableId, counted);
   }
 
@@ -624,39 +705,55 @@ export class AdventureCatalog {
    * @param tableId - The table ID.
    * @param listing - The listing.
    * @param samples - The sample files, when the caller has read them.
+   * @param until - When to stop waiting for the document, in milliseconds since the epoch.
    */
   async withCounts(
     tableId: string,
     listing: AdventureListing,
     samples?: Sample[],
+    until = Date.now() + DOCUMENT_WAIT_MS,
   ): Promise<AdventureListing> {
     if (listing.source === 'rolled') return listing;
     let counts: RefereeTextCounts | null;
     try {
-      counts = await this.countsFor(tableId, listing.id, samples);
+      const source = await this.documentSource(tableId, listing.id, samples);
+      counts = (await this.factsOf(source, listing.id, until))?.counts ?? null;
     } catch {
       return listing;
     }
     return counts === null ? listing : { ...listing, referee_text: counts };
   }
 
-  /** The counts of an adventure's referee text, from the cache or, within a few seconds, from its document. */
-  private async countsFor(
-    tableId: string,
+  /**
+   * What a listing says of an adventure's document, from the cache or from the document itself.
+   *
+   * @param source - Where the document comes from.
+   * @param adventureId - The adventure, for the log.
+   * @param until - When to stop waiting, in milliseconds since the epoch.
+   * @returns The facts, or `null` when the document takes longer.
+   * @throws When the server can't read the document.
+   */
+  private async factsOf(
+    source: DocumentSource,
     adventureId: string,
-    samples?: Sample[],
-  ): Promise<RefereeTextCounts | null> {
-    const source = await this.documentSource(tableId, adventureId, samples);
-    const cached = this.counts.get(source.key);
-    if (cached !== undefined && countsFresh(cached)) return cached.counts;
-    const load = this.documentEntry(source).then((entry) => entry.counts);
+    until: number,
+  ): Promise<DocumentFacts | null> {
+    const cached = this.facts.get(source.key);
+    if (cached !== undefined && factsFresh(cached)) return cached;
+    const load = this.documentEntry(source).then((entry) => entry.facts);
     load.catch((error: unknown) => {
-      const known = this.counts.get(source.key);
-      if (known?.failed === true && countsFresh(known)) return;
-      this.counts.set(source.key, { counts: null, at: Date.now(), expires: true, failed: true });
-      this.ctx.log.warn({ err: error, adventure: adventureId }, "couldn't count an adventure's referee text");
+      const known = this.facts.get(source.key);
+      if (known?.failed === true && factsFresh(known)) return;
+      this.facts.set(source.key, {
+        counts: null,
+        mapName: known?.mapName ?? null,
+        at: Date.now(),
+        expires: true,
+        failed: true,
+      });
+      this.ctx.log.warn({ err: error, adventure: adventureId }, "couldn't read an adventure's document");
     });
-    return within(load, COUNT_WAIT_MS, null);
+    return within(load, Math.max(0, until - Date.now()), null);
   }
 
   /**
@@ -719,9 +816,8 @@ export class AdventureCatalog {
           }),
       };
     }
-    if ((await this.builtinInfo()).some((info) => info.id === adventureId)) {
-      return { key: adventureId, expires: true, load: () => this.parsedOrNotFound(adventureId) };
-    }
+    if ((await this.builtinInfo()).some((info) => info.id === adventureId))
+      return this.builtinSource(adventureId);
     const row = this.row(tableId, adventureId);
     // A rolled dungeon's referee reads its stocking, which keeps the confirmation before an unread one opens.
     if (str(row, 'source') === 'rolled') notFound('adventure document', adventureId);
@@ -729,6 +825,10 @@ export class AdventureCatalog {
   }
 
   /** Reads an adventure from bxapi as osrlib parses it. */
+  private builtinSource(adventureId: string): DocumentSource {
+    return { key: adventureId, expires: true, load: () => this.parsedOrNotFound(adventureId) };
+  }
+
   private parsed(bxapiId: string): Promise<Adventure> {
     return this.ctx.bxapi.get<Adventure>(`/v1/adventures/${encodeURIComponent(bxapiId)}/parsed`);
   }
@@ -746,7 +846,7 @@ export class AdventureCatalog {
   }
 
   /**
-   * Reads a document from the cache or its source, and counts its referee text. The cache keeps the documents read
+   * Reads a document from the cache or its source, with what a listing says of it. The cache keeps the documents read
    * most recently, and a built-in's for a few minutes.
    */
   private documentEntry(source: DocumentSource): Promise<DocumentEntry> {
@@ -757,9 +857,15 @@ export class AdventureCatalog {
       return cached.entry;
     }
     const entry = callBxapi(source.load).then((adventure) => {
-      const counts = countRefereeText(adventure);
-      this.counts.set(source.key, { counts, at: Date.now(), expires: source.expires, failed: false });
-      return { body: new JsonBody(JSON.stringify(adventure)), counts };
+      const facts: DocumentFacts = {
+        counts: countRefereeText(adventure),
+        mapName: mapNameOf(adventure),
+        at: Date.now(),
+        expires: source.expires,
+        failed: false,
+      };
+      this.facts.set(source.key, facts);
+      return { body: new JsonBody(JSON.stringify(adventure)), facts };
     });
     // A refreshed entry goes to the newest end, so the cache doesn't evict it first.
     this.documents.delete(source.key);
@@ -782,6 +888,7 @@ export class AdventureCatalog {
     const base = {
       id: str(row, 'id'),
       info: storedInfo(row),
+      map_name: storedMapName(row),
       uploaded_by: str(row, 'uploaded_by'),
       uploaded_at: str(row, 'uploaded_at'),
     };
@@ -804,38 +911,41 @@ export class AdventureCatalog {
   }
 
   /**
-   * Gives a referee's listing of the adventure being played the dungeons of the game itself, and adds the listing when the
-   * table no longer has the adventure. The table's copy isn't the game's: bxapi can lose it, a referee can delete it or
-   * upload another with the same title, and a sample's file can change.
+   * Gives a referee's listing of the adventure being played the map's name and the dungeons of the game itself, and adds
+   * the listing when the table no longer has the adventure. The table's copy isn't the game's: bxapi can lose it, a
+   * referee can delete it or upload another with the same title, and a sample's file can change.
    */
   private async withPlayed(tableId: string, listings: AdventureListing[]): Promise<AdventureListing[]> {
     const game = this.ctx.tables.game(tableId);
     if (game === null || game.record.ended) return listings;
-    const dungeons = await this.playedDungeons(tableId);
-    if (dungeons === null) return listings;
+    const played = await this.played(tableId);
+    if (played === null) return listings;
+    const { map_name, dungeons } = played;
     const id = playedId(game.record);
     if (!listings.some((listing) => listing.id === id))
-      return [...listings, playedListing(game.record, dungeons)];
+      return [...listings, playedListing(game.record, played)];
     return listings.map((listing) =>
-      listing.id === id ? { ...listing, info: { ...listing.info, dungeons } } : listing,
+      listing.id === id ? { ...listing, map_name, info: { ...listing.info, dungeons } } : listing,
     );
   }
 
   /**
-   * The dungeons that the party of a table's game can know of, by bxapi's rules for a game under way. The view has
-   * `travel` in a game on a map, and its chart has the dungeons that the party knows. With no map the party can go to
-   * every dungeon of the adventure from town, and none is hidden.
+   * The name of the map of a table's game, and the dungeons that the party can know of, by bxapi's rules for
+   * a game under way. The view has `travel` in a game on a map, and its chart has the map's name and the dungeons that the
+   * party knows. With no map the party can go to every dungeon of the adventure from town, and none is hidden.
    *
    * Never ask `POST /v1/adventures/validate` about a session's adventure. It checks a new upload, and refuses the reserved
    * IDs that bxapi still plays in an older save.
    *
-   * @returns The dungeons, or `null` when the game can't be read.
+   * @returns The name and the dungeons, or `null` when the game can't be read.
    */
-  private async playedDungeons(tableId: string): Promise<AdventureInfo['dungeons'] | null> {
+  private async played(tableId: string): Promise<PlayedAdventure | null> {
     try {
       const { view } = await this.ctx.game.require(tableId);
-      if (view.travel != null)
-        return view.travel.chart.sites.map(({ dungeon_id, name }) => ({ id: dungeon_id, name }));
+      if (view.travel != null) {
+        const { name: map_name, sites } = view.travel.chart;
+        return { map_name, dungeons: sites.map(({ dungeon_id, name }) => ({ id: dungeon_id, name })) };
+      }
       const document = await this.ctx.game.adventureDocument(tableId);
       let dungeons = this.withoutMap.get(document);
       if (dungeons === undefined) {
@@ -845,7 +955,7 @@ export class AdventureCatalog {
         dungeons = hasMap ? [] : adventure.dungeons.map(({ id, name }) => ({ id, name }));
         this.withoutMap.set(document, dungeons);
       }
-      return dungeons;
+      return { map_name: null, dungeons };
     } catch (error) {
       // The table says so itself, and its referee still needs the list.
       if (error instanceof ApiError && UNREADABLE_GAME.has(error.code)) return null;
@@ -855,21 +965,21 @@ export class AdventureCatalog {
 
   /**
    * Lists the adventures a player at a table may read: none before a game starts, and the adventure being played
-   * after, with only what the party's screens read from it, which is the adventure's name and each dungeon's ID and
-   * name (the town lists the dungeons the party can set out for, and the level switcher names them). The
+   * after, with only what the party's screens read from it, which is the adventure's name, its map's name, and each
+   * dungeon's ID and name (the town lists the dungeons the party can set out for, and the level switcher names them). The
    * description, the hooks, the party recommendation, and the town's name and description are empty, because the
    * lobby shows a player none of them. A referee reads the whole list from {@link AdventureCatalog.listForReferee}.
    *
    * It comes from the game's own copy of the adventure and never from the table's list, whose adventure can be gone or
-   * be another one by now. See {@link AdventureCatalog.playedDungeons}.
+   * be another one by now. See {@link AdventureCatalog.played}.
    *
    * @param tableId - The table ID.
    */
   async listForPlayer(tableId: string): Promise<AdventureListing[]> {
     const game = this.ctx.tables.game(tableId);
     if (game === null) return [];
-    const dungeons = await this.playedDungeons(tableId);
-    return dungeons === null ? [] : [playedListing(game.record, dungeons)];
+    const played = await this.played(tableId);
+    return played === null ? [] : [playedListing(game.record, played)];
   }
 
   /**
@@ -904,7 +1014,12 @@ export class AdventureCatalog {
         sample.fileName,
         sample.hash,
         info.id ?? '',
-        infoToStore(info, await isBxapiCurrent(this.ctx)),
+        // A stored copy from an earlier bxvtt has no name of the map, so the name comes from the file.
+        infoToStore(
+          info,
+          mapNameOf(member(JSON.parse(sample.text), 'payload')),
+          await isBxapiCurrent(this.ctx),
+        ),
         now(),
       );
       this.ctx.log.info(
@@ -986,11 +1101,17 @@ export class AdventureCatalog {
       () => this.ctx.bxapi.post<AdventureInfo>('/v1/adventures', document),
       REFUSED_DOCUMENT.adventureFile,
     );
-    const listing = await this.store(tableId, user, info, null);
+    const listing = await this.store(tableId, user, info, document, null);
     // bxapi accepted the document, so its counts are the ones the listing would read back from bxapi.
     const counts = countRefereeText(member(document, 'payload'));
     if (counts === null) return this.withCounts(tableId, listing);
-    this.counts.set(listing.id, { counts, at: Date.now(), expires: false, failed: false });
+    this.facts.set(listing.id, {
+      counts,
+      mapName: listing.map_name,
+      at: Date.now(),
+      expires: false,
+      failed: false,
+    });
     return { ...listing, referee_text: counts };
   }
 
@@ -1008,12 +1129,14 @@ export class AdventureCatalog {
   /**
    * Records an adventure that bxapi stored for a table, with the stocking of a rolled dungeon.
    *
+   * @param document - The document.
    * @param rolled - The stocking and whether the dungeon is unread, or `null` for an uploaded document.
    */
   private async store(
     tableId: string,
     user: User,
     info: AdventureInfo,
+    document: unknown,
     rolled: { stocking: StockingType; unread: boolean } | null,
   ): Promise<AdventureListing> {
     const current = await isBxapiCurrent(this.ctx);
@@ -1022,7 +1145,7 @@ export class AdventureCatalog {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       info.id ?? '',
       tableId,
-      infoToStore(infoOf(info), current),
+      infoToStore(infoOf(info), mapNameOf(member(document, 'payload')), current),
       user.id,
       now(),
       rolled === null ? 'uploaded' : 'rolled',
@@ -1107,7 +1230,7 @@ export class AdventureCatalog {
     const document = AdventureDocument.parse(response.document);
     if (!choices.unread) return { rolled: { document, stocking, seal: this.seal(document) } };
     const info = await callBxapi(() => this.ctx.bxapi.post<AdventureInfo>('/v1/adventures', document));
-    return { listing: await this.store(tableId, user, info, { stocking, unread: true }) };
+    return { listing: await this.store(tableId, user, info, document, { stocking, unread: true }) };
   }
 
   private readonly sealKey = randomBytes(32);
@@ -1141,7 +1264,7 @@ export class AdventureCatalog {
       () => this.ctx.bxapi.post<AdventureInfo>('/v1/adventures', rolled.document),
       REFUSED_DOCUMENT.rolledDungeon,
     );
-    return this.store(tableId, user, info, { stocking: rolled.stocking, unread: false });
+    return this.store(tableId, user, info, rolled.document, { stocking: rolled.stocking, unread: false });
   }
 
   /**
@@ -1262,7 +1385,7 @@ export class AdventureCatalog {
     await this.deleteFromBxapi(adventureId);
     this.ctx.db.run('DELETE FROM adventures WHERE id = ?', adventureId);
     this.documents.delete(adventureId);
-    this.counts.delete(adventureId);
+    this.facts.delete(adventureId);
   }
 
   /**
@@ -1275,7 +1398,7 @@ export class AdventureCatalog {
     for (const row of this.ctx.db.all('SELECT id FROM adventures WHERE table_id = ?', tableId)) {
       const id = str(row, 'id');
       this.documents.delete(id);
-      this.counts.delete(id);
+      this.facts.delete(id);
       // A deletion that fails is remembered and tried again later.
       await this.ctx.janitor.remove('adventure', id);
     }
@@ -1296,7 +1419,7 @@ export class AdventureCatalog {
     if (this.builtins !== null && Date.now() - this.builtins.at < 5 * 60_000) return this.builtins.items;
     // bxapi lists its built-in adventures first, then the uploads. A page that ends with an upload, or the last
     // page, has the last built-in.
-    const items: AdventureInfo[] = [];
+    const found: AdventureInfo[] = [];
     for (let offset = 0; ;) {
       const page = await callBxapi(() =>
         this.ctx.bxapi.get<{ items: AdventureInfo[]; total: number }>('/v1/adventures', {
@@ -1305,12 +1428,12 @@ export class AdventureCatalog {
         }),
       );
       const builtins = page.items.filter((info) => info.builtin);
-      items.push(...builtins);
+      found.push(...builtins);
       offset += page.items.length;
       if (builtins.length < page.items.length || page.items.length === 0 || offset >= page.total) break;
     }
-    this.builtins = { items, at: Date.now() };
-    return items;
+    this.builtins = { items: found, at: Date.now() };
+    return found;
   }
 
   /** Reads the valid sample files. An invalid file is logged once and left out. */
@@ -1350,6 +1473,7 @@ export class AdventureCatalog {
           hash,
           text,
           info: storedInfo(stored),
+          mapName: storedMapName(stored),
         });
         continue;
       }
@@ -1362,19 +1486,21 @@ export class AdventureCatalog {
         this.validated.set(key, validation);
         validation.catch(() => this.validated.delete(key));
       }
-      const info = await validation;
-      if (info === null) continue;
+      const described = await validation;
+      if (described === null) continue;
+      const { info, mapName } = described;
       samples.push({
         fileName: basename(name),
         hash,
         text,
         info: current ? info : { ...info, dungeons: [] },
+        mapName,
       });
     }
     return samples;
   }
 
-  private async validateSample(path: string, text: string): Promise<AdventureInfo | null> {
+  private async validateSample(path: string, text: string): Promise<DescribedDocument | null> {
     let document: unknown;
     try {
       document = JSON.parse(text);
@@ -1390,7 +1516,7 @@ export class AdventureCatalog {
       );
       return null;
     }
-    return result.adventure;
+    return { info: result.adventure, mapName: mapNameOf(member(document, 'payload')) };
   }
 
   private readonly warned = new Set<string>();

@@ -429,7 +429,7 @@ describe('the adventure counts when bxapi is slow, fails, or changes', () => {
     expect(upload.source).toBe('uploaded');
     expect(upload.referee_text).toEqual(counts);
     // A server that restarts has no counts, and reads them from bxapi's parsed copy.
-    catalog['counts'].delete(upload.id);
+    catalog['facts'].delete(upload.id);
     catalog['documents'].delete(upload.id);
     for (let i = 0; i < 2; i += 1) {
       const listed = (await referee.client.listAdventures(tableId)).items.find(
@@ -437,7 +437,7 @@ describe('the adventure counts when bxapi is slow, fails, or changes', () => {
       );
       expect(listed).not.toHaveProperty('referee_text');
     }
-    const logged = warn.mock.calls.filter((call) => call[1] === "couldn't count an adventure's referee text");
+    const logged = warn.mock.calls.filter((call) => call[1] === "couldn't read an adventure's document");
     expect(logged).toHaveLength(1);
     warn.mockRestore();
     uploads = 'pass';
@@ -453,7 +453,7 @@ describe('the adventure counts when bxapi is slow, fails, or changes', () => {
     });
     const upload = await referee.client.uploadAdventure(tableId, counted);
     expect(upload.referee_text).toEqual(counts);
-    catalog['counts'].delete(upload.id);
+    catalog['facts'].delete(upload.id);
     catalog['documents'].delete(upload.id);
     const started = Date.now();
     const slow = (await referee.client.listAdventures(tableId)).items.find((item) => item.id === upload.id);
@@ -469,12 +469,12 @@ describe('the adventure counts when bxapi is slow, fails, or changes', () => {
       )
       .toEqual(counts);
     // Deleting the table forgets its uploads' documents and counts.
-    expect(catalog['counts'].has(upload.id)).toBe(true);
+    expect(catalog['facts'].has(upload.id)).toBe(true);
     const other = await createTable(referee, [], 'Short-lived');
     const theirs = await referee.client.uploadAdventure(other.id, counted);
     expect(theirs.referee_text).toEqual(counts);
     await referee.client.deleteTable(other.id);
-    expect(catalog['counts'].has(theirs.id)).toBe(false);
+    expect(catalog['facts'].has(theirs.id)).toBe(false);
     expect(catalog['documents'].has(theirs.id)).toBe(false);
     await referee.client.deleteAdventure(tableId, upload.id);
   });

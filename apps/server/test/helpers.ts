@@ -12,7 +12,13 @@ import type {
   ServerMessage,
   StoredCharacter,
 } from '@bxvtt/shared/protocol';
-import { RefereeTableDetail, memberTest, redactEvent } from '@bxvtt/shared/protocol';
+import {
+  PROTOCOL_HEADER,
+  PROTOCOL_VERSION,
+  RefereeTableDetail,
+  memberTest,
+  redactEvent,
+} from '@bxvtt/shared/protocol';
 import { expect, vi } from 'vitest';
 import { createServer } from '../src/app';
 import type { Server } from '../src/app';
@@ -159,13 +165,46 @@ function checkGameWords(body: string): void {
   if (problem.no_referee !== true) return;
   // The rules for test seeds are for a developer, and name the real parts.
   if (String(problem.detail).includes('BXVTT_ALLOW_GAME_SEEDS')) return;
-  // A refused file's problems are listed only at a table with a referee, so that sentence sends its reader there.
-  const detail = String(problem.detail).replace(
-    /To see (it|them), add the file at a table you referee\.$/,
-    '',
-  );
-  if (TABLE_WORDS.test(detail))
+  if (TABLE_WORDS.test(String(problem.detail)))
     throw new Error(`A game with no referee got the words of a table: ${String(problem.detail)}`);
+}
+
+/**
+ * A client that hears of every game at once, as a browser with the table open does over its WebSocket. Before each method
+ * about a table, it learns the number of the table's game or lobby, so a test that isn't about that number never names it. A
+ * test of a late request gives the number itself, with `orderIn` or in a plain `BxvttClient`.
+ *
+ * @param server - The server.
+ * @param client - The client that sends the requests.
+ */
+export function hearing(server: TestServer, client: BxvttClient): BxvttClient {
+  const { tables } = server.server.ctx;
+  return new Proxy(client, {
+    get(target, name) {
+      const value: unknown = Reflect.get(target, name);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]): unknown => {
+        const [table_id] = args;
+        if (typeof table_id === 'string' && table_id.startsWith('tbl_'))
+          target.noteGame({ table_id, game_number: tables.gameNumber(table_id) });
+        return Reflect.apply(value, target, args);
+      };
+    },
+  });
+}
+
+/** The header that every order needs, for a test that sends one with `fetch`. */
+export const ORDER_HEADERS = { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) };
+
+/**
+ * The body of a command for the game that a table plays now, for a test that calls the server's own services.
+ *
+ * @param server - The server.
+ * @param tableId - The table.
+ * @param command - The command.
+ */
+export function commandFor<T>(server: TestServer, tableId: string, command: T) {
+  return { command, game_number: server.server.ctx.tables.gameNumber(tableId) };
 }
 
 /**
@@ -185,7 +224,7 @@ export async function createUser(server: TestServer, name: string): Promise<Test
     if (response.ok) succeeded.push(`${init?.method ?? 'GET'} ${new URL(response.url).pathname}`);
     return response;
   };
-  const client = new BxvttClient({ baseUrl: server.url, fetch: recordingFetch });
+  const client = hearing(server, new BxvttClient({ baseUrl: server.url, fetch: recordingFetch }));
   const created = await client.createUser(name);
   return { client, id: created.user.id, name, token: created.token, received, succeeded };
 }
@@ -416,6 +455,9 @@ export const REFEREE_MARKERS = [
   '"monster_ids"',
   '"feature_handles"',
   '"referee_notes"',
+  '"journey":{',
+  '"region":{',
+  '"placement":{',
   'hoard_generated',
   'surprise_rolled',
   'reaction_rolled',

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { mapHash } from '../campaigns/maps';
 import { isDeepStrictEqual } from 'node:util';
 import type { CommandOutcome, RefereeView, SessionCommands, SessionInfo } from '@bxvtt/shared/bxapi';
 import type {
@@ -37,8 +38,10 @@ import {
   memberTest,
   REFEREE_VIEW_OMITTED_FIELDS,
   hooksInJournal,
+  isOffered,
   orderedBy,
   redactForPlayers,
+  REJOIN,
   type IsMember,
   orderSeat,
   turnsEndedTogether,
@@ -75,8 +78,9 @@ import {
   checkMayOrder,
   checkMayRemoveMember,
   checkMaySend,
-  leaveBehindFirst,
+  checkOffered,
   personName,
+  waitsInTown,
 } from './authority';
 import { checkHelper, onlyRefereeOrders, unseenGoods } from './orders';
 import { CrossedActs } from './crossed';
@@ -88,15 +92,23 @@ import {
   appendSeat,
   clearLeftGame,
   readSeats,
+  readWaiting,
   reconcileSeats,
-  seatedCharacterIds,
   seatsFromRoster,
-  unmatchedSeatNames,
+  whereabouts,
   writeSeats,
 } from './seats';
 import { firstArrival, nextArrival, startsStretch, stillArriving } from './arrivals';
 import type { LabelBook } from './labels';
-import { dungeonNames, entryNames, itemNames, learnLabels, levelNames, newLabelBook } from './labels';
+import {
+  dungeonNames,
+  entryNames,
+  itemNames,
+  learnLabels,
+  levelNames,
+  newLabelBook,
+  townNames,
+} from './labels';
 import { afterDoorEvents, markRefusedDoor, withoutOpenDoors } from './door-marks';
 import { gameProgress, lastStanding } from './progress';
 
@@ -116,6 +128,11 @@ export interface LiveGame {
   mode: string;
   ended: boolean;
   view: PlayerView;
+  /** The adventure and map that bxapi loaded for the game. */
+  source?: Pick<SessionInfo, 'adventure_id' | 'campaign'> & {
+    map: string | null;
+    towns: { key: string; name: string }[];
+  };
   /** The legal commands for a referee, which include the play commands, at `legalRevision`. */
   legal: SessionCommands['commands'];
   /**
@@ -211,7 +228,9 @@ export function playerEvents(
  * Whether an ID is a member of the party, and whether it's a companion's whose sheet the players don't see, by the
  * player views before and after a command.
  */
-function partyTests(...views: Array<PlayerView | undefined>): [isMember: IsMember, isHidden: IsMember] {
+export function partyTests(
+  ...views: Array<PlayerView | undefined>
+): [isMember: IsMember, isHidden: IsMember] {
   const hidden = new Set(views.flatMap((view) => (view?.companions ?? []).map((companion) => companion.id)));
   return [
     memberTest([...views.flatMap((view) => (view?.party ?? []).map((member) => member.id)), ...hidden]),
@@ -229,7 +248,6 @@ const ENROL_RECRUIT = 'enrol_recruit';
  * @param commandType - The refused command.
  */
 function tooManyPeople(commandType: string): ApiError {
-  if (commandType === 'carry_on') return new ApiError('party_invalid', 'You chose too many characters.');
   return new ApiError(
     'party_invalid',
     commandType === 'leave_behind' ? 'No one else can stay in town.' : 'The party is full.',
@@ -341,12 +359,12 @@ export class GameService {
    * Runs a person's order as {@link GameService.locked} does, and refuses one that was made for another game than the
    * table's. A restore of a save starts the revision at 0 again, so the revision alone can't tell the two games apart.
    *
-   * An order with no number runs in whatever game a refereed table has. In a game with no referee, it is for the session
-   * that was on when it arrived, so the server refuses it when a restore ran while it waited.
+   * In the lobby, `fn` runs whatever number the order has. An order that can act there, such as a restore, checks it with
+   * {@link GameService.checkNumber}, and any other finds no game.
    *
    * @param tableId - The table ID.
    * @param userId - The person, who hears about the conflict.
-   * @param madeFor - The number of the game that the order was made for, if it said.
+   * @param madeFor - The number of the game that the order was made for.
    * @param fn - The work.
    * @param tell - Whether the person hears about the conflict on every screen of theirs.
    * @throws ApiError `revision_conflict` when the table has another game, and `not_found` when the person is no longer in
@@ -355,26 +373,34 @@ export class GameService {
   lockedOrder<T>(
     tableId: string,
     userId: string,
-    madeFor: number | undefined,
+    madeFor: number,
     fn: () => Promise<T>,
     tell = true,
   ): Promise<T> {
     const { tables } = this.ctx;
-    const arrivedIn = tables.isRefereed(tableId) ? undefined : tables.game(tableId)?.sessionId;
     return this.locked(tableId, async () => {
       // The person may have left while the order waited, or their place may have moved to someone else.
       if (!tables.isRefereed(tableId) && tables.roleOf(tableId, userId) === null) notFound('table', tableId);
-      const sessionId = tables.game(tableId)?.sessionId;
-      const replaced =
-        (madeFor !== undefined && madeFor !== tables.gameNumber(tableId)) ||
-        (arrivedIn !== undefined && arrivedIn !== sessionId);
-      if (sessionId !== undefined && replaced) {
+      if (tables.game(tableId) !== null && madeFor !== tables.gameNumber(tableId)) {
         const live = await this.require(tableId);
         if (tell) this.notifyConflict(tableId, userId);
         throw new ApiError('revision_conflict', this.changedFirst(tableId), { revision: live.revision });
       }
       return fn();
     });
+  }
+
+  /**
+   * Refuses an order that was made for another game, or another stay in the lobby, than the table's. The caller holds the
+   * table's lock. {@link GameService.lockedOrder} does this for an order in a game.
+   *
+   * @param tableId - The table ID.
+   * @param madeFor - The number that the order was made for.
+   * @throws ApiError `revision_conflict` when the table's number is another one.
+   */
+  checkNumber(tableId: string, madeFor: number): void {
+    if (madeFor === this.ctx.tables.gameNumber(tableId)) return;
+    throw new ApiError('revision_conflict', this.changedFirst(tableId));
   }
 
   /**
@@ -474,7 +500,7 @@ export class GameService {
   }
 
   /** Takes a session that the server just read into memory. */
-  private hold(tableId: string, sessionId: string, number: number, parts: SessionParts): LiveGame {
+  hold(tableId: string, sessionId: string, number: number, parts: SessionParts): LiveGame {
     const { info, view, commands, refereeView } = parts;
     this.noteSessionFound(tableId, sessionId);
     const previous = this.live.get(tableId);
@@ -483,6 +509,20 @@ export class GameService {
       tableId,
       sessionId,
       number,
+      ...(this.ctx.campaigns
+        ? {
+            source: {
+              adventure_id: info.adventure_id,
+              campaign: info.campaign,
+              map: mapHash(refereeView.adventure),
+              towns:
+                refereeView.adventure.setting?.towns.map(({ id, town }) => ({
+                  key: refereeView.adventure.setting?.id + ':' + id,
+                  name: town.name,
+                })) ?? [],
+            },
+          }
+        : {}),
       revision: Math.max(info.revision, commands.revision),
       mode: view.mode,
       ended: info.ended,
@@ -917,6 +957,7 @@ export class GameService {
     const commands: LegalCommand[] = [];
     for (const choice of live.legal) {
       if (role !== 'referee' && choice.kind !== 'play') continue;
+      if (!isOffered(choice.command_type, live.view)) continue;
       const entry = catalog.get(choice.command_type);
       // bxapi refuses a command whose kind of service the town lacks, so no control offers it.
       const service = entry?.town_service ?? null;
@@ -943,6 +984,7 @@ export class GameService {
       view: live.view,
       commands,
       seats: readSeats(this.ctx.db, live.tableId, live.sessionId),
+      waiting: readWaiting(this.ctx.db, live.tableId, live.sessionId),
       caller_user_id: this.ctx.tables.settings(live.tableId).caller_user_id,
       referee: role === 'referee' ? await this.refereeFor(live) : null,
       start_hour: live.view.start_hour ?? null,
@@ -977,6 +1019,7 @@ export class GameService {
    */
   async pushStateLocked(tableId: string): Promise<void> {
     const live = await this.current(tableId);
+    if (this.ctx.campaigns) await this.ctx.campaigns.refresh(tableId, live, true);
     this.ctx.activities.review(tableId, live);
     this.orderQuestions.review(tableId, live);
     if (live === null) {
@@ -1035,6 +1078,8 @@ export class GameService {
   async start(tableId: string, user: User, request: StartGameRequest): Promise<GameState> {
     return this.locked(tableId, async () => {
       this.ctx.tables.requireLobby(tableId);
+      // The lobby that the person started from may have given way to a game, which has ended by now.
+      this.checkNumber(tableId, request.game_number);
       const refereed = this.ctx.tables.isRefereed(tableId);
       if (!refereed) {
         // A person who chooses the seed can play the same game twice and know what comes.
@@ -1172,16 +1217,20 @@ export class GameService {
         // The adventure's text for the players, from the player view, never from the adventure document.
         adventure_description: live.view.adventure_description,
       });
-      this.ctx.hub.broadcast(tableId, {
-        type: 'notice',
-        code: 'game_started',
-        detail: `${session.adventure_name} has begun.`,
-      });
+      this.announceStart(tableId, session.adventure_name);
       this.ctx.tables.broadcastTable(tableId);
       await this.pushStateLocked(tableId);
       await this.battle.pushLocked(tableId);
       await this.tactical.pushLocked(tableId);
       return this.project(live, this.ctx.tables.roleOf(tableId, user.id) ?? 'player');
+    });
+  }
+
+  announceStart(tableId: string, name: string) {
+    this.ctx.hub.broadcast(tableId, {
+      type: 'notice',
+      code: 'game_started',
+      detail: `${name} has begun.`,
     });
   }
 
@@ -1237,9 +1286,11 @@ export class GameService {
    *
    * @param tableId - The table ID.
    * @param user - The referee.
+   * @param madeFor - The number of the game that the referee ended.
+   * @throws ApiError `revision_conflict` when the table has another game by now.
    */
-  async end(tableId: string, user: User): Promise<void> {
-    await this.locked(tableId, async () => {
+  async end(tableId: string, user: User, madeFor: number): Promise<void> {
+    await this.lockedOrder(tableId, user.id, madeFor, async () => {
       const game = this.ctx.tables.game(tableId);
       if (game === null) throw new ApiError('no_game', 'No game is in progress at this table.');
       this.ctx.tables.setGame(tableId, null);
@@ -1288,13 +1339,14 @@ export class GameService {
         sessionId: session.id,
         record: { ...record, mode: session.mode, ended: session.ended, started_at: now() },
       });
-      this.ctx.tables.renumberGame(tableId);
       this.ctx.db.run(
-        'INSERT INTO table_sessions (table_id, session_id, restored_from, created_at) VALUES (?, ?, ?, ?)',
+        'INSERT INTO table_sessions (table_id, session_id, restored_from, created_at, campaign_id, run) VALUES (?, ?, ?, ?, ?, ?)',
         tableId,
         session.id,
         restoredFrom,
         now(),
+        session.campaign?.id ?? null,
+        session.campaign?.run ?? null,
       );
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
       this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
@@ -1590,13 +1642,12 @@ export class GameService {
       }
       const name = entry?.name ?? (owned === null ? '' : str(owned, 'name'));
       if (entry === undefined) this.ctx.tables.checkRosterRoom(tableId);
-      // A member that no stored character stands behind, such as one made with the `add_member` command, may be this
-      // character, so a member with its name counts as the character.
-      if (
-        seatedCharacterIds(this.ctx.db, tableId, live.sessionId).has(request.character_id) ||
-        unmatchedSeatNames(this.ctx.db, tableId, live.sessionId).has(name)
-      ) {
-        throw new ApiError('duplicate_character', `${name} is already in the party.`);
+      const where = whereabouts(this.ctx.db, tableId, live.sessionId, { id: request.character_id, name });
+      if (where !== null) {
+        throw new ApiError(
+          'duplicate_character',
+          where === 'waiting' ? waitsInTown(name) : `${name} is already in the party.`,
+        );
       }
       let outcome: CommandOutcome;
       try {
@@ -1716,7 +1767,7 @@ export class GameService {
     user: User,
     memberId: string,
     toUserId: string | null,
-    madeFor: number | undefined,
+    madeFor: number,
   ): Promise<Seat[]> {
     this.ctx.away.ordered(tableId, user.id);
     return this.lockedOrder(tableId, user.id, madeFor, async () => {
@@ -1771,7 +1822,7 @@ export class GameService {
     name: string,
     nameTable = false,
   ): Promise<string> {
-    if (!this.ctx.tables.isRefereed(tableId)) return leaveBehindFirst(name);
+    if (!this.ctx.tables.isRefereed(tableId)) return `${name} is in a party.`;
     const live = await this.require(tableId);
     const tableName = nameTable ? (this.ctx.tables.row(tableId)?.name ?? null) : null;
     const at = typeof tableName === 'string' && tableName.trim() !== '' ? tableName : null;
@@ -1794,7 +1845,7 @@ export class GameService {
 
   /**
    * Checks that a user may send a command. The server calls bxapi as a referee, so bxapi carries out whatever this
-   * lets through. In a game with no referee, `checkMaySend` decides about every play command, and nobody sends a
+   * lets through. Nobody sends a command that bxvtt has no use for (`isOffered`). In a game with no referee, `checkMaySend` decides about every play command, and nobody sends a
    * referee command. At a table with a referee:
    *
    * - A command that a member carries out, or that is about their service, comes from the person who gives the member's
@@ -1820,6 +1871,7 @@ export class GameService {
     entry: CatalogOrder,
     command: Command,
   ): string | null {
+    checkOffered(command.command_type, live.view);
     if (role === 'referee') return null;
     const refereed = this.ctx.tables.isRefereed(live.tableId);
     const orders = commandOrders(entry, refereed);
@@ -2152,7 +2204,9 @@ export class GameService {
       live.view,
     );
     const confusedTurnsField = confusedTurns.length === 0 ? {} : { confused_turns: confusedTurns };
-    const restField = meta.commandType === 'rest' && previousMode === 'town' ? { rest_in_town: true } : {};
+    // The lock has held the game since before the command, so these are the modes on each side of it alone.
+    const modeField =
+      previousMode === live.mode ? {} : { mode_change: { from: previousMode, to: live.mode } };
     const dead = [
       ...live.view.party.filter((member) => member.conditions.includes('dead')),
       ...live.view.companions.filter((companion) => companion.dead),
@@ -2160,6 +2214,23 @@ export class GameService {
     const deadField =
       dead.length > 0 && forPlayers.events.some((event) => event.event_type === 'party_reordered')
         ? { dead_members: dead.map((member) => member.id) }
+        : {};
+    // The events don't say whether the character waits in town, or that a retainer comes back as a player character.
+    const goneId = outcome.events.find((event) => event.event_type === 'member_removed')?.character_id;
+    const leftField =
+      meta.commandType === 'leave_behind' && goneId !== undefined
+        ? { waits_in_town: live.view.away.some((character) => character.id === goneId) }
+        : {};
+    const backId = outcome.events.find((event) => event.event_type === 'member_added')?.character_id;
+    const kindBefore =
+      meta.commandType === REJOIN
+        ? previous.away.find((character) => character.id === backId)?.kind
+        : undefined;
+    const returnField = kindBefore === undefined ? {} : { returned_from_kind: kindBefore };
+    const lastPlace = forPlayers.events.findLast((event) => event.event_type === 'location_entered');
+    const homeField =
+      lastPlace?.event_type === 'location_entered' && lastPlace.location_kind === 'town'
+        ? { dead_on_arrival: dead.map(({ id, name }) => ({ id, name })) }
         : {};
     if (actorId !== null) this.ctx.away.memberActed(live.tableId, actorId);
     const standInField = {
@@ -2186,14 +2257,18 @@ export class GameService {
             actorId: refereeActs ? null : actorId,
           }),
           levels: levelNames(live.view, forPlayers.events),
+          towns: townNames(previous, live.view),
         },
         actor_id: refereeActs ? null : actorId,
         xp_gained: xpGained,
         ...arrivalField,
         ...hitPointsField,
         ...confusedTurnsField,
-        ...restField,
+        ...modeField,
         ...deadField,
+        ...leftField,
+        ...returnField,
+        ...homeField,
         ...standInField,
       },
       referee: {
@@ -2215,14 +2290,18 @@ export class GameService {
           // The referee's copy names the levels from the player view too, so a level the party hasn't reached has
           // no name in either copy.
           levels: levelNames(live.view, outcome.events),
+          towns: townNames(previous, live.view),
         },
         actor_id: actorId,
         xp_gained: xpGained,
         ...arrivalField,
         ...hitPointsField,
         ...confusedTurnsField,
-        ...restField,
+        ...modeField,
         ...deadField,
+        ...leftField,
+        ...returnField,
+        ...homeField,
       },
     });
     if (actsForParty(meta.commandType, meta.class) && meta.userId !== null)
@@ -2297,7 +2376,14 @@ export class GameService {
       }
       await this.ctx.adventures.removeAll(tableId);
       await this.ctx.characters.discardAllReadyMade(tableId);
-      this.ctx.db.run('DELETE FROM tables WHERE id = ?', tableId);
+      if (this.ctx.campaigns) {
+        this.ctx.campaigns.forget(tableId);
+        this.ctx.db.transaction(() => {
+          this.ctx.db.run("UPDATE campaigns SET state='deleting' WHERE table_id=?", tableId);
+          this.ctx.db.run('DELETE FROM tables WHERE id = ?', tableId);
+        });
+        await this.ctx.campaigns.cleanup.sweep();
+      } else this.ctx.db.run('DELETE FROM tables WHERE id = ?', tableId);
       this.ctx.rejoin.forgetTable(tableId);
       this.ctx.hub.removeUser(tableId, null, 'table_deleted');
     });

@@ -42,7 +42,7 @@ Under **Adventure** (visible only to referees until play starts), choose which m
 - **The Toll at Crookback Bridge** (`Sample`): For 4-6 characters of levels 1-2, on a map with two towns.
 - **The Barrow of the Forgotten King** (`Built-in`): Barrow adventure that comes with `bxapi`.
 
-Selecting an adventure card expands its **Hooks** so you can read the setup to your players while they roll characters. To run your own module, select **Upload an adventure** and pick an `osrlib` JSON file up to 8 MB; `bxapi` validates the file before you select **Add adventure**. A file that was cut short gets a banner titled **This file is damaged**, so get a new copy of it. Players read each treasure's description as soon as the party sees it, so check that your own adventure's treasure descriptions name no contents and no traps. When you check a file the game service can't play, a banner titled **This file isn't a valid adventure** opens. It lists each problem with its place in the file, such as "The Cellar, level 1 “The Oil Store”, room “Oil store”, referee notes: Input should be a valid string". A key you wrote in the file, such as an edge's position, appears in quotes, as in "edges “1,0:west”, kind". A list of more than 8 problems shows the first 8 until you select the button under it, such as **Show all 12**. The game service lists at most 20 problems. When a file has more, the open list ends with a line that counts the rest, such as "5 more problems aren't listed." Fix the file, or ask its author for a corrected copy, then check it again. Some problems appear only after you fix others, because the game service checks some things only once the rest of the file is valid. Open **Full message** to read the game service's message as it was sent. When the game service finds a problem it can't place in the list, such as a monster it doesn't know, the banner shows no list and opens **Full message** instead.
+Selecting an adventure card expands its **Hooks** so you can read the setup to your players while they roll characters. To run your own module, select **Upload an adventure** and pick an `osrlib` JSON file up to 8 MB; `bxapi` validates the file before you select **Add adventure**. A file that was cut short gets a banner titled **This file is damaged**, so get a new copy of it. Players read each treasure's description as soon as the party sees it, so check that your own adventure's treasure descriptions name no contents and no traps. When you check a file the game service can't play, a banner titled **Couldn't add the adventure** opens. It lists each problem with its place in the file, such as "The Cellar, level 1 “The Oil Store”, room “Oil store”, referee notes: Input should be a valid string". A key you wrote in the file, such as an edge's position, appears in quotes, as in "edges “1,0:west”, kind". A list of more than 8 problems shows the first 8 until you select the button under it, such as **Show all 12**. The game service lists at most 20 problems. When a file has more, the open list ends with a line that counts the rest, such as "5 more problems aren't listed." Fix the file, or ask its author for a corrected copy, then check it again. Some problems appear only after you fix others, because the game service checks some things only once the rest of the file is valid. Open **Full message** to read the game service's message as it was sent. When the game service finds a problem it can't place in the list, such as a monster it doesn't know, the banner shows no list and opens **Full message** instead.
 
 A file made for a newer version of the game service than this server runs opens a banner titled **This file needs a newer game service**. You can't fix that file yourself. Ask the server host to update the game service, then check the file again.
 
@@ -111,7 +111,7 @@ Changes on this tab apply at once.
 
 - **Who moves the party:** **The caller** (default, matching B/X procedure) or **Anyone with a character** (convenient for small or informal groups).
 - **Caller:** Pick a member, or leave it at **No caller**. In the lobby, the hint under it says what happens without one: when a game starts with no caller, the owner of the first character in marching order becomes the caller. During a game with no caller, only a referee moves the party. In town the caller keeps the role. When the party sets out and the caller is a player with no living character in the party, the role goes to the player of the first living character in marching order, skipping the characters of every referee, and the story says who the caller is now. When no player has a living character in the party, the party has no caller. A referee who is the caller keeps the role. The caller can act for the party while **Anyone with a character** moves it too, so you can change the caller in either mode.
-- **Resolve rounds automatically** is on by default. The switch applies only to battles without a map. During play, you can change it only if the current game uses that rule. The round resolves once every character who can act has declared and the game accepts all the actions. If the game refuses an action, the round waits for that player to choose again. Turn the switch off to let the caller or a referee resolve each round. Turning it back on resolves a round that's ready.
+- **Resolve rounds automatically** is on by default. The switch applies only to battles fought by range. During play, you can change it only if the current game uses that rule. The round resolves once every character who can act has declared and the game accepts all the actions. If the game refuses an action, the round waits for that player to choose again. Turn the switch off to let the caller or a referee resolve each round. Turning it back on resolves a round that's ready.
 - **Save automatically:** On by default. The game saves at major transitions and keeps the 10 newest autosaves. The **Table settings** button beside the autosave line in the **Saves** dialog opens this tab.
 
 ### Creating characters
@@ -156,7 +156,7 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | --- | --- | --- | --- |
 | **Encumbrance** | Optional | **Basic** | **Basic**: worn armour and heavy treasure slow a character down. **None**: carried weight never slows a character down. **Detailed**: the total weight of a character's armour, gear, and treasure sets their movement rate. |
 | **Variable weapon damage** | Optional | On | Weapons roll their listed damage dice. Turn it off and every weapon rolls 1d6. |
-| **Individual initiative** | Optional | On | On a grid, combatants take turns in initiative order. Without a map, initiative still decides which side goes first. Turn this off for one roll per side. |
+| **Individual initiative** | Optional | On | On a grid, combatants act in initiative order. By range, initiative decides which side acts first. Turn this off for one roll per side. |
 | **THAC0 arithmetic** | Optional | Off | The roll to hit is THAC0 minus the target's armour class, instead of the number in the attack matrix. |
 | **Weapon reload** | Optional | Off | Crossbows and other slow-loading weapons must spend a round reloading between shots. |
 | **Monsters bypassing immunity** | Optional | Off | Monsters with at least 5 hit dice or immunity to mundane weapons can harm other immune monsters. |
@@ -165,14 +165,14 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 | **Retainer experience** | Retainers and companions | 50% | The percentage of each experience award a retainer keeps. A change takes effect when you leave the field or press Enter. |
 | **Loyalty in danger** | Retainers and companions | On | A retainer checks loyalty when their employer is killed or turned to stone, and when at least half the party is out of the fight. One who fails deserts. |
 | **Loyalty after an adventure** | Retainers and companions | On | Each retainer checks loyalty when the party settles up. One who fails quits. |
-| **Battles in dungeons** | House | **On a grid** | On a grid, you move each character along a path of squares. Without a map, the party fights in ranks and distances are in feet. |
+| **Battles** | House | **On a grid** | On a grid, you move each character along a path of squares, and a fight in the wilderness can start by range. By range, the party fights in ranks and distances are in feet. |
 | **Turns on the grid** | House | **In phases** | How the party's members share the party's turn under side initiative. **In phases**: the party moves, then shoots, then casts spells, then fights in melee, and within each phase members act in any order. **One member at a time**: each member takes a whole turn before the next one starts, in the order the players choose. |
 | **Back-stab in melee** | House | On | A thief can back-stab a monster that someone else is fighting in melee, from behind it. |
-| **Experience awards** | House | **On return to town** | **On return to town**: characters receive experience when the party returns to town alive, as B/X states. **Right away**: characters receive experience as soon as they earn it, which suits an adventure with no trip back to town. |
+| **Experience awards** | House | **On return to town** | With **On return to town**, survivors earn experience when the expedition ends. If you [place the party in town](running-the-game.md#teleport-the-party) and leave the expedition open, the award waits. With **Right away**, characters receive experience as they earn it. |
 | **Hunger and thirst** | House | Off | A character without food or water takes penalties to attacks, movement, and rest, and eventually loses hit points. |
 | **Friendly fire** | House | On | An area spell cast at monsters in melee also hits the party members fighting them. On a grid, an area catches party members only while this is on. |
 | **Passage width** | House | On | The width of a passage limits how many combatants can fight side by side. |
-| **Readying takes an action** | House | On | Readying a carried weapon or shield takes the character's action for the round. When it's off, readying takes no time. In a battle without a map, a character readies from the action composer and then declares any action. On a grid, a character readies during their turn, before acting, and keeps their move and their action. |
+| **Readying takes an action** | House | On | Readying a carried weapon or shield takes the character's action for the round. When it's off, readying takes no time. In a battle by range, a character readies from the action composer and then declares any action. On a grid, a character readies during their turn, before acting, and keeps their move and their action. |
 | **Failed trap removal** | House | On | A thief who fails to remove a treasure trap springs it. |
 | **Strict back-stab** | House | On | Back-stabbing from hiding requires both hide in shadows and move silently to succeed, rather than just one. |
 | **Doors stay unstuck** | House | Off | A stuck door that is forced open, or opened by a spell or a monster, doesn't stick again. |
@@ -181,21 +181,21 @@ The tab lists the SRD's optional rules under **Optional rules**, the rules for p
 
 By default, battles use a grid and individual initiative. Individual initiative is an optional rule in the SRD. The grid is a bxvtt adaptation.
 
-For battles without a map and one initiative roll per side, change both settings under **Rules of play**.
+For battles fought by range and one initiative roll per side, change both settings under **Rules of play**.
 
-1. Set **Battles in dungeons** to **Without a map**.
+1. Set **Battles** to **By range**.
 2. Turn off **Individual initiative**.
 
-You can also change either rule on its own. With individual initiative and no map, the best roll wins initiative for the whole side. Each party member who declares gets a roll. Monsters roll by group unless they have a fixed place in the order. A character who declares an attack with a slow weapon still rolls, but that roll can't win initiative against a monster group that rolls. The side with more rolls tends to go first, even if it has fewer combatants. See [Declare actions in a battle without a map](../playing/encounters-and-battle.md#declare-actions-in-a-battle-without-a-map).
+You can also change either rule on its own. With individual initiative by range, the best roll wins initiative for the whole side. Each party member who declares gets a roll. Monsters roll by group unless they have a fixed place in the order. A character who declares an attack with a slow weapon still rolls, but that roll can't win initiative against a monster group that rolls. The side with more rolls tends to go first, even if it has fewer combatants. See [Declare actions in a battle by range](../playing/encounters-and-battle.md#declare-actions-in-a-battle-by-range).
 
 To use these settings for new tables, select **Save as my default**. If you already have [saved settings](#save-load-and-reuse-settings), new tables use them until you replace or clear them.
 
 #### When the battle rules apply
 
-**Battles in dungeons** decides which kind of battle the table fights in a dungeon. The other two rules apply only to a battle on a grid:
+**Battles** decides which kind of battle the table fights. The other two rules apply only to a battle on a grid:
 
-- **Turns on the grid** has no effect while **Battles in dungeons** is **Without a map**, and none while **Individual initiative** is on, because each combatant then takes a whole turn in the order the dice set.
-- **Back-stab in melee** has no effect while **Battles in dungeons** is **Without a map**.
+- **Turns on the grid** has no effect while **Battles** is **By range**, and none while **Individual initiative** is on, because each combatant then takes a whole turn in the order the dice set.
+- **Back-stab in melee** has no effect while **Battles** is **By range**.
 
 A rule that doesn't apply stays in the dialog with its value intact. A hint explains why you can't change it. If the same hint applies to consecutive rules, it appears once under the first rule. Players see the same hints in their summary. During play, [Resolve rounds automatically](#running-the-table) follows the rules of the current game, even if you choose different rules for the next game.
 
@@ -226,7 +226,7 @@ When you start a game, bxvtt assigns each character's seat to the member who cre
 ## Start a new game or continue from a save
 
 1. Arrange the **Party** list into your group's starting marching order by dragging rows or clicking the forward and back buttons.
-2. Read the notes under **Start game** in the side column. Blocking notes (such as no characters in the party or no adventure chosen) keep the button unavailable, and warnings (such as an online player without a character) let you start anyway. 
-3. Choose how to enter play:
-   - **Start a brand-new run (`Start game`):** Begins the selected adventure with every roster character in their initial level-1 state as created.
-   - **Resume an ongoing campaign (`Continue from a save`):** Shown whenever the table has saves from earlier sessions. Restores a saved session with all earned XP, treasure, spells, deaths, and dungeon progress intact (choose this rather than **Start game** when continuing a multi-session campaign).
+2. Read the notes under **Start game** in the side column. Blocking notes (such as no characters in the party or no adventure chosen) keep the button unavailable, and warnings (such as an online player without a character) let you start anyway.
+3. Choose how to enter play.
+   - **Start game** begins the selected adventure with each roster character as you created them.
+   - **Continue from a save** opens a saved game with its adventure, dungeons, seats and progress, even if you played a different adventure here since then.

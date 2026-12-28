@@ -170,14 +170,14 @@ test.describe('play screen shell', () => {
     await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Tab');
     await expect(stop(/^Light left: /)).toBeFocused();
-    await expect(page.getByRole('tooltip')).toContainText('Burning now: ');
+    await expect(page.getByRole('tooltip')).toHaveText('No one can light the spare torches or oil.');
     await page.keyboard.press('Escape');
     await expect(stop(/^Food left: /)).toHaveCount(0);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(bar.getByText(/^Food left: /)).toBeHidden();
     await page
-      .getByRole('button', { name: /table panels/i })
+      .getByRole('button', { name: /(open|show|collapse) panels/i })
       .first()
       .click();
     await page.getByRole('tab', { name: 'Party' }).click();

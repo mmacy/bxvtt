@@ -1,5 +1,6 @@
 /** An encounter and a battle for a person alone: focus, one place for each fact, and what the end of a game takes away. */
 import type { GameEntry } from '@bxvtt/shared/protocol';
+import { contextFromPlayerView } from '@bxvtt/shared/text';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ShortcutLayer } from '@/app';
@@ -14,7 +15,7 @@ import { EncounterPanel } from './EncounterPanel';
 import { acceptAll } from './judge.fixtures';
 import { resetJudgements } from './judge';
 import { resetCombatMemory } from './memory';
-import { afterTheMove } from './model';
+import { refusalText } from './model';
 import { resetQuickActions } from './quick';
 import { resetCombatUi } from './state';
 import { openingFrom } from './useEncounterCommands';
@@ -174,31 +175,38 @@ describe('the meeting, read out', () => {
 });
 
 describe('a target out of reach', () => {
-  const reach = 'The goblins are 35 feet away.';
-  const refusal = (code: string) => ({ code, params: { distance_feet: 35 } });
-  const tooFar = refusal('combat.attack.out_of_reach');
-  it('says that the distance is the one after the move, only for a member who closes in', () => {
-    expect(afterTheMove(tooFar, reach, { move: 'close' }, 55)).toBe(
-      'After closing in, the goblins are 35 feet away.',
+  const snapshot = alone('battle');
+  if (!snapshot.game) throw new Error('The fixture has no game.');
+  const ctx = contextFromPlayerView(snapshot.game.view);
+  const group = snapshot.game?.view.encounter?.groups[0]?.id ?? '';
+  const member = snapshot.game?.view.party[0];
+  const refusal = (code: string, more = {}) => ({
+    code: `combat.attack.${code}`,
+    params: { attacker: member?.id, distance_feet: 35, ...more },
+  });
+
+  it('names the target that the declaration names, at the distance after the move', () => {
+    expect(refusalText(refusal('out_of_reach'), ctx, group)).toMatch(
+      new RegExp(
+        `^${member?.name} would be 35 feet from (?!the target)the .+, too far to attack in melee\\.$`,
+      ),
     );
-    expect(afterTheMove(tooFar, reach, { move: null }, 35)).toBe(reach);
-    expect(afterTheMove(refusal('combat.attack.reload'), reach, { move: 'close' }, 55)).toBe(reach);
+    expect(refusalText(refusal('out_of_range'), ctx, group)).toMatch(
+      new RegExp(
+        `^${member?.name} would be 35 feet from (?!the target)the .+, beyond the weapon's range\\.$`,
+      ),
+    );
+    expect(refusalText(refusal('out_of_reach'), ctx, null)).toBe(
+      `${member?.name} would be 35 feet from the target, too far to attack in melee.`,
+    );
   });
 
-  it('says it of a thrown weapon that is out of range too', () => {
-    const range = 'Corwin is 35 feet from the target, out of range for that weapon.';
-    const outOfRange = refusal('combat.attack.out_of_range');
-    expect(afterTheMove(outOfRange, range, { move: 'close' }, 80)).toBe(`After closing in, ${range}`);
-    expect(afterTheMove(outOfRange, range, { move: null }, 80)).toBe(range);
-  });
-
-  it('leaves the move out for a member who gets no closer, and where the refusal or the view has no distance', () => {
-    expect(afterTheMove(tooFar, reach, { move: 'close' }, null)).toBe(reach);
-    expect(afterTheMove(tooFar, reach, { move: 'close' }, 35)).toBe(reach);
-    expect(afterTheMove(refusal('combat.attack.out_of_range'), reach, { move: 'close' }, 35)).toBe(reach);
-    const bare = { code: 'combat.attack.out_of_range', params: {} };
-    expect(afterTheMove(bare, 'The target is out of range.', { move: 'close' }, 80)).toBe(
-      'The target is out of range.',
+  it("keeps bxapi's own target, and adds none to another refusal", () => {
+    expect(refusalText(refusal('out_of_reach', { target: member?.id }), ctx, group)).toContain(
+      `from ${member?.name},`,
+    );
+    expect(refusalText({ code: 'combat.attack.reload', params: { attacker: member?.id } }, ctx, group)).toBe(
+      `${member?.name} fired last round and must reload this round.`,
     );
   });
 });

@@ -76,19 +76,24 @@ export class RestoreQuestions {
    * @param user - The person who wants to restore it.
    * @param saveId - The save ID.
    * @param signInId - The sign-in of the person's browser, which gets no notice of the restore when they play alone.
+   * @param madeFor - The number of the game that the person chose the save in.
    * @returns The restored game, or the question.
-   * @throws ApiError `not_found` for a save of another game, `forbidden` when the person stepped away,
-   *   `restore_pending` while another question is open, or what the restore failed with.
+   * @throws ApiError `revision_conflict` when the table has another game by now, `not_found` for a save of another game,
+   *   `forbidden` when the person stepped away, `restore_pending` while another question is open, or what the restore failed
+   *   with.
    */
   async ask(
     tableId: string,
     user: User,
     saveId: string,
-    signInId: string | null = null,
+    signInId: string | null,
+    madeFor: number,
   ): Promise<RestoreAnswer> {
     this.ctx.away.ordered(tableId, user.id);
-    return this.ctx.game.locked(tableId, async () => {
+    return this.ctx.game.lockedOrder(tableId, user.id, madeFor, async () => {
+      this.ctx.game.checkNumber(tableId, madeFor);
       this.ctx.tables.requireMember(tableId, user);
+      this.ctx.campaigns?.requireFree(tableId, user.id);
       const save = this.saves.entry(tableId, saveId);
       if (restoreNeedsAgreement(this.ctx, tableId)) {
         const others = this.ctx.away.here(tableId).filter((id) => id !== user.id);

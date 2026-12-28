@@ -18,6 +18,35 @@ const hall = (extra: Partial<BoardField> = {}): BoardField => ({
   ...extra,
 });
 
+describe('a battlefield outdoors', () => {
+  it('marks only reachable edges on an open boundary and all exits on a smaller doorway', () => {
+    const field = hall({
+      width: 2,
+      height: 2,
+      wilderness: true,
+      reachableExits: ['0,1:west'],
+      exits: [
+        '0,0:west',
+        '0,1:west',
+        '2,0:west',
+        '2,1:west',
+        '0,0:north',
+        '1,0:north',
+        '0,2:north',
+        '1,2:north',
+      ],
+    });
+    const open = planScenery(fieldOf(field));
+    expect(open.openBoundary).toBe(true);
+    expect(open.exitMarks).toHaveLength(1);
+    expect(open.exitMarks[0]).toMatchObject({ lx: 0, ly: 1, dx: -1 });
+    const supplied = planScenery(fieldOf({ ...field, blocked: [[1, 1]], exits: ['0,0:west', '0,1:west'] }));
+    expect(supplied.openBoundary).toBe(false);
+    expect(supplied.exitMarks).toHaveLength(2);
+    expect(supplied.rock(1, 1)).toBe(true);
+  });
+});
+
 describe('a battlefield a referee supplied', () => {
   it('shows a lone blocked square as a column, and a run of them as rock', () => {
     const plan = planScenery(

@@ -117,7 +117,7 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
     await page.getByRole('button', { name: 'Una', exact: true }).click();
     await page.getByRole('button', { name: 'More actions for Una' }).click();
     await page.getByRole('menuitem', { name: 'Leave in town' }).click();
-    await read(page, 'in town, the question before Una stays', 'Una leaves the game');
+    await read(page, 'in town, the question before Una stays', 'Una keeps everything except items');
     await page.getByRole('button', { name: 'Leave in town' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await read(page, 'in town, after a character came and went', newest.name);
@@ -137,7 +137,7 @@ async function readTheGame(starter: Actor, friends: Actor[]) {
 
   await page.keyboard.press('Shift+R');
   const card = page.getByRole('region', { name: 'Rest' });
-  await card.getByRole('radio', { name: 'Days' }).click();
+  await card.getByRole('radio', { name: /^Full day/ }).click();
   await read(page, 'in town, the rest card', 'Ends');
   await card.getByRole('button', { name: 'Spells and gear' }).click();
   await read(page, 'in town, the spells and gear', 'Open sheet');

@@ -28,7 +28,6 @@ import { describeRejections, memberName } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   describeProblem,
-  getApi,
   isDeserting,
   toParamMap,
   useConnectionStatus,
@@ -38,6 +37,7 @@ import {
   usePermissionContext,
   useRefereeLens,
   useRulesInPlay,
+  useGiveOrder,
   useSendCommand,
   useTableStore,
   useTableStoreApi,
@@ -60,7 +60,7 @@ import { useTacticalUi } from './state';
 import { asPhase, nextMember, work, type Phase, type Work } from './tactics';
 
 /** The game from before the turns that the board plays, or `null` while the screen shows the table's own. */
-function useHeldGame(): GameMoment | null {
+export function useHeldGame(): GameMoment | null {
   const live = useTableStore((s) => s.game);
   return useFrame((s) => heldGame(s.before, live));
 }
@@ -114,8 +114,8 @@ export interface TacticalSlice {
   /** The server's tactical state, or `null` outside a battle on the grid. */
   state: TacticalState | null;
   /**
-   * Whether the state is at least as new as the game state the screen shows. The screen offers no command from a
-   * state that is older, and its controls wait. It's false while the state is `held`.
+   * Whether the state is for the game's session and exact revision. The screen offers no command from any other state,
+   * and its controls wait. It's false while the state is `held`.
    */
   fresh: boolean;
   /**
@@ -134,7 +134,7 @@ export function deserterTurn(preview: TacticalTurnPreview): TacticalTurnPreview 
   return { ...preview, attacks: [], body_attacks: [], doors: [], magic: [], can_hide: false };
 }
 
-/** The server's tactical state, and whether it is as new as the game state. A deserter's turn has only their moves. */
+/** The server's tactical state, and whether it's for the game as it is now. A deserter's turn has only their moves. */
 export function useTacticalSlice(): TacticalSlice {
   const held = useHeldGame();
   const live = useTableStore((s) => s.tactical);
@@ -151,15 +151,17 @@ export function useTacticalSlice(): TacticalSlice {
       : { ...latest, turns: { ...latest.turns, ...Object.fromEntries(turns) } };
   }, [latest, party]);
   const revision = useTableStore((s) => s.game?.revision ?? null);
+  const sessionId = useTableStore((s) => s.game?.session_id ?? null);
   const connected = useConnectionStatus() === 'open';
   const waits = useInputBringsBack() || held !== null || !connected;
   return useMemo(
     () => ({
       state: state?.active ? state : null,
-      fresh: !waits && state?.active === true && revision !== null && state.revision >= revision,
+      fresh:
+        !waits && state?.active === true && state.session_id === sessionId && state.revision === revision,
       held: waits,
     }),
-    [state, revision, waits],
+    [state, sessionId, revision, waits],
   );
 }
 
@@ -394,24 +396,30 @@ export interface TacticalCommands {
 /**
  * Sends the commands of a round. A refusal shows in the turn panel and is announced, not toasted, and an accepted
  * command asks the screen to move the selection on once the new previews arrive. A command built from a state that
- * has moved on gets the conflict toast from the command path.
+ * has moved on gets the conflict toast from the command path. One that waits while the game moves on is dropped, because it
+ * was chosen from what the screen showed.
  */
 export function useTacticalCommands(): TacticalCommands {
   const storeApi = useTableStoreApi();
   const { send, pending } = useSendCommand();
   const setRefusal = useTacticalUi((s) => s.setRefusal);
   const setReselect = useTacticalUi((s) => s.setReselect);
+  const sessionId = useTableStore((s) => s.game?.session_id ?? null);
+  const revision = useTableStore((s) => s.game?.revision ?? null);
 
   const run = useCallback(
-    async (command: Parameters<typeof send>[0]): Promise<SendResult> => {
+    async (command: Parameters<typeof send>[0], at = revision): Promise<SendResult> => {
       setRefusal(null);
-      const result = await send(command, { display: 'inline' });
+      const result = await send(command, {
+        display: 'inline',
+        ...(sessionId === null || at === null ? {} : { after: { session_id: sessionId, revision: at } }),
+      });
       if (result.status === 'accepted') setReselect(true);
       // The turn panel's banner is an alert, so it announces the refusal itself.
       else setRefusal(result.message);
       return result;
     },
-    [send, setRefusal, setReselect],
+    [send, sessionId, revision, setRefusal, setReselect],
   );
 
   return useMemo(
@@ -442,17 +450,19 @@ export function useTacticalCommands(): TacticalCommands {
           await run({ command_type: 'end_tactical_turn' });
           return;
         }
+        let at = revision;
         for (const memberId of memberIds) {
           // An earlier end can finish the phase, and then the others' turns are over too.
           const acting = storeApi.getState().game?.view.encounter?.tactical?.acting ?? [];
           if (!acting.includes(memberId)) continue;
-          const result = await run({ command_type: 'end_tactical_turn', character_id: memberId });
+          const result = await run({ command_type: 'end_tactical_turn', character_id: memberId }, at);
           if (result.status !== 'accepted') return;
+          at = result.result.game.revision;
         }
       },
       delay: (memberId) => run({ command_type: 'end_tactical_turn', character_id: memberId, delay: true }),
     }),
-    [pending, run, storeApi],
+    [pending, run, revision, storeApi],
   );
 }
 
@@ -486,6 +496,7 @@ export const DECLARATION_CHANGED = 'An action changed. Start the round again.';
 /** Stores and clears declarations, and starts the round. */
 export function useDeclareCommands(): DeclareCommands {
   const storeApi = useTableStoreApi();
+  const order = useGiveOrder();
   const pending = useTableStore((s) => s.pendingDeclaration);
   const ctx = useTextContext();
   // With `quiet`, a conflict says nothing here, because the server's notice already says that the game changed.
@@ -536,30 +547,38 @@ export function useDeclareCommands(): DeclareCommands {
       store: (memberId, declaration) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();
-          take(await getApi().declareTactical(tableId, memberId, declaration, before?.revision), before);
+          take(
+            await order((api) => api.declareTactical(tableId, memberId, declaration, before?.revision)),
+            before,
+          );
           return { status: 'done' };
         }, true),
       chooseGuard: (memberId, guard, shown) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();
-          take(await getApi().chooseGuard(tableId, memberId, guard, shown), before);
+          take(await order((api) => api.chooseGuard(tableId, memberId, guard, shown)), before);
           return { status: 'done' };
         }, true),
       clear: (memberId) =>
         failed(async () => {
           const { tableId, tactical: before } = storeApi.getState();
-          take(await getApi().clearTacticalDeclaration(tableId, memberId, before?.revision), before);
+          take(
+            await order((api) => api.clearTacticalDeclaration(tableId, memberId, before?.revision)),
+            before,
+          );
           return { status: 'done' };
         }, true),
       startRound: ({ byItself = false } = {}) =>
         failed(async () => {
           const state = storeApi.getState();
-          const result = await getApi().openTacticalRound(state.tableId, state.game?.revision, byItself);
+          const result = await order((api) =>
+            api.openTacticalRound(state.tableId, state.game?.revision, byItself),
+          );
           storeApi.getState().receiveGame(result.game);
           take(result.tactical, state.tactical);
           return { status: 'done' };
         }, byItself),
     }),
-    [pending, failed, storeApi, take],
+    [pending, failed, storeApi, take, order],
   );
 }

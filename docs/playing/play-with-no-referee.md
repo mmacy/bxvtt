@@ -21,7 +21,7 @@ You need a current browser on a computer or a phone, and the address of a bxvtt 
 
 3. Fill the party. Select **Roll a party** and the game makes the characters, or select **Make a character** to choose the class, the gear, and the name yourself, as [Create a character](getting-started.md#create-a-character) describes. **Use your characters** adds ones you made before. To change a character's name, select **Rename** in the menu on their row. You can rename your own characters and the rolled ones that you play. You can't rename them after the adventure begins.
 4. To play with friends, select **Copy link** and send them the link. They can join now or after the adventure begins.
-5. By default, you fight on a grid with individual initiative. To change either rule, select **Change rules** before the adventure begins. Set **Battles in dungeons** to **Without a map** to fight in ranks. Turn off **Individual initiative** for one roll per side. Once the adventure begins, the rules stay the same.
+5. By default, you fight on a grid with individual initiative. To change either rule, select **Change rules** before the adventure begins. Set **Battles** to **By range** to fight in ranks. Turn off **Individual initiative** for one roll per side. Once the adventure begins, the rules stay the same.
 6. Select **Begin the adventure**. You need at least one character of your own in the party.
 
 ![The party page with four characters in marching order, played by Ana, Ben, and Cy, the Begin the adventure button, and the Friends panel with the Copy link button](../images/party.webp)
@@ -33,6 +33,8 @@ The party starts in town. Read [Prepare in town](table-and-town.md#prepare-in-to
 - **From a file:** Select **Add an adventure** and choose a `.json` adventure file of up to 8 MB. If the game can't use the file, the page says why.
 - **From the dice:** Select **Roll a dungeon**, name the town where the party starts, and select **Roll**. **Show more** has the size, the dungeon level, and the setting. The page doesn't say what the dice put in the dungeon.
 
+If a quest requires a return home to win, the adventure's page says so.
+
 You can keep 20 adventures of your own. To remove one, open its page and select **Remove adventure** in its menu. Games you started from it go on.
 
 ### What the badges mean
@@ -41,9 +43,9 @@ The game checks whether a party can finish each adventure with no referee. You c
 
 | Badge | Where | Meaning |
 | --- | --- | --- |
-| **Unfinishable** | The adventure's card and page | No party can complete a quest that ends the adventure. |
-| **Not checked** | The adventure's card and page | The adventure is too large to tell whether a party can finish it. |
-| **Some gaps** | The adventure's page | Some things in the adventure need a referee. The page says how many, and the game goes on without them. |
+| **Unfinishable** | The adventure's card and page | The party has no way to win. For example, a quest can require a return to town when the party has no way home. |
+| **Not checked** | The adventure's card and page | The adventure is too large to check in full. If the check finds gaps, the page also shows how many things need a referee. |
+| **Some gaps** | The adventure's page | One or more things need a referee. The page shows how many. |
 
 ## The play screen
 
@@ -57,7 +59,7 @@ When you play alone, the screen has no message box, no tools beside the map, and
 
 ### On a phone
 
-On a phone, the map fills the screen, and the room is a panel over it. **Collapse** folds the panel. The story, the party, and the journal are tabs behind **Open table panels** at the top right. See [Use the map on a narrow screen](dungeon-exploration.md#use-the-map-on-a-narrow-screen).
+On a phone, the map fills the screen, and the room is a panel over it. **Collapse** folds the panel. The story, the party, and the journal are tabs behind **Open panels** at the top right. See [Use the map on a narrow screen](dungeon-exploration.md#use-the-map-on-a-narrow-screen).
 
 ![A game on a phone: the folded panel of the Gatehouse stair over the map, and the party's actions as icons at the bottom](../images/phone.webp)
 
@@ -73,7 +75,15 @@ Each roll takes a day in the game. The scores wait in town for the whole party: 
 
 ## Leave a character in town
 
-Open the character's sheet, open the menu beside their name, and select **Leave in town**. The character leaves the game for good with everything they carry, except what the party still needs. You can leave your own characters, and ones with no player. The menu states the reason when a character can't stay, such as the last player character standing.
+Open the character's sheet, open the menu beside their name, and select **Leave in town**. The character waits in town with everything they carry, except items the adventure still needs. You can leave your own characters, and ones with no player. The menu states the reason when a character can't stay, such as the last player character standing. A character whom a fallen party leaves in town is gone for good.
+
+The **Party** tab lists each character under **Waiting in town** with their conditions when they left. In town, select **Bring back** beside your character's name. Anyone present can bring back a character with no player. If your friend steps away, their character still waits for them.
+
+## End an expedition
+
+An expedition usually ends when the party returns to town. If the town page says **Expedition open**, select **End the expedition** before you set out again. If you earn experience on return, bring back anyone who should share in it before you end the expedition. Characters who stay behind get no share and their treasure earns no experience. Spending coin before the expedition ends can also reduce the award.
+
+If the town page says **Fallen**, a new recruit can't get you out of town. Until one of the fallen stands again, you can't bring back a waiting character, end the expedition, set out or win. The notice offers the temple if the party can pay to raise someone. If a retainer or companion can take over, select **Play as** followed by their name. You can also select **Restore a save**. **End the game** gives up the rescue for everyone and costs the party any experience still due for the expedition.
 
 ## Join a friend's game
 
@@ -122,10 +132,12 @@ Open **Friends** and select **Step away** beside your name. Your friends can giv
 
 When you play with friends, the game also marks you as away if it loses contact with all your browsers for 30 seconds.
 
-If your friends have to wait for you, the usual limit is 2 minutes without input before the game marks you as away. On a grid, the limit depends on initiative.
+If your friends have to wait for you, the usual limit is 2 minutes without input. On a grid, the limit depends on initiative.
 
 - With **individual initiative**, the limit is **1 minute** without input on your turn. Time you spend waiting for your turn doesn't count. If you choose **Act last**, you get a full minute when your turn comes around again.
 - With **side initiative**, you have **2 minutes** without input. If the party acts in phases, the wait doesn't start while someone can still act in an earlier phase.
+
+At the limit, the game checks each tab where you have the game open. The check can take up to 30 seconds. If the game hears about a recent click, tap, keystroke or pointer movement before the check ends, the count starts again from that action. Otherwise the game marks you as away.
 
 On a grid, select **Give orders** on an absent friend's turn. You give orders for all their characters. If you're the only player who can stand in, you get their orders automatically. If your friend is present but the round waits five minutes for one character, **Give orders** applies only to that character.
 
@@ -133,7 +145,7 @@ The same time limits apply on your friend's turns. Your friends see your name an
 
 When a friend takes over during a round, you see their name and your character's card. Only your friend sees the choices on the card.
 
-If a friend takes over while you're idle, press a key, click, tap, or move the pointer. You get your choices back without giving an order. Between rounds, your choices stay on screen and you return without declaring an action. In either case, you can use the choices one second after you return.
+If a friend takes over while you're idle, reloading the page or reconnecting leaves your friend in charge. Once the page shows you're away, press a key, click, tap, or move the pointer. You get your choices back without giving an order. Between rounds, your choices stay on screen and you return without declaring an action. In either case, you can use the choices one second after you return.
 
 If a friend takes over after you select **Step away** or the round waits five minutes for your character, select **Take over** on that character's turn. You get all your characters' orders back. The five-minute wait starts over for each character.
 
@@ -155,11 +167,11 @@ When the party meets monsters, anyone in the game can choose what the party does
 In battle, you give orders for your characters.
 
 - **[On a grid](encounters-and-battle.md#fight-a-battle-on-a-grid)**, you declare some actions, such as casting a spell, before the initiative roll. You choose where to move when your character takes a turn.
-- **[Without a map](encounters-and-battle.md#declare-in-a-game-with-no-referee)**, you declare an action for each character who can act. The round resolves when everyone has declared and the game accepts all the actions.
+- **[By range](encounters-and-battle.md#declare-in-a-game-with-no-referee)**, you declare an action for each character who can act. The round resolves when everyone has declared and the game accepts all the actions.
 
 The game goes on after the last player character falls, as long as a retainer or a companion stands. After the fight, select **Play as** followed by a name to go on as one of them (see [When no player character stands](encounters-and-battle.md#when-no-player-character-stands-in-a-game-with-no-referee)).
 
-When the party wins the adventure or falls, the game ends and says what you can do next (see [End of the game](encounters-and-battle.md#end-of-the-game)).
+If the party falls in town, you can [try a rescue](#end-an-expedition). After a victory or a loss, see [End of the game](encounters-and-battle.md#end-of-the-game).
 
 ## Come back to a game
 
@@ -175,8 +187,8 @@ The game saves itself as you play, for example when the party enters a dungeon o
 
 1. Open the **Game menu** and select **Saves**.
 2. Select **Restore** beside a save.
-3. If nobody else is in the game right now, confirm with **Restore**. Otherwise, a card asks each friend who is there to **Agree** or **Keep playing**, and you can take the question back with **Cancel**.
+3. If you're the only one present or the game has ended, confirm with **Restore**. Otherwise, a card asks each friend who's there to **Agree** or **Keep playing**. You can take the question back with **Cancel**.
 
-The save is restored when every friend who was asked agrees. One refusal, or no answer, leaves the game as it is. A friend who is away isn't asked. The game saves the current moment before a restore, so you can come back to it.
+Everyone still present must agree. If a friend chooses **Keep playing** or the question expires, play continues. The game saves the current moment before a restore unless the game has ended. When the save opens, the browser [closes choices about the old game](table-and-town.md).
 
 If the game service has lost the game or can't read it, the page says so and has a **Restore a save** button. Friends agree there in the same way, but the game can't save the current moment first.

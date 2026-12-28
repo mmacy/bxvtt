@@ -247,7 +247,7 @@ export async function openStory(page: Page): Promise<Locator> {
     if (await drawer.isVisible()) await drawer.click();
     await page.getByRole('tab', { name: /^Story/ }).click();
   }
-  const expand = page.getByRole('button', { name: 'Expand the room and story' });
+  const expand = page.getByRole('button', { name: /^Expand the (room|place) and story$/ });
   if (await expand.isVisible()) await expand.click();
   const story = page.getByRole('region', { name: 'Story' });
   await expect(story).toBeVisible();

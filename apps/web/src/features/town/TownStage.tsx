@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { usePageCollapsed, usePlayerView, useShortcut } from '@/app';
 import { Button, useDialogOpen, usePageFits } from '@/ui';
 import { TownPeople } from '@/features/explore';
@@ -11,6 +11,7 @@ import { useHomecoming } from './homecoming';
 import { useDraftUpkeep, useShareOpenPlace, useTownServices } from './hooks';
 import { Masthead } from './Masthead';
 import { Outfitter } from './Outfitter';
+import { PartyState } from './PartyState';
 import { Retainers } from './Retainers';
 import { LeaveDialog } from './Road';
 import { townText } from './services';
@@ -112,12 +113,16 @@ export function TownStage() {
   const pageCollapsed = usePageCollapsed();
   const pageShown = pageFits && !pageCollapsed;
   const { homecoming, open: returnOpen, close: closeReturn } = useHomecoming();
-  // The return card has the levels of its own return, so the level card never shows them, here or in the dungeon later.
-  const returnSeq = homecoming?.seq ?? null;
+  // The return card has the levels that came with the expedition's award, so the level card never shows them, here or in
+  // the dungeon later.
+  const returnLevels = useMemo(
+    () => (homecoming?.gains ?? []).flatMap(({ level }) => (level === null ? [] : [level.key])),
+    [homecoming],
+  );
   useEffect(() => {
-    if (returnSeq === null) return;
-    return () => useMoments.getState().closeLevels(returnSeq);
-  }, [returnSeq]);
+    if (returnLevels.length === 0) return;
+    return () => useMoments.getState().closeLevels(returnLevels);
+  }, [returnLevels]);
 
   const onPage = section !== 'square';
   const goBack = () => {
@@ -169,9 +174,24 @@ export function TownStage() {
         compact={section !== 'square'}
         daytime={view.daytime ?? null}
       />
+      {onPage && (
+        <div className={styles.returnRow}>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="arrow-left"
+            aria-label={backLabel}
+            data-town-return=""
+            onClick={goBack}
+          >
+            {selling ? 'Retainers' : 'Town square'}
+          </Button>
+        </div>
+      )}
+      <PartyState stage={stageRef} underBar={onPage} />
       {section === 'square' ? (
         <div className={styles.content}>
-          <Moments place="page" levelsExcept={returnSeq} />
+          <Moments place="page" levelsExcept={returnLevels} />
           <LastStanding />
           {!pageShown && (
             <div className={styles.people}>
@@ -181,25 +201,11 @@ export function TownStage() {
           <Square homecoming={returnOpen ? homecoming : null} onCloseReturn={closeReturn} />
         </div>
       ) : (
-        <>
-          <div className={styles.returnRow}>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon="arrow-left"
-              aria-label={backLabel}
-              data-town-return=""
-              onClick={goBack}
-            >
-              {selling ? 'Retainers' : 'Town square'}
-            </Button>
-          </div>
-          <div className={styles.content} data-town-page="">
-            <Moments place="page" levelsExcept={returnSeq} />
-            <LastStanding />
-            {PAGES[section]}
-          </div>
-        </>
+        <div className={styles.content} data-town-page="">
+          <Moments place="page" levelsExcept={returnLevels} />
+          <LastStanding />
+          {PAGES[section]}
+        </div>
       )}
       <LeaveDialog />
     </div>

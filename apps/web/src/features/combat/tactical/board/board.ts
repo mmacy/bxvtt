@@ -383,6 +383,13 @@ export class Board {
     return this.placed;
   }
 
+  /** The figures the party sees, at their current positions even between steps. */
+  get foesInPlay() {
+    return [...this.placed.values()].flatMap((token) =>
+      token.side === 'monsters' && !token.unseen ? [{ group_id: token.groupId, square: token.pos }] : [],
+    );
+  }
+
   /** Animation speed: 1 is normal, 0 shows each result at once, and more than 1 is slower. */
   get speed(): number {
     return this.currentSpeed;
@@ -447,6 +454,9 @@ export class Board {
       field.blocked,
       field.walls,
       field.exits,
+      field.wilderness,
+      field.ground,
+      field.reachableExits,
       field.seen ?? null,
       field.unseen ?? null,
       field.doors ?? [],
@@ -458,7 +468,7 @@ export class Board {
     this.unseen = field.unseen ?? [];
     this.plan = planScenery(this.field);
     this.signature = signature;
-    this.scenery = buildScenery(this.plan);
+    this.scenery = buildScenery(this.plan, field.ground);
     // The battlefield can grow to the north or the west as the party sees more, and what is in view stays where it is.
     this.#shift((origin[0] - before[0]) * TILE_W, (origin[1] - before[1]) * TILE_H);
     this.#resize();
@@ -482,6 +492,7 @@ export class Board {
     }
     for (const [id, token] of this.placed) if (token.leaving && !next.has(id)) next.set(id, token);
     this.placed = next;
+    this.viewChanged = true;
     this.#cursorFigureChanged(heard);
     this.redraw();
   }
@@ -493,7 +504,10 @@ export class Board {
     const heard = this.#cursorFigure();
     Object.assign(token, changes);
     if (changes.facing) token.flip = this.#flip(token, token);
-    if (changes.square) token.pos = [changes.square[0], changes.square[1]];
+    if (changes.square) {
+      token.pos = [changes.square[0], changes.square[1]];
+      this.viewChanged = true;
+    }
     this.#cursorFigureChanged(heard);
     this.redraw();
   }
@@ -505,6 +519,7 @@ export class Board {
   addToken(token: BoardToken): void {
     const heard = this.#cursorFigure();
     this.placed.set(token.id, this.#placed(token, undefined));
+    this.viewChanged = true;
     this.#cursorFigureChanged(heard);
     this.redraw();
   }
@@ -557,6 +572,7 @@ export class Board {
   /** Give a figure that is on the board the display fields of a new one, and leave the motion of its animations. */
   #updated(placed: Placed, token: BoardToken): Placed {
     placed.side = token.side;
+    placed.groupId = token.groupId;
     placed.name = token.name;
     placed.badge = token.badge;
     placed.sprite = token.sprite;
@@ -632,6 +648,7 @@ export class Board {
       const start: Point = [from[0], from[1]];
       if (square[0] !== start[0]) token.flip = square[0] < start[0];
       await this.#tween(perStep, (t) => {
+        this.viewChanged = true;
         token.pos = [start[0] + (square[0] - start[0]) * t, start[1] + (square[1] - start[1]) * t];
         // Each step is a small hop.
         token.offset = [0, -Math.sin(t * Math.PI) * 1.6];
@@ -727,6 +744,7 @@ export class Board {
     if (token.leaving && this.placed.get(id) === token) {
       const heard = this.#cursorFigure();
       this.placed.delete(id);
+      this.viewChanged = true;
       this.#cursorFigureChanged(heard);
     }
     this.redraw();
@@ -814,6 +832,30 @@ export class Board {
 
   // Camera
 
+  private viewers = new Set<() => void>();
+
+  private viewChanged = false;
+
+  /** Notify controls when figures move or the view changes. */
+  watchView(listener: () => void): () => void {
+    this.viewers.add(listener);
+    return () => {
+      this.viewers.delete(listener);
+    };
+  }
+
+  get clearSize() {
+    const { width, height } = this.#viewport();
+    return { width: width - this.covered, height: height - this.coveredBottom };
+  }
+
+  /** Frame the party between rounds or follow a turn on a wide outdoor field. */
+  showField(squares: readonly Square[]): void {
+    if (!this.field || !this.field.wilderness) return;
+    if (fitScale(this.field, this.#viewport()) * TILE_W >= 20) this.fit();
+    else this.frameOn(squares, CLOSE_SCALE);
+  }
+
   #viewport(): Viewport {
     const { covered, coveredBottom } = this;
     return { width: this.canvas.clientWidth, height: this.canvas.clientHeight, covered, coveredBottom };
@@ -827,6 +869,7 @@ export class Board {
   setCovered(right: number, bottom = 0): void {
     if (this.covered === right && this.coveredBottom === bottom) return;
     const opened = this.coveredBottom !== bottom;
+    this.viewChanged = true;
     this.covered = right;
     this.coveredBottom = bottom;
     if (opened && this.following) this.strayed = false;
@@ -862,10 +905,13 @@ export class Board {
   }
 
   /** Lay out again a view that the canvas's size decides, unless the user has moved it. */
-  #refit(): void {
+  #refit(limit = Infinity): void {
     if (this.strayed) return;
     if (this.view.kind === 'whole') this.fit();
-    else if (this.view.kind === 'squares') this.frameOn(this.view.squares, this.view.maxScale);
+    else if (this.view.kind === 'squares' && this.field) {
+      const scale = Math.min(limit, this.view.maxScale);
+      this.#moveTo(frameCamera(this.field, this.#viewport(), this.view.squares, scale), false);
+    }
   }
 
   #resize(): void {
@@ -879,9 +925,12 @@ export class Board {
     const was = this.laidOut;
     if (this.field) {
       const resized = was.width !== width || was.height !== height;
+      if (resized) this.viewChanged = true;
       if (resized && this.following) this.strayed = false;
       this.laidOut = { width, height };
-      this.#refit();
+      // A row of buttons can make the field shorter and bring a foe into view. Zooming back
+      // in when the row disappears would put the foe out of view and bring the row back.
+      this.#refit(this.field.wilderness && width === was.width ? this.cam.scale : Infinity);
       if (this.view.kind === 'close' && was.width === 0) this.#closeIn(false);
       // The close view stays where it is, and shows the acting figure again when it follows the fight.
       else if (this.view.kind === 'close' && resized) this.#showSubject(false);
@@ -959,6 +1008,11 @@ export class Board {
   startTurn(id: string | null, margin = 0, glide = true): void {
     this.subject = id === null ? null : { id, margin };
     if (id === null) return;
+    if (this.field?.wilderness && this.following) {
+      const square = this.#squareOf(id);
+      if (square) this.showField([square]);
+      return;
+    }
     if (!this.following) this.opening = false;
     else if (this.view.kind === 'squares') this.#showSubject(glide);
     else if (!this.opening || (this.scaled && !this.whole)) {
@@ -1662,7 +1716,12 @@ export class Board {
   }
 
   #draw(now: number): void {
+    const moved = this.painted !== this.cam;
     this.painted = this.cam;
+    if (moved || this.viewChanged) {
+      this.viewChanged = false;
+      for (const listener of this.viewers) listener();
+    }
     const main = this.context;
     const ratio = window.devicePixelRatio || 1;
     const { width: clientWidth, height: clientHeight } = this.#viewport();

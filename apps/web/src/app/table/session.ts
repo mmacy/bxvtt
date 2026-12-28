@@ -5,11 +5,13 @@
  * Components don't call this module. `TablePage` opens the session with `useTableSession`, and features read the
  * store through the hooks in `app/table/hooks.ts`.
  */
-import { TableConnection } from '@bxvtt/shared/client';
+import { BxvttProblemError, newInput, newPageId, TableConnection } from '@bxvtt/shared/client';
+import type { PageInput } from '@bxvtt/shared/client';
 import { useEffect, useSyncExternalStore } from 'react';
 import { isPageCovered, toast } from '@/ui';
 import { useActionLine } from '../actionLine';
-import { getApi } from '../api';
+import { getApi, reportError } from '../api';
+import { scopedStorage } from '../storage';
 import { orderEndNotice } from '../orderEnd';
 import { restoreEndNotice } from './restoring';
 import { walkStoppedText } from '../walk';
@@ -118,17 +120,59 @@ export function announceNotice(
   if (text !== undefined) toast.info(text, { id });
 }
 
-/** The events that show that a person is using the page. */
-const INPUT_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+/** The events that show that a person is using the page. A screen reader can send a click and nothing before it. */
+const INPUT_EVENTS = ['pointermove', 'pointerdown', 'click', 'keydown', 'wheel', 'touchstart'] as const;
+
+/** Where a page leaves its last input, and its ID, for the page that replaces it in the tab. */
+const inputStore = scopedStorage('input', 'session');
+const storedPage = inputStore.read('page');
+/** This page's ID, which the page before it in the tab had too. */
+const pageId = typeof storedPage === 'string' && /^[0-9a-f]{32}$/.test(storedPage) ? storedPage : newPageId();
+// A copy of the tab copies the store, and it is another page.
+inputStore.remove('page');
+const storedAt = inputStore.read('at');
+const storedInput = inputStore.read('input');
+/** What the person last did in this tab, on any screen, or `null` when they haven't done anything. */
+let lastInput: PageInput | null =
+  typeof storedAt === 'number' && typeof storedInput === 'string' ? { id: storedInput, at: storedAt } : null;
+
+/** `lastInput`, unless it is in the future because someone set the computer's clock back since. */
+function knownInput(): PageInput | null {
+  if (lastInput !== null && lastInput.at > Date.now()) lastInput = null;
+  return lastInput;
+}
+
+// A game with no referee tells who is away by how long ago each person did something.
+if (typeof window !== 'undefined') {
+  const noteInput = () => {
+    lastInput = newInput();
+    for (const { session } of sessions.values()) session.connection.noteInput(lastInput);
+  };
+  for (const event of INPUT_EVENTS)
+    window.addEventListener(event, noteInput, { passive: true, capture: true });
+  // A hidden page may not run its timers, and a page that unloads has no next heartbeat.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') return;
+    for (const { session } of sessions.values()) session.connection.report();
+  });
+  window.addEventListener('pagehide', () => {
+    const input = knownInput();
+    inputStore.write('at', input?.at ?? null);
+    inputStore.write('input', input?.id ?? null);
+    inputStore.write('page', pageId);
+  });
+  // The browser shows a page again that it had kept, so no other page takes its place.
+  window.addEventListener('pageshow', () => inputStore.remove('page'));
+}
 
 function openSession(tableId: string, token: string): Entry {
-  const connection = new TableConnection({ token, tableId, client: getApi() });
+  const connection = new TableConnection({ token, tableId, client: getApi(), pageId });
   let lastResync = 0;
   const store = createTableStore(tableId, {
     transport: {
       sendPing: (ping) => connection.sendPing(ping),
       sendActivity: (activity, takeOverFrom) => connection.sendActivity(activity, takeOverFrom),
-      stopWalk: (userId) => connection.stopWalk(userId),
+      stopWalk: (userId, walkId) => connection.stopWalk(userId, walkId),
       resync: () => {
         const now = Date.now();
         if (now - lastResync < RESYNC_INTERVAL_MS) return;
@@ -136,7 +180,7 @@ function openSession(tableId: string, token: string): Entry {
         connection.resync();
       },
       reconnect: () => connection.connect(),
-      walkOver: () => connection.sendActivity(null),
+      walkOver: (walkId) => connection.endWalk(walkId),
     },
   });
   const pingTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -164,6 +208,11 @@ function openSession(tableId: string, token: string): Entry {
         .getState()
         .setNotice(`You're acting too quickly. Wait ${seconds === 1 ? '1 second' : `${seconds} seconds`}.`);
     }
+    // The server refused an order, because this page is from before an upgrade.
+    if (message.type === 'error' && message.code === 'bad_request')
+      reportError(
+        new BxvttProblemError({ ...message, type: 'about:blank', title: 'Bad Request', status: 400 }),
+      );
     if (message.type === 'notice') {
       const { table } = store.getState();
       const noReferee = table?.kind === 'no_referee';
@@ -192,11 +241,7 @@ function openSession(tableId: string, token: string): Entry {
       }
     }
   });
-  // A game with no referee tells who is away by how long ago each person did something.
-  const noteInput = () => connection.noteInput();
-  noteInput();
-  for (const event of INPUT_EVENTS)
-    window.addEventListener(event, noteInput, { passive: true, capture: true });
+  connection.trackInput(knownInput());
   connection.connect();
 
   const session: TableSession = { tableId, store, connection };
@@ -207,7 +252,6 @@ function openSession(tableId: string, token: string): Entry {
     dispose: () => {
       offStatus();
       offAny();
-      for (const event of INPUT_EVENTS) window.removeEventListener(event, noteInput, { capture: true });
       for (const timer of pingTimers) clearTimeout(timer);
       connection.close();
     },

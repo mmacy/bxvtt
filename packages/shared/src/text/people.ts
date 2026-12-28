@@ -143,13 +143,25 @@ function memberRemoved(event: EventOf<'member_removed'>, entry: Entry, ctx: Text
           ? `The party leaves ${name} behind.`
           : `The party dismisses ${name}.`,
       };
+    // **Leave in town** gives both reasons. Its entry says whether the character can come back, unless it was written
+    // before the server recorded that.
     case 'left_behind':
-      return { ...base, text: `The party leaves ${name} behind.` };
-    case 'retired':
-      // With no referee, a character retires by **Leave in town**.
       return {
         ...base,
-        text: ctx.noReferee === true ? `${name} stays in ${ctx.townName ?? 'town'}.` : `${name} retires.`,
+        text:
+          ctx.waitsInTown === true
+            ? `The party leaves ${name} in ${ctx.townName ?? 'town'}.`
+            : `The party leaves ${name} behind.`,
+      };
+    case 'retired':
+      return {
+        ...base,
+        text:
+          ctx.waitsInTown === undefined
+            ? `${name} leaves the party.`
+            : ctx.waitsInTown
+              ? `${name} waits in ${ctx.townName ?? 'town'}.`
+              : `${name} leaves the party for good.`,
       };
     case 'deserted': {
       const deserting = eventAbout(entry, 'control_changed', event.character_id);
@@ -177,7 +189,11 @@ function memberAdded(event: EventOf<'member_added'>, ctx: TextContext): Parts {
   const { name, level } = event;
   const base = { category: 'system', tone: 'good', icon: 'party', ids: [event.character_id] } as const;
   // Someone who waited in town is nobody new.
-  if (event.returned === true) return { ...base, text: `${name} returns to the party.` };
+  if (event.returned === true) {
+    // bxapi makes a retainer a player character when the employer is gone for good.
+    const promoted = ctx.returnedFromKind === 'retainer' && event.kind === 'player_character';
+    return { ...base, text: `${name} returns to the party${promoted ? ' as a player character' : ''}.` };
+  }
   if (event.kind !== 'companion') {
     const className = memberClass(event.character_id, ctx) ?? classWords(event.class_id);
     return {
@@ -551,7 +567,11 @@ export function describePeople(event: PeopleEvent, entry: Entry, ctx: TextContex
  * - A change of orders or terms that comes with the member's change of kind or their desertion.
  * - A settlement that nobody stayed for, and an award to a member who keeps none of it.
  * - Each day of a rest of several days, whose end `rest_ended` says, or the last day's line when the rest ends the game.
+ *   A full day that a tired party owed has the line of `travel.rest.taken` in place of its own.
  * - A member's exhaustion after a chase, and its end after a rest, which one line says of the party.
+ * - The end of an encounter that the party escaped by reaching a town, which the flight's line says.
+ * - A group's move by range, when the fight reaches the battlefield in the same command and `group_approached` states the
+ *   same distance, and an approach that states the distance of the one before it.
  *
  * @param event - The event.
  * @param entry - Every event of its entry that the reader sees.
@@ -570,9 +590,34 @@ export function saidElsewhere(event: GameEvent | LooseEvent, entry: Entry): bool
       return typed.xp_share_pct === 0;
     case 'rested':
       return (
+        (typed.code === 'exploration.rest.rested' &&
+          entry.some((other) => other.code === 'travel.rest.taken')) ||
         entry.some((other) => other.event_type === 'rest_ended') ||
         entry.findLast((other) => other.event_type === 'rested') !== event
       );
+    case 'rest_owed':
+      return typed.code === 'travel.rest.taken' && entry.some((other) => other.event_type === 'rest_ended');
+    case 'encounter_ended':
+      return (
+        typed.outcome === 'escaped' && entry.some((other) => other.code === 'encounter.flight.sheltered')
+      );
+    case 'group_moved':
+      return entry.some(
+        (other) =>
+          other.event_type === 'group_approached' &&
+          other.group_id === typed.group_id &&
+          other.distance_feet === typed.distance_feet,
+      );
+    case 'group_approached': {
+      const earlier = (entry as readonly GameEvent[])
+        .slice(0, Math.max(entry.indexOf(event), 0))
+        .flatMap((other) =>
+          other.event_type === 'group_approached' && other.group_id === typed.group_id
+            ? [other.distance_feet]
+            : [],
+        );
+      return earlier.at(-1) === typed.distance_feet;
+    }
     case 'condition_gained':
       return (
         typed.condition === 'exhausted' && entry.some((other) => other.code === 'encounter.exhaustion.gained')

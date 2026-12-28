@@ -86,6 +86,11 @@
   margin-inline-start: auto;
 }
 
+/* Why someone can't come back, under their row. */
+.refusal {
+  flex: 1 1 100%;
+}
+
 /* The list of stored characters, then the button that creates a new one. */
 .chooser {
   display: flex;

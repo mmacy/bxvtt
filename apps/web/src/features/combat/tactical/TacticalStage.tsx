@@ -3,6 +3,7 @@
  * It shows the settled scene from the game state, plays each new feed entry's events on top of it, and turns what
  * the person does on the board (hover, click, tap, Enter) into the commands that the previews offer.
  */
+import { partyMovesAbout } from '@bxvtt/shared/protocol';
 import { entityName, memberName } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import {
@@ -11,6 +12,7 @@ import {
   usePreferences,
   useRefereeState,
   useShownMode,
+  useTableStore,
   useTableStoreApi,
   useTextContext,
 } from '@/app';
@@ -20,7 +22,8 @@ import { useCombatUi } from '../state';
 import { TacticalBoard, type Board } from './board';
 import { useBoardRoom } from './boardRoom';
 import { centreOnParty, centreOnSelected, toggleFollow, useTurnCamera } from './camera';
-import { boardField } from './field';
+import { FieldFoes } from './FieldFoes';
+import { boardField, fieldGround } from './field';
 import { useKeepOrders, useOrdersReturn } from './friendOrders';
 import {
   useLatestTacticalView,
@@ -37,7 +40,7 @@ import { ConfirmHost } from './ConfirmHost';
 import { useResetFrame, useUndirectedTurn } from './frameHooks';
 import { useLensFraming } from './lensFraming';
 import { OrderStrip } from './OrderStrip';
-import { usePickState } from './pick';
+import { resetPickState, usePickState } from './pick';
 import { useCloseCard } from './openCard';
 import { PickKeys } from './PickKeys';
 import { PointerTip } from './PointerTip';
@@ -91,12 +94,14 @@ function useHitDice(): (family: string | undefined) => number | undefined {
 /** The board and the controls around it, for the scene given. */
 function BoardView({
   scene,
+  approaches,
   interactive,
   settled,
   speed,
   boardRef,
 }: {
   scene: Scene;
+  approaches: ReadonlyMap<string, number>;
   /** Whether the person can use the board: no turn that nobody directs is on screen. */
   interactive: boolean;
   /** Whether the scene is the settled one with nothing playing, so the figures can change their marks. */
@@ -118,7 +123,7 @@ function BoardView({
   const controls = useRef<HTMLDivElement>(null);
   const boardArea = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLElement>(null);
-  const { covered, coveredBottom } = useBoardRoom({ compact, phone, board: boardArea, sheet, controls });
+  const { covered, coveredBottom } = useBoardRoom({ compact, board: boardArea, sheet, controls });
   const follow = usePreferences((s) => s.followFight);
   const setWhole = useTacticalUi((s) => s.setWhole);
   const picking = usePickState((s) => s.pick !== null);
@@ -153,9 +158,35 @@ function BoardView({
   const [marks, setMarks] = useState({ selected, targets });
   if (settled && (marks.selected !== selected || marks.targets !== targets)) setMarks({ selected, targets });
 
+  const wilderness = shownGame?.view.location.kind === 'wilderness';
+  // A supplied field may have the same shape as open ground. A restore may have no field event at all.
+  const fieldName = useTableStore(({ feed }) => {
+    if (!wilderness || !shownGame) return undefined;
+    for (let i = feed.length - 1; i >= 0; i--) {
+      const entry = feed[i];
+      if (
+        entry?.kind !== 'game' ||
+        entry.session_id !== shownGame.session_id ||
+        entry.revision > shownGame.revision
+      )
+        continue;
+      const field = entry.events.findLast(
+        (e) => e.event_type === 'battlefield_set' && e.visibility !== 'referee',
+      );
+      if (field) return field.code === 'tactical.field.open' ? 'Battlefield, open ground' : 'Battlefield';
+      if (entry.events.some((e) => e.event_type === 'battle_started')) break;
+    }
+    return 'Battlefield';
+  });
+  const travel = shownGame?.view.travel;
   const field = useMemo(
-    () => boardField(scene.view, scene.referee?.battle?.grid ?? null),
-    [scene.view, scene.referee],
+    () => ({
+      ...boardField(scene.view, scene.referee?.battle?.grid ?? null),
+      wilderness,
+      ground: wilderness ? fieldGround(travel) : undefined,
+      reachableExits: wilderness ? turn?.exits.map((option) => option.exit) : undefined,
+    }),
+    [scene.view, scene.referee, wilderness, travel, turn],
   );
   const tokens = useMemo(
     () =>
@@ -179,7 +210,20 @@ function BoardView({
       board.patchToken(id, { selected: id === selected, target: targets.has(id) });
   }, [settled, board, tokens, selected, targets]);
   useLensFraming(scene.referee?.battle?.grid != null, tokens);
-  useTurnCamera(scene.view, settled, mine);
+  useTurnCamera(scene.view, settled, mine, wilderness);
+  const exitSquare =
+    useTacticalUi((s) => s.previewSquare) ?? (input.pointer?.fromCursor ? input.pointer.place.square : null);
+  const member = scene.view.combatants.find((c) => c.id === selected);
+  useEffect(() => {
+    if (
+      wilderness &&
+      board &&
+      member &&
+      exitSquare &&
+      turn?.exits.some((option) => option.square[0] === exitSquare[0] && option.square[1] === exitSquare[1])
+    )
+      board.frameOn([member.square, exitSquare], board.camera.scale);
+  }, [board, member, exitSquare, turn, wilderness]);
   const bodies = useMemo(
     () => scene.view.bodies.map((body) => ({ square: body.square, name: entityName(body.id, ctx) })),
     [scene.view.bodies, ctx],
@@ -208,40 +252,54 @@ function BoardView({
       <div ref={boardArea} className={frame.boardArea} data-sheet={compact || undefined}>
         <div
           className={styles.stage}
+          data-field={wilderness || undefined}
+          role={wilderness ? 'region' : undefined}
+          aria-label={fieldName}
           style={{ '--covered-bottom': `${coveredBottom}px` } as React.CSSProperties}
         >
-          <TacticalBoard
-            ref={boardRef}
-            field={field}
-            tokens={tokens}
-            bodies={bodies}
-            effects={effects}
-            highlights={input.highlights}
-            speed={speed}
-            turn={turnKey}
-            covered={covered}
-            coveredBottom={coveredBottom}
-            follow={follow}
-            still={picking}
-            onCamera={setWhole}
-            ariaLabel={undefined}
-            describeCursor={input.describeCursor}
-            described={input.previewed}
-            onHover={input.onHover}
-            onClick={input.onClick}
-            onCancel={input.onCancel}
-            leavesEscape={input.leavesEscape}
-            onContext={input.onContext}
-            onChoose={input.onChoose}
-            onEnter={input.onEnter}
-            onCursor={input.onCursor}
-            cursorStart={input.cursorStart}
-          />
-          {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
-          <TurnControls key={turnKey}>
-            <SquareMenu menu={input.menu} />
-          </TurnControls>
-          <ViewControls ref={controls} selectedName={selectedName} />
+          <div className={styles.battlefield}>
+            <TacticalBoard
+              ref={boardRef}
+              field={field}
+              tokens={tokens}
+              bodies={bodies}
+              effects={effects}
+              highlights={input.highlights}
+              speed={speed}
+              turn={turnKey}
+              covered={phone ? covered : 0}
+              coveredBottom={wilderness ? 0 : coveredBottom}
+              follow={follow}
+              still={picking}
+              onCamera={setWhole}
+              ariaLabel={undefined}
+              describeCursor={input.describeCursor}
+              described={input.previewed}
+              onHover={input.onHover}
+              onClick={input.onClick}
+              onCancel={input.onCancel}
+              leavesEscape={input.leavesEscape}
+              onContext={input.onContext}
+              onChoose={input.onChoose}
+              onEnter={input.onEnter}
+              onCursor={input.onCursor}
+              cursorStart={input.cursorStart}
+            />
+            {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
+            <TurnControls key={turnKey}>
+              <SquareMenu menu={input.menu} />
+            </TurnControls>
+          </div>
+          {wilderness && (
+            <FieldFoes
+              board={board}
+              scene={scene}
+              approaches={approaches}
+              settled={settled}
+              covered={covered}
+            />
+          )}
+          <ViewControls wilderness={wilderness} ref={controls} selectedName={selectedName} />
         </div>
       </div>
       <BattleSheet ref={sheet} />
@@ -250,13 +308,26 @@ function BoardView({
 }
 
 /** Zoom, fit, centre, and follow, at the board's bottom right. */
-function ViewControls({ selectedName, ref }: { selectedName: string | null; ref: Ref<HTMLDivElement> }) {
+function ViewControls({
+  wilderness,
+  selectedName,
+  ref,
+}: {
+  wilderness: boolean;
+  selectedName: string | null;
+  ref: Ref<HTMLDivElement>;
+}) {
   const board = useTacticalUi((s) => s.board);
   const follow = usePreferences((s) => s.followFight);
   const whole = useTacticalUi((s) => s.whole);
   const centre = selectedName === null ? 'Centre on the party' : `Centre on ${selectedName}`;
   return (
-    <div ref={ref} className={styles.controls} role="group" aria-label="Board view">
+    <div
+      ref={ref}
+      className={styles.controls}
+      role="group"
+      aria-label={wilderness ? 'Battlefield view' : 'Board view'}
+    >
       <IconButton
         icon="zoom-in"
         label="Zoom in"
@@ -361,7 +432,7 @@ export function TacticalStage() {
     if (gameGaveWay(store, battleSession.current)) return;
     if (endRevision.current === null) endRevision.current = store.getState().game?.revision ?? null;
     const mode = store.getState().game?.mode;
-    if (!playback.playing && (mode === 'exploring' || mode === 'town') && !useTacticalUi.getState().ended) {
+    if (!playback.playing && partyMovesAbout(mode) && !useTacticalUi.getState().ended) {
       reachedEnd.current = true;
       setEnded('waiting');
     }
@@ -387,9 +458,11 @@ export function TacticalStage() {
     return () => {
       const reached = reachedEnd.current;
       setEnded(false);
+      // A pick, a menu, or a question on this board is about this battle alone.
+      resetPickState();
       // A battle that ended with no round to play leaves the board at once, and the summary follows it over the map.
       const mode = store.getState().game?.mode;
-      if (!reached && !gameGaveWay(store, battleSession.current) && (mode === 'exploring' || mode === 'town'))
+      if (!reached && !gameGaveWay(store, battleSession.current) && partyMovesAbout(mode))
         closeEncounter(store, after, focusInStage(), {
           played: true,
           endRevision: endRevision.current,
@@ -404,6 +477,7 @@ export function TacticalStage() {
     <>
       <BoardView
         scene={playback.scene}
+        approaches={playback.approaches}
         interactive={!undirected}
         settled={playback.scene === latest && !playing}
         speed={playback.speed}

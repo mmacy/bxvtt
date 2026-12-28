@@ -9,7 +9,7 @@ import { BxvttClient } from '@bxvtt/shared/client';
 import { formatGameClock } from '@bxvtt/shared/text';
 import { findRepoRoot } from '../src/config';
 import type { TestServer, TestUser } from './helpers';
-import { createCharacter, createTable, createUser, startServer } from './helpers';
+import { createCharacter, createTable, createUser, startServer, hearing } from './helpers';
 
 /** The hour a formatted clock such as `Day 2, 14:20` reads. */
 function clockHour(text: string): number {
@@ -138,8 +138,14 @@ describe('the clock reads the time of day the engine states', () => {
       db.exec(`UPDATE tables SET game_json = json_remove(game_json, '$.start_hour', '$.sessions')`),
     );
     server = await startServer({ dataDir }, { 'the-drowned-bell.json': bell });
-    referee = { ...referee, client: new BxvttClient({ baseUrl: server.url, token: referee.token }) };
-    alice = { ...alice, client: new BxvttClient({ baseUrl: server.url, token: alice.token }) };
+    referee = {
+      ...referee,
+      client: hearing(server, new BxvttClient({ baseUrl: server.url, token: referee.token })),
+    };
+    alice = {
+      ...alice,
+      client: hearing(server, new BxvttClient({ baseUrl: server.url, token: alice.token })),
+    };
 
     // The game's start hour never changes, so its older records take it and read the same moment as the clock.
     expect((await referee.client.getGame(tableId)).start_hour).toBe(8);

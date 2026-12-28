@@ -122,7 +122,7 @@ export interface TableLayoutProps {
   stage: ReactNode;
   /** Right-hand panels. Use Dock. */
   dock?: ReactNode;
-  /** Name of the dock for its toggle button and the tablet drawer. Defaults to "Table panels". */
+  /** Name of the dock for its toggle button and the tablet drawer. Defaults to "Panels". */
   dockLabel?: string;
   /** Contextual actions under the stage. Use ActionBar. */
   actionBar?: ReactNode;
@@ -175,7 +175,7 @@ export function TableLayout({
   toolRail,
   stage,
   dock,
-  dockLabel = 'Table panels',
+  dockLabel = 'Panels',
   actionBar,
   dockWidth,
   defaultDockWidth = layout.dockDefault,
@@ -407,6 +407,7 @@ export function TableLayout({
           onOpenChange={setDrawerOpen}
           title={dockLabel}
           flush
+          stays
           width="min(440px, 94vw)"
         >
           <DockDrawerContext.Provider value={closeDrawer}>

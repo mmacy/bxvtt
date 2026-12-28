@@ -59,7 +59,7 @@ export type OrderQuestionEnd = z.infer<typeof OrderQuestionEnd>;
 export const AskOrderRequest = z.strictObject({
   command: AskedOrder,
   expected_revision: z.number().int().min(0).optional(),
-  game_number: GameNumber.optional(),
+  game_number: GameNumber,
 });
 /** Body of a question to a friend. */
 export type AskOrderRequest = z.infer<typeof AskOrderRequest>;

@@ -23,6 +23,7 @@ import { NOT_OFFERED } from '../game-words';
 import { newId, now } from '../ids';
 import { playerToAsk } from './authority';
 import { CancelledQuestions } from './cancelled-questions';
+import { flightOf } from './flight';
 import { readSeats } from './seats';
 import type { LiveGame } from './service';
 
@@ -39,14 +40,18 @@ interface OpenQuestion {
   askedAt: number;
   /** The game and the {@link situationOf} that the question is about. */
   sessionId: string;
+  gameNumber: number;
   situation: string;
 }
 
 /**
- * What has to stay as it is for a question to make sense: where the party stands, and in an encounter how the monsters
- * bear themselves and who of them is there. An act that changes none of these, such as lighting a torch, ends no question.
+ * What has to stay as it is for a question to make sense: where the party stands, on the map the day and the flight, and in
+ * an encounter how the monsters bear themselves and who of them is there. An act that changes none of these, such as lighting a torch, ends no question.
  */
-function situationOf({ mode, location, travel, encounter }: PlayerView): string {
+export function situationOf(
+  view: Pick<PlayerView, 'mode' | 'location' | 'travel' | 'encounter' | 'clock_rounds' | 'start_hour'>,
+): string {
+  const { mode, location, travel, encounter } = view;
   return JSON.stringify([
     mode,
     location.kind === 'dungeon'
@@ -54,6 +59,7 @@ function situationOf({ mode, location, travel, encounter }: PlayerView): string 
       : location.kind === 'wilderness'
         ? [travel?.at, travel?.crossed_percent]
         : null,
+    flightOf(view),
     encounter == null
       ? null
       : [
@@ -139,6 +145,7 @@ export class OrderQuestions {
         command,
         askedAt: this.ctx.config.clock.now(),
         sessionId: live.sessionId,
+        gameNumber: live.number,
         situation: situationOf(live.view),
       };
       this.open.set(tableId, [...this.of(tableId), question]);
@@ -182,12 +189,12 @@ export class OrderQuestions {
       this.end(tableId, question, answer === 'refuse' ? 'refused' : 'withdrawn');
       return null;
     }
-    const { command } = question;
+    const { command, gameNumber } = question;
     const result = await this.ctx.game.command(
       tableId,
       user,
       role,
-      { command },
+      { command, game_number: gameNumber },
       requestId,
       signInId,
       questionId,

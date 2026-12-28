@@ -48,6 +48,10 @@ export class BxapiJanitor {
    * @returns Whether it's gone.
    */
   async remove(kind: BxapiResourceKind, id: string): Promise<boolean> {
+    if (this.needsMap(kind, id)) {
+      this.remember(kind, id);
+      return false;
+    }
     try {
       await this.ctx.bxapi.request('DELETE', `${PATHS[kind]}${encodeURIComponent(id)}`);
       return true;
@@ -80,6 +84,10 @@ export class BxapiJanitor {
   async release(kind: BxapiResourceKind, id: string): Promise<void> {
     this.held.delete(id);
     if (this.stillReachable(kind, id) || (await this.remove(kind, id))) this.unremember(kind, id);
+  }
+
+  private needsMap(kind: BxapiResourceKind, id: string) {
+    return kind === 'adventure' && !!this.ctx.db.get('SELECT 1 FROM leftovers WHERE map_adventure_id=?', id);
   }
 
   private remember(kind: BxapiResourceKind, id: string): void {
@@ -123,7 +131,7 @@ export class BxapiJanitor {
    * have replaced it without a read since the last update of bxapi. It marks a session that bxapi can't read, and leaves
    * one that it couldn't check to the next {@link BxapiJanitor.sweep}.
    */
-  private async mayDelete(tableId: string, sessionId: string): Promise<boolean> {
+  async mayDelete(tableId: string, sessionId: string): Promise<boolean> {
     try {
       // bxapi answers for the session itself without loading it, and for its view only once it has.
       await this.ctx.bxapi.get(`${PATHS.session}${encodeURIComponent(sessionId)}/view`);
@@ -154,6 +162,7 @@ export class BxapiJanitor {
    * @returns How many bxapi resources it deleted.
    */
   async sweep(): Promise<number> {
+    await this.ctx.campaigns?.cleanup.sweep();
     await this.ctx.tables.removeUnused();
     let deleted = await this.ctx.personalAdventures.purge();
     await this.ctx.personalAdventures.refreshInfo({ again: true });
@@ -170,7 +179,7 @@ export class BxapiJanitor {
     for (const row of this.ctx.db.all('SELECT kind, id FROM bxapi_garbage')) {
       const kind = str(row, 'kind') as BxapiResourceKind;
       const id = str(row, 'id');
-      if (this.held.has(id)) continue;
+      if (this.held.has(id) || this.needsMap(kind, id)) continue;
       this.unremember(kind, id);
       if (this.stillReachable(kind, id)) continue;
       if (await this.remove(kind, id)) deleted += 1;

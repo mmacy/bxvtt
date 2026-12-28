@@ -32,6 +32,7 @@ import {
   useCanSend,
   useShownGame,
   useCompany,
+  useForgetWithGame,
   useGameMode,
   useLegalCommand,
   usePartyLight,
@@ -70,6 +71,7 @@ import { DeprivedPill } from './DeprivedPill';
 import { deprivedGroups } from './deprivation';
 import { MarchingWidth } from './MarchingWidth';
 import { AddCharacter } from './AddCharacter';
+import { InTown, useOwnInTown } from './InTown';
 import { NewCharacter, NoCharacterCard, useNeedsCharacter } from './NewCharacter';
 import { ChooseClassDialog, useClassChoice } from './ChooseClass';
 import { useNewLevels } from './newLevel';
@@ -138,6 +140,7 @@ export function PartyPanel() {
     member.preparable_spells.length > 0;
   const noReferee = useNoReferee();
   const needsCharacter = useNeedsCharacter(useMySeats(), party);
+  const ownInTown = useOwnInTown() && noReferee;
   const promotions = useOfferedPromotions();
   const classChoice = useClassChoice();
   const newLevel = useNewLevels();
@@ -154,6 +157,10 @@ export function PartyPanel() {
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  useForgetWithGame(() => {
+    setDragging(null);
+    setDropIndex(null);
+  });
 
   // The dialogs outlive the markers that open them, which go once the choice is made.
   const [dialog, setDialog] = useState<{ kind: 'promote' | 'class'; memberId: string; open: boolean } | null>(
@@ -309,7 +316,10 @@ export function PartyPanel() {
         </section>
       )}
 
-      {noReferee && shownMode !== null && !ended && needsCharacter && <NoCharacterCard mode={shownMode} />}
+      {ownInTown && <InTown own />}
+      {noReferee && shownMode !== null && !ended && needsCharacter && (
+        <NoCharacterCard mode={shownMode} second={ownInTown} />
+      )}
       {!ended && <FriendsWithoutCharacters />}
       <WaitingToJoin
         party={party}
@@ -499,6 +509,7 @@ export function PartyPanel() {
           );
         })}
       </ol>
+      {!ownInTown && <InTown />}
       {!noReferee && shownMode !== null && <AddCharacter mode={shownMode} />}
       {noReferee && shownMode === 'town' && !needsCharacter && <NewCharacter />}
       {dialog?.kind === 'promote' && (

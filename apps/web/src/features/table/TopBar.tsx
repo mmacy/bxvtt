@@ -4,6 +4,7 @@ import {
   useApiAction,
   battleRound,
   useCombatStage,
+  useGiveOrder,
   useIsReferee,
   useLensSwitch,
   useShownMode,
@@ -29,7 +30,7 @@ import { FriendsControl, InviteDialog } from '@/features/friends';
 import { useTableMenu } from '@/features/lobby';
 import { RETURN_TO_LOBBY_CONFIRM } from './returnToLobby';
 import { useShownClock } from './clock';
-import { TopBarSupplies } from './Supplies';
+import { RestOwed, TopBarSupplies } from './Supplies';
 import styles from './table.module.css';
 
 const GAME_MODES: readonly string[] = [
@@ -65,6 +66,7 @@ export function ShellTopBar() {
   const lens = useLensSwitch();
   const setPreference = usePreferences((s) => s.set);
   const { run } = useApiAction();
+  const order = useGiveOrder();
   const [confirm, setConfirm] = useState<'end' | null>(null);
   const tableId = table?.id ?? null;
   const menu = useTableMenu('play', {
@@ -80,7 +82,7 @@ export function ShellTopBar() {
   if (table === null) return null;
 
   const end = async () => {
-    await run(() => getApi().endGame(table.id), {
+    await run(() => order((api) => api.endGame(table.id)), {
       errorTitle: "Couldn't end the game",
     });
   };
@@ -106,6 +108,7 @@ export function ShellTopBar() {
                 </span>
               </Tooltip>
               <TopBarSupplies />
+              <RestOwed />
             </>
           ) : undefined
         }

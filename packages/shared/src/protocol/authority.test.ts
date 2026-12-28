@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlayerView } from '../bxapi';
 import {
   commandOrders,
+  isOffered,
   membersOrderedBy,
   orderSeat,
   orderedBy,
@@ -122,6 +123,7 @@ describe('who may send a command in a game with no referee', () => {
     const question: OrdersQuestion = {
       view: view(),
       seats: both,
+      waiting: [],
       userId: 'alice',
       steppedAway: false,
       isAway: () => false,
@@ -178,6 +180,43 @@ describe('who may send a command in a game with no referee', () => {
       expect(commandOrders(command, true).class).toBe('referee');
       expect(commandOrders(command, false).class).not.toBe('referee');
     }
+  });
+
+  it('is the person who played a character who waits in town, for their return', () => {
+    const rejoin = entry('rejoin', 'party');
+    const una = { member_id: 'una', name: 'Una', user_id: 'bob' };
+    const back = (userId: string, patch: Partial<OrdersQuestion> = {}) =>
+      ruling(rejoin, { character_id: 'una' }, { userId, waiting: [una], ...patch });
+    expect(back('bob').ruling.allowed).toBe(true);
+    expect(back('bob', { seats, steppedAway: true }).ruling.allowed).toBe(true);
+    expect(back('alice')).toEqual(played('una'));
+    // The return lasts, so nobody stands in for a player who is away.
+    expect(back('alice', bobAway)).toEqual(played('una'));
+    // Nobody plays her once Bob has left the game.
+    const empty = { waiting: [{ ...una, user_id: null }] };
+    expect(back('cass', empty).ruling.allowed).toBe(true);
+    expect(back('cass', { ...empty, steppedAway: true }).ruling).toEqual({
+      allowed: false,
+      because: 'stepped_away',
+    });
+  });
+
+  it('is anyone who is here for the end of a game whose party has fallen', () => {
+    const leave = entry('leave_adventure', 'party');
+    const nobodyLives = view({
+      wren: { conditions: ['dead'] },
+      odo: { conditions: ['dead'] },
+      hild: { conditions: ['dead'] },
+      osk: { conditions: ['dead'] },
+    });
+    expect(ruling(leave, {}, { userId: 'cass', view: nobodyLives }).ruling.allowed).toBe(true);
+    expect(ruling(leave, {}, { steppedAway: true }).ruling.allowed).toBe(false);
+    expect(commandOrders(leave, true).class).toBe('referee');
+    expect([true, false].map((party_fallen) => isOffered('leave_adventure', { party_fallen }))).toEqual([
+      true,
+      false,
+    ]);
+    expect(isOffered('carry_on', { party_fallen: true })).toBe(false);
   });
 
   it('is anyone who acts for the party, or the patient’s player, at the temple', () => {

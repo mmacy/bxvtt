@@ -24,13 +24,15 @@ const FIXED_ACTS: Readonly<Record<string, string>> = {
   take_treasure: 'took the treasure',
   reorder_party: 'changed the marching order',
   travel_to_town: 'took the party back to town',
+  set_out: 'led the party out of town',
+  leave_dungeon: 'led the party out of the dungeon',
 };
 
 /** The commands whose words start with "chose". */
 const CHOICES: ReadonlySet<string | null> = new Set(['engage_battle', 'parley', 'search']);
 
 /** What an entry says a person did, to follow their name with no full stop, or `null` for an act with no words here. */
-function actOf(entry: GameEntry, ctx: TextContext): string | null {
+function actOf(entry: GameEntry, ctx: TextContext, onMap: boolean): string | null {
   // A friend who runs on in a chase is still fleeing.
   const command = isRunningOn(entry) ? 'evade' : entry.command_type;
   if (command === null) return null;
@@ -53,7 +55,17 @@ function actOf(entry: GameEntry, ctx: TextContext): string | null {
     case 'enter_dungeon':
       for (const event of entry.events)
         if (event.event_type === 'location_entered' && event.location_kind === 'dungeon')
-          return `set out for ${nameInSentence(event.display_name?.trim() || dungeonName(event.location_id, ctx))}`;
+          return `${onMap ? 'led the party into' : 'set out for'} ${nameInSentence(event.display_name?.trim() || dungeonName(event.location_id, ctx))}`;
+      return null;
+    case 'enter_town':
+      for (const event of entry.events)
+        if (event.event_type === 'location_entered' && event.location_kind === 'town')
+          return `led the party into ${nameInSentence(event.display_name?.trim() || 'town')}`;
+      return null;
+    case 'travel':
+      // The direction is the one that the friend chose.
+      for (const event of entry.events)
+        if (event.event_type === 'march_ended') return `ordered a march ${event.direction}`;
       return null;
     case 'declare_tactical_round':
       for (const event of entry.events)
@@ -74,10 +86,16 @@ function actOf(entry: GameEntry, ctx: TextContext): string | null {
  * @param entry - The friend's entry in the feed.
  * @param name - The friend's name.
  * @param ctx - The text context.
+ * @param onMap - Whether the game has a map of the country, where the party enters a dungeon from the hex around it.
  */
-export function friendActText(entry: GameEntry, name: string, ctx: TextContext): string | null {
+export function friendActText(
+  entry: GameEntry,
+  name: string,
+  ctx: TextContext,
+  onMap = false,
+): string | null {
   // The story's line says where the stairs took the party.
-  const act = entry.command_type === 'use_stairs' ? null : actOf(entry, ctx);
+  const act = entry.command_type === 'use_stairs' ? null : actOf(entry, ctx, onMap);
   return act === null ? null : `${name} ${act}.`;
 }
 
@@ -89,17 +107,19 @@ export function friendActText(entry: GameEntry, name: string, ctx: TextContext):
  * @param feed - The feed, which has what the friend did once it arrived.
  * @param first - Who acted, and the feed entry of what they did.
  * @param ctx - The text context.
+ * @param onMap - Whether the game has a map of the country.
  */
 export function actedFirstText(
   table: TableDetail | null,
   feed: readonly FeedEntry[],
   first: ActedFirst,
   ctx: TextContext,
+  onMap = false,
 ): string | null {
   const name = table?.members.find((member) => member.user_id === first.user_id)?.name;
   if (name === undefined) return null;
   const entry = feed.find((candidate) => candidate.seq === first.seq);
   // After "chose", "first" would belong to what the friend chose: "Cy chose to fight first."
-  const act = entry?.kind === 'game' && !CHOICES.has(entry.command_type) ? actOf(entry, ctx) : null;
+  const act = entry?.kind === 'game' && !CHOICES.has(entry.command_type) ? actOf(entry, ctx, onMap) : null;
   return act === null ? `${name} acted first.` : `${name} ${act} first.`;
 }

@@ -1,0 +1,159 @@
+{
+  "chart": {
+    "setting_id": "kingsway",
+    "name": "The Kingsway",
+    "width": 6,
+    "height": 5,
+    "hexes": [
+      {
+        "at": "0103",
+        "terrain": "settled",
+        "routes": [
+          {
+            "kind": "road",
+            "name": "The Kingsway",
+            "directions": ["southeast"]
+          }
+        ],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": "wethercote",
+        "town_name": "Wethercote"
+      },
+      {
+        "at": "0203",
+        "terrain": "clear",
+        "routes": [
+          {
+            "kind": "road",
+            "name": "The Kingsway",
+            "directions": ["northeast", "northwest"]
+          }
+        ],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0303",
+        "terrain": "clear",
+        "routes": [
+          {
+            "kind": "road",
+            "name": "The Kingsway",
+            "directions": ["southeast", "southwest"]
+          }
+        ],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0403",
+        "terrain": "hills",
+        "routes": [
+          {
+            "kind": "road",
+            "name": "The Kingsway",
+            "directions": ["northeast", "northwest"]
+          }
+        ],
+        "shore": [],
+        "name": "The Gibbet",
+        "description": "An iron cage hangs from a post where the road climbs to the gorge. It is empty.",
+        "town_id": null,
+        "town_name": ""
+      },
+      {
+        "at": "0503",
+        "terrain": "hills",
+        "routes": [
+          {
+            "kind": "river",
+            "name": "The Crook",
+            "directions": ["north", "south"]
+          },
+          {
+            "kind": "road",
+            "name": "The Kingsway",
+            "directions": ["southeast", "southwest"]
+          }
+        ],
+        "shore": [],
+        "name": "",
+        "description": "",
+        "town_id": null,
+        "town_name": ""
+      }
+    ],
+    "sites": [
+      {
+        "adventure": "the-toll-at-crookback-bridge",
+        "dungeon_id": "bridge",
+        "name": "Crookback Bridge",
+        "at": "0503"
+      }
+    ],
+    "piles": []
+  },
+  "at": "0403",
+  "crossed_percent": 0,
+  "landmarks": [
+    {
+      "name": "The Gibbet",
+      "directions": []
+    }
+  ],
+  "town_id": null,
+  "entrances": [],
+  "set_out_rejections": [
+    {
+      "code": "session.command.wrong_mode",
+      "params": {
+        "command": "set_out",
+        "mode": "encounter"
+      }
+    }
+  ],
+  "enter_town_rejections": [
+    {
+      "code": "session.command.wrong_mode",
+      "params": {
+        "command": "enter_town",
+        "mode": "encounter"
+      }
+    }
+  ],
+  "leave_dungeon_rejections": [
+    {
+      "code": "session.command.wrong_mode",
+      "params": {
+        "command": "leave_dungeon",
+        "mode": "encounter"
+      }
+    }
+  ],
+  "rest_rejections": [
+    {
+      "code": "session.command.wrong_mode",
+      "params": {
+        "command": "rest",
+        "mode": "encounter"
+      }
+    }
+  ],
+  "day": {
+    "marched_rounds": 2880,
+    "rounds_left": 0,
+    "forced_rounds_left": 1440,
+    "can_force": true,
+    "days_since_rest": 0,
+    "rest_owed": false
+  },
+  "moves": []
+}

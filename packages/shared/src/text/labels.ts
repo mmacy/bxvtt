@@ -719,7 +719,7 @@ const ENCOUNTER_OUTCOMES: Record<
   victory: { label: 'Victory', sentence: 'The party wins the fight.' },
   evaded: { label: 'Evaded', sentence: getsAway },
   escaped: { label: 'Escaped', sentence: getsAway },
-  turned: { label: 'Turned', sentence: 'The undead are driven off.' },
+  turned: { label: 'Turned', sentence: 'The party drives off the undead.' },
   parley: { label: 'Parley', sentence: (subject) => `The party and ${subject.text} come to terms.` },
   departed: {
     label: 'Departed',

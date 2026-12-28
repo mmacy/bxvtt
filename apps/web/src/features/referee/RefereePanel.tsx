@@ -1,5 +1,5 @@
 import { formatClockReading, roomName, sessionModeLabel } from '@bxvtt/shared/text';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import {
   useAction,
   useAdventureKeyRequest,
@@ -295,7 +295,8 @@ function SectionActions({ onOpen }: { onOpen: (section: RefereeSection) => void 
  */
 export function RefereePanel() {
   const data = useRefereeData();
-  // A restored save has an event log of its own.
+  // A restored save is another game, so every form starts again with it, and the log reads its own events. Only the
+  // referee's notes, which stay with the table, go on as they are.
   const session = useTableStore((s) => s.game?.session_id);
   // A request to show a room in the adventure key, such as from the adventure module, turns to the Key. A request
   // made while the panel was hidden is still pending when it mounts, so the panel opens on the Key.
@@ -317,6 +318,12 @@ export function RefereePanel() {
   }
   const rootRef = useRef<HTMLDivElement>(null);
   const width = useWidth(rootRef);
+  // When focus was in a form that went with the last game, it stays in the panel.
+  const focused = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (focused.current?.isConnected !== false || document.activeElement !== document.body) return;
+    rootRef.current?.querySelector<HTMLElement>('[role="tabpanel"][data-state="active"]')?.focus();
+  }, [session]);
   const showLabels = width >= LABELS_FROM_PX;
   const current = SECTIONS.find((s) => s.value === section) ?? SECTIONS[0];
   const partyMoved = usePartyMoved(section);
@@ -333,7 +340,13 @@ export function RefereePanel() {
     <DetailsProvider>
       <EndedGuardProvider>
         <RevealGuardProvider>
-          <div className={styles.root} ref={rootRef}>
+          <div
+            className={styles.root}
+            ref={rootRef}
+            onFocus={(event) => {
+              focused.current = event.target;
+            }}
+          >
             <SectionActions onOpen={setSection} />
             <StatusStrip data={data} />
             <EndedBanner />
@@ -361,19 +374,19 @@ export function RefereePanel() {
                 <h2 className={styles.sectionName}>{current?.title}</h2>
               </div>
               <TabsContent value="now" className={styles.content}>
-                <HereNow data={data} />
+                <HereNow key={session} data={data} />
               </TabsContent>
               <TabsContent value="actions" className={styles.content}>
-                <QuickActions data={data} />
+                <QuickActions key={session} data={data} />
               </TabsContent>
               <TabsContent value="story" className={styles.content}>
-                <StoryState data={data} />
+                <StoryState key={session} data={data} />
               </TabsContent>
               <TabsContent value="key" className={styles.content} keepMounted>
-                <AreaKey data={data} />
+                <AreaKey key={session} data={data} />
               </TabsContent>
               <TabsContent value="tables" className={styles.content} keepMounted>
-                <Generators data={data} />
+                <Generators key={session} data={data} />
               </TabsContent>
               <TabsContent value="log" className={styles.content}>
                 <RefereeLog key={session} />
@@ -382,7 +395,7 @@ export function RefereePanel() {
                 <RefereeNotes />
               </TabsContent>
               <TabsContent value="commands" className={styles.content}>
-                <CommandConsole />
+                <CommandConsole key={session} />
               </TabsContent>
             </Tabs>
           </div>

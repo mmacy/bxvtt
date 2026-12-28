@@ -227,6 +227,6 @@ describe('text from the QA pass', () => {
     if (entry === undefined) throw new Error('no wait entry');
     const lines = narrate(entry);
     expect(lines.length).toBeGreaterThan(0);
-    if (entry.events.length === 0) expect(lines[0]).toMatch(/^The party waits\. The goblins hold back\.$/);
+    if (entry.events.length === 0) expect(lines[0]).toMatch(/^The party waits a round\.$/);
   });
 });

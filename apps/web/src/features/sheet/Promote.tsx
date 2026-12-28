@@ -82,13 +82,14 @@ export function promoteLabel({ retainer, forViewer }: Promotion): string {
   return forViewer ? `Play as ${retainer.name}` : 'Promote';
 }
 
-/** What the promotion ends, or `null` for a retainer who works for nothing and is owed nothing. */
-function payLine({ retainer }: Promotion): string | null {
+/** What the promotion ends: the wages, and what the party still owes. A retainer who works for nothing loses neither. */
+function payLines({ retainer }: Promotion): string[] {
   const terms = retainer.member?.retainer;
-  if (terms == null) return null;
-  const owed = terms.owed_cp > 0 ? `no longer owes them ${formatCopper(terms.owed_cp)}` : null;
-  if (terms.wage_cp_per_day === 0) return owed === null ? null : `The party ${owed}.`;
-  return `The party stops paying them a wage${owed === null ? '' : ` and ${owed}`}.`;
+  if (terms == null) return [];
+  return [
+    ...(terms.wage_cp_per_day > 0 ? ['Their wages stop.'] : []),
+    ...(terms.owed_cp > 0 ? [`The party no longer owes them ${formatCopper(terms.owed_cp)}.`] : []),
+  ];
 }
 
 export interface PromoteDialogProps {
@@ -116,7 +117,6 @@ export function PromoteDialog({ memberId, open, onOpenChange }: PromoteDialogPro
   useCloseWhenGone(open && live === null && !pending, close);
   if (asked === null) return null;
   const { retainer, employer, forViewer } = asked;
-  const pay = payLine(asked);
 
   const promote = async () => {
     setRefusal(null);
@@ -166,8 +166,10 @@ export function PromoteDialog({ memberId, open, onOpenChange }: PromoteDialogPro
         <PersonToken id={retainer.id} person={retainer} size={64} coin={false} />
       </div>
       <ul className={styles.points}>
-        <li>They get a full share of experience and treasure.</li>
-        {pay !== null && <li>{pay}</li>}
+        <li>{retainer.name} becomes a player character.</li>
+        {payLines(asked).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
       </ul>
       {refusal !== null && (
         <Banner

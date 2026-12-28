@@ -197,7 +197,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Enter the dungeon',
     'Enter',
     'enter a dungeon',
-    "Travel from town to a dungeon's entrance and start exploring.",
+    'Enter a dungeon from town or through an entrance on this hex.',
   ),
   travel_to_town: play(
     'Return to town',
@@ -283,13 +283,13 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Add a character',
     'Add',
     'add a character',
-    'Name the character who waits in town, choose their class and alignment, and add them to the party.',
+    'Name the new character, choose their class and alignment, and add them to the party.',
   ),
   leave_behind: play(
     'Leave in town',
     'Leave in town',
     'leave a member in town',
-    'Leave behind a member who is dead or turned to stone, or retire a player character.',
+    'Leave a player character, a body or someone turned to stone in town.',
   ),
   parley: play(
     'Talk',
@@ -982,7 +982,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
   enter_dungeon: { dungeon_id: field('Dungeon', 'Which dungeon to set out for.') },
   travel: {
     direction: field('Direction', 'Which way to march.'),
-    forced: field('Forced march', 'The party needs rest if it marches past the usual limit.'),
+    forced: field('Forced march', "The party owes a full day of rest if it goes beyond the day's march."),
   },
   rejoin: { character_id: field('Character', 'The character returns at the back of the marching order.') },
   carry_on: { character_ids: field('Characters', 'Everyone in the current party leaves for good.') },

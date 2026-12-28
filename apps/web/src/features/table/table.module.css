@@ -256,7 +256,13 @@
   transform: none;
 }
 
-.overlayBelowChrome > * {
+/* What lies beside the map: a group for the stage's keys, and nothing for the layout. */
+.beside {
+  display: contents;
+}
+
+.overlayBelowChrome > *,
+.overlayBelowChrome > .beside > * {
   max-width: 600px;
 }
 
@@ -278,6 +284,34 @@
   }
 }
 
+/* On the map of the country, the party's hex is a bar over the map where the screen has no page column. */
+.overlayPlace {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  right: var(--space-2);
+  z-index: calc(var(--z-raised) + 1);
+}
+
+/* The cards lie in the map's top corner, and on a phone under the bar. */
+.overlayOutdoors {
+  top: calc(var(--space-3) + var(--stage-place-height, 0px));
+  left: auto;
+  right: var(--space-3);
+  justify-items: end;
+  width: min(400px, calc(100% - 2 * var(--space-3)));
+  transform: none;
+}
+
+@media (max-width: 639px) {
+  .overlayOutdoors {
+    top: calc(var(--space-2) + var(--stage-place-height, 0px));
+    left: var(--space-2);
+    right: var(--space-2);
+    width: auto;
+  }
+}
+
 /* The scene panel stacks above the fight's summary when the player expands it (E-21). */
 .overlayCorner {
   position: absolute;
@@ -292,7 +326,7 @@
  * takes the top of the stage, and the scene panel starts under it.
  */
 @media (max-width: 639px) {
-  .overlayNotice {
+  .overlayNotice:not(.overlayOutdoors) {
     top: var(--space-3);
   }
 
@@ -359,6 +393,15 @@
 
 .overlayMeeting > * {
   pointer-events: auto;
+}
+
+/* As tall as the encounter's card, so the map of the country can fit the space above it. */
+.meetingFrame {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  width: 100%;
+  min-height: 0;
+  max-height: 100%;
 }
 
 .rejoin {
@@ -447,6 +490,8 @@
  */
 .actions {
   display: grid;
+  /* The lines and the bar never widen the row past the screen. */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .actionRow {
@@ -523,6 +568,12 @@
 
   .actions:not([data-caller]) > .actionLine {
     padding-block: 0;
+  }
+
+  /* The march has a row of its own over both. */
+  .actions:not([data-caller]) > [data-march-line] {
+    grid-row: 1;
+    grid-column: 1 / -1;
   }
 }
 

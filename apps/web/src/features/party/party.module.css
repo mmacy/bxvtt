@@ -194,6 +194,11 @@
   color: var(--color-text-strong);
 }
 
+/* What takes focus scrolls clear of the bar, which is as tall as its button and its padding. */
+.page:has(> .bar) .columns :is(a, button, input) {
+  scroll-margin-bottom: calc(var(--control-lg) + 2 * var(--space-3) + var(--space-2));
+}
+
 /* On a phone the primary button stays at the bottom of the screen while the page scrolls. */
 .bar {
   position: sticky;

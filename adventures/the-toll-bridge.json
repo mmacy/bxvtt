@@ -1,7 +1,7 @@
 {
   "kind": "adventure",
   "schema_version": 7,
-  "engine_version": "4.0.0",
+  "engine_version": "4.1.0",
   "payload": {
     "name": "The Toll at Crookback Bridge",
     "author": "Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2 and Claude Opus 5.6.",
@@ -327,6 +327,11 @@
           }
         ],
         "places": [
+          {
+            "at": "0503",
+            "name": "Crookback Bridge",
+            "description": "Crookback Bridge crosses the gorge on three humped arches of black stone, high over a white and roaring river."
+          },
           {
             "at": "0403",
             "name": "The Gibbet",

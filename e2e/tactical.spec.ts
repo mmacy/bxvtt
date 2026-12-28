@@ -50,16 +50,16 @@ async function gridTable(
 
 type GridTable = Awaited<ReturnType<typeof gridTable>>;
 
-/** The referee picks "On a grid" for "Battles in dungeons" in the lobby and starts the game. */
+/** The referee picks "On a grid" for "Battles" in the lobby and starts the game. */
 async function startOnAGrid(table: GridTable) {
   const { ruth, setup, tableId } = table;
   await openTable(ruth.page, setup.path);
   await ruth.page.getByRole('button', { name: 'Change settings' }).click();
   const settings = ruth.page.getByRole('dialog', { name: 'Table settings' });
   await settings.getByRole('tab', { name: 'Rules of play' }).click();
-  await settings.getByRole('combobox', { name: 'Battles in dungeons' }).click();
+  await settings.getByRole('combobox', { name: 'Battles' }).click();
   await ruth.page.getByRole('option', { name: 'On a grid' }).click();
-  await expect(settings.getByRole('combobox', { name: 'Battles in dungeons' })).toHaveText('On a grid');
+  await expect(settings.getByRole('combobox', { name: 'Battles' })).toHaveText('On a grid');
   await ruth.page.keyboard.press('Escape');
   await expect(settings).toHaveCount(0);
   await ruth.page

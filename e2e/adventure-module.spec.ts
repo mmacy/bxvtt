@@ -89,8 +89,8 @@ test('a referee reads the adventure module in the lobby and in play, and a playe
 
   await ruth.client.startGame(table.id, { adventure_id: ADVENTURES.bell, seed: 1981 });
   await waitForGame(ruth.client, table.id, (game) => game.mode === 'town');
-  await expect(ruth.page.getByRole('tablist', { name: 'Table panels' })).toBeVisible({ timeout: 20_000 });
-  await expect(sam.page.getByRole('tablist', { name: 'Table panels' })).toBeVisible({ timeout: 20_000 });
+  await expect(ruth.page.getByRole('tablist', { name: 'Panels' })).toBeVisible({ timeout: 20_000 });
+  await expect(sam.page.getByRole('tablist', { name: 'Panels' })).toBeVisible({ timeout: 20_000 });
 
   await test.step('the referee opens the module with the shortcut and reopens it at the same page', async () => {
     await openWithShortcut(ruth.page, module);
@@ -109,10 +109,7 @@ test('a referee reads the adventure module in the lobby and in play, and a playe
   });
 
   await test.step('the referee panel and the command palette open the module', async () => {
-    await ruth.page
-      .getByRole('tablist', { name: 'Table panels' })
-      .getByRole('tab', { name: 'Referee' })
-      .click();
+    await ruth.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Referee' }).click();
     const button = ruth.page.getByRole('button', { name: 'Adventure module', exact: true });
     await expect(button).toHaveAttribute('aria-pressed', 'false');
     await button.click();
@@ -137,10 +134,7 @@ test('a referee reads the adventure module in the lobby and in play, and a playe
 
   await test.step('"Show in adventure key" closes the module and focuses the room in the Key', async () => {
     // The dock starts on another tab, so the referee panel mounts with the request waiting.
-    await ruth.page
-      .getByRole('tablist', { name: 'Table panels' })
-      .getByRole('tab', { name: 'Party' })
-      .click();
+    await ruth.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await openWithShortcut(ruth.page, module);
     await module.getByRole('combobox', { name: 'Find in the adventure module' }).fill('guardroom');
     await module.getByRole('listbox', { name: 'Results' }).getByRole('option').first().click();
@@ -182,7 +176,7 @@ test('in play the module is a pane beside the map from 1280 px, with a splitter,
   });
   const { page } = ruth;
   await openTable(page, path);
-  await expect(page.getByRole('tablist', { name: 'Table panels' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('tablist', { name: 'Panels' })).toBeVisible({ timeout: 20_000 });
   const module = pane(page);
   const title = module.locator('[data-page-title]');
   const find = module.getByRole('combobox', { name: 'Find in the adventure module' });
@@ -191,7 +185,7 @@ test('in play the module is a pane beside the map from 1280 px, with a splitter,
   const width = async (locator: Locator) => (await locator.boundingBox())?.width ?? 0;
 
   await test.step('it opens beside the map, and a click outside leaves it open', async () => {
-    const dockTab = page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' });
+    const dockTab = page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' });
     await dockTab.focus();
     await openWithShortcut(page, module);
     await expect(drawer(page)).toHaveCount(0);
@@ -201,9 +195,9 @@ test('in play the module is a pane beside the map from 1280 px, with a splitter,
     expect(await width(stage)).toBe(PANE.covered - PANE.default);
     // The map and the dock stay usable: a click on either leaves the module open.
     await stage.click({ position: { x: 40, y: 40 } });
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Journal' }).click();
+    await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Journal' }).click();
     await expect(module).toBeVisible();
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).click();
+    await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).click();
     await expect(module).toBeVisible();
     // Escape in the module closes it and puts focus back where the shortcut found it.
     await find.focus();
@@ -291,7 +285,7 @@ test('in play the module is a pane beside the map from 1280 px, with a splitter,
   });
 
   await test.step('the status strip button opens it, and Escape returns focus to the button', async () => {
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Referee' }).click();
+    await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Referee' }).click();
     const button = page.getByRole('button', { name: 'Adventure module', exact: true });
     await button.click();
     await expect(module).toBeVisible();
@@ -345,7 +339,7 @@ test('in play the module is a pane beside the map from 1280 px, with a splitter,
     await expect(find).toBeFocused();
     // With focus outside the module, crossing closes it, and it opens again where the referee left it.
     await find.fill('');
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Party' }).focus();
+    await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Party' }).focus();
     await page.setViewportSize({ width: 1200, height: 900 });
     await expect(drawer(page)).toHaveCount(0);
     await expect(pane(page)).toHaveCount(0);
@@ -453,7 +447,7 @@ test('in play the hooks add to the journal, and the referee’s own acts on the 
   });
   const { page } = ruth;
   await openTable(page, path);
-  await expect(page.getByRole('tablist', { name: 'Table panels' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('tablist', { name: 'Panels' })).toBeVisible({ timeout: 20_000 });
   const module = pane(page);
   const bar = splitter(page);
   const stage = page.getByRole('main');
@@ -492,7 +486,7 @@ test('in play the hooks add to the journal, and the referee’s own acts on the 
     await bar.focus();
     await page.keyboard.press('End');
     await expect(stage).toBeHidden();
-    await page.getByRole('tablist', { name: 'Table panels' }).getByRole('tab', { name: 'Referee' }).click();
+    await page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Referee' }).click();
     await page.getByRole('button', { name: 'Center map on party' }).click();
     await expect(stage).toBeVisible();
   });

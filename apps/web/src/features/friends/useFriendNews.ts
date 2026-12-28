@@ -136,7 +136,8 @@ export function useFriendNews(after: number | null): FriendNews | null {
   for (const { user_id, activity } of activities) {
     const person = personOf(user_id);
     if (person === undefined || activity.kind !== 'walk') continue;
-    return { person, text: walkText(person.name, activity, view), stop: () => stopWalk(user_id) };
+    const { walk_id: walkId } = activity;
+    return { person, text: walkText(person.name, activity, view), stop: () => stopWalk(user_id, walkId) };
   }
 
   const act = isOld(latest) ? null : latest;
@@ -168,7 +169,7 @@ export function useFriendNews(after: number | null): FriendNews | null {
   const whole = !shown && hasAuthorsWords(act.events);
   const mine = new Set(orders.filter(({ user_id }) => user_id === me).map(({ member_id }) => member_id));
   const caused = causedLine(act, ctx, { whole, mine });
-  const own = caused === null ? friendActText(act, person.name, ctx) : null;
+  const own = caused === null ? friendActText(act, person.name, ctx, view.travel != null) : null;
   if (own !== null) return { person, text: own };
   const line = caused ?? storyLine(act, ctx);
   return line === null ? null : { person, label: person.name, text: line, whole };

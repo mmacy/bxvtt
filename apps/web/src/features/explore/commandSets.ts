@@ -24,6 +24,14 @@ export const CUSTOM_COMMANDS: ReadonlySet<string> = new Set([
   'rest',
   'use_stairs',
   'travel_to_town',
+  'leave_dungeon',
+  // On the map of the country, the bar and the hex have these.
+  'travel',
+  'set_out',
+  'enter_town',
+  'enter_dungeon',
+  // The rescue of a fallen party has it, and the server refuses it anywhere else.
+  'leave_adventure',
   'choose_class',
   'promote_retainer',
   'take_control',

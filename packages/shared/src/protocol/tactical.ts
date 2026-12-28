@@ -55,7 +55,7 @@ export const SaveTacticalDeclarationRequest = z.strictObject({
   declaration: TacticalDeclarationBody,
   expected_revision: z.number().int().optional(),
   /** The game that the order is for (see {@link GameNumber}). */
-  game_number: GameNumber.optional(),
+  game_number: GameNumber,
 });
 /** Body of `PUT /api/tables/{table_id}/game/tactical/declarations/{member_id}`. */
 export type SaveTacticalDeclarationRequest = z.infer<typeof SaveTacticalDeclarationRequest>;
@@ -87,7 +87,7 @@ export const ChooseGuardRequest = z.strictObject({
   /** The round of the state that the choice was made from. */
   round: z.number().int(),
   /** The game that the order is for (see {@link GameNumber}). */
-  game_number: GameNumber.optional(),
+  game_number: GameNumber,
 });
 /** Body of `PUT /api/tables/{table_id}/game/tactical/guards/{member_id}`. */
 export type ChooseGuardRequest = z.infer<typeof ChooseGuardRequest>;
@@ -101,7 +101,7 @@ export type ChooseGuardRequest = z.infer<typeof ChooseGuardRequest>;
 export const OpenTacticalRoundRequest = z.strictObject({
   expected_revision: z.number().int().min(0).optional(),
   /** The game that the order is for (see {@link GameNumber}). */
-  game_number: GameNumber.optional(),
+  game_number: GameNumber,
   /**
    * Whether the browser opens the round with nobody asking, as it does in a game with no referee when nobody has anything
    * to declare. Such a request doesn't show that its sender is here. When the game has moved on, the server answers 409
@@ -168,13 +168,15 @@ export type TacticalActionBody = z.infer<typeof TacticalActionBody>;
  * Once the round opens, bxapi's player view shows everyone's declaration in `encounter.tactical.declarations`, the
  * companion's included.
  *
- * A client offers no command from a state whose `revision` is older than the revision of the game state it
+ * A client offers no command from a state whose `session_id` and `revision` aren't those of the game state it
  * shows. The state of a table that stores declarations changes without the game's revision changing, so a client
  * replaces the whole object each time one arrives.
  */
 export const TacticalState = z.object({
   /** Whether the table is in a tactical battle, so the other fields apply. */
   active: z.boolean(),
+  /** The session of the game that the state is for. A restored save has another one, and its revisions can repeat. */
+  session_id: z.string(),
   /** The game revision the server built this state at. */
   revision: z.number().int(),
   /**

@@ -1,9 +1,10 @@
+import { partyMovesAbout } from '@bxvtt/shared/protocol';
 import { formatClockReading } from '@bxvtt/shared/text';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { matchesShortcut, useCanSend, useCommandSchema, useGame, useShortcut, useShownMode } from '@/app';
 import { mapCanvas, useExploreSend } from '@/features/explore';
 import { Banner, Button, cx, NumberInput, Panel, RadioGroup } from '@/ui';
-import { previewRest, restKinds, restLengthLabel, type RestKind } from './restPreview';
+import { previewRest, restKinds, restLabel, type RestKind } from './restPreview';
 import { useRestUi } from './restUi';
 import { SpellsAndGear } from './SpellsAndGear';
 import { restCommand, useRest, useTellOutcome } from './useRest';
@@ -109,11 +110,14 @@ function useMostDays(): number {
   return typeof days?.maximum === 'number' ? days.maximum : 1;
 }
 
-/** A label with its value. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
+/** A label with its value. A time or a count follows a dot. */
+function Row({ label, dot = false, children }: { label: string; dot?: boolean; children: ReactNode }) {
   return (
     <div className={styles.row}>
-      <dt>{label}</dt>
+      <dt>
+        {label}
+        {dot && <span aria-hidden="true"> ·</span>}
+      </dt>
       <dd>{children}</dd>
     </div>
   );
@@ -181,7 +185,7 @@ function RestChoice() {
             }}
             options={kinds.map((value) => ({
               value,
-              label: restLengthLabel(view?.rests ?? [], value),
+              label: restLabel(view?.rests ?? [], value),
             }))}
           />
           {kind === 'day' && (
@@ -209,11 +213,21 @@ function RestChoice() {
         </div>
         <div id={`${baseId}-facts`} className={styles.facts} aria-live="polite">
           <dl className={styles.rows}>
-            <Row label="Ends">
+            <Row dot label="Ends">
               {formatClockReading(preview.endsClockRounds, { startHour: game?.start_hour ?? null })}
             </Row>
             {preview.heals !== null && <Row label="Heals">{preview.heals}</Row>}
             {preview.lifts !== null && <Row label="Lifts">{preview.lifts}</Row>}
+            {preview.meals > 0 && (
+              <Row dot label="Meals">
+                {preview.meals}
+              </Row>
+            )}
+            {preview.marchingDays !== null && (
+              <Row dot label="Marching days since rest">
+                {preview.marchingDays}
+              </Row>
+            )}
           </dl>
           {preview.notes.map((note) => (
             <p key={note} className={styles.note}>
@@ -246,12 +260,12 @@ function RestChoice() {
   );
 }
 
-/** Whether a card about resting is on the stage. The party rests in town and while it explores. */
+/** Whether a card about resting is on the stage. The party rests wherever it moves about. */
 export function useRestCardShown(): boolean {
   const open = useRestUi((s) => s.card !== null);
   const mode = useShownMode();
   const rests = useGame()?.view.rests.length ?? 0;
-  return open && rests > 0 && (mode === 'town' || mode === 'exploring');
+  return open && rests > 0 && partyMovesAbout(mode);
 }
 
 /** The rest card, or the card with each member's spells and gear, over the stage. Mount it for the whole game. */
@@ -278,5 +292,5 @@ export function RestCard() {
         <SpellsAndGear />
       </StageCard>
     );
-  return card === 'rest' ? <RestChoice /> : null;
+  return card === 'rest' ? <RestChoice key={session} /> : null;
 }

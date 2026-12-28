@@ -54,7 +54,7 @@ async function check(verdict: AdventureValidation) {
     titleText =
       verdict.code === 'version_unsupported'
         ? 'This file needs a newer game service'
-        : "This file isn't a valid adventure";
+        : "Couldn't add the adventure";
   }
   const title = await screen.findByText(titleText);
   const banner = title.closest('[role="alert"], [role="status"]');
@@ -311,6 +311,7 @@ describe('an adventure card', () => {
         description: 'A cellar under the lamplighter’s shop.',
         hooks: ['The lamps went out.'],
       },
+      map_name: null,
       uploaded_by: null,
       uploaded_at: null,
       unread: true,
@@ -330,5 +331,42 @@ describe('an adventure card', () => {
     expect(radio).toHaveAccessibleDescription(
       /^For .*A cellar under the lamplighter’s shop\..*The lamps went out\.$/,
     );
+  });
+});
+
+describe('the button that reads an adventure', () => {
+  const NONE = { sections: 0, npcs: 0, factions: 0, rooms: 3, rooms_with_notes: 0 };
+  const listing = (over: Partial<AdventureListing>): AdventureListing => ({
+    id: 'adv_1',
+    source: 'uploaded',
+    info: INFO,
+    map_name: null,
+    uploaded_by: null,
+    uploaded_at: null,
+    ...over,
+  });
+  const offered = (over: Partial<AdventureListing>) => {
+    const { unmount } = renderWithTable(
+      <AdventurePicker
+        tableId="table-1"
+        adventures={[listing(over)]}
+        error={null}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onChanged={vi.fn(() => Promise.resolve())}
+      />,
+      { snapshot: fixtureSnapshot('lobby', 'referee') },
+    );
+    const button = screen.queryByRole('button', { name: `Read ${INFO.name}` });
+    unmount();
+    return button !== null;
+  };
+
+  it('is there until the server says that there is nothing to read', () => {
+    expect(offered({ referee_text: { ...NONE, sections: 1 } })).toBe(true);
+    expect(offered({})).toBe(true);
+    expect(offered({ referee_text: NONE })).toBe(false);
+    expect(offered({ referee_text: NONE, info: { ...INFO, description: 'A cellar.' } })).toBe(true);
+    expect(offered({ source: 'rolled' })).toBe(false);
   });
 });

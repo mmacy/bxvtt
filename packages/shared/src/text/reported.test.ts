@@ -531,10 +531,10 @@ describe('parentheses in sentences (reported)', () => {
     describeEvent({ visibility: 'player', ...event } as Parameters<typeof describeEvent>[0], ctx);
 
   it('says only that a rest was interrupted', () => {
-    // Reported: "The party's rest is interrupted (it planned a night)."
+    // Reported: "The party's rest ends early (it planned a night)."
     for (const kind of ['night', 'day', 'turn']) {
       expect(line({ event_type: 'rested', code: 'exploration.rest.interrupted', kind }).text).toBe(
-        "The party's rest is interrupted.",
+        "The party's rest ends early.",
       );
     }
   });
@@ -1271,7 +1271,7 @@ describe('the final QA pass (R-504, R-505, R-518, R-521)', () => {
       { event_type: 'rested', code: 'exploration.rest.rested', kind: 'day' },
     ]);
     expect(describeEvents(day, party).map((line) => line.text)).toEqual([
-      "The party eats and drinks the day's rations.",
+      'The party eats and drinks.',
       'Brenna regains 3 hit points.',
       'The party rests for a full day.',
     ]);
@@ -1411,20 +1411,7 @@ describe('the last QA run (F-102, F-103, F-204, F-208)', () => {
       },
       party,
     );
-    expect(lines.map((line) => line.text)).toEqual([
-      'The party waits. The ink-stained clerk and the bandit hold back.',
-    ]);
-    const alone = describeGameEntry(
-      {
-        command_type: 'wait',
-        events: [],
-        names: {
-          groups: { 'group-0001': { label: 'Mag Corrie', label_plural: 'Mag Corries', count: 1, size: 1 } },
-        },
-      },
-      party,
-    );
-    expect(alone[0]?.text).toBe('The party waits. Mag Corrie holds back.');
+    expect(lines.map((line) => line.text)).toEqual(['The party waits a round.']);
     // Since osrlib 2.37.0, a quiet round has an event, and the wait's line says what it does.
     const passed = {
       event_type: 'encounter_round_passed',
@@ -1436,6 +1423,6 @@ describe('the last QA run (F-102, F-103, F-204, F-208)', () => {
     } as GameEvent;
     expect(
       describeGameEntry({ command_type: 'wait', events: [passed] }, emptyContext()).map((line) => line.text),
-    ).toEqual(['The party waits.']);
+    ).toEqual(['The party waits a round.']);
   });
 });

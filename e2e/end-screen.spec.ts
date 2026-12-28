@@ -17,6 +17,7 @@ import {
   walkIntoGuardroom,
 } from './support/combat';
 import { SCREENS_DIR } from './support/env';
+import { openRefereeSection } from './support/referee';
 import { expectSiteInfo } from './support/site-info';
 import {
   ADVENTURES,
@@ -31,7 +32,7 @@ import {
 const shot = (page: Page, name: string) => page.screenshot({ path: `${SCREENS_DIR}/end-${name}.png` });
 
 /**
- * One of the end screen's facts, such as "Fallen": the definition at the same place in the list as its term. The
+ * One of the end screen's facts, such as "Dead": the definition at the same place in the list as its term. The
  * end screen lists its facts as terms and definitions, in pairs.
  */
 async function fact(page: Page, term: string): Promise<Locator> {
@@ -73,7 +74,7 @@ test('after a victory, the end screen tells the story and the referee restores a
     await expect(page.getByRole('main')).toContainText('The Toll at Crookback Bridge');
     await expectSiteInfo(page);
     await expect(await fact(page, 'Game time')).toContainText(/ending at Day \d+, \d\d:\d\d/);
-    await expect(await fact(page, 'Fallen')).toHaveText('Nobody');
+    await expect(await fact(page, 'Dead')).toHaveText('Nobody');
     await expect(await fact(page, 'Quests completed')).toHaveText('Open the Kingsway');
     await expect(page.getByRole('list', { name: 'The party' }).getByRole('listitem')).toHaveCount(2);
   }
@@ -150,7 +151,7 @@ test('a wolf attacks before anyone can act, and the member it kills is dead on t
   await send(ruth.client, tableId, { command_type: 'complete_quest', quest_id: 'open_the_kingsway' });
   for (const { page } of actors) {
     await expect(page.getByRole('heading', { name: 'Victory', level: 2 })).toBeVisible({ timeout: 20_000 });
-    await expect(await fact(page, 'Fallen')).toHaveText('Flarg');
+    await expect(await fact(page, 'Dead')).toHaveText('Flarg');
     const party = page.getByRole('list', { name: 'The party' }).getByRole('listitem');
     await expect(party).toHaveCount(3);
     await expect(party.filter({ hasText: 'Flarg' })).toContainText('Dead');
@@ -172,7 +173,7 @@ test('after a total party kill, the end screen names the fallen and the referee 
   for (const actor of [ruth, sam, ann]) {
     const { page } = actor;
     await expect(page.getByRole('heading', { name: 'The party has fallen', level: 2 })).toBeVisible();
-    await expect(await fact(page, 'Fallen')).toHaveText('Flarg and Mazpar');
+    await expect(await fact(page, 'Dead')).toHaveText('Flarg and Mazpar');
     await expect(await fact(page, 'Quests completed')).toHaveText('None');
     const party = page.getByRole('list', { name: 'The party' }).getByRole('listitem');
     await expect(party).toHaveCount(2);
@@ -241,10 +242,67 @@ test('after a victory, the end screen tells how the adventure ends in its own wo
   await openTable(sam.page, setup.path);
   await expect(sam.page.getByRole('heading', { name: 'Victory', level: 2 })).toBeVisible();
   const closing = 'Two days later the first carts from Staddon come down the Kingsway';
-  // The feed has the closing text, from the quest's completion.
-  await expect(await openFeed(sam.page)).toContainText(closing);
   await expect(sam.page.getByRole('main')).toContainText(closing);
+  // The screen has the closing words, so the story beside it says only that the party won.
+  const story = await openFeed(sam.page);
+  await expect(story).toContainText('The party wins the adventure.');
+  await expect(story).not.toContainText(closing);
 });
+
+for (const [size, viewport] of [
+  ['a desktop', { width: 1440, height: 900 }],
+  ['a phone', { width: 390, height: 844 }],
+] as const)
+  test(`the referee who completes the last quest reads its end once, on ${size}`, async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const setup = await setupTable({
+      referee: ruth,
+      players: [sam],
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+      adventure: tollWithoutMap(),
+    });
+    const { page } = ruth;
+    const phone = viewport.width < 1100;
+    await enterDungeon(sam.client, setup.table.id, 'bridge');
+    await page.setViewportSize(viewport);
+    await openTable(page, setup.path);
+    const panels = page.getByRole('button', { name: 'Open panels' });
+    if (phone) await panels.click();
+    const quests = await openRefereeSection(page, 'story');
+    const complete = quests.getByRole('button', { name: 'Complete quest' });
+    const quest = quests.getByRole('button', { name: /Kingsway/ }).first();
+    if (!(await complete.first().isVisible())) await quest.click();
+    await complete.first().click();
+
+    const heading = page.getByRole('heading', { name: 'Victory', level: 2 });
+    await expect(heading).toBeVisible();
+    const closing = 'Two days later the first carts from Staddon come down the Kingsway';
+    if (phone) {
+      // The drawer lay over the result, and the next Tab went to a button nobody could see.
+      await expect(page.getByRole('dialog', { name: 'Panels' })).toHaveCount(0);
+      await expect(heading).toBeFocused();
+      await page.keyboard.press('Tab');
+      const seen = await page.evaluate(() => {
+        const box = document.activeElement?.getBoundingClientRect();
+        const top = box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return top !== null && top !== undefined && document.activeElement?.contains(top) === true;
+      });
+      expect(seen).toBe(true);
+      await panels.click();
+    }
+    // The drawer of a phone hides the stage from assistive technology, so the element finds it and not the role.
+    await expect(page.locator('main')).toContainText(closing);
+    if (!phone) {
+      const result = quests.getByRole('status').filter({ hasText: 'The party wins the adventure.' });
+      await expect(result).toBeVisible();
+      await expect(result).not.toContainText(closing);
+    }
+    const log = await openRefereeSection(page, 'log');
+    await log.getByRole('radio', { name: 'All events' }).click();
+    await expect(log).toContainText('The party wins the adventure.');
+    await expect(log).not.toContainText(closing);
+  });
 
 // R-301: each save row's button names its save. R-302: the confirmation shows the save's label as written.
 test('the end screen names each save in its restore button and its confirmation as written', async ({
@@ -288,7 +346,7 @@ test('a victory in the table’s second adventure counts only that game’s ques
   await openTable(ruth.page, setup.path);
   await ruth.page.getByRole('button', { name: 'Return to lobby' }).click();
   const back = ruth.page.getByRole('alertdialog', { name: 'Return to lobby?' });
-  await expect(back).toContainText('A new game returns characters to the sheets they were made with.');
+  await expect(back).toContainText('Characters start a new game with their original sheets.');
   await back.getByRole('button', { name: 'Return to lobby' }).click();
   // The Victory heading is gone while the dialog is still open, so wait for the lobby itself before the next game
   // starts. Starting it earlier gets `game_active`.
@@ -312,10 +370,7 @@ test('after a total party kill, a referee command that changes the story asks fi
   await send(sam.client, tableId, { command_type: 'engage_battle' });
   expect((await fightThroughSdk(table)).mode).toBe('game_over');
   await openTable(ruth.page, table.path);
-  await ruth.page
-    .getByRole('tablist', { name: 'Table panels' })
-    .getByRole('tab', { name: 'Referee' })
-    .click();
+  await ruth.page.getByRole('tablist', { name: 'Panels' }).getByRole('tab', { name: 'Referee' }).click();
   await ruth.page.getByRole('tab', { name: 'Quests, flags, gates, and triggers' }).click();
   await ruth.page.getByRole('button', { name: 'Complete quest' }).first().click();
   const guard = ruth.page.getByRole('alertdialog', { name: 'Run “Complete a quest” in a finished game?' });

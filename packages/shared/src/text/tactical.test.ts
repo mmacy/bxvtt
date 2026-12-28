@@ -207,7 +207,7 @@ describe('the feed lines of a tactical battle', () => {
         combatant_id: 'character-0002',
         label: '',
       },
-      { event_type: 'battlefield_set', code: 'tactical.field.supplied', width: 12, height: 8 },
+      { event_type: 'battlefield_set', code: 'tactical.field.derived', width: null, height: null },
       { event_type: 'tactical_round', code: 'tactical.round.ended', round: 1, moves: {} },
     ];
     expect(lines(silent.map(event))).toEqual([]);

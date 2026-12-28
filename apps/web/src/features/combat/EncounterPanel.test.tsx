@@ -210,6 +210,16 @@ describe('EncounterPanel', () => {
     },
   );
 
+  it('gives the referee the rolls for surprise in the words of the story', () => {
+    const api = createFakeApi();
+    stubRules(api);
+    const snapshot = fixtureSnapshot('encounter', 'referee');
+    renderWithTable(<EncounterPanel />, { snapshot, api });
+    expect(
+      screen.getByText(/^The party is not surprised\. Surprise roll · 4\. Surprise on 1 to 3\.$/),
+    ).toBeInTheDocument();
+  });
+
   it('makes Fight the primary button only when the group is hostile', () => {
     const classOf = (stance: string) => {
       const snapshot = fixtureSnapshot('encounter', 'player');
@@ -268,7 +278,7 @@ describe('EncounterPanel', () => {
       store.getState().receive({ type: 'game', game: { ...game, revision: game.revision + 1 } });
     });
     await user.click(screen.getByRole('button', { name: 'Show the panel' }));
-    expect(await screen.findByText(/^The party waits\. \S/)).toBeInTheDocument();
+    expect(await screen.findByText(/^The party waits a round\./)).toBeInTheDocument();
   });
 
   it('plays a round only on the card over the map, and never again when the window crosses the phone width', async () => {
@@ -310,7 +320,7 @@ describe('EncounterPanel', () => {
         store.getState().receive({ type: 'game', game: { ...game, revision } });
       });
     wait(1);
-    expect(await screen.findByText(/^The party waits\. \S/)).toBeInTheDocument();
+    expect(await screen.findByText(/^The party waits a round\./)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Skip' }));
     expect(screen.getByText('Result')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cross' }));
@@ -321,7 +331,7 @@ describe('EncounterPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Cross' }));
     expect(screen.queryByRole('button', { name: 'Skip' })).not.toBeInTheDocument();
     wait(3);
-    expect(await screen.findByText(/^The party waits\. \S/)).toBeInTheDocument();
+    expect(await screen.findByText(/^The party waits a round\./)).toBeInTheDocument();
   });
 
   it('reads the result of a round once', async () => {
@@ -353,10 +363,10 @@ describe('EncounterPanel', () => {
       });
       store.getState().receive({ type: 'game', game: { ...game, revision: game.revision + 1 } });
     });
-    const beat = await screen.findByText(/^The party waits\. \S/);
+    const beat = await screen.findByText(/^The party waits a round\./);
     expect(beat.closest('[aria-live]')).toHaveAttribute('aria-live', 'polite');
     await screen.findByText('Result', undefined, { timeout: 5000 });
-    expect(screen.getByText(/^The party waits\. \S/).closest('[aria-live]')).toHaveAttribute(
+    expect(screen.getByText(/^The party waits a round\./).closest('[aria-live]')).toHaveAttribute(
       'aria-live',
       'off',
     );
@@ -893,7 +903,7 @@ describe('the end of an encounter', () => {
 
   it('announces a turning with no battle, and leaves focus alone when it was outside the panel', () => {
     endEncounter([[STARTED]], [{ event_type: 'encounter_ended', outcome: 'turned' }]);
-    expect(region()?.textContent).toBe('The undead are driven off.');
+    expect(region()?.textContent).toBe('The party drives off the undead.');
     expect(document.activeElement).toBe(document.body);
   });
 });
@@ -1277,7 +1287,7 @@ describe('fleeing', () => {
     const food = within(menu).getByRole('option', { name: /Drop food/ });
     expect(food).toHaveAttribute('aria-disabled', 'true');
     expect(food).toHaveTextContent(text(noFood, snapshot));
-    const coins = within(menu).getByRole('option', { name: 'Scatter every coin' });
+    const coins = within(menu).getByRole('option', { name: 'Scatter coins' });
     expect(coins).not.toHaveAttribute('aria-disabled', 'true');
     expect(within(menu).getByRole('option', { name: /Run/ })).not.toHaveAttribute('aria-disabled', 'true');
   });
@@ -1551,7 +1561,7 @@ describe('the chase names its pursuers', () => {
               group_front_ranks: {},
             },
           ],
-          messages: ['The ogre is now 70 feet away.'],
+          messages: ['The ogre is 70 feet away.'],
         },
       });
       store.getState().receive({
@@ -1599,7 +1609,7 @@ describe('holding the view through a playback', () => {
             distance_feet: 70,
           },
         ] as never,
-        messages: ['The ogre is now 70 feet away.'],
+        messages: ['The ogre is 70 feet away.'],
       },
     };
   }

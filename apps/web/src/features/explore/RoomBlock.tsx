@@ -1,5 +1,5 @@
 import { areaPlace, capitalizeFirst, encounterAudience, placeInSentence, roomName } from '@bxvtt/shared/text';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   TOWN_PLACE,
   placeKey,
@@ -13,6 +13,7 @@ import {
   usePlayerView,
   useRevision,
   useShortcut,
+  useShownGame,
   useShownMode,
 } from '@/app';
 import {
@@ -27,6 +28,7 @@ import {
   useScrolls,
 } from '@/ui';
 import { townText } from '@/features/town/services';
+import { HexBlock } from '@/features/travel/HexBlock';
 import { useDungeonNames } from './hooks';
 import { playerLevelNames, qualifiedLevelLabel } from './levelNames';
 import { TownPeople } from './TownPeople';
@@ -107,24 +109,54 @@ export function PlaceNewsAnnouncer() {
   return <StageLiveRegion className={styles.srOnly}>{playsOut ? said : text}</StageLiveRegion>;
 }
 
-/** `I` and the palette's entry for the room, which show the page column and move focus to the room's name. */
-function RoomShortcut({ run }: { run: () => void }) {
+/** `I` and the palette's entry for the place, which show the page column and move focus to the place's name. */
+export function RoomShortcut({ run, label = 'Room and story' }: { run: () => void; label?: string }) {
   useShortcut({
     id: 'explore.scene',
     keys: 'i',
-    label: 'Room and story',
+    label,
     group: 'Panels',
     run,
   });
   useAction({
     id: 'explore.scene',
-    label: 'Room and story',
+    label,
     group: 'Panels',
     icon: 'map',
     shortcut: 'i',
     run,
   });
   return null;
+}
+
+/**
+ * Moves focus to a heading each time it is asked. From the command palette, the palette returns focus to where it was as
+ * it closes, so the heading takes focus once no dialog is open.
+ *
+ * @returns Asks for the focus.
+ */
+export function useFocusOnAsk(title: RefObject<HTMLElement | null>): () => void {
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (asked === 0) return;
+    let frame = 0;
+    const attempt = (tries: number) => {
+      if (document.querySelector('[role="dialog"]') !== null && tries < 60) {
+        frame = requestAnimationFrame(() => attempt(tries + 1));
+        return;
+      }
+      title.current?.focus();
+    };
+    attempt(0);
+    return () => cancelAnimationFrame(frame);
+  }, [asked, title]);
+  return () => setAsked((n) => n + 1);
+}
+
+/** The place at the top of the page column: the party's hex while it's on the map of the country, and else its room or town. */
+export function PlaceBlock() {
+  const { view } = useShownGame();
+  return view?.location.kind === 'wilderness' && view.travel != null ? <HexBlock /> : <RoomBlock />;
 }
 
 /**
@@ -182,27 +214,12 @@ export function RoomBlock() {
       }),
     [openKey],
   );
-  const [focusTitle, setFocusTitle] = useState(0);
+  const focusTitle = useFocusOnAsk(title);
   const key = place?.key ?? null;
   // A new place's text starts at its top.
   useEffect(() => {
     body.current?.scrollTo?.({ top: 0 });
   }, [key]);
-  useEffect(() => {
-    if (focusTitle === 0) return;
-    // From the command palette, the palette returns focus to where it was as it closes, so the title takes focus
-    // once no dialog is open.
-    let frame = 0;
-    const attempt = (tries: number) => {
-      if (document.querySelector('[role="dialog"]') !== null && tries < 60) {
-        frame = requestAnimationFrame(() => attempt(tries + 1));
-        return;
-      }
-      title.current?.focus();
-    };
-    attempt(0);
-    return () => cancelAnimationFrame(frame);
-  }, [focusTitle]);
   if (place === null) return null;
   const marks = !playsOut && news !== null && news.place === place.key ? news : null;
   const roomTrap = things?.here.roomTrap ? treasureTrapBadge(things.here.roomTrap) : null;
@@ -228,7 +245,7 @@ export function RoomBlock() {
       <RoomShortcut
         run={() => {
           setPageCollapsed(false);
-          setFocusTitle((n) => n + 1);
+          focusTitle();
         }}
       />
       <header className={styles.roomHeader}>

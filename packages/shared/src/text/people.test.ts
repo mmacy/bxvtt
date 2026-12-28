@@ -293,7 +293,7 @@ describe('wages', () => {
     const day = [eats(HILD), drinks(HILD), eats(BREE), drinks(BREE), wage(BRENNA, 100)];
     const rationed = texts([...day, ...day, ...day]);
     expect(rationed).toEqual([
-      "Hild and Bree eat and drink 3 days' rations.",
+      'Hild and Bree eat and drink for 3 days.',
       'The party pays Brenna 3 gp for 3 days.',
     ]);
   });
@@ -308,7 +308,7 @@ describe('wages', () => {
     it('reads a rest of several days as the players do', () => {
       const rest = [...day, ...day, ...day];
       const merged = [
-        "Hild and Bree eat and drink 3 days' rations.",
+        'Hild and Bree eat and drink for 3 days.',
         "The party pays 3 days' wages: 3 gp to Brenna and 3 sp to Odo.",
       ];
       expect(texts(rest)).toEqual(merged);
@@ -318,7 +318,7 @@ describe('wages', () => {
     it('keeps the dusk and the dawn of an entry with one dawn', () => {
       expect(texts(day)).toEqual([
         'Dusk falls.',
-        "Hild and Bree eat and drink the day's rations.",
+        'Hild and Bree eat and drink.',
         "The party pays the day's wages: 1 gp to Brenna and 1 sp to Odo.",
         'Dawn breaks.',
       ]);
@@ -339,12 +339,12 @@ describe('wages', () => {
         describeEvents(events, ctx, only === undefined ? {} : { only }).map((line) => line.text);
       for (const only of [undefined, 'player'] as const) {
         expect(read([...outdoors, ...outdoors, ...outdoors], only)).toEqual([
-          "Hild and Bree eat and drink 3 days' rations.",
+          'Hild and Bree eat and drink for 3 days.',
           'The party pays Brenna 3 gp for 3 days.',
         ]);
         expect(read(outdoors, only)).toEqual([
           'Dusk falls.',
-          "Hild and Bree eat and drink the day's rations.",
+          'Hild and Bree eat and drink.',
           'The party pays Brenna 1 gp for the day.',
           'Dawn breaks.',
         ]);
@@ -354,7 +354,7 @@ describe('wages', () => {
     it('joins two days around one dawn', () => {
       const night = [...meals, wage(BRENNA, 100)];
       expect(texts([...night, moment('dawn'), moment('dusk'), ...night])).toEqual([
-        "Hild and Bree eat and drink 2 days' rations.",
+        'Hild and Bree eat and drink for 2 days.',
         'The party pays Brenna 2 gp for 2 days.',
         'Dawn breaks.',
         'Dusk falls.',
@@ -680,10 +680,10 @@ describe('a class for a normal human', () => {
         survivors,
       });
     expect(texts([trip([HILD, BRENNA], 716)])).toEqual([
-      'The party earns 0 XP from monsters and 1,433 XP from treasure. Divided among 2 survivors, the base award is 716 XP.',
+      'The party earns 0 XP from monsters and 1,433 XP from treasure. Each of the 2 survivors has a base award of 716 XP.',
     ]);
     expect(texts([trip([HILD], 1433)])).toEqual([
-      'The party earns 0 XP from monsters and 1,433 XP from treasure. The base award for the only survivor is 1,433 XP.',
+      'The party earns 0 XP from monsters and 1,433 XP from treasure. The base award is 1,433 XP.',
     ]);
   });
 
