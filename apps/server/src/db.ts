@@ -8,7 +8,7 @@ import { RETIRED_USER_COLORS, USER_COLORS } from '@bxvtt/shared/protocol';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 26;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -416,7 +416,8 @@ ALTER TABLE retired_tokens ADD COLUMN ended_by TEXT NOT NULL DEFAULT 'rejoin';
 /**
  * What layout version 24 added:
  *
- * - `tables.game_number` goes up by one with each restore of a save. An order names the game it was made for with it.
+ * - `tables.game_number` goes up by one each time a game starts, ends, or gives way to a restored save. An order names the
+ *   game it was made for with it.
  * - `table_sessions.unreadable` is 1 for a session that bxapi has but can't read. The server never deletes such a session
  *   while its table exists, because the host may still recover it.
  * - `saves.door_marks_json` has the marks on the doors that wouldn't open when the save was made, for a restore. It is
@@ -446,6 +447,19 @@ CREATE TABLE adventure_checks (
   needs_referee INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (adventure_key, combat_mode)
 );
+`;
+
+/**
+ * The columns that layout version 26 added:
+ *
+ * - `seats.waits` is 1 for a character who waits in town, outside the party. The row keeps who played the character and
+ *   which stored character it is until the character comes back.
+ * - `personal_adventures.wins_on_return` is 1 when a quest of the adventure wins it only once the party is back in town,
+ *   0 when none does, and NULL until the server has read the quests from bxapi.
+ */
+const WAITING_SEATS = `
+ALTER TABLE seats ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE personal_adventures ADD COLUMN wins_on_return INTEGER;
 `;
 
 /** The SQL that upgrades a database from the version before each key to that version. */
@@ -479,6 +493,9 @@ const MIGRATIONS: Record<number, string> = {
   23: MOVED_PLACES,
   24: RESTORED_GAMES,
   25: ADVENTURE_CHECKS,
+  // Before this version only a restore raised the number, so two games of a table could share one. No table keeps a number
+  // that a page or a script heard before the upgrade.
+  26: `${WAITING_SEATS}UPDATE tables SET game_number = game_number + 1;`,
 };
 
 const SCHEMA = `
@@ -623,7 +640,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${MOVED_PLACES}${RESTORED_GAMES}${ADVENTURE_CHECKS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${MOVED_PLACES}${RESTORED_GAMES}${ADVENTURE_CHECKS}${WAITING_SEATS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

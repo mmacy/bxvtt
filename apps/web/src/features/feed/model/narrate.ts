@@ -7,6 +7,7 @@ import { memberTest, redactForPlayers, type GameEntry } from '@bxvtt/shared/prot
 import { wholeEntry } from '@/app';
 import type { RoomRef } from './arrival';
 import {
+  awardLength,
   describeEvents,
   describeGameEntry,
   extendContextWithEntryNames,
@@ -148,24 +149,6 @@ export function readerEntry(entry: GameEntry, lens: boolean, ctx: TextContext): 
   };
 }
 
-/**
- * An entry that wins the adventure, without the adventure's closing words. In a game with no referee the end screen has
- * them, beside the story.
- */
-function withoutEpilogue(entry: GameEntry, ctx: TextContext): GameEntry {
-  const won = entry.events.find((event) => event.event_type === 'adventure_completed');
-  if (ctx.noReferee !== true || won?.event_type !== 'adventure_completed' || !won.narrative) return entry;
-  return {
-    ...entry,
-    events: entry.events.map((event) =>
-      (event.event_type === 'adventure_completed' || event.event_type === 'quest_completed') &&
-      event.narrative === won.narrative
-        ? { ...event, narrative: null }
-        : event,
-    ),
-  };
-}
-
 /** A round's opening line: its number, and any declarations the text layer adds after it. */
 const ROUND = /^Round (\d+) begins\.\s*(.*)$/;
 
@@ -180,7 +163,7 @@ export function narrateEntry(entry: GameEntry, base: TextContext, options: { len
   // The text layer narrates the whole entry with the names the server recorded and the member who acted. The
   // same names tell a party member from a monster when a line is weighed.
   const ctx = extendContextWithEntryNames(base, entry.names);
-  const reader = withoutEpilogue(readerEntry(entry, options.lens, ctx), ctx);
+  const reader = readerEntry(entry, options.lens, ctx);
   // An entry that the board still plays has only its first events, and what they say can depend on a later one.
   const whole = wholeEntry(entry);
   const described = describeGameEntry(reader, base, {
@@ -292,6 +275,7 @@ export function itemLines(item: NarrationItem): NarratedLine[] {
 }
 
 type StoryBlock = Extract<NarrationItem, { kind: 'shares' | 'trap' }>;
+type ExpeditionAwarded = Extract<GameEntry['events'][number], { event_type: 'adventure_xp_award' }>;
 type ItemAcquired = Extract<GameEntry['events'][number], { event_type: 'item_acquired' }>;
 
 /** What a line is about when it no longer tells what a trap did. */
@@ -312,7 +296,7 @@ function sprungText(events: GameEntry['events']): string | null {
 }
 
 /**
- * The blocks of an entry: treasure that several members shared, the experience of a trip, and a trap that sprang. Each
+ * The blocks of an entry: treasure that several members shared, the experience of an expedition, and a trap that sprang. Each
  * block replaces its first line in `lines`, by whose key `at` finds it, and the block's other lines go.
  */
 function storyBlocks(
@@ -323,6 +307,9 @@ function storyBlocks(
   const at = new Map<string, StoryBlock>();
   const kept: NarratedLine[] = [];
   const acquired = events.filter((event): event is ItemAcquired => event.event_type === 'item_acquired');
+  const awards = events.filter(
+    (event): event is ExpeditionAwarded => event.event_type === 'adventure_xp_award',
+  );
   let took = 0;
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
@@ -372,8 +359,15 @@ function storyBlocks(
       continue;
     }
     if (line.eventType === 'adventure_xp_award') {
-      let end = index;
-      while (['xp_awarded', 'leveled_up'].includes(lines[end + 1]?.eventType ?? '')) end += 1;
+      const award = awards.shift();
+      const length =
+        award === undefined
+          ? 0
+          : awardLength(award, lines.slice(index + 1), ({ eventType, actorIds }) => ({
+              type: eventType,
+              memberId: actorIds[0] ?? null,
+            }));
+      const end = index + length;
       const run = lines.slice(index + 1, end + 1);
       const shares = run.filter((other) => other.eventType === 'xp_awarded');
       kept.push(line);

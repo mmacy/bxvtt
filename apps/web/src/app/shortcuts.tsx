@@ -333,7 +333,7 @@ function ShortcutHelpDialog() {
     );
   }, [shortcuts]);
   return (
-    <Dialog open={open} onOpenChange={setOpen} title="Keyboard shortcuts" size="md">
+    <Dialog stays open={open} onOpenChange={setOpen} title="Keyboard shortcuts" size="md">
       <div className={styles.groups}>
         {groups.map(([group, items]) => (
           <section key={group} className={styles.group}>

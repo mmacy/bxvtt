@@ -84,13 +84,13 @@ export function CommandConsole() {
                 {c.label}
                 <span className={styles.secondary}>
                   {c.description}
-                  {(!now || (ended && changesEndedStory(c.type))) && <NameComma />}
+                  {(!now || changesEndedStory(c.type, ended)) && <NameComma />}
                 </span>
               </span>
             ),
             meta: !now ? (
               <UnavailableMark />
-            ) : ended && changesEndedStory(c.type) ? (
+            ) : changesEndedStory(c.type, ended) ? (
               <UnavailableMark>Game over</UnavailableMark>
             ) : undefined,
             content:

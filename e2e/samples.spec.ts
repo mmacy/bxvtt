@@ -7,7 +7,14 @@ import type { Page } from '@playwright/test';
 import { liveTexts } from './support/a11y';
 import { SCREENS_DIR } from './support/env';
 import { expect, test, type Actor } from './support/fixtures';
-import { force, lightTorchOf, openGame, startGameWithNoReferee, type StartedGame } from './support/game';
+import {
+  force,
+  lightTorchOf,
+  openGame,
+  startGameWithNoReferee,
+  takeCoins,
+  type StartedGame,
+} from './support/game';
 import { openScene, scenePanel } from './support/map';
 import { ADVENTURES, enterDungeon, openStory, send } from './support/table';
 
@@ -45,15 +52,7 @@ function copper(game: GameState): number {
 /** Takes every coin from the party. */
 async function emptyPurses(person: Actor, started: StartedGame): Promise<void> {
   const { view } = await person.client.getGame(started.tableId);
-  await force(
-    person,
-    started,
-    view.party.map(({ id, inventory }) => ({
-      command_type: 'remove_coins',
-      character_id: id,
-      coins: (inventory as { purse: object }).purse,
-    })),
-  );
+  await force(person, started, takeCoins(view.party));
 }
 
 /** Goes north through a door to the monsters of a room. */

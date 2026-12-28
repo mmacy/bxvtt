@@ -1,9 +1,9 @@
 import { joinList } from '@bxvtt/shared/text';
 import {
   PersonToken,
-  getApi,
   useApiAction,
   useCompany,
+  useGiveOrder,
   useMembers,
   useSeats,
   useTableDetail,
@@ -27,6 +27,7 @@ export function SeatsDialog() {
   const company = useCompany();
   const members = useMembers();
   const { run, pending } = useApiAction();
+  const order = useGiveOrder();
   if (table === null) return null;
 
   const memberOptions = [
@@ -38,7 +39,7 @@ export function SeatsDialog() {
   ];
 
   const setSeat = (memberId: string, name: string, value: string) =>
-    void run(() => getApi().setSeat(table.id, memberId, value === EMPTY ? null : value), {
+    void run(() => order((api) => api.setSeat(table.id, memberId, value === EMPTY ? null : value)), {
       success: value === EMPTY ? `${name}'s seat is now empty` : `Assigned ${name}'s seat`,
       errorTitle: `Couldn't change ${name}'s seat`,
     });

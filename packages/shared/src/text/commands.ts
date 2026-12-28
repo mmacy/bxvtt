@@ -283,13 +283,13 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Add a character',
     'Add',
     'add a character',
-    'Name the character who waits in town, choose their class and alignment, and add them to the party.',
+    'Name the new character, choose their class and alignment, and add them to the party.',
   ),
   leave_behind: play(
     'Leave in town',
     'Leave in town',
     'leave a member in town',
-    'Leave behind a member who is dead or turned to stone, or retire a player character.',
+    'Leave a player character, a body or someone turned to stone in town.',
   ),
   parley: play(
     'Talk',

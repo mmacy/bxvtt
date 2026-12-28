@@ -1,10 +1,9 @@
 import { formatClockReading } from '@bxvtt/shared/text';
 import { useId, useState } from 'react';
-import { PersonToken, useParty, usePlayerView } from '@/app';
-import { Badge, Button, Card, Icon, SectionLabel } from '@/ui';
-import { LevelGainRows } from '@/features/sheet';
+import { PersonToken, useCompany, usePlayerView } from '@/app';
+import { Badge, Button, Card, Icon, SectionLabel, TokenPortrait } from '@/ui';
+import { LevelGainRows, levelGainDetail } from '@/features/sheet';
 import type { Homecoming, MemberGain } from './homecoming';
-import { memberStatus } from './members';
 import styles from './ReturnCard.module.css';
 
 /** One member's experience. The badge of a member who gained a level opens what the level brought. */
@@ -31,8 +30,9 @@ function GainRow({ gain }: { gain: MemberGain }) {
         <span className={styles.amount}>{`+${gain.gained}`}</span>
       </div>
       {open && gain.level !== null && (
-        <div id={detailId}>
-          <LevelGainRows gains={[gain.level]} />
+        <div id={detailId} className={styles.levelDetail}>
+          {/* The row has the name and the level already. A class that a normal human took isn't on it. */}
+          {gain.level.becomes === null ? levelGainDetail(gain.level) : <LevelGainRows gains={[gain.level]} />}
         </div>
       )}
     </li>
@@ -40,23 +40,22 @@ function GainRow({ gain }: { gain: MemberGain }) {
 }
 
 /**
- * What the party's return to town brought: the experience and where it came from, the levels, and the dead. It's the first
- * thing on the square until the reader closes it or the party sets out. A return that brought none of these has no card.
- * The checklist on the same page says who is hurt or has a condition, beside the way to the temple.
+ * What the party's return to town brought: the experience and where it came from, the levels, and who was dead on arrival.
+ * It's the first thing on the square until the reader closes it or the party sets out. A return that brought none of these
+ * has no card. The checklist on the same page says who is hurt or has a condition, beside the way to the temple.
  */
 export function ReturnCard({ homecoming, onClose }: { homecoming: Homecoming; onClose: () => void }) {
   const view = usePlayerView();
-  const party = useParty();
+  const company = useCompany();
   const titleId = useId();
-  const { sources, gains, clockRounds, startHour } = homecoming;
-  const fallen = party.filter((member) => memberStatus(member).dead);
+  const { sources, gains, arrived, clockRounds, startHour, dead } = homecoming;
   const rows = [
     ['From treasure', sources?.treasure ?? 0],
     ['From monsters', sources?.monsters ?? 0],
   ] as const;
   const earned = rows.filter(([, amount]) => amount > 0);
   const experience = earned.length > 0 || gains.length > 0;
-  if (!experience && fallen.length === 0) return null;
+  if (!experience && dead.length === 0) return null;
   return (
     <section aria-labelledby={titleId} data-return-card="">
       <Card className={styles.card}>
@@ -65,7 +64,9 @@ export function ReturnCard({ homecoming, onClose }: { homecoming: Homecoming; on
             {clockRounds !== null && (
               <p className={styles.time}>{formatClockReading(clockRounds, { startHour })}</p>
             )}
-            <h2 id={titleId} className={styles.title}>{`Back in ${view?.town_name || 'town'}`}</h2>
+            <h2 id={titleId} className={styles.title}>
+              {arrived ? `Back in ${view?.town_name || 'town'}` : 'Expedition experience'}
+            </h2>
           </div>
           <Button size="sm" variant="ghost" icon="close" onClick={onClose}>
             Close
@@ -73,7 +74,7 @@ export function ReturnCard({ homecoming, onClose }: { homecoming: Homecoming; on
         </div>
         {experience && (
           <div className={styles.part}>
-            <SectionLabel>Experience</SectionLabel>
+            {arrived && <SectionLabel>Experience</SectionLabel>}
             <dl className={styles.sources}>
               {earned.map(([label, amount]) => (
                 <div key={label} className={styles.source}>
@@ -89,14 +90,18 @@ export function ReturnCard({ homecoming, onClose }: { homecoming: Homecoming; on
             </ul>
           </div>
         )}
-        {fallen.length > 0 && (
+        {dead.length > 0 && (
           <div className={styles.part}>
-            <SectionLabel>Fallen</SectionLabel>
+            <SectionLabel>Dead on arrival</SectionLabel>
             <ul className={styles.list}>
-              {fallen.map((member) => (
-                <li key={member.id} className={styles.fallen}>
-                  <PersonToken id={member.id} size={24} />
-                  {member.name}
+              {dead.map(({ id, name }) => (
+                <li key={id} className={styles.dead}>
+                  {company.some((person) => person.id === id) ? (
+                    <PersonToken id={id} size={24} />
+                  ) : (
+                    <TokenPortrait name={name} size={24} decorative />
+                  )}
+                  {name}
                 </li>
               ))}
             </ul>

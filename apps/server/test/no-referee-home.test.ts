@@ -16,6 +16,7 @@ import {
   startGamesAsBefore,
   startServer,
   waitFor,
+  commandFor,
 } from './helpers';
 import { markedAdventure } from './no-referee-adventure';
 
@@ -69,7 +70,13 @@ const must = async (id: string, command: Record<string, unknown>): Promise<GameS
 /** Does what only the engine's referee commands do, which no person in the game can. */
 const force = async (id: string, command: Command): Promise<void> => {
   const user = await alice.client.me();
-  const result = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_force');
+  const result = await server.server.ctx.game.command(
+    id,
+    user,
+    'referee',
+    commandFor(server, id, command),
+    'req_force',
+  );
   expect(result.rejections).toEqual([]);
 };
 
@@ -236,7 +243,7 @@ describe('the end of a game', () => {
     await ctx.game.load(id, finished.game?.session_id ?? '');
     expect((await listed(alice, id)).game?.finished_at).toBe('2026-01-02T03:04:05Z');
 
-    await ctx.game.saves.restore(id, await alice.client.me(), save.id);
+    await ctx.game.saves.restore(id, await alice.client.me(), save.id, ctx.tables.gameNumber(id));
     expect(await listed(alice, id)).toMatchObject({
       phase: 'playing',
       game: { mode: 'town', result: null, finished_at: null },
@@ -724,7 +731,7 @@ describe('the host key', () => {
         game.id,
         await eve.client.me(),
         'referee',
-        { command: { command_type: 'damage_member', character_id: WREN, amount: 1000 } },
+        commandFor(guarded, game.id, { command_type: 'damage_member', character_id: WREN, amount: 1000 }),
         'req_force',
       );
       expect((await refused(eve.client.startAgain(game.id))).code).toBe('host_key_required');

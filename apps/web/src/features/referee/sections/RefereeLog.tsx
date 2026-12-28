@@ -3,7 +3,7 @@
  * checks, detection rolls, hoards), newest first, in a compact list that filters by kind. It reads the events
  * route, because the referee's events are too many to push after every command.
  */
-import type { EventPage } from '@bxvtt/shared/protocol';
+import type { EventPage, FeedEntry } from '@bxvtt/shared/protocol';
 
 /** One event of the log. An entry that bxapi restored from a save as raw data still has a type and a code. */
 type LogEvent = LooseEvent;
@@ -27,9 +27,19 @@ import {
   type LooseEvent,
 } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getApi, describeProblem, useRevision, useTableId, useTextContext } from '@/app';
+import {
+  describeProblem,
+  getApi,
+  useFeed,
+  useGame,
+  useOlderFeed,
+  useRevision,
+  useTableId,
+  useTextContext,
+} from '@/app';
 import { Banner, Button, Icon, SearchInput, SegmentedControl, Select, Skeleton, type IconName } from '@/ui';
 import { IdMark } from '../details';
+import { needsOlderEntries, recordedEvents } from './recorded';
 import styles from './sections.module.css';
 
 const ICONS: Record<EventIcon, IconName> = {
@@ -202,6 +212,43 @@ function useRefereeEvents() {
   return { loaded, error, loadOlder, loadingOlder };
 }
 
+const NONE: never[] = [];
+
+/** What the story recorded with each event of the log. It reads older entries of the story while the log needs them. */
+function useRecorded(loaded: Loaded | null): ReturnType<typeof recordedEvents> {
+  const tableId = useTableId();
+  const sessionId = useGame()?.session_id ?? null;
+  const feed = useFeed();
+  const { hasOlder } = useOlderFeed();
+  // The entries before the story's own first one, which stay out of the story until someone scrolls to them.
+  const [older, setOlder] = useState<{ entries: FeedEntry[]; more: boolean } | null>(null);
+  const entries = useMemo(() => {
+    const first = feed[0]?.seq ?? Infinity;
+    return [...(older?.entries ?? NONE).filter((entry) => entry.seq < first), ...feed];
+  }, [older, feed]);
+  const events = useMemo(() => loaded?.events.map(({ event }) => event) ?? NONE, [loaded]);
+  const found = useMemo(() => recordedEvents(events, entries, sessionId), [events, entries, sessionId]);
+  const before = entries[0]?.seq;
+  const wanted = (older?.more ?? hasOlder) && before !== undefined && needsOlderEntries(events, found);
+  useEffect(() => {
+    if (!wanted) return;
+    let cancelled = false;
+    const load = async () => {
+      // Without the entries, the log keeps the words that are true either way.
+      const page = await getApi()
+        .getFeed(tableId, { before, limit: 100 })
+        .catch(() => ({ entries: [], has_more: false }));
+      if (cancelled) return;
+      setOlder((prev) => ({ entries: [...page.entries, ...(prev?.entries ?? [])], more: page.has_more }));
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [wanted, before, tableId]);
+  return found;
+}
+
 function LogLine({ line }: { line: EventLine }) {
   return (
     <li
@@ -226,20 +273,23 @@ function LogLine({ line }: { line: EventLine }) {
 export function RefereeLog() {
   const ctx = useTextContext();
   const { loaded, error, loadOlder, loadingOlder } = useRefereeEvents();
+  const recorded = useRecorded(loaded);
   const [scope, setScope] = useState<'referee' | 'all'>('referee');
   const [category, setCategory] = useState<string>('all');
   const [query, setQuery] = useState('');
 
   const lines = useMemo(() => {
     if (!loaded) return [];
-    const kept = loaded.events.filter(({ event }) => scope === 'all' || event.visibility === 'referee');
+    const kept = loaded.events
+      .map((item, i) => ({ ...item, recorded: recorded[i] }))
+      .filter(({ event }) => scope === 'all' || event.visibility === 'referee');
     const described = describeEvents(
       kept.map((k) => k.event),
       ctx,
-      { messages: kept.map((k) => k.message ?? '') },
+      { messages: kept.map((k) => k.message ?? ''), recorded: kept.map((k) => k.recorded) },
     );
     return described.reverse();
-  }, [loaded, scope, ctx]);
+  }, [loaded, recorded, scope, ctx]);
 
   const categories = useMemo(() => [...new Set(lines.map((l) => l.category))].sort(), [lines]);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);

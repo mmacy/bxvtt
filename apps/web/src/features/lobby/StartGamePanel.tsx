@@ -1,7 +1,7 @@
 import type { AdventureInfo, AdventureListing, RosterEntry, TableDetail } from '@bxvtt/shared/protocol';
 import { joinList } from '@bxvtt/shared/text';
 import { useId, useState } from 'react';
-import { describeProblem, getApi, useTableStoreApi, type ProblemMessage } from '@/app';
+import { describeProblem, useGiveOrder, useTableStoreApi, type ProblemMessage } from '@/app';
 import { Banner, Button, FullMessage, Icon } from '@/ui';
 import { levelsText, sizeText } from './partyLine';
 import { hasStandardPlayRules } from './rules';
@@ -77,6 +77,7 @@ export interface StartGamePanelProps {
 export function StartGamePanel({ table, adventure }: StartGamePanelProps) {
   const store = useTableStoreApi();
   const blockersId = useId();
+  const order = useGiveOrder();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<ProblemMessage | null>(null);
   const { blockers, warnings } = startChecks(table, adventure);
@@ -90,7 +91,7 @@ export function StartGamePanel({ table, adventure }: StartGamePanelProps) {
     setBusy(true);
     setProblem(null);
     try {
-      const game = await getApi().startGame(table.id, { adventure_id: adventure.id });
+      const game = await order((api) => api.startGame(table.id, { adventure_id: adventure.id }));
       store.getState().receiveGame(game);
     } catch (error) {
       setProblem(describeProblem(error));

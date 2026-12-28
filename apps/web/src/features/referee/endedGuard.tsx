@@ -2,7 +2,7 @@
  * Once the game is over (the party has fallen, has won, or has left the adventure), bxapi still accepts most referee
  * commands, but a command that changes the story, such as completing the quest that ends the adventure, only
  * rewrites the record of a game that won't continue. The panel asks before it sends one, and points the
- * referee at restoring a save to play on.
+ * referee at restoring a save to play on. Placing a fallen party somewhere is how play goes on, so the panel doesn't ask.
  */
 import { commandInfo } from '@bxvtt/shared/text';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
@@ -13,13 +13,17 @@ import styles from './referee.module.css';
 /** Commands that still make sense after the game ends: the clock, dice, the log, and the journal. */
 const AFTER_THE_END = new Set(['advance_time', 'roll_dice', 'record_note', 'add_journal_entry']);
 
-/** Whether a command changes the story of a game that has ended. */
-export function changesEndedStory(commandType: string): boolean {
+/** How a game ended: the party fell, won, or left the adventure. */
+export type GameEnd = 'fallen' | 'won' | 'left';
+
+/** Whether a command only rewrites the record of a game that ended this way. It's `false` while the game goes on. */
+export function changesEndedStory(commandType: string, ended: GameEnd | null): boolean {
+  if (ended === null || (ended === 'fallen' && commandType === 'place_party')) return false;
   return !AFTER_THE_END.has(commandType);
 }
 
 /** Whether the game is over, and how it ended. */
-export function useGameEnded(): 'fallen' | 'won' | 'left' | null {
+export function useGameEnded(): GameEnd | null {
   const mode = useGameMode();
   if (mode === 'game_over') return 'fallen';
   if (mode === 'victory') return 'won';
@@ -27,9 +31,9 @@ export function useGameEnded(): 'fallen' | 'won' | 'left' | null {
   return null;
 }
 
-export function endedSentence(ended: 'fallen' | 'won' | 'left'): string {
+export function endedSentence(ended: GameEnd): string {
   if (ended === 'left') return 'The party has left the adventure.';
-  return ended === 'fallen' ? 'The party has fallen.' : 'The adventure is won.';
+  return ended === 'fallen' ? 'The party has fallen.' : 'The party has won the adventure.';
 }
 
 type Confirm = (commands: readonly GameCommand[]) => Promise<boolean>;
@@ -45,8 +49,8 @@ export function EndedGuardProvider({ children }: { children: ReactNode }) {
 
   const confirm = useCallback<Confirm>(
     (commands) => {
-      const story = commands.find((c) => changesEndedStory(c.command_type));
-      if (!ended || !story) return Promise.resolve(true);
+      const story = commands.find((c) => changesEndedStory(c.command_type, ended));
+      if (!story) return Promise.resolve(true);
       return new Promise<boolean>((resolve) => {
         resolver.current = resolve;
         setAsking(commandInfo(story.command_type).label);

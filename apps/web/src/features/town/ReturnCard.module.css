@@ -87,9 +87,14 @@
   outline-offset: 2px;
 }
 
-.fallen {
+.dead {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   padding-block: var(--space-1);
+}
+
+.levelDetail {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
 }

@@ -158,7 +158,7 @@ test('a friend joins a running game with no character and adds one in town', asy
   await expect(ana.page.getByText('Ben has no character in the party.')).toBeVisible();
   const panel = ben.page;
   const own = panel.getByRole('region', { name: 'Your characters' });
-  await expect(own).toContainText('You have no character in the party.');
+  await expect(own).toContainText('You have no living character in the party.');
   await expectAccessible(ben.page, 'no-character');
   await panel.getByRole('button', { name: 'Add a character' }).click();
   const dialog = panel.getByRole('dialog', { name: 'Add a character' });
@@ -368,9 +368,11 @@ test('a person whose only character died leaves them in town and adds another, b
   await openGame(page, tableId);
   await page.getByRole('button', { name: 'Open panels' }).click();
   await page.getByRole('tab', { name: 'Party' }).click();
-  await expect(page.getByText('You can add a character when the party is back in town.')).toBeVisible();
+  await expect(page.getByText('You can add a character only in town.')).toBeVisible();
   await send(ana.client, tableId, { command_type: 'travel_to_town' });
-  await expect(page.getByText('You have no character in the party.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Your characters' })).toContainText(
+    'You have no living character in the party.',
+  );
 
   await page.getByRole('button', { name: fallen.name, exact: true }).click();
   await page.getByRole('button', { name: `More actions for ${fallen.name}` }).press('Enter');
@@ -405,7 +407,7 @@ test('one person gives a character to another, and the starter removes a person'
   if (second === undefined) throw new Error('The party is too small.');
   await openGame(ana.page, tableId);
   await openGame(ben.page, tableId);
-  const when = 'You can add a character when the party is back in town.';
+  const when = 'You can add a character only in town.';
   await expect(line(ben.page)).toHaveText(when);
   await expect(ben.page.getByRole('region', { name: 'Your characters' })).toHaveText(when);
 

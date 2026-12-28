@@ -70,7 +70,8 @@ interface Choices {
 interface Failure {
   /** The scores that were on screen. */
   recruit: string | null;
-  title: string;
+  /** What failed, or `null` when the detail says it all. */
+  title: string | null;
   detail: string;
 }
 
@@ -84,14 +85,25 @@ export function useNeedsCharacter(
 }
 
 /** When a person with no character can add one, while the party is out of town. */
-export const WHEN_TO_ADD = 'You can add a character when the party is back in town.';
+export const WHEN_TO_ADD = 'You can add a character only in town.';
 
-/** The card for a person with no character, at the top of the party panel: a button in town, and when to come back anywhere else. */
-export function NoCharacterCard({ mode }: { mode: string }) {
+/**
+ * The card for a person with no character, at the top of the party panel: a button in town, and when to come back anywhere
+ * else.
+ *
+ * @param mode - The mode the panel shows.
+ * @param second - Whether a character of theirs who can come back is above the card. They then read nothing more, and the
+ *   button isn't the main one.
+ */
+export function NoCharacterCard({ mode, second = false }: { mode: string; second?: boolean }) {
   return (
     <section className={styles.ownCard} aria-label="Your characters">
-      <p className={styles.empty}>{mode === 'town' ? 'You have no character in the party.' : WHEN_TO_ADD}</p>
-      {mode === 'town' && <NewCharacter primary />}
+      {mode !== 'town' ? (
+        <p className={styles.empty}>{WHEN_TO_ADD}</p>
+      ) : (
+        !second && <p className={styles.empty}>You have no living character in the party.</p>
+      )}
+      {mode === 'town' && <NewCharacter variant={second ? 'secondary' : 'primary'} />}
     </section>
   );
 }
@@ -108,9 +120,9 @@ function useReasonText(): (rejections: readonly Rejection[] | undefined, command
 /**
  * **Add a character** in the town of a game with no referee, which opens {@link NewCharacterOverlay}.
  *
- * @param primary - Whether the button is the panel's main one, for a person with no character.
+ * @param variant - `primary` where the button is the panel's main one, for a person with no character.
  */
-export function NewCharacter({ primary = false }: { primary?: boolean }) {
+export function NewCharacter({ variant = 'ghost' }: { variant?: 'primary' | 'secondary' | 'ghost' }) {
   const view = usePlayerView();
   const setOpen = useTableUi((s) => s.setNewCharacterOpen);
   const permission = useCanSend('roll_recruit');
@@ -123,7 +135,7 @@ export function NewCharacter({ primary = false }: { primary?: boolean }) {
     <div data-new-character="">
       <Button
         size="sm"
-        variant={primary ? 'primary' : 'ghost'}
+        variant={variant}
         icon="plus"
         disabled={blocked !== null}
         disabledReason={blocked}
@@ -214,6 +226,13 @@ function useRoller(key: string | null): Member | null {
   return members.find((member) => member.user_id === roll.user_id) ?? null;
 }
 
+/** Whether the game refused because the party or the adventure takes nobody else. */
+function isAboutRoom(result: SendResult): boolean {
+  if (result.status === 'refused')
+    return result.rejections.some(({ code }) => code === 'town.recruit.party_full' || code === 'party.full');
+  return result.status === 'error' && result.problem.code === 'party_invalid';
+}
+
 function NewCharacterDialog({ onClose }: { onClose: () => void }) {
   const view = usePlayerView();
   const ctx = useTextContext();
@@ -290,7 +309,8 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
   const fail = (title: string, result: SendResult) => {
     if (result.status === 'accepted') return;
     const detail = result.status === 'error' ? result.problem.detail : result.message;
-    if (detail !== null) setFailed({ recruit: key, title, detail });
+    // That there is no room says it all, so nothing stands above it.
+    if (detail !== null) setFailed({ recruit: key, title: isAboutRoom(result) ? null : title, detail });
   };
 
   const roll = async () => {
@@ -413,7 +433,7 @@ function NewCharacterDialog({ onClose }: { onClose: () => void }) {
           />
         )}
         {failure !== null && (
-          <Banner tone="warning" title={failure.title}>
+          <Banner tone="warning" title={failure.title ?? undefined}>
             {failure.detail}
           </Banner>
         )}

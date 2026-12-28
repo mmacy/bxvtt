@@ -127,23 +127,19 @@ describe('a game on a map', () => {
     await alice.client.getGame(tableId);
   });
 
-  it('ends a game that the party leaves, which is neither won nor lost', async () => {
+  it('keeps a party that stands in the adventure, back in town and with its expedition over', async () => {
     const town = { kind: 'town', town_id: 'alder' } as const;
-    await referee.client.sendCommand(tableId, {
-      command_type: 'place_party',
-      location: town,
-      ends_expedition: true,
+    const place = { command_type: 'place_party', location: town, ends_expedition: true } as const;
+    const { revision } = await referee.client.getGame(tableId);
+    await expect(referee.client.sendCommand(tableId, place)).rejects.toMatchObject({
+      problem: { code: 'validation_error' },
     });
-    const { game } = await send({ command_type: 'leave_adventure' });
-    expect(game).toMatchObject({ mode: 'left', ended: true });
-  });
-
-  it('says that too many characters were chosen to carry on, and not that the party is full', async () => {
-    const character_ids = Array.from({ length: 21 }, (_, index) => `character-${1000 + index}`);
-    await expect(
-      referee.client.sendCommand(tableId, { command_type: 'carry_on', character_ids }),
-    ).rejects.toMatchObject({
-      problem: { code: 'party_invalid', detail: 'You chose too many characters.' },
-    });
+    await referee.client.sendCommand(tableId, place, revision);
+    for (const { client } of [alice, referee])
+      await expect(client.sendCommand(tableId, { command_type: 'leave_adventure' })).rejects.toMatchObject({
+        problem: { code: 'forbidden' },
+      });
+    const game = await alice.client.getGame(tableId);
+    expect(game).toMatchObject({ mode: 'town', ended: false, view: { expedition_open: false } });
   });
 });

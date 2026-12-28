@@ -46,14 +46,14 @@ describe('who waits for the party to settle up', () => {
   it('says who is owed what, with a count in place of more than three names', () => {
     const owed = { unsettled: true, owed: 1050 };
     const summary = (...fixtures: RetainerFixture[]) => settleSummary(retainersInService(party(...fixtures)));
-    expect(summary(owed)).toBe('Ysolde Fenn is owed 10 gp and 5 sp.');
-    expect(summary(owed, owed)).toBe('Ysolde Fenn and Wat Reedy are owed 21 gp in all.');
+    expect(summary(owed)).toBe('The party owes Ysolde Fenn 10 gp and 5 sp.');
+    expect(summary(owed, owed)).toBe('The party owes Ysolde Fenn and Wat Reedy 21 gp in all.');
     // Someone who is owed nothing isn't named.
-    expect(summary(owed, { unsettled: true })).toBe('Ysolde Fenn is owed 10 gp and 5 sp.');
-    expect(summary(owed, owed, owed, owed)).toBe('4 retainers are owed 42 gp in all.');
-    expect(summary({ unsettled: true })).toBe('Nothing is owed. Ysolde Fenn decides whether to stay.');
-    expect(summary({}, {})).toBe('Nothing is owed. Ysolde Fenn and Wat Reedy decide whether to stay.');
-    expect(summary({}, {}, {}, {})).toBe('Nothing is owed. 4 retainers decide whether to stay.');
+    expect(summary(owed, { unsettled: true })).toBe('The party owes Ysolde Fenn 10 gp and 5 sp.');
+    expect(summary(owed, owed, owed, owed)).toBe('The party owes 4 retainers 42 gp in all.');
+    expect(summary({ unsettled: true })).toBe('The party owes nothing. Ysolde Fenn decides whether to stay.');
+    expect(summary({}, {})).toBe('The party owes nothing. Ysolde Fenn and Wat Reedy decide whether to stay.');
+    expect(summary({}, {}, {}, {})).toBe('The party owes nothing. 4 retainers decide whether to stay.');
   });
 });
 

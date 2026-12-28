@@ -11,6 +11,7 @@ export * from './context';
 export * from './creatures';
 export * from './dice-issues';
 export * from './events';
+export * from './expedition';
 export * from './format';
 export * from './group-counts';
 export * from './humanize';

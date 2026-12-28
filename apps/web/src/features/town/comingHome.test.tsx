@@ -47,12 +47,27 @@ function member(snapshot: Snapshot, name: string) {
   return found;
 }
 
-/** Adds the party's return to the feed, with these events. */
-function comeHome(snapshot: Snapshot, events: unknown[]): void {
-  const entry = gameEntry(950, 'travel_to_town', events);
+/** Adds an entry of the game on screen to the feed, with these events. */
+function record(snapshot: Snapshot, seq: number, command: string, events: unknown[], dead?: string[]): void {
+  const entry = gameEntry(seq, command, events);
   if (entry.kind !== 'game') throw new Error('Not a game entry.');
   entry.session_id = gameOf(snapshot).session_id;
+  if (dead !== undefined)
+    entry.dead_on_arrival = dead.map((name) => ({ id: member(snapshot, name).id, name }));
   snapshot.feed.entries.push(entry);
+}
+
+const entered = (location_kind: 'town' | 'dungeon') => ({
+  event_type: 'location_entered',
+  code: 'session.location.entered',
+  visibility: 'player',
+  location_kind,
+  name: 'Somewhere',
+});
+
+/** Adds the party's return to the feed, with these events after the arrival. */
+function comeHome(snapshot: Snapshot, events: unknown[], dead: string[] = []): void {
+  record(snapshot, 950, 'travel_to_town', [entered('town'), ...events], dead);
 }
 
 const AWARD = {
@@ -73,6 +88,17 @@ const GAINED = {
   modified_award: 247,
   gained: 247,
 };
+
+const gained = (character_id: string, gain: number) => ({ ...GAINED, character_id, gained: gain });
+const leveled = (character_id: string) => ({
+  event_type: 'leveled_up',
+  code: 'character.leveled_up',
+  visibility: 'player',
+  character_id,
+  new_level: 4,
+  hp_gained: 5,
+  gain: { level: 4, hit_points_gained: 5 },
+});
 
 function setup(snapshot: Snapshot) {
   const api = createFakeApi();
@@ -102,7 +128,7 @@ beforeEach(() => {
 describe("the return's card", () => {
   it('has the experience by its source, who gained it, and the fallen, and leaves who is hurt to the checklist', () => {
     const snapshot = home();
-    comeHome(snapshot, [AWARD, GAINED]);
+    comeHome(snapshot, [AWARD, GAINED], ['Osric']);
     Object.assign(member(snapshot, 'Osric'), { conditions: ['dead'], current_hp: 0 });
     const brenna = member(snapshot, 'Brenna');
     brenna.current_hp = brenna.max_hp - 1;
@@ -111,11 +137,93 @@ describe("the return's card", () => {
     expect(within(card).getByText('From treasure').nextSibling).toHaveTextContent('900');
     expect(within(card).getByText('From monsters').nextSibling).toHaveTextContent('45');
     expect(within(card).getByText('Wren').closest('li')).toHaveTextContent(/^Wren[^0-9]*\+247$/);
-    expect(within(card).getByText('Fallen')).toBeInTheDocument();
+    expect(within(card).getByText('Dead on arrival')).toBeInTheDocument();
     expect(within(card).getByText('Osric')).toBeInTheDocument();
     expect(within(card).queryByText(/hurt/)).not.toBeInTheDocument();
-    expect(screen.getByText('Osric is dead. Brenna is hurt.')).toBeInTheDocument();
-    expect(within(card).queryByText(/dead/)).not.toBeInTheDocument();
+    // The card names Osric, so the checklist doesn't name him again.
+    expect(screen.getByText('Brenna is hurt.')).toBeInTheDocument();
+  });
+
+  it('names the dead of the arrival after one of them has left the party, and nobody when the entry says nothing', () => {
+    const snapshot = home();
+    comeHome(snapshot, [AWARD, GAINED], ['Osric']);
+    const { view } = gameOf(snapshot);
+    view.party = view.party.filter((each) => each.name !== 'Osric');
+    const first = setup(snapshot);
+    expect(within(returnCard()).getByText('Osric')).toBeInTheDocument();
+    first.unmount();
+    const old = home();
+    record(old, 950, 'travel_to_town', [entered('town'), AWARD, GAINED]);
+    Object.assign(member(old, 'Osric'), { conditions: ['dead'], current_hp: 0 });
+    setup(old);
+    expect(within(returnCard()).queryByText('Dead on arrival')).not.toBeInTheDocument();
+  });
+
+  it('has one gain for each survivor, and leaves what a trigger grants in the same command to the story', () => {
+    const snapshot = home();
+    comeHome(snapshot, [
+      { ...AWARD, treasure_xp: 400, share: 200 },
+      gained('character-0001', 160),
+      gained('character-0002', 200),
+      gained('character-0001', 2239),
+      leveled('character-0001'),
+      gained('character-0002', 3500),
+      leveled('character-0002'),
+    ]);
+    setup(snapshot);
+    const card = returnCard();
+    expect(
+      within(card)
+        .getAllByText(/^\+/)
+        .map((gain) => gain.textContent),
+    ).toEqual(['+160', '+200']);
+    expect(card).not.toHaveTextContent(/level/i);
+  });
+
+  it('gives nobody a gain from an award too small to divide', () => {
+    const snapshot = home();
+    comeHome(snapshot, [
+      { ...AWARD, treasure_xp: 1, monster_xp: 0, share: 0 },
+      gained('character-0001', 2399),
+      gained('character-0002', 3000),
+    ]);
+    setup(snapshot);
+    expect(within(returnCard()).queryByText(/^\+/)).not.toBeInTheDocument();
+  });
+
+  it('never shows the award of an expedition before the one that is open', () => {
+    const snapshot = home();
+    record(
+      snapshot,
+      950,
+      'travel_to_town',
+      [entered('town'), AWARD, GAINED, entered('dungeon'), entered('town')],
+      [],
+    );
+    setup(snapshot);
+    expect(screen.queryByRole('region', { name: 'Back in Hollin Ferry' })).not.toBeInTheDocument();
+  });
+
+  it('comes again with the award when the expedition ends later, with no time and nobody dead', async () => {
+    const snapshot = home();
+    comeHome(snapshot, [], ['Osric']);
+    const first = setup(snapshot);
+    await first.user.click(within(returnCard()).getByRole('button', { name: 'Close' }));
+    first.unmount();
+    record(snapshot, 960, 'end_expedition', [AWARD, GAINED]);
+    setup(snapshot);
+    const card = screen.getByRole('region', { name: 'Expedition experience' });
+    expect(within(card).queryByText('Experience')).not.toBeInTheDocument();
+    expect(within(card).getByText('From treasure')).toBeInTheDocument();
+    expect(within(card).queryByText('Dead on arrival')).not.toBeInTheDocument();
+  });
+
+  it('has the award of a restored game, which has no arrival', () => {
+    const snapshot = home();
+    record(snapshot, 960, 'end_expedition', [AWARD, GAINED]);
+    setup(snapshot);
+    const card = screen.getByRole('region', { name: 'Expedition experience' });
+    expect(within(card).getByText('+247')).toBeInTheDocument();
   });
 
   it('leaves out a source that brought nothing, and has no card for a return that brought nothing at all', () => {
@@ -145,7 +253,7 @@ describe("the return's card", () => {
   it('goes when the party has set out since, and never shows a return from another game', () => {
     const snapshot = home();
     comeHome(snapshot, [AWARD]);
-    snapshot.feed.entries.push(gameEntry(951, 'enter_dungeon', []));
+    record(snapshot, 951, 'enter_dungeon', [entered('dungeon')]);
     const first = setup(snapshot);
     expect(screen.queryByRole('region', { name: 'Back in Hollin Ferry' })).not.toBeInTheDocument();
     first.unmount();

@@ -748,9 +748,8 @@ describe('Playing as a retainer', () => {
     expect(within(sheet).getByRole('heading', { name: 'Play as a retainer' })).toBeInTheDocument();
     await user.click(within(sheet).getByRole('button', { name: 'Play as Hild' }));
     const dialog = await screen.findByRole('dialog', { name: 'Play as Hild?' });
-    expect(
-      within(dialog).getByText('The party stops paying them a wage and no longer owes them 6 gp.'),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText('Their wages stop.')).toBeInTheDocument();
+    expect(within(dialog).getByText('The party no longer owes them 6 gp.')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Play as Hild' }));
     expect(sent(api)).toEqual([{ command_type: 'promote_retainer', member_id: HILD }]);
     await waitFor(() =>
@@ -771,7 +770,7 @@ describe('Playing as a retainer', () => {
     const lines = within(dialog)
       .getAllByRole('listitem')
       .map((line) => line.textContent);
-    expect(lines).toEqual(['They get a full share of experience and treasure.']);
+    expect(lines).toEqual(['Hild becomes a player character.']);
   });
 
   it('waits while a round plays back, in the panel and on the sheet', () => {

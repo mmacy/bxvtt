@@ -183,7 +183,7 @@ export function useTableMenu(
         {exit.dialogs}
         <SoundMotionDialog open={soundOpen} onOpenChange={setSoundOpen} />
         {noReferee && (
-          <Dialog open={aboutOpen} onOpenChange={setAboutOpen} title="About" size="sm">
+          <Dialog stays open={aboutOpen} onOpenChange={setAboutOpen} title="About" size="sm">
             <SiteInfo layout="page" />
           </Dialog>
         )}

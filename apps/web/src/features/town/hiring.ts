@@ -52,10 +52,10 @@ function namesOrCount(people: readonly Retainer[], counted: string): string {
 export function settleSummary(waiting: readonly Retainer[]): string {
   const creditors = waiting.filter((member) => member.retainer.owed_cp > 0);
   if (creditors.length === 0)
-    return `Nothing is owed. ${namesOrCount(waiting, `${waiting.length} retainers`)} ${waiting.length === 1 ? 'decides' : 'decide'} whether to stay.`;
+    return `The party owes nothing. ${namesOrCount(waiting, `${waiting.length} retainers`)} ${waiting.length === 1 ? 'decides' : 'decide'} whether to stay.`;
   const who = namesOrCount(creditors, `${creditors.length} retainers`);
   const owed = formatCopper(totalOwed(creditors));
-  return creditors.length === 1 ? `${who} is owed ${owed}.` : `${who} are owed ${owed} in all.`;
+  return `The party owes ${who} ${owed}${creditors.length === 1 ? '' : ' in all'}.`;
 }
 
 /** What an amount owed is for: `share of treasure`, `back pay`, or both amounts. `null` when nothing is owed. */

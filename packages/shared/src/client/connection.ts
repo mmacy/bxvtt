@@ -1,5 +1,5 @@
 import type { ClientMessage, MapPing, ServerMessage, ServerMessageOf, ReportedActivity } from '../protocol';
-import { WS_CLOSE_CODES, WS_PATH } from '../protocol';
+import { PROTOCOL_VERSION, WS_CLOSE_CODES, WS_PATH } from '../protocol';
 import type { BxvttClient } from './http';
 import { pageLocation } from './http';
 
@@ -11,6 +11,9 @@ export type CloseReason = 'closed_by_client' | 'auth_failed' | 'removed' | 'game
 
 /** The constructor of a WebSocket, so a caller can pass an implementation other than the global one. */
 export type WebSocketConstructor = new (url: string) => WebSocket;
+
+/** What a connection tells of the games that arrive on it. */
+type NotedBy = Pick<BxvttClient, 'noteGame'> & Partial<Pick<BxvttClient, 'noteTable'>>;
 
 /** Options for {@link TableConnection}. */
 export interface TableConnectionOptions {
@@ -27,7 +30,7 @@ export interface TableConnectionOptions {
    * The client that sends the user's orders. The connection tells it which game each state is of, so an order made before
    * a restore of a save never runs in the restored game.
    */
-  client?: Pick<BxvttClient, 'noteGame'>;
+  client?: NotedBy;
   /**
    * The ID that the open page made with {@link newPageId}, or the ID of the page that it replaces in a reload. The server
    * then knows that the page is back. Omit it to use a new one.
@@ -67,7 +70,7 @@ export function newPageId(): string {
 export class TableConnection {
   private readonly options: Required<Omit<TableConnectionOptions, 'url' | 'WebSocket' | 'client'>> & {
     url: string;
-    client: Pick<BxvttClient, 'noteGame'> | null;
+    client: NotedBy | null;
     WebSocket: WebSocketConstructor;
   };
   private socket: WebSocket | null = null;
@@ -226,7 +229,7 @@ export class TableConnection {
    * battle on a grid. Call it again every 5 seconds while that stays true, because the server drops a notice that nobody
    * renews.
    *
-   * @param activity - The place or the orders, or `null` when the person closed the place or their walk is over.
+   * @param activity - The place or the orders, or `null` when the person closed the place.
    * @param takeOverFrom - The person whom the orders come from, when someone else has them.
    */
   sendActivity(activity: ReportedActivity | null, takeOverFrom?: string): void {
@@ -234,16 +237,27 @@ export class TableConnection {
       type: 'activity',
       activity,
       ...(takeOverFrom === undefined ? {} : { take_over_from: takeOverFrom }),
+      ...(activity?.kind === 'orders' ? { protocol: PROTOCOL_VERSION } : {}),
     });
+  }
+
+  /**
+   * Says that the person's own walk is over before it arrived, so the others stop seeing it.
+   *
+   * @param walkId - The walk's ID, as its steps have it. A later walk goes on.
+   */
+  endWalk(walkId: string): void {
+    this.send({ type: 'activity', activity: null, walk_id: walkId });
   }
 
   /**
    * Stops the walk that someone else is taking the party on.
    *
    * @param userId - The walker, from the list of activities.
+   * @param walkId - The `walk_id` of their walk in that list. Nothing happens when that walk is over.
    */
-  stopWalk(userId: string): void {
-    this.send({ type: 'stop_walk', user_id: userId });
+  stopWalk(userId: string, walkId: string): void {
+    this.send({ type: 'stop_walk', user_id: userId, walk_id: walkId, protocol: PROTOCOL_VERSION });
   }
 
   /**
@@ -353,6 +367,8 @@ export class TableConnection {
 
   private handleMessage(message: ServerMessage): void {
     const opens = message.type === 'snapshot' && this.status !== 'open';
+    if (message.type === 'snapshot' || message.type === 'table')
+      this.options.client?.noteTable?.(message.table);
     if ((message.type === 'snapshot' || message.type === 'game') && message.game !== null)
       this.options.client?.noteGame(message.game);
     if (message.type === 'snapshot') this.userId = message.user.id;

@@ -67,4 +67,24 @@ describe('a full party', () => {
     expect(partyIsFull({ view: view(), max_party_size: 6 })).toBe(false);
     expect(partyIsFull({ view: view(), max_party_size: null })).toBe(false);
   });
+
+  it('counts each companion who is scheduled to join once, until they join', () => {
+    const join = (character_ref: string) => ({ command_type: 'join_party' as const, character_ref });
+    const game = (max_party_size: number, joined_characters: Record<string, string> = {}) => ({
+      view: view(),
+      max_party_size,
+      referee: {
+        held_commands: [
+          join('clerk'),
+          join('clerk'),
+          { ...join('guard'), command_type: 'leave_party' as const },
+        ],
+        joined_characters,
+      },
+    });
+    expect(partyIsFull(game(6))).toBe(true);
+    expect(partyIsFull(game(7))).toBe(false);
+    expect(partyIsFull(game(6), 'clerk')).toBe(false);
+    expect(partyIsFull(game(6, { clerk: 'mirel' }))).toBe(false);
+  });
 });

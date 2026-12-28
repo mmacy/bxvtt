@@ -2,7 +2,7 @@ import type { PartyLocation } from '@bxvtt/shared/bxapi';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useAdventureKeyRequest, type TableStore } from '@/app';
-import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { fixtureSnapshot, restored } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import { giveLoad } from '../town/testKit';
 import { RefereePanel } from './RefereePanel';
@@ -31,6 +31,27 @@ describe('RefereePanel', () => {
     await user.click(screen.getByRole('switch', { name: 'Show IDs' }));
     expect(screen.getByText('fallen_statue')).toBeInTheDocument();
     expect(screen.getAllByText(/cell \d+, \d+/).length).toBeGreaterThan(0);
+  });
+
+  it("starts every form again for a restored save, and keeps the referee's unsaved notes", async () => {
+    const api = refereeApi();
+    const { user, store } = renderWithTable(<RefereePanel />, {
+      snapshot: fixtureSnapshot('exploring', 'referee'),
+      api,
+    });
+    await user.click(screen.getByRole('tab', { name: 'Private notes' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Private notes' }), 'The abbot lies.');
+    await user.click(screen.getByRole('tab', { name: 'All commands' }));
+    const search = await screen.findByRole('searchbox');
+    await user.type(search, 'flag');
+    act(() => {
+      const { game } = store.getState();
+      if (!game) throw new Error('No game.');
+      store.setState({ game: restored(game) });
+    });
+    expect(await screen.findByRole('searchbox')).toHaveValue('');
+    await user.click(screen.getByRole('tab', { name: 'Private notes' }));
+    expect(screen.getByRole('textbox', { name: 'Private notes' })).toHaveValue('The abbot lies.');
   });
 
   it('shows nothing of the referee view with the lens off', () => {

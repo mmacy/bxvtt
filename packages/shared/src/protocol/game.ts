@@ -223,6 +223,13 @@ export const GameState = z.object({
    */
   commands: z.array(LegalCommand),
   seats: z.array(Seat),
+  /**
+   * Who plays each player character who waits in town, in the order of the view's `away`. `user_id` is `null` when nobody
+   * does, as after that person left the game. The character gets the seat back when they rejoin the party. Until then nobody
+   * acts for the party through them, so `seats` leaves them out. A retainer or a companion who waits isn't in the list.
+   * Optional in the type so that older fixtures still compile. This server always sends it.
+   */
+  waiting: z.array(Seat).optional(),
   caller_user_id: UserId.nullable(),
   referee: z.custom<RefereeState>().nullable(),
   /**
@@ -296,6 +303,8 @@ export const StartGameRequest = z.strictObject({
   adventure_id: z.string().min(1).max(200),
   name: displayString(200).optional(),
   seed: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  /** `TableDetail.game_number` of the lobby that the person started from. */
+  game_number: GameNumber,
 });
 /** Body of `POST /api/tables/{table_id}/game`. */
 export type StartGameRequest = z.infer<typeof StartGameRequest>;
@@ -306,6 +315,14 @@ export const Command = z.looseObject({
 });
 /** A bxapi command. */
 export type Command = z.infer<typeof Command>;
+
+/** Whether a command shares out the experience of the expedition and closes it. */
+function endsExpedition(command: Command): boolean {
+  return (
+    command.command_type === 'end_expedition' ||
+    (command.command_type === 'place_party' && command.ends_expedition === true)
+  );
+}
 
 /**
  * Body of `POST /api/tables/{table_id}/game/commands`. Pass the `revision` of the state the user acted on as
@@ -322,14 +339,27 @@ export type Command = z.infer<typeof Command>;
  * A `move_party` or `open_door` that is a step of a walk to a place on the map has `walk`. In a game with no referee,
  * the others then see where the person is walking the party, and any of them can stop the walk. The server answers 409
  * `walk_stopped` to every step of a walk that is over. A refereed table ignores `walk`.
+ *
+ * A command that ends the expedition has to name `expected_revision` too: `end_expedition`, and a `place_party` with
+ * `ends_expedition`. The award depends on who is with the party and on what it spent, so the server
+ * never ends an expedition for someone who saw another one.
  */
-export const CommandRequest = z.strictObject({
-  command: Command,
-  expected_revision: z.number().int().min(0).optional(),
-  /** The game that the order is for (see {@link GameNumber}). */
-  game_number: GameNumber.optional(),
-  walk: WalkStep.optional(),
-});
+export const CommandRequest = z
+  .strictObject({
+    command: Command,
+    expected_revision: z.number().int().min(0).optional(),
+    /** The game that the order is for (see {@link GameNumber}). */
+    game_number: GameNumber,
+    walk: WalkStep.optional(),
+  })
+  .superRefine((request, issues) => {
+    if (endsExpedition(request.command) && request.expected_revision === undefined)
+      issues.addIssue({
+        code: 'custom',
+        path: ['expected_revision'],
+        message: 'Required for a command that ends the expedition',
+      });
+  });
 /** Body of `POST /api/tables/{table_id}/game/commands`. */
 export type CommandRequest = z.infer<typeof CommandRequest>;
 
@@ -363,7 +393,7 @@ export const AddMemberRequest = z.strictObject({
   character_id: CharacterId,
   expected_revision: z.number().int().min(0).optional(),
   /** The game that the order is for (see {@link GameNumber}). */
-  game_number: GameNumber.optional(),
+  game_number: GameNumber,
 });
 /** Body of `POST /api/tables/{table_id}/game/members`. */
 export type AddMemberRequest = z.infer<typeof AddMemberRequest>;
@@ -379,7 +409,7 @@ export const RemoveMemberRequest = z.strictObject({
   give_to: MemberId.nullable().optional(),
   expected_revision: z.number().int().min(0).optional(),
   /** The game that the order is for (see {@link GameNumber}). */
-  game_number: GameNumber.optional(),
+  game_number: GameNumber,
 });
 /** Body of `POST /api/tables/{table_id}/game/members/{member_id}/remove`. */
 export type RemoveMemberRequest = z.infer<typeof RemoveMemberRequest>;
@@ -401,7 +431,7 @@ export type EventsQuery = z.infer<typeof EventsQuery>;
 export const UpdateSeatRequest = z.strictObject({
   user_id: UserId.nullable(),
   /** The game that the order is for (see {@link GameNumber}). */
-  game_number: GameNumber.optional(),
+  game_number: GameNumber,
 });
 /** Body of `PUT /api/tables/{table_id}/game/seats/{member_id}`. */
 export type UpdateSeatRequest = z.infer<typeof UpdateSeatRequest>;

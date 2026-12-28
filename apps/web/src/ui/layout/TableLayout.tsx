@@ -407,6 +407,7 @@ export function TableLayout({
           onOpenChange={setDrawerOpen}
           title={dockLabel}
           flush
+          stays
           width="min(440px, 94vw)"
         >
           <DockDrawerContext.Provider value={closeDrawer}>

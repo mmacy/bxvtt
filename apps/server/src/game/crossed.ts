@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { CatalogOrder, Command } from '@bxvtt/shared/protocol';
-import { actsForParty, commandOrders, membersOrdered, SELL_TREASURE } from '@bxvtt/shared/protocol';
+import { actsForParty, commandOrders, membersOrdered, REJOIN, SELL_TREASURE } from '@bxvtt/shared/protocol';
 import type { LiveGame } from './service';
 
 /** The most commands that the server remembers of a game, for an act that was made before them. */
@@ -8,6 +8,9 @@ const REMEMBERED = 20;
 
 /** The modes in which an act can go on after someone else's. In a battle each act is for one moment of its round. */
 const MODES: ReadonlySet<string> = new Set(['town', 'exploring', 'encounter']);
+
+/** The command that settles the expedition's experience. */
+const END_EXPEDITION = 'end_expedition';
 
 /** The fields that name a place relative to the party. */
 const PLACE_FIELDS: ReadonlySet<string> = new Set(['direction', 'x', 'y', 'feature_id']);
@@ -140,9 +143,11 @@ export class CrossedActs {
    * Whether an act made for an earlier revision still means what the person chose it for. It doesn't when:
    *
    * - the server no longer knows everything that happened since;
+   * - it ends the expedition, whose award depends on what the party spent and on who was with it;
    * - the mode changed, or the game is in a battle;
    * - it goes on from the sender's own last act, as the run after a flight does;
-   * - someone made the same choice for the party or the same member already, lit a light, or cast the same spell;
+   * - someone made the same choice for the party or the same member already, brought the same character back, lit a light,
+   *   or cast the same spell;
    * - the party has moved, and the act is the party's or names a place;
    * - a chase began or ended, or the monsters' mood changed;
    * - someone did something else to the same door, thing, or pile, such as closing the door that it would wedge open;
@@ -156,6 +161,7 @@ export class CrossedActs {
    * @param command - The command.
    */
   stillFits(live: LiveGame, expected: number, entry: CatalogOrder, command: Command): boolean {
+    if (entry.command_type === END_EXPEDITION) return false;
     const known = this.acts.get(live.tableId);
     if (known?.sessionId !== live.sessionId || known.acts.at(-1)?.to !== live.revision) return false;
     const start = known.acts.findIndex((act) => act.from === expected);
@@ -174,10 +180,12 @@ export class CrossedActs {
     // Two people who want the same thing want it once.
     const isSameChoice = (act: Act) =>
       act.command.command_type === type &&
-      (party ||
-        type === 'light_source' ||
-        (type === 'cast_spell' && act.command.spell_id === command.spell_id) ||
-        act.members.some((id) => members.includes(id)));
+      (type === REJOIN
+        ? act.command.character_id === command.character_id
+        : party ||
+          type === 'light_source' ||
+          (type === 'cast_spell' && act.command.spell_id === command.spell_id) ||
+          act.members.some((id) => members.includes(id)));
     if (since.some(isSameChoice)) return false;
     // What a member drops lies where the party stands.
     if (changed('place') && (party || type === 'drop_items' || namesPlace(command))) return false;

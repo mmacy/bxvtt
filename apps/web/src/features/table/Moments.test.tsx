@@ -100,7 +100,7 @@ describe('the top of the stage', () => {
     expect(within(note).getByText(/the stair below goes quiet/)).toBeInTheDocument();
     // The stage reads the feed's sentence for the level once, in its polite region.
     const read = screen
-      .getAllByText("Wren reaches level 2 and gains 5 hit points. Wren's title is now Warrior.")
+      .getAllByText('Wren reaches level 2 and gains 5 hit points. Wren earns the title Warrior.')
       .filter((element) => element.getAttribute('aria-live') === 'polite');
     expect(read).toHaveLength(1);
     expect(screen.getByRole('tab', { name: /^Journal.*1 new/ })).toBeInTheDocument();

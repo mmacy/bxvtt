@@ -299,7 +299,7 @@ describe('the Quests tab', () => {
     await waitFor(() => expect(within(section(panel, 'Flags')).getByText('1 of 11')).toBeVisible());
     expect(within(section(panel, 'Triggers')).getByText('1 of 22')).toBeVisible();
     expect(within(section(panel, 'Gates')).getByText('2 of 4')).toBeVisible();
-    expect(within(section(panel, 'Quests')).getByText('No matching quests.')).toBeVisible();
+    expect(within(section(panel, 'Quests')).getByText('No matching quests')).toBeVisible();
     expect(within(section(panel, 'Triggers')).getByRole('button', { name: /^Sluice runs/ })).toBeVisible();
     expect(
       within(section(panel, 'Gates')).getByRole('button', { name: /^Stairs down in the flooded stair/ }),
@@ -598,7 +598,7 @@ describe('Failing a quest', () => {
     if (state === undefined) throw new Error('No quest state.');
     state.status = 'failed';
     api.sendCommand.mockResolvedValue(commandResult(failed));
-    const completes = within(quests).getAllByText(/^Completes when/).length;
+    const requirements = within(quests).getAllByText(/^(Any objective|All objectives)$/).length;
     await user.click(fail());
     const dialog = await screen.findByRole('alertdialog', { name: 'Fail “Break the Red Thumbs”?' });
     expect(dialog).toHaveTextContent(
@@ -616,6 +616,6 @@ describe('Failing a quest', () => {
     await waitFor(() => expect(header).toHaveTextContent('Failed'));
     await waitFor(() => expect(header).toHaveFocus());
     expect(within(quests).queryByText('Fails when:')).toBeNull();
-    expect(within(quests).queryAllByText(/^Completes when/)).toHaveLength(completes - 1);
+    expect(within(quests).queryAllByText(/^(Any objective|All objectives)$/)).toHaveLength(requirements - 1);
   });
 });

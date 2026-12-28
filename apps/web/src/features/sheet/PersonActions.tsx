@@ -2,14 +2,14 @@ import { describeRejectionsText } from '@bxvtt/shared/text';
 import { useState } from 'react';
 import { useCanSend, useGameMode, usePlayerView, useTextContext, type CompanyEntry } from '@/app';
 import { Button } from '@/ui';
-import { PlayerActions } from '@/features/friends';
+import { PlayerActions, RefereeLeaveInTown } from '@/features/friends';
 import { DismissDialog } from '../town';
 import { HandOver } from './HandOver';
 import { RetireMember } from './RetireMember';
 
 /**
  * The buttons in a sheet's header. In a game with no referee, the first ones say who plays the character and leave them in
- * town. The other goes by who the person is: **Dismiss** for a retainer in town, **Hand over** for a companion, and at a
+ * town, and at a table with one, the referee leaves anyone in town. The other goes by who the person is: **Dismiss** for a retainer in town, **Hand over** for a companion, and at a
  * table with a referee, **Retire** for a player character and **Remove from party** for anyone who is dead. It draws
  * nothing for a viewer who can't use it.
  */
@@ -17,6 +17,7 @@ export function PersonActions({ person }: { person: CompanyEntry }) {
   return (
     <>
       <PlayerActions person={person} />
+      <RefereeLeaveInTown person={person} />
       <MainAction person={person} />
     </>
   );

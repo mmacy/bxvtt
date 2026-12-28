@@ -67,16 +67,13 @@ test('the page stays whole while the party travels, fights in the wilderness, an
   await shot('grid');
 
   await send(ruth.client, table.id, { command_type: 'end_encounter', outcome: 'departed' });
-  await send(ruth.client, table.id, {
+  const home = await send(ruth.client, table.id, {
     command_type: 'place_party',
     location: { kind: 'town', town_id: 'alder' },
     ends_expedition: true,
   });
+  expect(home.view.expedition_open).toBe(false);
   await expect(sam.page.getByRole('heading', { name: 'Alder' })).toBeVisible();
   await shot('town');
-  await send(sam.client, table.id, { command_type: 'leave_adventure' });
-  for (const page of pages)
-    await expect(page.getByRole('heading', { name: 'The party has left the adventure' })).toBeVisible();
-  await shot('left');
   expectNoRawText(await readFeedLines(sam.page), "Sam's story");
 });

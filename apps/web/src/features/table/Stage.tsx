@@ -185,7 +185,8 @@ function AftermathSlot({
  */
 export function Stage() {
   const mode = useShownMode();
-  // A restored save is another session. Each view of a fight starts anew with it, so nothing of the old one plays on.
+  // A restored save is another session. The town and each view of a fight start anew with it, so nothing of the old one
+  // plays on, and no choice made there is for this one.
   const session = useTableStore((s) => s.game?.session_id);
   useSquareOnArrival();
   useFocusAcrossTown();
@@ -260,7 +261,7 @@ export function Stage() {
             />
           </div>
         ) : inTown ? (
-          <TownStage />
+          <TownStage key={session} />
         ) : (
           <Suspense fallback={<LoadingScreen compact />}>
             <MapStage covered={covered} />

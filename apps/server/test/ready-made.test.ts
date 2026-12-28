@@ -621,9 +621,7 @@ describe('a character that someone made and another person plays', () => {
     expect(await problemFrom(alice.client.deleteCharacter(wren.id))).toMatchObject(refusal);
     // Once Bob has left, nobody plays Wren, who is still in the party.
     await bob.client.leaveTable(id);
-    expect(await outcome(alice.client.deleteCharacter(wren.id))).toBe(
-      'game_active: Wren is in a party. Leave them behind in town first.',
-    );
+    expect(await outcome(alice.client.deleteCharacter(wren.id))).toBe('game_active: Wren is in a party.');
   });
 
   it('can be deleted once its player has left a game that has not begun', async () => {
