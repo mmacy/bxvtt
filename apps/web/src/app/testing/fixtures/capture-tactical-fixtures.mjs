@@ -110,6 +110,8 @@ for (const [client, { seed, ...body }] of characters) {
 }
 
 let game = await referee.startGame(table.id, { adventure_id: 'sample:the-drowned-bell', seed: 7 });
+// The player's client learns the number of the game, which each of its orders names.
+await player.getGame(table.id);
 const adventures = await referee.listAdventures(table.id);
 const bell = adventures.items.find((item) => item.id === 'sample:the-drowned-bell');
 const dungeonId = bell?.info.dungeons[0]?.id;

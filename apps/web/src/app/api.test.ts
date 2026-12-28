@@ -26,6 +26,18 @@ describe('describeProblem', () => {
     expect(generic).toEqual([]);
   });
 
+  it.each([{}, { no_referee: true }])('tells the reader of an old page to reload it (%o)', (extra) => {
+    const unnumbered = new BxvttProblemError({
+      type: 'about:blank',
+      title: 'Bad Request',
+      status: 400,
+      code: 'bad_request',
+      detail: "The request doesn't say which game it's for. Send `game_number`.",
+      ...extra,
+    });
+    expect(describeProblem(unnumbered).detail).toBe('Reload the page.');
+  });
+
   it('titles a file the game service refused, and keeps its message apart from the server’s sentence', () => {
     const refused = (extra: Record<string, unknown>) =>
       describeProblem(

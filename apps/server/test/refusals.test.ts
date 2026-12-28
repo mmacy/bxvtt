@@ -519,7 +519,10 @@ describe('previewing the declarations of a battle round', () => {
       const response = await fetch(`${server.url}/api/tables/${tableId}/game/declarations/${memberId}`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${user.token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ declaration: { action: 'hold', note: secret, extra: { note: secret } } }),
+        body: JSON.stringify({
+          declaration: { action: 'hold', note: secret, extra: { note: secret } },
+          game_number: server.server.ctx.tables.gameNumber(tableId),
+        }),
       });
       expect(response.status).toBe(200);
       return response.text();

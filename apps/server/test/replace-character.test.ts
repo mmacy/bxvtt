@@ -123,7 +123,11 @@ describe('replacing a character during a game', () => {
       {
         method: 'POST',
         headers: { authorization: `Bearer ${alice.token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ give_to: null, character_id: 'character-0002' }),
+        body: JSON.stringify({
+          give_to: null,
+          game_number: state.game_number,
+          character_id: 'character-0002',
+        }),
       },
     );
     expect(response.status).toBe(422);

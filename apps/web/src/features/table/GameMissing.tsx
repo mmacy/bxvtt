@@ -16,6 +16,9 @@ import { leaveKind, useTableExitFor } from '@/features/lobby/TableExit';
 import { RETURN_TO_LOBBY_CONFIRM } from './returnToLobby';
 import styles from './table.module.css';
 
+/** Why the server refuses to end a game that isn't the table's any more: another one runs, or none. */
+const MOVED_ON: readonly string[] = ['revision_conflict', 'no_game'];
+
 /** The frame of the page for a game that can't be loaded, which has the header of the pages around the game. */
 export function CantLoadPage({ children }: { children: ReactNode }) {
   return (
@@ -50,6 +53,9 @@ export function CantLoadPage({ children }: { children: ReactNode }) {
  * lobby, which ends the missing game and keeps the saves, and delete the table from the lobby's menu. A player can
  * leave. Everyone can try once more.
  *
+ * The screen is about the game that failed. Someone can restore a save while it shows, so when the table says that its game
+ * isn't missing, the screen connects again instead of offering to end that one.
+ *
  * @param props.tableId - The table.
  */
 export function GameMissing({ tableId }: { tableId: string }) {
@@ -59,22 +65,29 @@ export function GameMissing({ tableId }: { tableId: string }) {
   const [table, setTable] = useState<TableDetail | null>(null);
   const [retrying, setRetrying] = useState(false);
   const wasRetrying = useRef(false);
-  const [confirmEnd, setConfirmEnd] = useState(false);
+  // The table as it was when the referee pressed Return to lobby, whose number names the missing game.
+  const [ending, setEnding] = useState<TableDetail | null>(null);
   const { run } = useApiAction();
   const order = useGiveOrder();
 
+  // Each time the connection closes, the game that failed can be another one.
   useEffect(() => {
+    if (status !== 'closed') return;
     let cancelled = false;
     getApi()
       .getTable(tableId)
       .then(
-        (detail) => !cancelled && setTable(detail),
+        (detail) => {
+          if (cancelled) return;
+          if (detail.game?.missing === true) setTable(detail);
+          else store.getState().reconnect();
+        },
         () => undefined,
       );
     return () => {
       cancelled = true;
     };
-  }, [tableId]);
+  }, [tableId, status, store]);
 
   // A retry that ends with the connection closed again found the game still missing. A snapshot takes the
   // table page off this screen instead.
@@ -100,11 +113,12 @@ export function GameMissing({ tableId }: { tableId: string }) {
   // The lobby's snapshot needs no game, so the connection opens once the game has ended.
   const returnToLobby = async () => {
     // The page never had the game, so the table says which one it is.
-    const end = () => order((api) => api.orderIn(table?.game_number, () => api.endGame(tableId)));
+    const end = () => order((api) => api.orderIn(ending?.game_number, () => api.endGame(tableId)));
     const result = await run(end, {
       errorTitle: "Couldn't end the game",
     });
-    if (result.ok) store.getState().reconnect();
+    // The table has moved on from the missing game too when the server refuses to end it for that.
+    if (result.ok || MOVED_ON.includes(result.problem.code)) store.getState().reconnect();
   };
 
   return (
@@ -122,7 +136,7 @@ export function GameMissing({ tableId }: { tableId: string }) {
             action={
               <div className={styles.missingActions}>
                 {referee && (
-                  <Button variant="primary" icon="undo" onClick={() => setConfirmEnd(true)}>
+                  <Button variant="primary" icon="undo" onClick={() => setEnding(table)}>
                     Return to lobby
                   </Button>
                 )}
@@ -140,8 +154,10 @@ export function GameMissing({ tableId }: { tableId: string }) {
         )}
         {exit.dialogs}
         <ConfirmDialog
-          open={confirmEnd}
-          onOpenChange={setConfirmEnd}
+          open={ending !== null && ending === table}
+          onOpenChange={(open) => {
+            if (!open) setEnding(null);
+          }}
           {...RETURN_TO_LOBBY_CONFIRM}
           tone="danger"
           onConfirm={returnToLobby}

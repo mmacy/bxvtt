@@ -85,9 +85,46 @@ export interface Crew {
   skipFeedScan(): void;
 }
 
-/** Creates an SDK client that calls the suite's bxvtt server directly. */
+/** The SDK methods whose request names a game, or the table's stay in its lobby. */
+const ORDER_METHODS: ReadonlySet<string | symbol> = new Set<keyof BxvttClient>([
+  'addGameMember',
+  'askOrder',
+  'askToRestore',
+  'chooseGuard',
+  'clearDeclaration',
+  'clearTacticalDeclaration',
+  'declare',
+  'declareTactical',
+  'endGame',
+  'holdForAway',
+  'openTacticalRound',
+  'removeGameMember',
+  'resolveRound',
+  'restoreSave',
+  'sendCommand',
+  'setSeat',
+  'startGame',
+  'updateTable',
+]);
+
+/**
+ * Creates an SDK client that calls the suite's bxvtt server directly. It has no WebSocket to hear of a new game on, so it
+ * reads the table before each order. Its orders are for whichever game the table plays when it sends them.
+ */
 export function sdkClient(token: string | null = null, baseUrl = SERVER_URL): BxvttClient {
-  return new BxvttClient({ baseUrl, token });
+  return new Proxy(new BxvttClient({ baseUrl, token }), {
+    get(target, name) {
+      const value: unknown = Reflect.get(target, name);
+      if (typeof value !== 'function') return value;
+      if (!ORDER_METHODS.has(name))
+        return (...args: unknown[]): unknown => Reflect.apply(value, target, args);
+      return async (...args: unknown[]): Promise<unknown> => {
+        // A person who can't read the table has their order refused too, which is what the caller hears.
+        await target.getTable(String(args[0])).catch(() => undefined);
+        return Reflect.apply(value, target, args) as unknown;
+      };
+    },
+  });
 }
 
 function describeRequest(url: string): string {

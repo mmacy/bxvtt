@@ -159,13 +159,41 @@ describe('the game that an order names', () => {
     expect(sent[4]?.body).toEqual({ adventure_id: 'adv_1', game_number: 5 });
   });
 
-  it('is missing once the table has moved on from the last state', async () => {
-    const { client, sent } = recording(null, { id: 'tbl_1', phase: 'lobby', game_number: 5 }, null);
+  it('is the one of the newest table too, which has a number in its lobby', async () => {
+    const lobby = { id: 'tbl_1', phase: 'lobby', game_number: 5 };
+    const { client, sent } = recording(null, lobby, null, null);
     client.noteGame(state(4));
-    client.noteTable({ id: 'tbl_1', game_number: 4 });
+    client.noteTable({ id: 'tbl_1', game_number: 3 });
     await client.sendCommand('tbl_1', rest);
     await client.getTable('tbl_1');
-    await client.sendCommand('tbl_1', rest);
-    expect([sent[0]?.body, sent[2]?.body]).toEqual([{ command: rest, game_number: 4 }, { command: rest }]);
+    await client.restoreSave('tbl_1', 'sav_1');
+    await client.startGame('tbl_1', { adventure_id: 'adv_1' });
+    expect(sent[0]?.body).toEqual({ command: rest, game_number: 4 });
+    expect(sent[2]?.url).toMatch(/restore\?game_number=5$/);
+    expect(sent[3]?.body).toEqual({ adventure_id: 'adv_1', game_number: 5 });
+  });
+
+  it('stays the lobby that the WebSocket told of before the request to end the game was answered', async () => {
+    const { client, sent } = recording(null, null);
+    client.noteGame(state(4));
+    const ending = client.endGame('tbl_1');
+    client.noteTable({ id: 'tbl_1', game_number: 5 });
+    await ending;
+    await client.startGame('tbl_1', { adventure_id: 'adv_1' });
+    expect(sent[1]?.body).toEqual({ adventure_id: 'adv_1', game_number: 5 });
+  });
+
+  it('is on a change of the table only when it turns automatic rounds on', async () => {
+    const table = { id: 'tbl_1', game_number: 4 };
+    const { client, sent } = recording(table, table, table);
+    client.noteGame(state(4));
+    await client.updateTable('tbl_1', { settings: { auto_resolve: true } });
+    await client.updateTable('tbl_1', { settings: { auto_resolve: false } });
+    await client.updateTable('tbl_1', { name: 'Bell night' });
+    expect(sent.map(({ body }) => body)).toEqual([
+      { settings: { auto_resolve: true }, game_number: 4 },
+      { settings: { auto_resolve: false } },
+      { name: 'Bell night' },
+    ]);
   });
 });

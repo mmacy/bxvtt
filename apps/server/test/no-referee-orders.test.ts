@@ -9,6 +9,7 @@ import {
   createUser,
   startServer,
   viewHere,
+  commandFor,
 } from './helpers';
 import { ACTIVITY_MS } from '../src/activities';
 import { markedAdventure } from './no-referee-adventure';
@@ -233,7 +234,13 @@ describe('the orders of a friend who is away, in a battle on a grid', () => {
     const me = await alice.client.me();
     for (const character_id of [WREN, ODO, PIP]) {
       const command: Command = { command_type: 'damage_member', character_id, amount: 1000 };
-      const hurt = await server.server.ctx.game.command(id, me, 'referee', { command }, 'req_force');
+      const hurt = await server.server.ctx.game.command(
+        id,
+        me,
+        'referee',
+        commandFor(server, id, command),
+        'req_force',
+      );
       expect(hurt.rejections).toEqual([]);
     }
     expect((await alice.client.getGame(id)).mode).not.toBe('tactical');

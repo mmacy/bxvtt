@@ -25,6 +25,8 @@ export type WalkTarget = z.infer<typeof WalkTarget>;
 /** A walk that a person is taking the party on. */
 export const WalkActivity = z.strictObject({
   kind: z.literal('walk'),
+  /** The walk's ID, which a request to stop it names. */
+  walk_id: z.uuid(),
   ...LevelRef.shape,
   to: WalkTarget,
 });
@@ -71,7 +73,7 @@ export type PersonActivity = z.infer<typeof PersonActivity>;
 
 /**
  * The walk that a step belongs to. The browser makes a new `id` for each walk and sends the same walk with each of its
- * steps. The server never sends the ID to the others.
+ * steps. The others get the ID with the notice of the walk, and can stop that walk with it.
  */
 export const WalkStep = z.strictObject({ id: z.uuid(), ...LevelRef.shape, to: WalkTarget });
 /** The walk that a step belongs to. */
@@ -100,7 +102,8 @@ export type ReportedActivity = z.infer<typeof ReportedActivity>;
 
 /**
  * Say which place in town the person has open, or whose orders they give, and say it again every few seconds while that
- * stays true, because the server drops a notice that nobody renews. `null` ends the person's place or walk. The server
+ * stays true, because the server drops a notice that nobody renews. `null` ends the person's place, or with `walk_id` the
+ * walk that has the ID, and never another one. The server
  * ignores a place while the party isn't in town, orders outside the battle on a grid that they were made for, and both at a
  * refereed table.
  *
@@ -113,11 +116,20 @@ export type ReportedActivity = z.infer<typeof ReportedActivity>;
 export const ClientActivityMessage = z.strictObject({
   type: z.literal('activity'),
   activity: ReportedActivity.nullable(),
+  /** The walk that is over, with an `activity` of `null`. */
+  walk_id: z.uuid().optional(),
   take_over_from: UserId.optional(),
 });
 
-/** Stop the walk that a person is taking the party on. Any member of a game with no referee may. */
-export const StopWalkMessage = z.strictObject({ type: z.literal('stop_walk'), user_id: UserId });
+/**
+ * Stop the walk that a person is taking the party on. Any member of a game with no referee may. `walk_id` is the ID in the
+ * notice of the walk. Nothing happens when that walk is over, so a late request never stops the person's next one.
+ */
+export const StopWalkMessage = z.strictObject({
+  type: z.literal('stop_walk'),
+  user_id: UserId,
+  walk_id: z.uuid(),
+});
 
 /**
  * What the others in the game are in the middle of. It replaces the client's list. The recipient is in it only for the

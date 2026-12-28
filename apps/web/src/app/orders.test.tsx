@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { setApi } from './api';
 import { COMMANDS_PER_SECOND, useSendCommand } from './commands';
-import { OrderDropped, giveOrder } from './orders';
+import { OrderDropped, giveOrder, useUpdateTable } from './orders';
 import { TableProvider } from './table/context';
 import { createTableStore, dataFromSnapshot } from './table/store';
 import { fixtureSnapshot, restored } from './testing/fixtures';
@@ -105,5 +105,25 @@ describe('the send function of a screen', () => {
     expect(await act(() => waiting)).toMatchObject({ status: 'skipped', reason: 'stale' });
     expect(await act(() => send(rest(9), { display: 'inline' }))).toMatchObject({ reason: 'stale' });
     expect(api.sendCommand).toHaveBeenCalledTimes(COMMANDS_PER_SECOND);
+  });
+});
+
+describe('a change of the table', () => {
+  it('is an order when it turns automatic rounds on, and only then', async () => {
+    const { api, store, restore } = table();
+    const { table: detail } = store.getState();
+    if (detail === null) throw new Error('The fixture has no table.');
+    api.updateTable.mockResolvedValue(detail);
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <TableProvider store={store}>{children}</TableProvider>
+    );
+    const { result } = renderHook(() => useUpdateTable(), { wrapper });
+    const update = result.current;
+    act(restore);
+    await expect(update('tbl', { settings: { auto_resolve: true } })).rejects.toBeInstanceOf(OrderDropped);
+    expect(api.updateTable).not.toHaveBeenCalled();
+    await update('tbl', { name: 'Bell night', settings: { auto_resolve: false } });
+    await result.current('tbl', { settings: { auto_resolve: true } });
+    expect(api.updateTable).toHaveBeenCalledTimes(2);
   });
 });

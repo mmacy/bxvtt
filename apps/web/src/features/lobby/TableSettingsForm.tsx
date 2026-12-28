@@ -2,11 +2,11 @@ import { LIMITS, type UpdateTableRequest } from '@bxvtt/shared/protocol';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   displayStringProblem,
-  getApi,
   useApiAction,
   useRulesInPlay,
   useTableDetail,
   useTableStoreApi,
+  useUpdateTable,
 } from '@/app';
 import { Field, RadioGroup, Select, Switch, TextInput } from '@/ui';
 import { HintedSwitch } from './HintedSwitch';
@@ -20,10 +20,11 @@ function useTableUpdate() {
   const table = useTableDetail();
   const store = useTableStoreApi();
   const { run, pending } = useApiAction();
+  const updateTable = useUpdateTable();
   const tableId = table?.id ?? null;
   const update = async (body: UpdateTableRequest) => {
     if (tableId === null) return;
-    const result = await run(() => getApi().updateTable(tableId, body), {
+    const result = await run(() => updateTable(tableId, body), {
       errorTitle: "Couldn't change the table settings",
     });
     if (result.ok) store.getState().receiveTable(result.value);
