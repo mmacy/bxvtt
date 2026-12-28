@@ -3,7 +3,6 @@ import { joinList } from '@bxvtt/shared/text';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTableId, useGame, type TableStore } from '@/app';
-
 import { Spinner, toast } from '@/ui';
 import { NextAdventure, type Refusal } from './NextAdventure';
 import { Changed } from './Question';
@@ -13,6 +12,12 @@ import styles from './campaign.module.css';
 interface End {
   question: CampaignQuestion;
   ended: NonNullable<CampaignMessage['ended']>;
+}
+
+function endText({ question, ended }: End) {
+  if (ended.reason === 'withdrawn') return;
+  if (ended.reason !== 'lapsed') return ended.detail;
+  return question.waiting.length ? `${joinList(question.waiting)} didn't answer.` : 'The question expired.';
 }
 
 // The table session dispatches through receive. Campaign frames carry only the
@@ -52,47 +57,44 @@ export function CampaignGame({ end, children }: { end: End | undefined; children
   const list = location.search === '?adventures';
   const [problem, setProblem] = useState<Refusal | null>(null);
   const [agreed, setAgreed] = useState<string>();
-  const [session, setSession] = useState(game?.session_id);
-  const changed = game?.session_id !== session;
+  const session = useRef(game?.session_id);
   const pending = campaign?.act?.status === 'pending';
-  const arrived = changed && campaign?.lasting;
+  const lasting = campaign?.lasting;
 
   useLayoutEffect(() => {
-    if (changed && !pending) setSession(game?.session_id);
-    if (list && changed) {
+    if (pending || session.current === game?.session_id) return;
+    if (list) {
       navigate(`/tables/${id}`, { replace: true });
+      return;
     }
-    if (arrived && !pending) {
+    session.current = game?.session_id;
+    if (lasting) {
       const heading = document.querySelector('h1');
       if (heading) {
         heading.tabIndex = -1;
         heading.focus();
       }
     }
-  }, [list, changed, id, navigate, arrived, pending, game?.session_id]);
+  }, [list, id, navigate, lasting, pending, game?.session_id]);
 
-  const seen = useRef<End>(undefined);
+  const [seen, setSeen] = useState<End>();
+  const [notice, setNotice] = useState<{ text: string }>();
   const question = campaign?.question;
   if (question?.agreed && question.id !== agreed) setAgreed(question.id);
-  useEffect(() => {
-    if (!end || seen.current === end || !campaign) return;
-    seen.current = end;
-    const { question: q, ended } = end;
+  if (end && end !== seen) {
+    setSeen(end);
     setAgreed(undefined);
-    if (ended.reason === 'withdrawn') return;
-    const text =
-      ended.reason === 'lapsed'
-        ? q.waiting.length
-          ? `${joinList(q.waiting)} didn't answer.`
-          : 'The question expired.'
-        : ended.detail;
-    if (!text) return;
-    if (q.adventure && list && campaign.adventures.some((a) => a.listing.id === q.adventure)) {
+    const { question: q, ended } = end;
+    const text = endText(end);
+    if (text && q.adventure && list && campaign?.adventures.some((a) => a.listing.id === q.adventure)) {
       setProblem({ adventure: q.adventure, text });
-    } else if (q.adventure || q.agreed || ended.reason === 'failed') {
-      toast.info(text, { id: 'campaign-question' });
+    } else if (text && (q.adventure || q.agreed || ended.reason === 'failed')) {
+      setNotice({ text });
     }
-  }, [end, campaign, list]);
+  }
+  useEffect(() => {
+    if (notice) toast.info(notice.text, { id: 'campaign-question' });
+  }, [notice]);
   const canRead = campaign && (campaign.going_on?.can || campaign.lasting || campaign.question || problem);
   return (
     <Changed.Provider value={!!agreed && !campaign?.question?.agreed}>
@@ -101,7 +103,7 @@ export function CampaignGame({ end, children }: { end: End | undefined; children
           <Spinner label="" />
           Loading
         </div>
-      ) : list && canRead && !changed ? (
+      ) : list && canRead ? (
         <NextAdventure state={campaign} problem={problem} onProblem={setProblem} />
       ) : (
         children

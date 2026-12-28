@@ -188,3 +188,26 @@ it('uses the supplied loss and the first applicable cause even with an open ques
   );
   expect(blocked(state, false, pending, well)).toBe(pending);
 });
+
+it('shows a refused first departure once on its card and asks again with the new losses', async () => {
+  const mine = { ...question, confirmed: true, adventure: well.listing.id };
+  const { rerender, update, user, post } = open({ ...state, question: mine });
+  const detail = 'The party would lose its progress in The Bell.';
+  update({
+    ...state,
+    adventures: [
+      { ...well, version: 'party-only', losses: [{ code: 'starts_over', adventure: 'The Bell' }] },
+    ],
+  });
+  rerender(
+    <CampaignGame end={{ question: mine, ended: { reason: 'failed', id: mine.id, detail } }}>
+      <GoingOnQuestion />
+    </CampaignGame>,
+  );
+  expect(within(screen.getByRole('article')).getByRole('alert')).toHaveTextContent(detail);
+  expect(screen.getAllByText(detail)).toHaveLength(1);
+  await user.click(screen.getByRole('button', { name: 'Begin The Old Well' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent('The Bell starts over if the party returns.');
+  expect(screen.queryByText(detail)).toBeNull();
+  expect(post.mock.calls.some(([method]) => method === 'POST')).toBe(false);
+});
