@@ -36,8 +36,8 @@ async function generate(name, class_id, purchases, equipped, seed, spells) {
   return character;
 }
 
-/** Play from town, optionally after a night's rest and spell preparation, and return the light events by turn. */
-async function playToBridge({ restFirst, file = document }) {
+/** Place the party at the bridge, optionally after a night's rest and spell preparation, and return the light events by turn. */
+async function playToBridge({ restFirst }) {
   const meta = await call('GET', '/v1/meta', undefined, 200);
   const party = {
     kind: 'party',
@@ -70,7 +70,7 @@ async function playToBridge({ restFirst, file = document }) {
       ],
     },
   };
-  const uploaded = await call('POST', '/v1/adventures', file, 201);
+  const uploaded = await call('POST', '/v1/adventures', document, 201);
   const session = await call(
     'POST',
     '/v1/sessions',
@@ -93,11 +93,9 @@ async function playToBridge({ restFirst, file = document }) {
         selections: [{ spell_id: 'sleep', reversed: false }],
       });
     }
-    const arrival = await enterAtSite(send, file.payload, 'bridge');
-    if (file.payload.setting) {
-      expect(arrival.view.hour).toBe(restFirst ? 15 : 6);
-      expect(arrival.view.daytime).toBe(restFirst);
-    }
+    const arrival = await enterAtSite(send, document.payload, 'bridge');
+    expect(arrival.view.hour).toBe(restFirst ? 15 : 6);
+    expect(arrival.view.daytime).toBe(restFirst);
     const turns = [];
     for (let turn = 1; turn <= 8; turn += 1) {
       const outcome = await send({ command_type: 'advance_time', n: 1, unit: 'turn' });
@@ -113,43 +111,12 @@ async function playToBridge({ restFirst, file = document }) {
 }
 
 describe('the change of light on The Toll at Crookback Bridge', () => {
-  const mapped = structuredClone(document);
-  if (!mapped.payload.setting) {
-    const { dawn_hour, dusk_hour } = mapped.payload;
-    mapped.payload.setting = {
-      id: 'kingsway',
-      name: 'The Kingsway',
-      dawn_hour,
-      dusk_hour,
-      region: { rows: ['SSSSS'], legend: { S: 'settled' } },
-      towns: [{ id: 'wethercote', at: '0101', town: { name: 'Wethercote' } }],
-    };
-    mapped.payload.placement = { town: 'wethercote', dungeons: { bridge: { at: '0501' } } };
-  }
-
   it.each([
     [false, 'dawn'],
     [true, 'dusk'],
-  ])('checks the winter hours on the map after rest = %s', async (restFirst, change) => {
-    const turns = await playToBridge({ restFirst, file: mapped });
+  ])('comes on the sixth turn at the bridge, after a rest = %s', async (restFirst, change) => {
+    const turns = await playToBridge({ restFirst });
     expect(turns.findIndex((codes) => codes.length > 0) + 1).toBe(6);
     expect(turns[5]).toEqual([`exploration.light.${change}`]);
-  });
-  if (document.payload.setting) return;
-
-  it('is dawn, before the 6th turn on the bridge, for a party that sets out at once', async () => {
-    const turns = await playToBridge({ restFirst: false });
-    const first = turns.findIndex((codes) => codes.length > 0);
-    expect(first).toBeGreaterThanOrEqual(0);
-    expect(first + 1).toBeLessThan(6);
-    expect(turns[first]).toEqual(['exploration.light.dawn']);
-  });
-
-  it('is dusk, before the 6th turn on the bridge, for a party that rests a night and prepares spells first', async () => {
-    const turns = await playToBridge({ restFirst: true });
-    const first = turns.findIndex((codes) => codes.length > 0);
-    expect(first).toBeGreaterThanOrEqual(0);
-    expect(first + 1).toBeLessThan(6);
-    expect(turns[first]).toEqual(['exploration.light.dusk']);
   });
 });

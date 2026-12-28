@@ -18,7 +18,7 @@ bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxap
 
 ### Changed
 
-- **Winning (`@bxvtt/web`).** An adventure can require the party to return to town after its concluding quest. The referee's **Quests** tab says which ending a quest has. Both sample adventures still end when the quest completes.
+- **Winning (`@bxvtt/web`).** An adventure can require the party to return to town after its concluding quest. The referee's **Quests** tab says which ending a quest has. The Drowned Bell still ends when the quest completes.
 - **Return to town (`@bxvtt/server`, `@bxvtt/web`).** When the referee places the party in town, the trip ends and the party earns its experience points. If a trip is still open when the party leaves town, bxvtt ends it first.
 - **Left behind in town (`@bxvtt/shared`, `@bxvtt/web`).** A character whom the party leaves behind waits in town. No screen brings them back.
 - **Purchases (`@bxvtt/shared`).** `item_acquired` lists one ID for each unit bought. `describeEvent` reads `item_quantities` for the totals.
@@ -30,6 +30,7 @@ bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxap
 ### Added
 
 - **Adventures with a map (`@bxvtt/server`, `@bxvtt/shared`, `@bxvtt/web`).** The server and the story understand travel in the wilderness. bxvtt has no screens for it. While the party travels, the stage reads **Wilderness**.
+- **A map for The Toll at Crookback Bridge (adventures).** The party marches from Wethercote to the bridge and back over the Kingsway, a map with a second town, Staddon, and wandering monsters. It wins when it brings word home that Mag Corrie is beaten and the gate is up. Games that have begun keep the adventure they began with. See [The Toll at Crookback Bridge](adventures/included-adventures.md#the-toll-at-crookback-bridge).
 - **Leaving an adventure (`@bxvtt/shared`).** `GameSummary.result` can be `left`, for a party that left the adventure without winning or losing.
 - **Spells from another adventure (`@bxvtt/server`).** `GET /api/tables/{t}/game/rules/spells/{spell_id}` accepts an ID with an adventure's key in front, such as `@mines/glow`, and any characters an author chose. Encode the whole ID, so the slash is `%2F`.
 - **Winning on return (`adventures/tools`).** The checker plays a quest whose `wins_on` is `"return"` back to town. It fails an adventure that has a map of the wilderness.

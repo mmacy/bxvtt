@@ -5,11 +5,11 @@ Each `*.json` file in `adventures/` is an `osrlib` schema v7 adventure document 
 | Title | File | Recommended party | Scope |
 | --- | --- | --- | --- |
 | **The Drowned Bell** | `the-drowned-bell.json` | 3-6 characters of level 1 | Hollin Ferry and 3 dungeon levels, 36 keyed areas, 3 quests |
-| **The Toll at Crookback Bridge** | `the-toll-bridge.json` | 4-6 characters of levels 1-2 | Wethercote and 2 dungeon levels, 13 keyed areas, 2 quests |
+| **The Toll at Crookback Bridge** | `the-toll-bridge.json` | 4-6 characters of levels 1-2 | A map with 2 towns, 2 dungeon levels, 13 keyed areas, 2 quests |
 
 ## Rebuild from source scripts
 
-Do not edit `adventures/*.json` directly. Edit the generator scripts in `adventures/src/*.mjs` (`the-drowned-bell.mjs`, `the-toll-bridge.mjs`, and `named-monsters.mjs`, backed by `adventures/tools/lib.mjs`), then rebuild from the repository root:
+Do not edit `adventures/*.json` directly. Edit the generator scripts in `adventures/src/*.mjs` (`the-drowned-bell.mjs`, `the-toll-bridge.mjs`, `kingsway.mjs`, and `named-monsters.mjs`, backed by `adventures/tools/lib.mjs`), then rebuild from the repository root:
 
 ```sh
 node adventures/tools/build.mjs          # writes adventures/*.json
@@ -21,6 +21,12 @@ Each sample fills in the text fields for the referee and the players: referee no
 `feature` takes one `use`, or several under `uses`. `featureUse` writes a use with its `label`, its `price` in coins (`value_cp`) or items, the words the players read, and the conditions in `shown_when` that must hold before the use appears. `flagEquals` with `negate: true` holds while a flag has any other value or none. `keyedGroup` holds while the monsters of a room are in a state such as `calm` or `gone`, and `trapState` holds while the party knows a room's trap to be `found`, `sprung`, or `removed`. `description_when` gives a room, a feature, or an encounter another text while one of these holds, and `description_emptied` gives a cache its text once the party has emptied it. `trap` takes the words for a trap that springs (`sprung_text`) and for one that a search finds (`found_text`). The places in a town are in `town.offered_services`, and its people and things are in `town.features`.
 
 The build reads the `osrlib` version from `GET /v1/meta` on a running `bxapi` (`BXAPI_URL` or `--url`, default port 8651) and writes it into each document's `engine_version`. Pass `--engine-version 2.36.0` to stamp a version and ask no server.
+
+## Put a second adventure on the Kingsway
+
+`kingsway.mjs` has the map that The Toll at Crookback Bridge is played on: the terrain, the road, the two towns, the named places, and the wandering monster tables. bxapi puts two adventures in one campaign only when their maps are equal, so import `KINGSWAY` into `payload.setting` and don't change it in your adventure. Put anything that only your adventure needs in your own file.
+
+Hex 0404, Aske's Wood, is free for a second adventure's dungeon. Give its address in `payload.placement.dungeons`. The map's texts and its bandits read two flags, `bridge.captain` and `bridge.portcullis`. The Toll sets them through `payload.placement.flags`. In an adventure that doesn't set them, the bandits are still on the bridge.
 
 ## Validate and play-test against `bxapi`
 
