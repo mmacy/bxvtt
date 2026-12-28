@@ -587,9 +587,12 @@ export class AdventureCatalog {
    */
   async serverListingsWithHashes(): Promise<{ listing: StoredListing; hash: string | null }[]> {
     const samples = await this.samples();
-    const hashes = new Map(samples.map((sample) => [sampleId(sample), sample.hash]));
+    const hashes = new Map(samples.map((sample) => [sampleId(sample), sample]));
     const listings = await this.serverListings(samples);
-    return listings.map((listing) => ({ listing, hash: hashes.get(listing.id) ?? null }));
+    return listings.map((listing) => ({
+      listing,
+      hash: hashes.get(listing.id)?.hash ?? null,
+    }));
   }
 
   /**
