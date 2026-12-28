@@ -90,13 +90,39 @@ describe('the heartbeat of TableConnection', () => {
     });
   };
 
-  it('says how long ago the person did something, once anyone notes their input', () => {
+  it('says at once that the person did something, and the rest with the next heartbeat, once anyone notes their input', () => {
     vi.advanceTimersByTime(20_000);
     connection.noteInput();
+    vi.advanceTimersByTime(5000);
+    connection.noteInput();
+    vi.advanceTimersByTime(15_000);
+    FakeSocket.last.receive({ type: 'heartbeat', server_time: 'now' });
     vi.advanceTimersByTime(20_000);
+    connection.noteInput();
     expect(FakeSocket.last.heartbeats).toEqual([
       { type: 'heartbeat' },
-      { type: 'heartbeat', idle_ms: 20_000 },
+      { type: 'heartbeat', idle_ms: 0 },
+      { type: 'heartbeat', idle_ms: 15_000 },
+      // Nothing since the last one.
+      { type: 'heartbeat', idle_ms: null },
+      { type: 'heartbeat', idle_ms: 0 },
+    ]);
+  });
+
+  it('answers at once when the server asks whether the person did something', () => {
+    const ask = (id: string) => FakeSocket.last.receive({ type: 'idle_check', id });
+    connection.noteInput();
+    vi.advanceTimersByTime(3000);
+    connection.noteInput();
+    vi.advanceTimersByTime(4000);
+    ask('chk_1');
+    ask('chk_2');
+    connection.noteInput();
+    expect(FakeSocket.last.heartbeats).toEqual([
+      { type: 'heartbeat', idle_ms: 0 },
+      { type: 'heartbeat', idle_ms: 4000, check: 'chk_1' },
+      { type: 'heartbeat', idle_ms: null, check: 'chk_2' },
+      { type: 'heartbeat', idle_ms: 0 },
     ]);
   });
 
@@ -109,13 +135,13 @@ describe('the heartbeat of TableConnection', () => {
     connection.noteInput();
     away(person('usr_me', false));
     connection.noteInput();
-    expect(FakeSocket.last.heartbeats).toEqual([]);
+    expect(FakeSocket.last.heartbeats).toEqual([{ type: 'heartbeat', idle_ms: 0 }]);
 
     away({ ...person('usr_me', false), absence: 'abs_1' });
     connection.report();
     connection.noteInput();
     connection.noteInput();
-    expect(FakeSocket.last.heartbeats).toEqual([
+    expect(FakeSocket.last.heartbeats.slice(1)).toEqual([
       { type: 'heartbeat', idle_ms: 0 },
       { type: 'heartbeat', idle_ms: 0, ends_absence: 'abs_1' },
     ]);
@@ -157,6 +183,7 @@ describe('the heartbeat of TableConnection', () => {
 
   it('forgets an input that a correction of the clock puts in the future', () => {
     connection.noteInput();
+    connection.noteInput();
     vi.setSystemTime(Date.now() - 3_600_000);
     connection.report();
     // The clock passes the time of the input again.
@@ -164,7 +191,13 @@ describe('the heartbeat of TableConnection', () => {
     connection.report();
     connection.noteInput();
     connection.report();
-    expect(FakeSocket.last.heartbeats).toMatchObject([{ idle_ms: null }, { idle_ms: null }, { idle_ms: 0 }]);
+    expect(FakeSocket.last.heartbeats).toMatchObject([
+      { idle_ms: 0 },
+      { idle_ms: null },
+      { idle_ms: null },
+      { idle_ms: 0 },
+      { idle_ms: null },
+    ]);
   });
 
   it('keeps the connection of a background tab, whose timers run once a minute, while the server answers', () => {

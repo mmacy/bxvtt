@@ -329,6 +329,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
             message.idle_ms,
             message.ends_absence,
             message.page,
+            message.check,
           );
           send({ type: 'heartbeat', server_time: now() });
           return;

@@ -28,6 +28,10 @@ export const IDLE_MS = 2 * 60_000;
  * everyone else waits with nothing to do.
  */
 export const IDLE_TURN_MS = 60_000;
+/** The longest that a person with no input stays present after the server began to ask their pages. */
+export const CHECK_MAX_MS = 30_000;
+/** How long a page that has been silent for the whole limit has to answer the server's question. */
+export const ANSWER_MS = 10_000;
 /** How long a round waits for a member whose player is here before anyone here may give the member's orders. */
 export const LONG_WAIT_MS = 5 * 60_000;
 /** The feed gets at most one line that a person is away, and one that they are back, in this time. */
@@ -38,13 +42,27 @@ const SWEEP_MS = 1000;
 interface KnownPage {
   /** The ID that the page gave itself, or `null` before its first report and for a client that has none. */
   page: string | null;
-  /** When the page last reported the person's input, or when it connected, while it hasn't `said` anything. */
+  /** When the page last reported the person's input, or when it connected, while it hasn't. */
   at: number;
-  said: boolean;
   /** When the server last heard from the page. */
   heardAt: number;
   /** Whether the page has its connection still. */
   connected: boolean;
+  /** The pages that had lost their connection when this one connected, so this one may replace one of them. */
+  lostBefore: KnownPage[];
+  /** Whether another page had the same ID at the same time, so nobody can tell which of them a later page replaces. */
+  shared: boolean;
+}
+
+/** The question to a person's pages whether they did something, for one wait of the game for them. */
+interface IdleCheck {
+  id: string;
+  /** When the server began to ask. */
+  at: number;
+  asked: Set<KnownPage>;
+  answered: Set<KnownPage>;
+  /** The last pass of `compute` in which the game still waited. */
+  pass: number;
 }
 
 /** What the server knows of one member of a game, in memory. */
@@ -63,6 +81,8 @@ interface Person {
    * from times, because a report can arrive long after the input.
    */
   idle: { at: number; name: string } | null;
+  /** The open checks, by the start and the limit of the wait. Each wait has its own, so none makes another longer. */
+  checks: Map<string, IdleCheck>;
   /** When the person became away, for any reason, or `null` while they are here. */
   awaySince: number | null;
   /** Whether the feed last said that the person is away. */
@@ -167,6 +187,8 @@ function openRound(ctx: Context, live: LiveGame): OpenRound | null {
  */
 export class AwayService {
   private readonly games = new Map<string, GamePeople>();
+  /** The number of the current pass of {@link compute}. */
+  private pass = 0;
   private readonly startedAt: number;
   private readonly stopSweep: () => void;
 
@@ -197,7 +219,14 @@ export class AwayService {
     const now = this.now();
     if (this.gone(person) && person.idle === null) person.inputAt = now;
     person.heardAt = now;
-    person.pages.set(socket, { page: null, at: now, said: false, heardAt: now, connected: true });
+    person.pages.set(socket, {
+      page: null,
+      at: now,
+      heardAt: now,
+      connected: true,
+      lostBefore: [...person.pages.values()].filter((page) => !page.connected),
+      shared: false,
+    });
   }
 
   /**
@@ -217,10 +246,10 @@ export class AwayService {
     const page = person.pages.get(socket);
     if (page !== undefined) {
       page.connected = false;
+      page.lostBefore = [];
       if (answered) page.heardAt = now;
     }
-    for (const [key, each] of person.pages)
-      if (!each.connected && now - each.heardAt >= GONE_MS) person.pages.delete(key);
+    this.forgetGonePages(person);
   }
 
   /**
@@ -244,11 +273,12 @@ export class AwayService {
    * @param tableId - The table.
    * @param userId - The person.
    * @param socket - The tab's connection.
-   * @param idleMs - The time since the last input in the tab, or `null` when it has had none. A browser that doesn't say
+   * @param idleMs - The time since the last input in the tab, or `null` when it has had none since its last report. A browser that doesn't say
    *   counts as one in use. It decides only whether a person who is here has become idle.
    * @param endsAbsence - The name of the absence that an input in the tab ended. An idle person is back when it names the
    *   absence they have now, and with nothing else that a heartbeat says.
-   * @param page - The page's ID, which it keeps when it connects again and passes on when it loads again.
+   * @param pageId - The page's ID, which it keeps when it connects again and passes on when it loads again.
+   * @param check - The check that the page answers.
    */
   reported(
     tableId: string,
@@ -256,13 +286,19 @@ export class AwayService {
     socket: WebSocket,
     idleMs: number | null = 0,
     endsAbsence?: string,
-    page: string | null = null,
+    pageId: string | null = null,
+    check: string | null = null,
   ): void {
     const person = this.person(tableId, userId);
     if (person === null) return;
     const now = this.now();
     person.heardAt = now;
-    person.pages.set(socket, { page, at: now, said: true, heardAt: now, connected: true });
+    const page = person.pages.get(socket);
+    if (page !== undefined) {
+      page.at = page.heardAt = now;
+      for (const each of person.checks.values()) if (each.id === check) each.answered.add(page);
+      if (pageId !== null && page.page !== pageId) this.identify(person, page, pageId);
+    }
     if (person.idle !== null && person.idle.name === endsAbsence) {
       person.idle = null;
       person.inputAt = now;
@@ -480,6 +516,7 @@ export class AwayService {
       pages: new Map(),
       steppedAt: null,
       idle: null,
+      checks: new Map(),
     });
   }
 
@@ -538,6 +575,7 @@ export class AwayService {
       pages: new Map(),
       steppedAt: null,
       idle: null,
+      checks: new Map(),
       awaySince: null,
       toldAway: false,
       lineAt: { member_away: -Infinity, member_back: -Infinity },
@@ -551,27 +589,59 @@ export class AwayService {
   }
 
   /**
-   * Whether the person has done nothing for `limit` on any page. Each page must have said so, because an input reaches the
-   * server only with the next heartbeat. A page that says nothing holds the answer off for a while:
+   * Notes the ID of a page, and forgets the page that it replaces, whose last input it has reported. A page replaces one
+   * with the same ID that had lost its connection before this one connected. When both were open at once, nobody can tell
+   * which of them a later page with the ID is, so both count as unknown.
+   */
+  private identify(person: Person, page: KnownPage, pageId: string): void {
+    page.page = pageId;
+    const same = [...person.pages].filter(([, each]) => each !== page && each.page === pageId);
+    for (const [, each] of same) if (!page.lostBefore.includes(each)) page.shared = each.shared = true;
+    if (page.shared) return;
+    for (const [socket, each] of same) if (!each.shared) person.pages.delete(socket);
+  }
+
+  /** Whether the limit has passed, by what the server knows. That alone never makes a person away: see {@link confirmed}. */
+  private quiet(person: Person, since = -Infinity, limit = IDLE_MS): boolean {
+    return this.now() - Math.max(person.inputAt, since) >= limit;
+  }
+
+  /**
+   * Whether a person did nothing for `limit` on any page. The server asks each page before it decides, because its last
+   * reports can be as old as a heartbeat, and nobody can undo an order that a friend gives. The rule is in
+   * `docs/architecture.md`, under "How the server decides that a player is idle".
    *
-   * - A connected page, for `limit` after its last report. Then its browser froze it in the background, where nobody uses it.
-   * - A page that lost its connection, for {@link GONE_MS} after the server last heard from it, or until it reports on a
-   *   new connection. A person with no connected page isn't idle. After that time, their browser is gone.
+   * Call it for as long as the game waits for the person. A pass of {@link compute} without a call drops the check.
    *
    * @param since - When the time starts to count, if that is later than the person's last input.
    * @param limit - How long the person may do nothing.
    */
-  private idle(person: Person, since = -Infinity, limit = IDLE_MS): boolean {
+  private confirmed(tableId: string, person: Person, since: number, limit = IDLE_MS): boolean {
+    if (!this.quiet(person, since, limit)) return false;
     const now = this.now();
-    const from = Math.max(person.inputAt, since);
+    const wait = `${since}/${limit}`;
+    let check = person.checks.get(wait);
+    // Answers from before the limit passed say nothing of what came after them.
+    if (check === undefined || check.at < Math.max(person.inputAt, since) + limit)
+      check = { id: newId('chk'), at: now, asked: new Set(), answered: new Set(), pass: this.pass };
+    check.pass = this.pass;
+    person.checks.set(wait, check);
+    this.forgetGonePages(person);
+    const { id, at, asked, answered } = check;
+    for (const [socket, page] of person.pages)
+      if (page.connected && !asked.has(page) && this.ctx.hub.sendTo(socket, tableId, { type: 'idle_check', id }))
+        asked.add(page);
+    if (now - at >= CHECK_MAX_MS) return true;
     const pages = [...person.pages.values()];
-    if (now - from < limit || !pages.some((page) => page.connected)) return false;
-    const isBack = ({ page, at }: KnownPage) =>
-      page !== null && pages.some((each) => each.connected && each.page === page && each.at >= at);
-    return pages.every((page) => {
-      if (page.said && page.at - from >= limit) return true;
-      return page.connected ? now - page.at >= limit : now - page.heardAt >= GONE_MS || isBack(page);
-    });
+    const isSettled = (page: KnownPage) =>
+      page.connected && (answered.has(page) || (now - page.at >= limit && now - at >= ANSWER_MS));
+    return pages.length > 0 && pages.every(isSettled);
+  }
+
+  /** Forgets the pages that lost their connection so long ago that the server waits for them no more. */
+  private forgetGonePages(person: Person): void {
+    for (const [socket, page] of person.pages)
+      if (!page.connected && this.now() - page.heardAt >= GONE_MS) person.pages.delete(socket);
   }
 
   /** Works out who is away and how long the round has waited, and tells nobody. */
@@ -583,6 +653,7 @@ export class AwayService {
       members.map((member) => [member.id, game.people.get(member.id) ?? this.add(tableId, member)]),
     );
     game.people = people;
+    this.pass += 1;
     if (people.size < 2) {
       for (const person of people.values()) person.steppedAt = person.idle = null;
       game.waits.clear();
@@ -595,6 +666,8 @@ export class AwayService {
       this.computeWaits(tableId, game, here, now);
     }
     for (const person of people.values()) {
+      for (const [wait, { pass }] of person.checks)
+        if (person.idle !== null || pass !== this.pass) person.checks.delete(wait);
       const since = [
         ...(person.steppedAt === null ? [] : [person.steppedAt]),
         ...(person.idle === null ? [] : [person.idle.at]),
@@ -628,14 +701,14 @@ export class AwayService {
     const idle = [...here]
       .flatMap((id) => {
         const person = game.people.get(id);
-        const isIdle = person !== undefined && this.idle(person, -Infinity, round?.idleMs);
+        const isIdle = person !== undefined && this.quiet(person, -Infinity, round?.idleMs);
         return isIdle ? [{ id, person }] : [];
       })
       .sort((a, b) => a.person.inputAt - b.person.inputAt);
     if (round?.settled === true) this.computeRound(tableId, game, live, seats, round, here, idle, now);
     // A round on a grid has its own wait for each person it needs, so nobody becomes away here for waiting their turn.
     if (round?.grid === true) game.partyWait = null;
-    else this.computeParty(game, live, seats, here, idle, now);
+    else this.computeParty(tableId, game, live, seats, here, idle, now);
   }
 
   /**
@@ -651,7 +724,7 @@ export class AwayService {
     ];
     for (const [id, since] of waits) {
       const person = game.people.get(id);
-      if (person === undefined || !here.has(id) || !this.idle(person, since)) continue;
+      if (person === undefined || !here.has(id) || !this.confirmed(tableId, person, since)) continue;
       person.idle = idleSince(now);
       here.delete(id);
     }
@@ -664,6 +737,7 @@ export class AwayService {
    * starts again when the people who can act change, or when the game goes back to a save.
    */
   private computeParty(
+    tableId: string,
     game: GamePeople,
     live: LiveGame,
     seats: readonly Seat[],
@@ -685,9 +759,12 @@ export class AwayService {
     const key = JSON.stringify([live.sessionId, ...[...actors].sort()]);
     if (game.partyWait?.key !== key) game.partyWait = { key, since: now };
     const { since } = game.partyWait;
-    const idleActors = idle.filter(({ id, person }) => actors.has(id) && this.idle(person, since));
-    const first = idleActors[0];
+    const idleActors = idle.filter(({ id, person }) => actors.has(id) && this.quiet(person, since));
+    const [first] = idleActors;
     if (first === undefined || idleActors.length < actors.size) return;
+    // The server asks all of them, because one who did something acts for the party.
+    const answers = idleActors.map(({ person }) => this.confirmed(tableId, person, since));
+    if (!answers.every(Boolean)) return;
     first.person.idle = idleSince(now);
     here.delete(first.id);
   }
@@ -734,7 +811,8 @@ export class AwayService {
         ),
       );
     for (const { id, person } of idle) {
-      if (!needed.has(id) || !someoneWaits(id) || !this.idle(person, waitedSince(id), round.idleMs)) continue;
+      if (!needed.has(id) || !someoneWaits(id)) continue;
+      if (!this.confirmed(tableId, person, waitedSince(id), round.idleMs)) continue;
       person.idle = idleSince(now);
       here.delete(id);
     }

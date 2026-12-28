@@ -3,8 +3,9 @@ import type { Command, GazeGuard, TacticalState } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
 import { BXAPI_URL, createCharacter, createFromRoll, createTable, createUser, startServer } from './helpers';
 import { ACTIVITY_MS } from '../src/activities';
+import { ANSWER_MS } from '../src/away';
 import { markedAdventure, toBattle } from './no-referee-adventure';
-import { clock, pass, Tab, tabs } from './tabs';
+import { clock, pass, run, Tab, tabs } from './tabs';
 
 const ADVENTURE_ID = 'sample:mill';
 const SEED = 715_202_612_239;
@@ -331,11 +332,13 @@ describe('the orders of one member', () => {
 
 describe('a player whose friend has the orders', () => {
   /** Alice has the orders of Bob's members, because Bob does nothing on their turn. */
-  const idleBob = async (): Promise<string> => {
+  const idleBob = async (frozenPage = false): Promise<string> => {
     await alice.client.openTacticalRound(id);
     const waited = await toTurnOf([ODO, PIP]);
     open.bob.busy = false;
     await pass(MINUTE + 10_000);
+    // A page that its browser froze gets a while to answer.
+    if (frozenPage) await pass(ANSWER_MS);
     expect(open.alice.presence?.away?.map((person) => person.user_id)).toEqual([bob.id]);
     ask(open.alice, [waited]);
     expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
@@ -404,7 +407,7 @@ describe('a player whose friend has the orders', () => {
     other.noteInput();
     clock.move(1100);
     await open.bob.touch();
-    await idleBob();
+    await idleBob(true);
     await other.beat(3500);
     expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
     await other.touch();
@@ -425,9 +428,10 @@ describe('a player whose friend has the orders', () => {
     expect(open.alice.presence?.away).toEqual([]);
     other.noteInput();
     clock.move(1500);
-    await open.bob.beat();
-    clock.run();
-    await open.alice.beat();
+    // The browser froze that page, so it doesn't answer when the server asks.
+    await run();
+    expect(open.alice.presence?.away).toEqual([]);
+    await pass(ANSWER_MS);
     expect(open.alice.presence?.away?.map((person) => person.user_id)).toEqual([bob.id]);
     ask(open.alice, [waited]);
     expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });

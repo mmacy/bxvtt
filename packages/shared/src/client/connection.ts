@@ -88,10 +88,14 @@ export class TableConnection {
   private tracksInput = false;
   /** When the person last did something in this tab, or `null` when they haven't. */
   private lastInputAt: number | null = null;
+  /** Whether the server hasn't heard of the last input on this connection. */
+  private inputUnsent = false;
   /** The name of the absence that lasts until the person does something, or `null` while there is none. */
   private absence: string | null = null;
   /** Whether the person has done something since the page heard of `absence`. */
   private absenceEnded = false;
+  /** Whether an input since the last heartbeat of the timer has sent a heartbeat of its own. */
+  private inputSent = false;
 
   /**
    * @param options - The server URL, the token, the table, and timing options.
@@ -253,18 +257,22 @@ export class TableConnection {
   trackInput(lastInputAt: number | null = null): void {
     this.tracksInput = true;
     this.lastInputAt = lastInputAt;
+    this.inputUnsent = true;
   }
 
   /**
-   * Notes that the person moved the pointer, pressed a key, or touched the page. When the server has said that the person is
-   * away because they did nothing, the connection tells it at once that the absence is over.
+   * Notes that the person moved the pointer, pressed a key, or touched the page. The connection tells the server at once of
+   * the first input after each heartbeat of its timer or answer to the server, and of an input that ends an absence.
    */
   noteInput(): void {
     this.tracksInput = true;
     this.lastInputAt = Date.now();
-    if (this.absence === null || this.absenceEnded) return;
-    this.absenceEnded = true;
+    this.inputUnsent = true;
+    const endsAbsence = this.absence !== null && !this.absenceEnded;
+    if (endsAbsence) this.absenceEnded = true;
+    if (this.inputSent && !endsAbsence) return;
     this.sendHeartbeat();
+    this.inputSent = true;
   }
 
   /** Tells the server now what the next heartbeat would, such as before the browser hides or unloads the page. */
@@ -365,7 +373,12 @@ export class TableConnection {
       if (this.lastFeedSeqValue !== null && message.entry.seq <= this.lastFeedSeqValue) return;
       this.lastFeedSeqValue = message.entry.seq;
     }
-    if (opens) this.report();
+    if (opens) {
+      // The old connection can have lost what the page sent last.
+      this.inputUnsent = true;
+      this.report();
+    }
+    if (message.type === 'idle_check') this.sendHeartbeat(message.id);
     for (const handler of this.handlers.get(message.type) ?? []) handler(message);
     for (const handler of this.anyHandlers) handler(message);
   }
@@ -374,19 +387,23 @@ export class TableConnection {
     if (this.socket !== null && this.status === 'open') this.socket.send(JSON.stringify(message));
   }
 
-  private sendHeartbeat(): void {
+  private sendHeartbeat(check?: string): void {
+    if (this.status !== 'open') return;
     this.awaitingAnswer = true;
+    this.inputSent = false;
     this.send({
       type: 'heartbeat',
       page: this.options.pageId,
       ...(this.tracksInput ? { idle_ms: this.idleMs() } : {}),
       ...(this.absence !== null && this.absenceEnded ? { ends_absence: this.absence } : {}),
+      ...(check === undefined ? {} : { check }),
     });
+    this.inputUnsent = false;
   }
 
-  /** How long ago the person last did something, or `null` when they haven't or nobody can tell. */
+  /** How long ago the person last did something, or `null` when that is no news to the server or nobody can tell. */
   private idleMs(): number | null {
-    if (this.lastInputAt === null) return null;
+    if (this.lastInputAt === null || !this.inputUnsent) return null;
     const idle = Date.now() - this.lastInputAt;
     // Someone set the computer's clock back since. The server keeps what it knew before.
     if (idle < 0) this.lastInputAt = null;

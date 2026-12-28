@@ -72,7 +72,7 @@ export const AuthMessage = z.strictObject({
  * A keepalive. The server answers with its own `heartbeat`. Send one every 20 seconds.
  *
  * `idle_ms` is the time in milliseconds since the person last moved the pointer, pressed a key, or touched the page in
- * this tab, or `null` when nobody has done so. A game with no referee uses it to tell whether a person who is here has
+ * this tab, or `null` when nobody has done so since the last heartbeat on this connection. A game with no referee uses it to tell whether a person who is here has
  * become idle. A tab that leaves it out counts as one in use.
  *
  * `ends_absence` is the {@link AwayPerson} `absence` that an input ended. Nothing else in a heartbeat brings an idle person
@@ -84,12 +84,15 @@ export const AuthMessage = z.strictObject({
  * that replaces it in a reload. When a page loses its connection, the server waits up to 30 seconds for the page's next
  * report before it counts the person as idle, because they may have used the page unheard. The ID tells the server that
  * the page is back.
+ *
+ * `check` is the ID of the {@link IdleCheckMessage} that the heartbeat answers.
  */
 export const ClientHeartbeatMessage = z.strictObject({
   type: z.literal('heartbeat'),
   idle_ms: z.number().int().min(0).nullable().optional(),
   ends_absence: z.string().min(1).max(64).optional(),
   page: z.string().min(1).max(64).optional(),
+  check: z.string().min(1).max(64).optional(),
 });
 
 /** A map ping, which the server sends on to every member of the table. */
@@ -287,6 +290,13 @@ export const OrderQuestionsMessage = z.object({
 export const ServerHeartbeatMessage = z.object({ type: z.literal('heartbeat'), server_time: Timestamp });
 
 /**
+ * The server asks whether the person has done something on this page, because it would otherwise count them as idle. Answer
+ * at once with a heartbeat that has the `id` in `check`. The people in the game who may give the person's orders wait for
+ * the answer. Only a game with no referee has it, and only the person's own pages receive it.
+ */
+export const IdleCheckMessage = z.object({ type: z.literal('idle_check'), id: z.string() });
+
+/**
  * The server couldn't use a client message. The connection stays open unless a close follows.
  *
  * With `rate_limited` after a message that the client may send again, `refused` has the type of that message and
@@ -333,6 +343,7 @@ export const ServerMessage = z.discriminatedUnion('type', [
   NotesMessage,
   NoticeMessage,
   ServerHeartbeatMessage,
+  IdleCheckMessage,
   ErrorMessage,
   RemovedMessage,
   RejoinRequestsMessage,

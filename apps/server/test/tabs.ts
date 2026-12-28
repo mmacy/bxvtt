@@ -58,6 +58,10 @@ interface PageInput {
 /** A person's browser tab, whose input the test decides. */
 export class Tab {
   readonly messages: ServerMessage[] = [];
+  /** Whether the page has yet to tell the server of its last input on this connection. */
+  private isInputUnsent = true;
+  /** Whether the tab is on its way to {@link tabs}. A tab that a test took out of there is one that its browser froze. */
+  private isOpening = true;
   /** Checks that run when a message arrives, for the waits in progress. */
   private readonly checks = new Set<() => void>();
   private constructor(
@@ -87,7 +91,9 @@ export class Tab {
     const socket = new WebSocket(server.wsUrl);
     const tab = new Tab(socket, user.id, busy, page);
     socket.addEventListener('message', (event) => {
-      tab.messages.push(JSON.parse(String(event.data)) as ServerMessage);
+      const message = JSON.parse(String(event.data)) as ServerMessage;
+      tab.messages.push(message);
+      if (message.type === 'idle_check' && (tab.isOpening || tabs.has(tab))) tab.send({ check: message.id });
       for (const check of tab.checks) check();
     });
     await new Promise((resolve) => socket.addEventListener('open', resolve));
@@ -95,6 +101,7 @@ export class Tab {
     await tab.arrives('snapshot', 0);
     await tab.report(late);
     tabs.add(tab);
+    tab.isOpening = false;
     return tab;
   }
 
@@ -141,6 +148,7 @@ export class Tab {
       inputAt: clock.now(),
       ...(absence === undefined ? {} : { endsAbsence: absence }),
     };
+    this.isInputUnsent = true;
   }
 
   /** The name of the person's absence, as far as the page has heard. */
@@ -158,14 +166,24 @@ export class Tab {
     await this.report(late);
   }
 
-  private async report(late: number): Promise<void> {
+  /**
+   * Sends a heartbeat with what the page knows now, and waits for the answer.
+   *
+   * @param late - How long the heartbeat takes to arrive.
+   */
+  async report(late = 0): Promise<void> {
     const before = this.count('heartbeat');
-    const { page, inputAt, endsAbsence } = this.input;
-    const idle_ms = inputAt === null ? null : clock.now() - inputAt;
-    const ends = endsAbsence !== undefined && endsAbsence === this.absence;
-    clock.move(late);
-    this.say({ type: 'heartbeat', page, idle_ms, ...(ends ? { ends_absence: endsAbsence } : {}) });
+    this.send({}, late);
     await this.arrives('heartbeat', before);
+  }
+
+  private send(more: { check?: string }, late = 0): void {
+    const { page, inputAt, endsAbsence } = this.input;
+    const idle_ms = inputAt === null || !this.isInputUnsent ? null : clock.now() - inputAt;
+    const ends = endsAbsence !== undefined && endsAbsence === this.absence;
+    this.isInputUnsent = false;
+    clock.move(late);
+    this.say({ type: 'heartbeat', page, idle_ms, ...(ends ? { ends_absence: endsAbsence } : {}), ...more });
   }
 
   /** The person moves the pointer once the page shows all that the server has said, and the tab tells the server at once. */
@@ -216,11 +234,18 @@ export class Tab {
   }
 }
 
+/** Runs the server's repeated work, and waits until every tab has answered the server and heard what came of it. */
+export async function run(): Promise<void> {
+  clock.run();
+  // The first answer comes after the server's question, and the second after what the server made of the answers.
+  for (let round = 0; round < 2; round += 1) await Promise.all([...tabs].map((tab) => tab.report()));
+}
+
 /** Moves time on in steps that a heartbeat fits in, so nobody with an open tab seems gone. */
 export async function pass(ms: number): Promise<void> {
   for (let left = ms; left > 0; left -= 10 * SECOND) {
     clock.move(Math.min(left, 10 * SECOND));
     for (const tab of tabs) await tab.beat();
-    clock.run();
+    await run();
   }
 }

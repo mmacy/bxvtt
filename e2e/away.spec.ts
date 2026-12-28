@@ -300,12 +300,12 @@ test("an idle player's second tab in the background and a reload leave the order
       }, 3500);
     });
   });
-  await second.clock.install();
   await openGame(second, tableId);
   await ben.page.bringToFront();
   await expect.poll(() => heartbeats, { timeout: 15_000 }).toBe(1);
   await stillAnas();
-  await server.pass(25 * SECOND, [...people, { ...ben, page: second }], [ana, cy]);
+  // Ben's tabs share one clock.
+  await server.pass(25 * SECOND, people, [ana, cy]);
   await expect.poll(() => heartbeats, { timeout: 15_000 }).toBeGreaterThan(1);
   await stillAnas();
   await expect(end(second, bens)).toHaveCount(0);
@@ -368,6 +368,9 @@ for (const width of [1440, 390])
         return;
       }
       const upstream = socket.connectToServer();
+      socket.onMessage((message) => {
+        if (online) upstream.send(message);
+      });
       cut = async () => {
         await upstream.close();
         await socket.close();
@@ -375,32 +378,58 @@ for (const width of [1440, 390])
     });
     await ben.page.reload();
     await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
-    await server.pass(10 * SECOND, people, [ana, cy]);
+    await server.pass(5 * SECOND, people, [ana, cy]);
     const second = await ben.page.context().newPage();
-    await second.clock.install();
     await openGame(second, tableId);
     await ben.page.bringToFront();
-    const everyPage = [...people, { ...ben, page: second }];
-    await server.pass(45 * SECOND, everyPage, [ana, cy]);
+    // Ben's pages share one clock.
+    await server.pass(45 * SECOND, people, [ana, cy]);
 
-    await ben.page.keyboard.press('Shift');
+    // The page tells the key at once, and the network loses it.
     online = false;
+    await ben.page.keyboard.press('Shift');
     await cut();
     const isStillBens = async () => {
       await expect(button(ana.page, /^(Give orders|Take over)$/)).toHaveCount(0);
       await expect(bar(ana.page).getByText(`Waiting for Ben (${bens.name}).`)).toBeVisible();
       await expect(story(ana).getByText(/^Ben is (away|back)/)).toHaveCount(0);
     };
-    // The second page reports in the last of these steps, 65 seconds into the turn, that nobody has used it.
-    for (let step = 0; step < 3; step += 1) await server.pass(5 * SECOND, everyPage, [ana, cy]);
+    // The minute passes, and the second page answers that nobody has used it.
+    await server.pass(15 * SECOND, people, [ana, cy]);
     await isStillBens();
     online = true;
     await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
-    await server.pass(20 * SECOND, everyPage, [ana, cy]);
+    await server.pass(20 * SECOND, people, [ana, cy]);
     await isStillBens();
     await expect(end(ben.page, bens)).toBeEnabled();
     expect(await revision()).toBe(before);
   });
+
+test('a player with two pages open is away a minute after their last input on either, and not before', async ({
+  crew,
+}) => {
+  test.slow();
+  const { ana, ben, cy, people, tableId, bens, revision } = await gridBattleOnBensTurn(crew);
+  const before = await revision();
+  await server.pass(10 * SECOND, people, [ana, cy]);
+  const second = await ben.page.context().newPage();
+  await openGame(second, tableId);
+  await ben.page.bringToFront();
+  await server.pass(35 * SECOND, people, [ana, cy]);
+  await ben.page.keyboard.press('Shift');
+  await server.pass(10 * SECOND, people, [ana, cy]);
+  await ben.page.keyboard.press('Shift');
+  await server.pass(50 * SECOND, people, [ana, cy]);
+  await expect(button(ana.page, 'Give orders')).toHaveCount(0);
+  await expect(story(ana).getByText(/^Ben is (away|back)/)).toHaveCount(0);
+  await server.pass(15 * SECOND, people, [ana, cy]);
+  await button(ana.page, 'Give orders').click();
+  await expect(end(ana.page, bens)).toBeEnabled();
+  await ben.page.keyboard.press('Shift');
+  await expect(end(ben.page, bens)).toBeEnabled();
+  await expect(end(ana.page, bens)).toHaveCount(0);
+  expect(await revision()).toBe(before);
+});
 
 for (const [wrong, by] of [
   ['ahead', 60 * MINUTE],

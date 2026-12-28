@@ -281,9 +281,29 @@ A game with no referee continues when someone leaves the screen. While a person 
 
 An absence that began because the player gave no input has a random name, which the presence lists as `absence`. The absence ends when one of the player's pages reports an input that came after the page heard of that name. The page's heartbeat sends the name back in `ends_absence`. Nothing the server works out from times ends it, because a heartbeat or an order can arrive seconds after the player sent it, and the friend who has the orders would lose them. An order sent before the absence still counts in the game, and the player stays away until their next input. A page that opens, reloads, or reconnects doesn't bring the player back either.
 
-Times decide only when a player who is present becomes idle. Each tab reports the time since the player's last input with every heartbeat, and input in any tab restarts the idle time. A page that reloads reports the last input before the reload, so a player who is present keeps their time. A page ignores an input time in the future, which it finds after someone corrects the computer's clock.
+#### How the server decides that a player is idle
 
-The server counts a player as idle only when it knows that none of their pages had input. A connected page answers with its next report, and the server waits for that report for as long as the idle limit. After that, it takes the page as one that the browser froze in the background. A page that loses its connection may have had input that it couldn't report. The server waits for it until 30 seconds after it last heard from the page, whatever other pages the player has open. The wait ends sooner when the page reports on a new connection. A page gives its own ID with each report, and passes the ID on when it reloads, so the server knows that it is back. The server pings each socket every 10 seconds to detect a lost connection even if the socket stays open.
+The *limit* is the time a player may give no input: 1 minute or 2, as the table says. It counts from the player's last input or from the moment the game began to wait for them, whichever is later. A friend's order can't be undone, so the server never decides from an old report. It asks each page first.
+
+**What the server knows.** Each page tells the server how long ago its player's last input was, or that there was none since its last report. It does so every 20 seconds, when the browser hides it, and at once with the first input after such a report. A page that reloads passes on the time of the last input and its own ID. These reports only tell the server when the limit has passed.
+
+**What it asks.** When the limit passes, the server sends an `idle_check` with an ID to every connected page of the player, and to any page that connects during the check. A page answers at once with a heartbeat that has the ID in `check`. A report that doesn't name the check never settles a page, because it can be older. An answer or a report with an input inside the limit cancels the check. Each wait of the game has its own check, so one wait doesn't make another longer. The server also drops the check when the game stops waiting for the player.
+
+**When it decides.** The player is away when each of their pages has settled:
+
+- A connected page settles when it answers that it had no input. A page that doesn't answer settles when it has been silent for as long as the limit, and for at least 10 seconds after the check began (`ANSWER_MS`). The browser froze such a page in the background.
+- A page that lost its connection may have had input that it couldn't report. It settles 30 seconds after the server last heard from it (`GONE_MS`), or when the page that replaces it reports. The replacement has the same ID and connected after the loss. If two pages used one ID at the same time, the server can't tell which one came back, so neither replaces the other.
+
+**The two bounds.**
+
+- A player who had input inside the limit on a connected page isn't marked away while that page can answer.
+- A player with no input is away at most 30 seconds after the check began (`CHECK_MAX_MS`), whatever their pages do. That includes pages that connect and never report, pages that drop in turn, and reloads. The check begins within a second of the limit.
+
+An input that a page has after its answer goes to the server at once. If the server decides while that report is on its way, the player is away until their next input.
+
+If all of a player's pages lose their connections, their browser is gone, and the second row of the table applies. The server pings each socket every 10 seconds to detect a lost connection even if the socket stays open. A page ignores an input time in the future, which it finds after someone corrects the computer's clock.
+
+#### What the game waits for
 
 For a battle round, the server counts only the time the round waits for that player. If a character changes hands, the count for that character starts again for the new player. If a character delays, the count starts again when their turn comes back.
 
