@@ -250,7 +250,7 @@ export type PlayableSource = z.infer<typeof PlayableSource>;
 /**
  * What stands in the way of an adventure when it is played with no referee, from the game service's review of it:
  *
- * - `unfinishable`: no party can complete a quest that ends it.
+ * - `unfinishable`: the review reports that the party can't finish the adventure. The count gives no cause.
  * - `not_checked`: it is too large for the game service to tell whether a party can finish it.
  * - `some_gaps`: it leaves some things to a referee, and neither of the others applies.
  *
