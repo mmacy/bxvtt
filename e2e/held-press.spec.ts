@@ -1,6 +1,6 @@
 /**
- * A press that is held while a restored save puts another game in the place of the one on the screen. The person pressed
- * for the game that they saw, so letting go does nothing in the new one. `press-across-restore.spec.ts` has the ordinary buttons.
+ * A press that is held while the game on the screen moves on, or while a restored save puts another in its place. The person
+ * pressed for the game that they saw, so letting go does nothing in the new one. `press-across-restore.spec.ts` has the ordinary buttons.
  */
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Crew } from './support/fixtures';
@@ -24,6 +24,17 @@ async function table(crew: Crew) {
   const tableId = setup.table.id;
   await enterDungeon(sam.client, tableId, 'priory');
   return { ruth, sam, tableId, path: setup.path };
+}
+
+async function meetGoblins(play: Awaited<ReturnType<typeof table>>) {
+  const met = await send(play.ruth.client, play.tableId, {
+    command_type: 'spawn_monsters',
+    template_id: 'goblin',
+    count_fixed: 2,
+    distance_feet: 30,
+    stance: 'attacks',
+  });
+  expect(met.mode).toBe('tactical');
 }
 
 /** Puts the pointer down at a point, has the referee restore a save of this moment, and lifts it over the restored game. */
@@ -63,24 +74,52 @@ const middle = async (locator: Locator) => {
 
 test('starts no round on the grid of the restored game', async ({ crew }) => {
   const play = await table(crew);
-  const met = await send(play.ruth.client, play.tableId, {
-    command_type: 'spawn_monsters',
-    template_id: 'goblin',
-    count_fixed: 2,
-    distance_feet: 30,
-    stance: 'attacks',
-  });
-  expect(met.mode).toBe('tactical');
+  await meetGoblins(play);
   for (const { page } of [play.sam, play.ruth]) {
     await openTable(page, play.path);
     const start = page.getByRole('button', { name: /^Start round/ });
     await expect(start).toBeEnabled();
     await pressAcrossARestore(play, page, await middle(start));
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
     await expect(start).toBeEnabled();
   }
   // A press that is whole still works.
   await play.sam.page.getByRole('button', { name: /^Start round/ }).click();
   await waitForGame(play.ruth.client, play.tableId, ({ revision }) => revision > 0, 'the round to start');
+});
+
+test('starts no round with a Space that went down before the game moved on', async ({ crew }) => {
+  const play = await table(crew);
+  await meetGoblins(play);
+  for (const { page } of [play.sam, play.ruth]) {
+    await openTable(page, play.path);
+    const start = page.getByRole('button', { name: /^Start round/ });
+    await expect(start).toBeEnabled();
+    await start.focus();
+    await page.keyboard.down('Space');
+    const { revision } = await send(play.ruth.client, play.tableId, {
+      command_type: 'award_xp',
+      character_id: 'character-0001',
+      amount: 1,
+    });
+    await page.waitForTimeout(1000);
+    await expect(start).toBeFocused();
+    await page.keyboard.up('Space');
+    await page.waitForTimeout(1000);
+    expect((await play.ruth.client.getGame(play.tableId)).revision).toBe(revision);
+    // The referee's press would ask about Sam's characters before it starts the round.
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  }
+  // Space that goes down and up in the same game works.
+  await play.sam.page.bringToFront();
+  await play.sam.page.getByRole('button', { name: /^Start round/ }).focus();
+  await play.sam.page.keyboard.press('Space');
+  await waitForGame(
+    play.ruth.client,
+    play.tableId,
+    ({ view }) => view.encounter?.tactical?.round_open === true,
+    'the round to start',
+  );
 });
 
 test('walks nowhere in the restored game from a press on the map', async ({ crew }) => {

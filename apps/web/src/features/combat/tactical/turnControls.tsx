@@ -47,14 +47,16 @@ function byPointer({ detail, nativeEvent }: MouseEvent): boolean {
 
 /**
  * The handlers for an element whose key names its turn. They drop the click of a press that began before the element was
- * there, the click of a press that began at another revision of the game, and the clicks of a held Enter. React sends them
- * the events of the menus inside, wherever those are on the page. A menu itself drops the release of a press that began
- * outside it.
+ * there, or at another revision of the game, with a pointer or with Space, and the clicks of a held Enter. A click with no
+ * press behind it, as assistive technology makes, goes through. React sends them the events of the menus inside, wherever
+ * those are on the page. A menu itself drops the release of a press that began outside it.
  */
 export function useTurnPress() {
   const store = useTableStoreApi();
   /** The game that the last press was made on, or `null` before one. */
   const pressed = useRef<string | null>(null);
+  /** The game that Space went down on, or `null` while it's up. */
+  const spaced = useRef<string | null>(null);
   return useMemo(() => {
     const onScreen = () => {
       const { game } = store.getState();
@@ -70,9 +72,16 @@ export function useTurnPress() {
         event.stopPropagation();
       },
       onKeyDownCapture: (event: KeyboardEvent) => {
+        if (event.key === ' ' && !event.repeat) spaced.current = onScreen();
         if (!event.repeat || event.key !== 'Enter') return;
         event.preventDefault();
         event.stopPropagation();
+      },
+      onKeyUpCapture: (event: KeyboardEvent) => {
+        if (event.key !== ' ') return;
+        // The browser clicks the button as Space lifts, unless the event is stopped.
+        if (spaced.current !== onScreen()) event.preventDefault();
+        spaced.current = null;
       },
     };
   }, [store]);
