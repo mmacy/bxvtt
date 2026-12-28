@@ -60,7 +60,7 @@ import { useTacticalUi } from './state';
 import { asPhase, nextMember, work, type Phase, type Work } from './tactics';
 
 /** The game from before the turns that the board plays, or `null` while the screen shows the table's own. */
-function useHeldGame(): GameMoment | null {
+export function useHeldGame(): GameMoment | null {
   const live = useTableStore((s) => s.game);
   return useFrame((s) => heldGame(s.before, live));
 }

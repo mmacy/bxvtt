@@ -164,6 +164,12 @@ export const EntryNames = z.object({
    */
   towns: z.record(z.string(), z.string()).optional(),
   /**
+   * The name of the town that the player view named after the command (`town_name`): the one where the party is, or the
+   * last one where it was. It's in every entry, with a map or without, so a line such as "Osric waits in Alder." keeps the
+   * town that it was written about. Missing on an entry written before the server recorded it.
+   */
+  town: z.string().optional(),
+  /**
    * The stance of the encounter open after the command, such as `hostile`, from the player view, so a talk that
    * changes nothing can say how the groups stay. Missing when no encounter is open, and for an entry stored before
    * the server recorded it.

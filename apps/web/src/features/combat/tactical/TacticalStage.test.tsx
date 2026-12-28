@@ -1505,6 +1505,39 @@ describe('the keyboard in a battle', () => {
     expect(screen.getByRole('log')).toHaveFocus();
   });
 
+  it('comes back to Start round when the state for a changed game turns it on again', async () => {
+    sizeCanvas();
+    const snapshot = fixtureSnapshot('tactical-declare', 'referee');
+    const { store, user } = renderWithTable(
+      <>
+        <TacticalStage />
+        <ActionBar aria-label="Party actions">
+          <TacticalActions />
+        </ActionBar>
+      </>,
+      { snapshot },
+    );
+    vi.spyOn(screen.getByRole('application'), 'matches').mockReturnValue(true);
+    /** The board looks at the focus in a timer of its own, which is set before this one. */
+    const looked = () => act(() => new Promise((done) => setTimeout(done, 0)));
+    const start = screen.getByRole('button', { name: /^Start round/ });
+    act(() => start.focus());
+    await user.keyboard('{Shift}');
+    const game = structuredClone(store.getState().game as GameState);
+    const tactical = store.getState().tactical as TacticalState;
+    game.revision += 1;
+    act(() => store.getState().receiveGame(game));
+    await looked();
+    expect(start).toBeDisabled();
+    expect(screen.getByRole('application')).not.toHaveFocus();
+    // The browser takes the focus of a button that is off, and jsdom doesn't.
+    act(() => start.blur());
+    act(() => store.getState().receiveTactical({ ...tactical, revision: game.revision }));
+    await looked();
+    expect(start).toBeEnabled();
+    expect(start).toHaveFocus();
+  });
+
   it('goes to the board when Skip leaves the bar and the same member acts on', async () => {
     sizeCanvas();
     const { api, snapshot } = round();
