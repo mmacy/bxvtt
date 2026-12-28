@@ -1191,9 +1191,9 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     app.post('/api/tables/:tableId/saves/:saveId/new-game', async (request, reply) => {
       const { tableId, saveId } = request.params as { tableId: string; saveId: string };
       const user = ctx.auth.user(request);
-      const body = parseBody(GameFromSave, request);
       return ctx.game.locked(tableId, async () => {
         tables.requireMember(tableId, user);
+        const body = parseBody(GameFromSave, request);
         if (tables.isRefereed(tableId)) throw changed();
         const old = ctx.db.get(
           'SELECT destination FROM games_from_saves WHERE source=? AND user_id=? AND request_id=?',

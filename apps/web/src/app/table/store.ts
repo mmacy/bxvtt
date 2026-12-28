@@ -445,6 +445,8 @@ export function reduceServerMessage(
         role: roleFromTable(message.table, state.user?.id, state.role),
         user: userFromTable(message.table, state.user),
       };
+    case 'campaign':
+      return state.table ? { table: { ...state.table, campaign: message.campaign } } : {};
     case 'game':
       return withGame(state, message.game);
     case 'feed': {

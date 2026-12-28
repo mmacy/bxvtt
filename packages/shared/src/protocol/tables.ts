@@ -283,10 +283,7 @@ export const CampaignTableSummary = z.object({
 });
 export type CampaignTableSummary = z.infer<typeof CampaignTableSummary>;
 
-/** The current client runs with campaigns off. Every game it lists has an adventure. */
-export const TableSummary = CampaignTableSummary.extend({
-  card: GameCard.extend({ adventure_id: z.string() }).optional(),
-});
+export const TableSummary = CampaignTableSummary;
 /** A table in the list of the user's tables. */
 export type TableSummary = z.infer<typeof TableSummary>;
 
@@ -373,8 +370,7 @@ export const TableList = z.object({
 /** Response of `GET /api/tables`. */
 export type TableList = z.infer<typeof TableList>;
 
-/** The same response with campaigns enabled. Between adventures the card has a null adventure ID. */
-export const CampaignTableList = TableList.extend({ items: z.array(CampaignTableSummary) });
+export const CampaignTableList = TableList;
 export type CampaignTableList = z.infer<typeof CampaignTableList>;
 
 /**

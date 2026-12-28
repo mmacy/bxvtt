@@ -91,7 +91,11 @@ beforeAll(async () => {
     unknown
   >;
   millFile = markedAdventure(goblin);
-  server = await startServer({ quotas: { tablesPerUser: 10_000 } }, { 'mill.json': millFile });
+  // The same people try every refusal on every route, including the campaign orders.
+  server = await startServer(
+    { quotas: { tablesPerUser: 10_000 }, rateLimits: { userWrites: { capacity: 30_000, windowMs: 60_000 } } },
+    { 'mill.json': millFile },
+  );
   alice = await createUser(server, 'Alice');
   bob = await createUser(server, 'Bob');
   cass = await createUser(server, 'Cass');
@@ -736,11 +740,9 @@ describe('what a connection to a game with no referee hears', () => {
 });
 
 it('Stage 2.30. a stale campaign request has the game’s refusal and no private detail', async () => {
-  const flags = await import('../src/campaigns/switch');
-  const flag = vi.spyOn(flags, 'CAMPAIGNS_ENABLED', 'get').mockReturnValue(true);
-  const enabled = await startServer();
+  const local = await startServer();
   try {
-    const player = await createUser(enabled, 'Cy');
+    const player = await createUser(local, 'Cy');
     const { id } = await player.client.createTable({ kind: 'no_referee', adventure_id: BARROW });
     const wren = await createCharacter(player, 'Wren');
     await player.client.addToRoster(id, wren.id);
@@ -754,7 +756,7 @@ it('Stage 2.30. a stale campaign request has the game’s refusal and no private
       ['campaign/go-on', { game_number: 100, adventure: 'absent', version: 'old' }],
       ['questions/absent/answers', { game_number: 0, version: 'old', answer: 'agree' }],
     ] as const) {
-      const response = await enabled.server.app.inject({
+      const response = await local.server.app.inject({
         method: 'POST',
         url: '/api/tables/' + id + '/' + path,
         headers: { ...ORDER_HEADERS, authorization: 'Bearer ' + player.token },
@@ -767,7 +769,6 @@ it('Stage 2.30. a stale campaign request has the game’s refusal and no private
       });
     }
   } finally {
-    await enabled.close();
-    flag.mockRestore();
+    await local.close();
   }
 });

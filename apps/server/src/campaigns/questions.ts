@@ -679,8 +679,7 @@ export function registerCampaignRoutes(app: FastifyInstance, ctx: Context, quest
     app.post(base + '/campaign/' + path, async (request) => {
       const { tableId } = request.params as { tableId: string };
       const user = ctx.auth.user(request);
-      const body = parseBody(schema, request);
-      return locked(tableId, user, () => questions.ask(tableId, user.id, body, kind));
+      return locked(tableId, user, () => questions.ask(tableId, user.id, parseBody(schema, request), kind));
     });
   }
   app.get(base + '/campaign/carry-on', async (request) => {
@@ -694,8 +693,8 @@ export function registerCampaignRoutes(app: FastifyInstance, ctx: Context, quest
   app.post(base + '/campaign/carry-on/preview', async (request) => {
     const { tableId } = request.params as { tableId: string };
     const user = ctx.auth.user(request);
-    const body = parseBody(CarryPreviewRequest, request);
     return locked(tableId, user, async () => {
+      const body = parseBody(CarryPreviewRequest, request);
       requireIdle(ctx, tableId);
       if (ctx.tables.isRefereed(tableId)) ctx.tables.requireReferee(tableId, user);
       ctx.game.checkNumber(tableId, body.game_number);

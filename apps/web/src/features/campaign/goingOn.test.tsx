@@ -81,7 +81,7 @@ function open(campaign = state, list = true) {
     },
   );
   const update = (campaign: CampaignState) =>
-    act(() => result.store.getState().receiveTable({ ...snapshot.table, campaign }));
+    act(() => result.store.getState().receive({ type: 'campaign', campaign }));
   return { ...result, post, update };
 }
 

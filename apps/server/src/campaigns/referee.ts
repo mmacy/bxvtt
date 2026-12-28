@@ -100,9 +100,9 @@ export function registerPartyRoutes(app: FastifyInstance, ctx: Context, question
   app.delete(base, async (request) => {
     const { tableId: table } = request.params as { tableId: string };
     const user = ctx.auth.user(request);
-    const body = parseBody(CampaignOrder, request);
     return ctx.game.locked(table, async () => {
       ctx.tables.requireReferee(table, user);
+      const body = parseBody(CampaignOrder, request);
       const id = campaign(ctx, table, body.game_number);
       if (ctx.tables.phase(table) !== 'between') throw changed();
       ctx.db.transaction(() => {
@@ -134,9 +134,9 @@ export function registerPartyRoutes(app: FastifyInstance, ctx: Context, question
   app.put(base + '/seats/:memberId', async (request) => {
     const { tableId: table, memberId } = request.params as { tableId: string; memberId: string };
     const user = ctx.auth.user(request);
-    const body = parseBody(UpdateSeatRequest, request);
     return ctx.game.locked(table, async () => {
       const role = ctx.tables.requireMember(table, user);
+      const body = parseBody(UpdateSeatRequest, request);
       const id = campaign(ctx, table, body.game_number);
       if (ctx.tables.phase(table) !== 'between' || !exists(ctx, id)) throw changed();
       const seat = seats(ctx, id).find((s) => s.member_id === memberId && s.player_character);
@@ -166,9 +166,9 @@ export function registerPartyRoutes(app: FastifyInstance, ctx: Context, question
   app.put(base + '/adventures/:adventure', async (request) => {
     const { tableId: table, adventure } = request.params as { tableId: string; adventure: string };
     const user = ctx.auth.user(request);
-    const { game_number, ...update } = parseBody(CampaignFileRequest, request);
     return ctx.game.locked(table, async () => {
       ctx.tables.requireReferee(table, user);
+      const { game_number, ...update } = parseBody(CampaignFileRequest, request);
       const id = campaign(ctx, table, game_number);
       if (!exists(ctx, id)) throw changed();
       const offers = new Offers(ctx, table, questions.maps);

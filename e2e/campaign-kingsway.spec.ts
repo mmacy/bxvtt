@@ -1,68 +1,8 @@
-import { execFileSync } from 'node:child_process';
-import { join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fightOn } from './support/combat';
-import { BXAPI_URL, REPO_ROOT } from './support/env';
 import { expect, test } from './support/fixtures';
 import { openGame, startGameWithNoReferee } from './support/game';
 import { partyActions } from './support/map';
-import { HAS_BUILD, NO_BUILD } from './support/own-server';
-import { serverEnv, spawnServer, stopProcess } from './support/server';
 import { ADVENTURES, send } from './support/table';
-
-test.skip(!HAS_BUILD, NO_BUILD);
-const port = Number(process.env.E2E_HOST_KEY_PORT ?? 8683);
-const origin = `http://127.0.0.1:${port}`;
-let pid: number | undefined;
-let dir: string;
-test.beforeAll(async () => {
-  dir = test.info().outputPath('server');
-  const health = () =>
-    fetch(origin + '/api/health').then(
-      (r) => r.ok,
-      () => false,
-    );
-  expect(await health()).toBe(false);
-  pid = spawnServer(
-    [
-      process.execPath,
-      '--import',
-      'tsx',
-      '--experimental-test-module-mocks',
-      '--input-type=module',
-      '-e',
-      `
-    import {mock} from 'node:test';
-    mock.module('./apps/server/src/campaigns/switch.ts',{namedExports:{CAMPAIGNS_ENABLED:true}});
-    await import('./apps/server/src/main.ts');
-  `,
-    ],
-    {
-      ...serverEnv(dir),
-      BXVTT_PORT: String(port),
-      BXVTT_WEB_DIST: resolve(REPO_ROOT, process.env.E2E_WEB_DIST ?? 'apps/web/dist'),
-      BXVTT_ADVENTURES_DIR: resolve(REPO_ROOT, 'adventures'),
-    },
-    test.info().outputPath('server.log'),
-  );
-  await expect.poll(health, { timeout: 20000 }).toBe(true);
-});
-
-test.afterAll(async () => {
-  if (!pid) return;
-  await stopProcess(pid);
-  execFileSync(process.execPath, [resolve(REPO_ROOT, 'scripts/purge-bxapi.mjs'), dir], {
-    env: { ...process.env, BXAPI_URL },
-    stdio: 'inherit',
-  });
-  const db = new DatabaseSync(join(dir, 'bxvtt.db'), { readOnly: true });
-  const campaigns = db.prepare('SELECT id FROM campaigns').all();
-  db.close();
-  for (const { id } of campaigns) {
-    const response = await fetch(`${BXAPI_URL}/v1/campaigns/${id}`, { method: 'DELETE' });
-    expect([204, 404]).toContain(response.status);
-  }
-});
 
 const toll = 'The Toll at Crookback Bridge';
 const ram = 'The Second Ram';
@@ -70,7 +10,7 @@ const ram = 'The Second Ram';
 test('a party on the Kingsway changes adventures on the road and carries on after a fall', async ({
   crew,
 }) => {
-  const player = await crew.person('Cy', { origin, reducedMotion: 'reduce' });
+  const player = await crew.person('Cy', { reducedMotion: 'reduce' });
   const { page, client } = player;
   const { tableId, game } = await startGameWithNoReferee({
     starter: player,

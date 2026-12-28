@@ -66,12 +66,9 @@ test.beforeAll(async () => {
       process.execPath,
       '--import',
       'tsx',
-      '--experimental-test-module-mocks',
       '--input-type=module',
       '-e',
       `
-    import {mock} from 'node:test';
-    mock.module('./apps/server/src/campaigns/switch.ts',{namedExports:{CAMPAIGNS_ENABLED:true}});
     import {readFileSync} from 'node:fs';
     const {createServer}=await import('./apps/server/src/app.ts');
     const {loadConfig}=await import('./apps/server/src/config.ts');
@@ -112,13 +109,6 @@ test.afterAll(async () => {
     env: { ...process.env, BXAPI_URL },
     stdio: 'inherit',
   });
-  const db = new DatabaseSync(join(dir, 'bxvtt.db'), { readOnly: true });
-  const campaigns = db.prepare('SELECT id FROM campaigns').all();
-  db.close();
-  for (const { id } of campaigns) {
-    const response = await fetch(`${BXAPI_URL}/v1/campaigns/${id}`, { method: 'DELETE' });
-    expect([204, 404]).toContain(response.status);
-  }
 });
 
 function fault(mode: '' | 'offline' | 'save' | 'refuse' | 'unreadable') {

@@ -1,6 +1,5 @@
 /**
- * The two sample adventures, as a server has them on disk: nothing in either needs a referee, and a game that began
- * before a sample changed goes on with the text it began with.
+ * The sample adventures need no referee. A game in progress uses the text it began with.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -27,7 +26,11 @@ describe('the sample adventures', () => {
     bell = await read('the-drowned-bell');
     server = await startServer(
       {},
-      { 'the-drowned-bell.json': bell, 'the-toll-bridge.json': await read('the-toll-bridge') },
+      {
+        'the-drowned-bell.json': bell,
+        'the-second-ram.json': await read('the-second-ram'),
+        'the-toll-bridge.json': await read('the-toll-bridge'),
+      },
     );
     await checkHealth(server.server.ctx);
     wren = await createUser(server, 'Wren');
@@ -45,18 +48,14 @@ describe('the sample adventures', () => {
     await ctx.adventureChecks.settled();
     expect((await samples()).map(({ id, check }) => [id, check])).toEqual([
       [BELL, null],
+      ['sample:the-second-ram', null],
       ['sample:the-toll-bridge', null],
     ]);
     for (const { id } of await samples())
       expect((await wren.client.getPlayableAdventure(id)).check).toBeNull();
-    // Both have been checked, so an adventure with no badge isn't one that the server hasn't come to.
     const checked = ctx.db.all('SELECT unfinishable, not_checked, needs_referee FROM adventure_checks');
-    expect(checked).toEqual(
-      expect.arrayContaining([
-        { unfinishable: 0, not_checked: 0, needs_referee: 0 },
-        { unfinishable: 0, not_checked: 0, needs_referee: 0 },
-      ]),
-    );
+    expect(checked.length).toBeGreaterThanOrEqual(3);
+    for (const row of checked) expect(row).toEqual({ unfinishable: 0, not_checked: 0, needs_referee: 0 });
   });
 
   it('keep their text in a game that began before they changed, and a new game has the new text', async () => {

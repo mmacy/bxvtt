@@ -29,7 +29,6 @@ import { json, str } from '../src/db';
 import { HandClock } from './tabs';
 import { CHANGED_BEFORE } from '../src/game-words';
 
-vi.mock('../src/campaigns/switch', () => ({ CAMPAIGNS_ENABLED: true }));
 function gate<T>() {
   let resolve: (value: T) => void = () => {
     throw Error();

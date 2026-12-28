@@ -1,4 +1,4 @@
-import type { CampaignServerMessage, CampaignMessage, CampaignQuestion } from '@bxvtt/shared/protocol';
+import type { CampaignMessage, CampaignQuestion } from '@bxvtt/shared/protocol';
 import { joinList } from '@bxvtt/shared/text';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useMatch, useNavigate } from 'react-router-dom';
@@ -30,17 +30,13 @@ export function useCampaignMessages(store: TableStore | null) {
     const { receive } = store.getState();
     let previous = store.getState().table?.campaign?.question;
     store.setState({
-      receive(message: CampaignServerMessage) {
-        if (message.type !== 'campaign') {
-          receive(message);
-          return;
+      receive(message) {
+        if (message.type === 'campaign' && store.getState().table) {
+          const { campaign, ended } = message;
+          if (ended && previous?.id === ended.id) setEnd({ question: previous, ended });
+          previous = campaign.question ?? (campaign.act?.status === 'pending' ? previous : null);
         }
-        const { table } = store.getState();
-        if (!table) return;
-        const { campaign, ended } = message;
-        if (ended && previous?.id === ended.id) setEnd({ question: previous, ended });
-        previous = campaign.question ?? (campaign.act?.status === 'pending' ? previous : null);
-        store.setState({ table: { ...table, campaign } });
+        receive(message);
       },
     });
     return () => store.setState({ receive });
