@@ -107,15 +107,18 @@ export function storedInfo(row: Row): AdventureInfo {
   return info_version === INFO_VERSION ? info : { ...info, dungeons: [] };
 }
 
-/** The listing of the adventure that a game plays: the one with its ID, or else the one with its name. */
-function playedListing(
-  listings: readonly AdventureListing[],
-  record: GameRecord,
-): AdventureListing | undefined {
-  return (
-    listings.find((listing) => listing.id === record.adventure_id) ??
-    listings.find((listing) => listing.info.name === record.adventure_name)
-  );
+/**
+ * The ID of the adventure being played in a table's list, as `GameState.adventure_id` has it. A restored game whose save
+ * doesn't say which adventure it started on has an empty one.
+ */
+function playedId(record: GameRecord): string {
+  return record.adventure_id ?? '';
+}
+
+/** Which of the server's kinds of adventure an ID from a table's list is. A rolled one counts as uploaded. */
+function sourceOfId(id: string): 'builtin' | 'sample' | 'uploaded' {
+  if (id.startsWith('builtin-')) return 'builtin';
+  return id.startsWith(SAMPLE_PREFIX) ? 'sample' : 'uploaded';
 }
 
 /** The codes of a game that the server can't read, however often it asks. */
@@ -492,7 +495,7 @@ export class AdventureCatalog {
   private readonly validated = new Map<string, Promise<AdventureInfo | null>>();
   private readonly documents = new Map<string, { entry: Promise<DocumentEntry>; at: number }>();
   private readonly counts = new Map<string, CountsEntry>();
-  /** bxapi's info about the adventure of each session whose table had no list of its dungeons, by session ID. */
+  /** bxapi's info about the adventure of each session, by session ID. */
   private readonly sessionInfo = new Map<string, Promise<AdventureInfo>>();
 
   /**
@@ -774,24 +777,20 @@ export class AdventureCatalog {
   }
 
   /**
-   * Adds the dungeons of the adventure being played to a table's listings when its own listing has none, or adds the
-   * listing when the table no longer has the adventure. bxapi can lose an adventure that a game still plays, and a save
-   * restores a game whose adventure is gone. The session has its own copy, and bxapi says which of its dungeons the
-   * players may know of.
+   * Gives a referee's listing of the adventure being played the dungeons of the game itself, and adds the listing when the
+   * table no longer has the adventure. The table's copy isn't the game's: bxapi can lose it, a referee can delete it or
+   * upload another with the same title, and a sample's file can change.
    */
   private async withPlayed(tableId: string, listings: AdventureListing[]): Promise<AdventureListing[]> {
     const game = this.ctx.tables.game(tableId);
     if (game === null || game.record.ended) return listings;
-    const played = playedListing(listings, game.record);
-    if (played !== undefined && played.info.dungeons.length > 0) return listings;
     const info = await this.infoFromSession(tableId, game.sessionId);
     if (info === null) return listings;
-    if (played === undefined) {
-      const id = game.record.adventure_id ?? '';
+    const id = playedId(game.record);
+    if (!listings.some((listing) => listing.id === id))
       return [...listings, { id, source: 'uploaded', info, uploaded_by: null, uploaded_at: null }];
-    }
     return listings.map((listing) =>
-      listing === played ? { ...listing, info: { ...listing.info, dungeons: info.dungeons } } : listing,
+      listing.id === id ? { ...listing, info: { ...listing.info, dungeons: info.dungeons } } : listing,
     );
   }
 
@@ -839,45 +838,33 @@ export class AdventureCatalog {
    * after, with only what the party's screens read from it, which is the adventure's name and each dungeon's ID and
    * name (the town lists the dungeons the party can set out for, and the level switcher names them). The
    * description, the hooks, the party recommendation, and the town's name and description are empty, because the
-   * lobby shows a player none of them. A referee reads the whole list from {@link AdventureCatalog.list}. In a game
-   * with no referee, the adventure can be one that belongs to the person who created the game.
+   * lobby shows a player none of them. A referee reads the whole list from {@link AdventureCatalog.listForReferee}.
+   *
+   * It comes from the game's own copy of the adventure and never from the table's list, whose adventure can be gone or
+   * be another one by now. bxapi leaves out each dungeon that the party has to find.
    *
    * @param tableId - The table ID.
    */
   async listForPlayer(tableId: string): Promise<AdventureListing[]> {
     const game = this.ctx.tables.game(tableId);
     if (game === null) return [];
-    await this.ctx.personalAdventures.refreshInfo();
-    const personal = this.ctx.personalAdventures.ofGame(tableId);
-    const listings: AdventureListing[] =
-      personal === null
-        ? await this.list(tableId)
-        : [
-            {
-              id: personal.id ?? '',
-              source: 'uploaded',
-              info: personal,
-              uploaded_by: null,
-              uploaded_at: null,
-            },
-          ];
-    const played = playedListing(await this.withPlayed(tableId, listings), game.record);
-    if (played === undefined) return [];
-    const { info } = played;
+    const info = await this.infoFromSession(tableId, game.sessionId);
+    if (info === null) return [];
+    const id = playedId(game.record);
+    const source = sourceOfId(id);
     return [
       {
-        id: played.id,
-        // A player doesn't learn that the referee rolled the dungeon.
-        source: played.source === 'rolled' ? 'uploaded' : played.source,
+        id,
+        source,
         info: {
-          id: info.id,
+          id: null,
           name: info.name,
           description: '',
           hooks: [],
           party: null,
           town: { name: '', description: '' },
           dungeons: info.dungeons.map(({ id, name }) => ({ id, name })),
-          builtin: info.builtin,
+          builtin: source === 'builtin',
           created_at: null,
           size: info.size,
           author: '',
@@ -901,7 +888,6 @@ export class AdventureCatalog {
    * @throws ApiError `not_found` when the table can't play that adventure.
    */
   async resolve(tableId: string, adventureId: string, forceUpload = false): Promise<ResolvedAdventure> {
-    await this.ctx.personalAdventures.refreshInfo();
     if (adventureId.startsWith(SAMPLE_PREFIX)) {
       const name = `${adventureId.slice(SAMPLE_PREFIX.length)}.json`;
       const sample = (await this.samples()).find((candidate) => candidate.fileName === name);

@@ -7,7 +7,7 @@ import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { osrlibDefaultRuleset, type GameState } from '@bxvtt/shared/protocol';
 import { useGameMode } from '@/app';
-import { resetDungeonCache, useSquareOnArrival } from './hooks';
+import { useSquareOnArrival } from './hooks';
 import {
   accepted,
   allowExchange,
@@ -22,7 +22,7 @@ import {
 } from './testKit';
 import { useTableUi } from '@/app';
 import { ActionBar } from '@/ui';
-import { TownPeople } from '@/features/explore';
+import { resetDungeonCache, TownPeople } from '@/features/explore';
 import { TownActions } from './TownActions';
 import { TownStage } from './TownStage';
 import { useTownUi } from './townUi';

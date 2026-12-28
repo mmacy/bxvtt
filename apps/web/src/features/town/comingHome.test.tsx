@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { ActionBar } from '@/ui';
-import { resetDungeonCache } from './hooks';
+import { resetDungeonCache } from '@/features/explore';
 import { SetOutCard } from './SetOutCard';
 import { accepted, gameEntry, giveValuables, makeCaster, offer, refused, stubCatalog } from './testKit';
 import { TownActions } from './TownActions';

@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useTableUi } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { resetDungeonCache } from './hooks';
+import { resetDungeonCache } from '@/features/explore';
 import { accepted, allowExchange, giveLoad, givePurse, giveValuables, refused, stubCatalog } from './testKit';
 import { ActionBar } from '@/ui';
 import { TownActions } from './TownActions';

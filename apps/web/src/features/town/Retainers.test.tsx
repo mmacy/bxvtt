@@ -6,7 +6,7 @@ import { ShortcutLayer, useTableUi } from '@/app';
 import { fixtureSnapshot, type FixtureRole, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { CharacterSheet } from '../sheet';
-import { resetDungeonCache } from './hooks';
+import { resetDungeonCache } from '@/features/explore';
 import {
   accepted,
   addRetainer,
