@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { CatalogOrder, Command } from '@bxvtt/shared/protocol';
-import { actsForParty, commandOrders, membersOrdered, SELL_TREASURE } from '@bxvtt/shared/protocol';
+import { actsForParty, commandOrders, membersOrdered, REJOIN, SELL_TREASURE } from '@bxvtt/shared/protocol';
 import type { LiveGame } from './service';
 
 /** The most commands that the server remembers of a game, for an act that was made before them. */
@@ -142,7 +142,8 @@ export class CrossedActs {
    * - the server no longer knows everything that happened since;
    * - the mode changed, or the game is in a battle;
    * - it goes on from the sender's own last act, as the run after a flight does;
-   * - someone made the same choice for the party or the same member already, lit a light, or cast the same spell;
+   * - someone made the same choice for the party or the same member already, brought the same character back, lit a light,
+   *   or cast the same spell;
    * - the party has moved, and the act is the party's or names a place;
    * - a chase began or ended, or the monsters' mood changed;
    * - someone did something else to the same door, thing, or pile, such as closing the door that it would wedge open;
@@ -174,10 +175,12 @@ export class CrossedActs {
     // Two people who want the same thing want it once.
     const isSameChoice = (act: Act) =>
       act.command.command_type === type &&
-      (party ||
-        type === 'light_source' ||
-        (type === 'cast_spell' && act.command.spell_id === command.spell_id) ||
-        act.members.some((id) => members.includes(id)));
+      (type === REJOIN
+        ? act.command.character_id === command.character_id
+        : party ||
+          type === 'light_source' ||
+          (type === 'cast_spell' && act.command.spell_id === command.spell_id) ||
+          act.members.some((id) => members.includes(id)));
     if (since.some(isSameChoice)) return false;
     // What a member drops lies where the party stands.
     if (changed('place') && (party || type === 'drop_items' || namesPlace(command))) return false;

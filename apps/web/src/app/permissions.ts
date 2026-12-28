@@ -98,9 +98,11 @@ function noGame(ctx: PermissionContext): Permission {
 function memberName(ctx: PermissionContext, memberId: string): string {
   return (
     ctx.game?.seats.find((seat) => seat.member_id === memberId)?.name ??
-    [...(ctx.game?.view.party ?? []), ...(ctx.game?.view.companions ?? [])].find(
-      (member) => member.id === memberId,
-    )?.name ??
+    [
+      ...(ctx.game?.view.party ?? []),
+      ...(ctx.game?.view.companions ?? []),
+      ...(ctx.game?.view.away ?? []),
+    ].find((member) => member.id === memberId)?.name ??
     'that character'
   );
 }
@@ -160,6 +162,7 @@ function ordersQuestion(ctx: PermissionContext, game: GameState): OrdersQuestion
   return {
     view: game.view,
     seats: game.seats,
+    waiting: game.waiting ?? [],
     userId: ctx.userId ?? '',
     steppedAway: hasSteppedAway(ctx),
     isAway: (userId) => (ctx.away ?? []).some((person) => person.user_id === userId),
@@ -257,11 +260,18 @@ function mayOrderInGame(
 }
 
 /**
- * {@link canActForParty} in a game with no referee: anyone who may give a living member's orders, and for a command that
- * brings a new character, anyone who is here.
+ * {@link canActForParty} in a game with no referee: anyone who may give a living member's orders. For a command that
+ * brings a new character, it's anyone who is here, and for one that brings back a character who waits in town, the person
+ * who played them.
  */
-function mayActInGame(ctx: PermissionContext, game: GameState, commandType = ''): Permission {
-  return permissionOf(ctx, game, rulingOnPartyCommand(ordersQuestion(ctx, game), commandType));
+function mayActInGame(
+  ctx: PermissionContext,
+  game: GameState,
+  commandType = '',
+  characterId = '',
+): Permission {
+  const ruling = rulingOnPartyCommand(ordersQuestion(ctx, game), commandType, characterId);
+  return permissionOf(ctx, game, ruling, characterId);
 }
 
 /**
@@ -351,7 +361,8 @@ function notLegal(ctx: PermissionContext, game: GameState, commandType: string):
  *
  * @param ctx - The permission context.
  * @param commandType - The command, such as `move_party` or `cast_spell`.
- * @param memberId - The member the command is for: the one who acts, or who carries what `sell_treasure` sells.
+ * @param memberId - The member the command is for: the one who acts, who carries what `sell_treasure` sells, or whom
+ *   `rejoin` brings back.
  * @param act - The act as the reason names it, such as `pull the lever` for the author's label of a feature, in
  *   place of the command's phrase.
  */
@@ -394,7 +405,9 @@ export function canSendCommand(
         (command.member_field !== null || commandType === SELL_TREASURE)
       )
         return mayOrderInGame(ctx, game, commandType, memberId);
-      return ctx.noReferee === true ? mayActInGame(ctx, game, commandType) : canActForParty(ctx, phrase);
+      return ctx.noReferee === true
+        ? mayActInGame(ctx, game, commandType, memberId)
+        : canActForParty(ctx, phrase);
   }
 }
 

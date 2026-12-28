@@ -223,6 +223,13 @@ export const GameState = z.object({
    */
   commands: z.array(LegalCommand),
   seats: z.array(Seat),
+  /**
+   * Who plays each player character who waits in town, in the order of the view's `away`. `user_id` is `null` when nobody
+   * does, as after that person left the game. The character gets the seat back when they rejoin the party. Until then nobody
+   * acts for the party through them, so `seats` leaves them out. A retainer or a companion who waits isn't in the list.
+   * Optional in the type so that older fixtures still compile. This server always sends it.
+   */
+  waiting: z.array(Seat).optional(),
   caller_user_id: UserId.nullable(),
   referee: z.custom<RefereeState>().nullable(),
   /**

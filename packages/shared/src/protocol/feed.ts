@@ -307,6 +307,18 @@ export const GameEntry = FeedEntryBase.extend({
    */
   dead_members: z.array(z.string()).optional(),
   /**
+   * On a `leave_behind`, whether the character waits in town and can come back, from the player view after the command. A
+   * character whom a fallen party leaves doesn't. The `member_removed` event doesn't say. Missing on every other entry,
+   * and on every entry written before the server recorded it. Both copies of an entry carry the same value.
+   */
+  waits_in_town: z.boolean().optional(),
+  /**
+   * On a `rejoin`, what the character was when they left, from the player view before the command. The `kind` of the
+   * `member_added` event differs when a retainer whose employer is gone comes back as a player character. Missing on every
+   * other entry. Both copies of an entry carry the same value.
+   */
+  returned_from_kind: z.enum(['player_character', 'retainer', 'companion']).optional(),
+  /**
    * The places the command put on the party's map for the first time, with their names and texts as the player
    * view after the command showed them. See {@link Arrival}. Missing on an entry whose command reached no new
    * place, and on every entry written before the server recorded arrivals, which the server doesn't fill in. Both

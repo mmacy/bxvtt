@@ -37,9 +37,9 @@ import {
 } from '@bxvtt/shared/protocol';
 import type { Context } from './context';
 import { CHANGED_BEFORE, NOT_OFFERED } from './game-words';
-import { checkMayHandOver, checkMayManage, personName, playedBy } from './game/authority';
+import { checkMayHandOver, checkMayManage, personName, playedBy, waitsInTown } from './game/authority';
 import type { GameProgress } from './game/progress';
-import { clearOwnerFromSaves, readSeats } from './game/seats';
+import { clearOwnerFromSaves, readSeatRecords } from './game/seats';
 import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import type { NewTableSettings } from './rulesets';
@@ -395,38 +395,45 @@ export class TableStore {
         `SELECT r.id, r.character_id, r.owner_user_id, r.added_at, c.name, c.class_id, c.level, c.creation_rules_json, r.left_game,
            c.table_id IS NOT NULL AS ready_made,
            (SELECT a.table_id FROM ability_rolls a WHERE a.character_id = c.id LIMIT 1) AS rolled_at_table_id,
-           (SELECT s.member_id FROM seats s
-             WHERE s.table_id = r.table_id AND s.character_id = r.character_id
-               AND s.session_id = (SELECT t.session_id FROM tables t WHERE t.id = r.table_id)
-             LIMIT 1) AS member_id
-         FROM roster r JOIN characters c ON c.id = r.character_id WHERE r.table_id = ? ORDER BY r.position, r.added_at`,
+           s.member_id AS record_id, s.waits
+         FROM roster r JOIN characters c ON c.id = r.character_id
+           LEFT JOIN seats s ON s.rowid = (SELECT seat.rowid FROM seats seat
+             WHERE seat.table_id = r.table_id AND seat.character_id = r.character_id
+               AND seat.session_id = (SELECT t.session_id FROM tables t WHERE t.id = r.table_id)
+             LIMIT 1)
+         WHERE r.table_id = ? ORDER BY r.position, r.added_at`,
         tableId,
       )
-      .map((row) => ({
-        id: str(row, 'id'),
-        character_id: str(row, 'character_id'),
-        owner_user_id: str(row, 'owner_user_id'),
-        name: str(row, 'name'),
-        class_id: str(row, 'class_id'),
-        level: num(row, 'level'),
-        added_at: str(row, 'added_at'),
-        creation_rules: creationRulesOf(row),
-        rolled_at_other_table: (strOrNull(row, 'rolled_at_table_id') ?? tableId) !== tableId,
-        member_id: strOrNull(row, 'member_id'),
-        // A character in the party hasn't left, and a mark can only mean something while a game runs.
-        left_game: num(row, 'left_game') === 1 && strOrNull(row, 'member_id') === null,
-        ready_made: num(row, 'ready_made') === 1,
-      }));
+      .map((row) => {
+        const recordId = strOrNull(row, 'record_id');
+        const waits = recordId !== null && num(row, 'waits') === 1;
+        return {
+          id: str(row, 'id'),
+          character_id: str(row, 'character_id'),
+          owner_user_id: str(row, 'owner_user_id'),
+          name: str(row, 'name'),
+          class_id: str(row, 'class_id'),
+          level: num(row, 'level'),
+          added_at: str(row, 'added_at'),
+          creation_rules: creationRulesOf(row),
+          rolled_at_other_table: (strOrNull(row, 'rolled_at_table_id') ?? tableId) !== tableId,
+          member_id: waits ? null : recordId,
+          // A character in the party or in town hasn't left, and a mark can only mean something while a game runs.
+          left_game: num(row, 'left_game') === 1 && recordId === null,
+          away_member_id: waits ? recordId : null,
+          ready_made: num(row, 'ready_made') === 1,
+        };
+      });
   }
 
   /**
-   * Who plays a character on the roster of a game with no referee. The seat says it for a character in the party, and
-   * the roster entry says it for any other. The two can differ, because a person who leaves a running game and joins it
+   * Who plays a character on the roster of a game with no referee. The seat says it for a character in the party, the
+   * server's record says it for one who waits in town, and the roster entry says it for any other. The two can differ, because a person who leaves a running game and joins it
    * again is still in the roster entry and no longer in the seat.
    *
    * @param tableId - The game's table ID.
    * @param ownerId - The roster entry's `owner_user_id`.
-   * @param memberId - The party member that the character is, or `null` while it isn't in the party.
+   * @param memberId - The ID that the character has in the party or in town, or `null` while it's in neither.
    * @returns The member of the game who plays it, or `null` when nobody does.
    */
   playerOf(tableId: string, ownerId: string, memberId: string | null): string | null {
@@ -434,8 +441,8 @@ export class TableStore {
     const playerId =
       game === null
         ? ownerId
-        : (readSeats(this.db, tableId, game.sessionId).find((seat) => seat.member_id === memberId)?.user_id ??
-          null);
+        : (readSeatRecords(this.db, tableId, game.sessionId).find((seat) => seat.member_id === memberId)
+            ?.user_id ?? null);
     return playerId === null || this.roleOf(tableId, playerId) === null ? null : playerId;
   }
 
@@ -1399,13 +1406,14 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       if (!tables.isRefereed(tableId)) tables.requireLobby(tableId);
       const character = ctx.characters.owned(body.character_id, user.id, tableId);
       if (character === null) notFound('character', body.character_id);
-      const existing = ctx.db.get(
-        'SELECT id FROM roster WHERE table_id = ? AND character_id = ?',
-        tableId,
-        body.character_id,
-      );
+      const existing = tables.roster(tableId).find((entry) => entry.character_id === body.character_id);
       if (existing !== undefined)
-        throw new ApiError('duplicate_character', 'That character is already in the party.');
+        throw new ApiError(
+          'duplicate_character',
+          existing.away_member_id == null
+            ? 'That character is already in the party.'
+            : waitsInTown(existing.name),
+        );
       tables.checkRosterRoom(tableId);
       if (tables.game(tableId) !== null) takeOffer(user.id);
       tables.addRosterEntry(tableId, body.character_id, user.id);
@@ -1433,7 +1441,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
       const ownerId = str(entry, 'owner_user_id');
       const playerId = tables.isRefereed(tableId)
         ? ownerId
-        : tables.playerOf(tableId, ownerId, listed?.member_id ?? null);
+        : tables.playerOf(tableId, ownerId, listed?.member_id ?? listed?.away_member_id ?? null);
       // In a game with no referee, anyone removes a character that nobody plays.
       if (role !== 'referee' && playerId !== user.id && playerId !== null) {
         if (!tables.isRefereed(tableId)) throw onlyPlayerRemoves(ctx, playerId, listed?.name ?? '');
@@ -1442,6 +1450,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
           "Only that character's owner or a referee can remove them from the roster.",
         );
       }
+      if (listed?.away_member_id != null) throw new ApiError('game_active', waitsInTown(listed.name));
       // During a game, only a character that waits for the referee leaves the roster. One in the party stays.
       if (listed?.member_id !== null && listed?.member_id !== undefined) {
         if (!tables.isRefereed(tableId)) tables.requireLobby(tableId);

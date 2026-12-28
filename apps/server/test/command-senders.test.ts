@@ -32,9 +32,10 @@ const WREN = 'character-0001';
  * - `either`: both of those.
  * - `anyone`: Alice, Bob, and Cass, who plays nobody.
  * - `referee`: the referee alone. The server refuses the command from everyone else as a referee command.
+ * - `refused`: nobody, a referee included. The server has no use for the command, or none while the party stands.
  * - `declared`: nobody. The command goes through the routes for a round's declarations.
  */
-type Sender = 'party' | 'Wren' | 'either' | 'anyone' | 'referee' | 'declared';
+type Sender = 'party' | 'Wren' | 'either' | 'anyone' | 'referee' | 'refused' | 'declared';
 
 /** How a command names Wren, or `null` for a command that names nobody. */
 type Names = Record<string, unknown> | null;
@@ -70,13 +71,15 @@ const ROWS: Row[] = [
   ['wait', 'party', { until_pursuit_ends: true }, 'party', 'party'],
   ...['seek_retainers', 'settle_retainers', 'part_ways', 'approach'].map(party),
   ...['set_out', 'travel', 'enter_town', 'leave_dungeon', 'end_expedition'].map(party),
-  ...['leave_adventure', 'resume_adventure', 'carry_on'].map(party),
+  party('resume_adventure'),
+  ['leave_adventure', 'party', null, 'refused', 'refused'],
+  ['carry_on', 'party', null, 'refused', 'refused'],
   // At a table with a referee, the referee adds and removes members with commands of their own (mmacy/bxvtt#335, item 5).
   ['roll_recruit', 'party', null, 'anyone', 'referee'],
   ['enrol_recruit', 'party', null, 'anyone', 'referee'],
   ['leave_behind', 'member character_id', { character_id: WREN }, 'Wren', 'referee'],
-  // The character waits in town, so nobody in the party is ordered.
-  ['rejoin', 'party', null, 'party', 'referee'],
+  // Nobody waits in town, so no player has the first say.
+  ['rejoin', 'party', { character_id: WREN }, 'anyone', 'referee'],
   ...['force_door', 'listen_at_door', 'pick_lock', 'inspect_treasure', 'remove_treasure_trap'].map(member),
   ...['drop_items', 'give_items', 'take_items', 'light_source', 'extinguish_source', 'equip_item'].map(
     member,
@@ -269,6 +272,7 @@ const EXPECTED: Record<'none' | 'refereed', Record<Sender, Record<'Alice' | 'Bob
     either: { Alice: 'sent', Bob: 'sent', Cass: 'forbidden' },
     anyone: { Alice: 'sent', Bob: 'sent', Cass: 'sent' },
     referee: { Alice: 'referee_command', Bob: 'referee_command', Cass: 'referee_command' },
+    refused: { Alice: 'forbidden', Bob: 'forbidden', Cass: 'forbidden' },
     declared: { Alice: 'use_declarations', Bob: 'use_declarations', Cass: 'use_declarations' },
   },
   refereed: {
@@ -277,6 +281,7 @@ const EXPECTED: Record<'none' | 'refereed', Record<Sender, Record<'Alice' | 'Bob
     either: { Alice: 'sent', Bob: 'sent', Cass: 'forbidden' },
     anyone: { Alice: 'sent', Bob: 'sent', Cass: 'sent' },
     referee: { Alice: 'referee_command', Bob: 'referee_command', Cass: 'referee_command' },
+    refused: { Alice: 'forbidden', Bob: 'forbidden', Cass: 'forbidden' },
     declared: { Alice: 'use_declarations', Bob: 'use_declarations', Cass: 'use_declarations' },
   },
 };
@@ -357,8 +362,10 @@ describe.each([
     try {
       await allAnswers(bob, game, standsIn);
       await allAnswers(cass, game, standsIn);
-      // The person who stepped away still orders their own.
-      await allAnswers(alice, game, mayBe('party', 'Wren', 'either', 'anyone'));
+      // The person who stepped away still orders their own, and leaves a character nobody plays to those who are here.
+      await allAnswers(alice, game, (row) =>
+        row[0] === 'rejoin' ? 'forbidden' : mayBe('party', 'Wren', 'either', 'anyone')(row),
+      );
       await cass.client.setAway(game.id, true);
       await allAnswers(cass, game, mayBe());
     } finally {

@@ -8,7 +8,7 @@ import { RETIRED_USER_COLORS, USER_COLORS } from '@bxvtt/shared/protocol';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 26;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -448,6 +448,14 @@ CREATE TABLE adventure_checks (
 );
 `;
 
+/**
+ * The column that layout version 26 added: `seats.waits`, which is 1 for a character who waits in town, outside the party.
+ * The row keeps who played the character and which stored character it is until the character rejoins the party.
+ */
+const WAITING_SEATS = `
+ALTER TABLE seats ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -479,6 +487,7 @@ const MIGRATIONS: Record<number, string> = {
   23: MOVED_PLACES,
   24: RESTORED_GAMES,
   25: ADVENTURE_CHECKS,
+  26: WAITING_SEATS,
 };
 
 const SCHEMA = `
@@ -623,7 +632,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${MOVED_PLACES}${RESTORED_GAMES}${ADVENTURE_CHECKS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${MOVED_PLACES}${RESTORED_GAMES}${ADVENTURE_CHECKS}${WAITING_SEATS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;

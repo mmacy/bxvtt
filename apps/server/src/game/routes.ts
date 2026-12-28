@@ -204,7 +204,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     return game.lockedOrder(tableId, user.id, body.game_number, async () => {
       const live = await game.require(tableId);
       const changed = ctx.db.run(
-        'UPDATE seats SET user_id = ? WHERE table_id = ? AND session_id = ? AND member_id = ? AND player_character = 1',
+        'UPDATE seats SET user_id = ? WHERE table_id = ? AND session_id = ? AND member_id = ? AND player_character = 1 AND waits = 0',
         body.user_id,
         tableId,
         live.sessionId,

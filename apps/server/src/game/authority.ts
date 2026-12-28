@@ -1,5 +1,6 @@
 import { commandInfo } from '@bxvtt/shared/text';
 import {
+  isOffered,
   membersOrdered,
   orderSeat,
   orderedBy,
@@ -23,7 +24,7 @@ import { ApiError, notFound } from '../errors';
 import { NOT_OFFERED } from '../game-words';
 import type { OrderVerb } from './orders';
 import { checkOrders, memberName } from './orders';
-import { readSeats } from './seats';
+import { readSeats, readWaiting } from './seats';
 
 /**
  * Who may do what at a table. Each function answers one question and throws when the answer is no. At a refereed table
@@ -177,6 +178,7 @@ export function ordersQuestion(ctx: Context, live: OrdersGame, user: Pick<User, 
   return {
     view: live.view,
     seats: readSeats(ctx.db, tableId, live.sessionId),
+    waiting: readWaiting(ctx.db, tableId, live.sessionId),
     userId: user.id,
     steppedAway: ctx.away.steppedAway(tableId, user.id),
     isAway: (userId) => ctx.away.isAway(tableId, userId),
@@ -290,10 +292,10 @@ export function membersOfNobodyHere(
   );
 }
 
-/** The refusal of an order to a member who takes orders from another person's character. */
+/** The refusal of an order to a member who takes orders from another person's character, or of the return of theirs. */
 function othersMember(ctx: Context, live: OrdersGame, playerId: string, memberId: string): ApiError {
   const { view } = live;
-  const name = memberName(view, memberId);
+  const name = view.away.find((character) => character.id === memberId)?.name ?? memberName(view, memberId);
   const leader = orderSeat(view, memberId);
   const player = personName(ctx, playerId);
   if (leader === null || leader === memberId || player === null) return playedBy(ctx, playerId, name);
@@ -329,9 +331,25 @@ export function checkMayRemoveMember(
   throw new ApiError('forbidden', `Only a referee can ${commandInfo('remove_member').phrase}.`);
 }
 
-/** Why a character in the party of a game with no referee can't go yet. */
-export function leaveBehindFirst(name: string): string {
-  return `${name} is in a party. Leave them behind in town first.`;
+/**
+ * Why a character who waits in town can't be deleted, taken off the roster, or added to the party again.
+ *
+ * @param name - The character's name.
+ * @param tableName - The table's name, when the request came from outside it.
+ */
+export function waitsInTown(name: string, tableName = ''): string {
+  return tableName.trim() === '' ? `${name} waits in town.` : `${name} waits in town in ${tableName}.`;
+}
+
+/**
+ * Refuses a command that bxvtt has no use for, whoever sends it (see `isOffered`).
+ *
+ * @param commandType - The command.
+ * @param view - The player view.
+ * @throws ApiError `forbidden`, with words that no screen shows, because no screen sends such a command.
+ */
+export function checkOffered(commandType: string, view: PlayerView): void {
+  if (!isOffered(commandType, view)) throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
 }
 
 /**

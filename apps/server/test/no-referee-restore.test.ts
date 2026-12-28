@@ -829,10 +829,12 @@ describe('who plays whom after a restore', () => {
     await alice.client.startGame(id, { adventure_id: BARROW, seed: 1 });
     const entry = (await alice.client.getTable(id)).roster.find((each) => each.ready_made === true);
     if (entry === undefined) throw new Error('No ready-made character is on the roster.');
-    /** Leaves them in town, and takes them off the roster. */
+    /** Takes them out of the game for good, as no person in it can, and then off the roster. */
     const lose = async () => {
-      const left = await alice.client.sendCommand(id, { command_type: 'leave_behind', character_id: ODO });
-      expect(left.rejections).toEqual([]);
+      const command = { command_type: 'remove_member', character_id: ODO };
+      const user = await alice.client.me();
+      const gone = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_lose');
+      expect(gone.rejections).toEqual([]);
       await alice.client.removeFromRoster(id, entry.id);
     };
     return { id, entry, lose };

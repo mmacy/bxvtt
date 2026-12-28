@@ -9,8 +9,12 @@ import { hashToken } from './ids';
 import { SignIns } from './sign-ins';
 import { SYSTEM_CLOCK } from './util';
 
+/** Takes a new database back to layout version 25, before anyone waited in town. */
+const UNDO_VERSION_26 = 'ALTER TABLE seats DROP COLUMN waits;';
+
 /** Takes a new database back to layout version 24, before the checks of adventures. */
-const UNDO_VERSION_25 = 'DROP TABLE adventure_checks;';
+const UNDO_VERSION_25 = `${UNDO_VERSION_26}
+  DROP TABLE adventure_checks;`;
 
 /** Takes a new database back to layout version 23, before games had numbers, and unreadable sessions and doors had marks. */
 const UNDO_VERSION_24 = `${UNDO_VERSION_25}
@@ -428,10 +432,11 @@ describe('the database layout', () => {
     raw.close();
     const db = new Database(dir);
     expect(db.get('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION });
-    expect(db.get('SELECT name, user_id, player_character FROM seats')).toEqual({
+    expect(db.get('SELECT name, user_id, player_character, waits FROM seats')).toEqual({
       name: 'Hild',
       user_id: 'usr_1',
       player_character: 1,
+      waits: 0,
     });
     db.close();
   });

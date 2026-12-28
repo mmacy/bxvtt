@@ -37,8 +37,10 @@ import {
   memberTest,
   REFEREE_VIEW_OMITTED_FIELDS,
   hooksInJournal,
+  isOffered,
   orderedBy,
   redactForPlayers,
+  REJOIN,
   type IsMember,
   orderSeat,
   turnsEndedTogether,
@@ -75,8 +77,9 @@ import {
   checkMayOrder,
   checkMayRemoveMember,
   checkMaySend,
-  leaveBehindFirst,
+  checkOffered,
   personName,
+  waitsInTown,
 } from './authority';
 import { checkHelper, onlyRefereeOrders, unseenGoods } from './orders';
 import { CrossedActs } from './crossed';
@@ -88,10 +91,10 @@ import {
   appendSeat,
   clearLeftGame,
   readSeats,
+  readWaiting,
   reconcileSeats,
-  seatedCharacterIds,
   seatsFromRoster,
-  unmatchedSeatNames,
+  whereabouts,
   writeSeats,
 } from './seats';
 import { firstArrival, nextArrival, startsStretch, stillArriving } from './arrivals';
@@ -916,6 +919,7 @@ export class GameService {
     const commands: LegalCommand[] = [];
     for (const choice of live.legal) {
       if (role !== 'referee' && choice.kind !== 'play') continue;
+      if (!isOffered(choice.command_type, live.view)) continue;
       const entry = catalog.get(choice.command_type);
       // bxapi refuses a command whose kind of service the town lacks, so no control offers it.
       const service = entry?.town_service ?? null;
@@ -942,6 +946,7 @@ export class GameService {
       view: live.view,
       commands,
       seats: readSeats(this.ctx.db, live.tableId, live.sessionId),
+      waiting: readWaiting(this.ctx.db, live.tableId, live.sessionId),
       caller_user_id: this.ctx.tables.settings(live.tableId).caller_user_id,
       referee: role === 'referee' ? await this.refereeFor(live) : null,
       start_hour: live.view.start_hour ?? null,
@@ -1592,13 +1597,12 @@ export class GameService {
       }
       const name = entry?.name ?? (owned === null ? '' : str(owned, 'name'));
       if (entry === undefined) this.ctx.tables.checkRosterRoom(tableId);
-      // A member that no stored character stands behind, such as one made with the `add_member` command, may be this
-      // character, so a member with its name counts as the character.
-      if (
-        seatedCharacterIds(this.ctx.db, tableId, live.sessionId).has(request.character_id) ||
-        unmatchedSeatNames(this.ctx.db, tableId, live.sessionId).has(name)
-      ) {
-        throw new ApiError('duplicate_character', `${name} is already in the party.`);
+      const where = whereabouts(this.ctx.db, tableId, live.sessionId, { id: request.character_id, name });
+      if (where !== null) {
+        throw new ApiError(
+          'duplicate_character',
+          where === 'waiting' ? waitsInTown(name) : `${name} is already in the party.`,
+        );
       }
       let outcome: CommandOutcome;
       try {
@@ -1773,7 +1777,7 @@ export class GameService {
     name: string,
     nameTable = false,
   ): Promise<string> {
-    if (!this.ctx.tables.isRefereed(tableId)) return leaveBehindFirst(name);
+    if (!this.ctx.tables.isRefereed(tableId)) return `${name} is in a party.`;
     const live = await this.require(tableId);
     const tableName = nameTable ? (this.ctx.tables.row(tableId)?.name ?? null) : null;
     const at = typeof tableName === 'string' && tableName.trim() !== '' ? tableName : null;
@@ -1796,7 +1800,7 @@ export class GameService {
 
   /**
    * Checks that a user may send a command. The server calls bxapi as a referee, so bxapi carries out whatever this
-   * lets through. In a game with no referee, `checkMaySend` decides about every play command, and nobody sends a
+   * lets through. Nobody sends a command that bxvtt has no use for (`isOffered`). In a game with no referee, `checkMaySend` decides about every play command, and nobody sends a
    * referee command. At a table with a referee:
    *
    * - A command that a member carries out, or that is about their service, comes from the person who gives the member's
@@ -1822,6 +1826,7 @@ export class GameService {
     entry: CatalogOrder,
     command: Command,
   ): string | null {
+    checkOffered(command.command_type, live.view);
     if (role === 'referee') return null;
     const refereed = this.ctx.tables.isRefereed(live.tableId);
     const orders = commandOrders(entry, refereed);
@@ -2163,6 +2168,18 @@ export class GameService {
       dead.length > 0 && forPlayers.events.some((event) => event.event_type === 'party_reordered')
         ? { dead_members: dead.map((member) => member.id) }
         : {};
+    // The events don't say whether the character waits in town, or that a retainer comes back as a player character.
+    const goneId = outcome.events.find((event) => event.event_type === 'member_removed')?.character_id;
+    const leftField =
+      meta.commandType === 'leave_behind' && goneId !== undefined
+        ? { waits_in_town: live.view.away.some((character) => character.id === goneId) }
+        : {};
+    const backId = outcome.events.find((event) => event.event_type === 'member_added')?.character_id;
+    const kindBefore =
+      meta.commandType === REJOIN
+        ? previous.away.find((character) => character.id === backId)?.kind
+        : undefined;
+    const returnField = kindBefore === undefined ? {} : { returned_from_kind: kindBefore };
     if (actorId !== null) this.ctx.away.memberActed(live.tableId, actorId);
     const standInField = {
       ...(meta.forUserId == null ? {} : { for_user_id: meta.forUserId }),
@@ -2196,6 +2213,8 @@ export class GameService {
         ...confusedTurnsField,
         ...restField,
         ...deadField,
+        ...leftField,
+        ...returnField,
         ...standInField,
       },
       referee: {
@@ -2225,6 +2244,8 @@ export class GameService {
         ...confusedTurnsField,
         ...restField,
         ...deadField,
+        ...leftField,
+        ...returnField,
       },
     });
     if (actsForParty(meta.commandType, meta.class) && meta.userId !== null)

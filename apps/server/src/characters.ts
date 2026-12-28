@@ -16,7 +16,7 @@ import { CharacterChecker } from './character-check';
 import { creationRulesOf } from './rulesets';
 import { bxapiChoices, StartingRollKeeper } from './starting-rolls';
 import { isRollOfGame } from './game-words';
-import { personName } from './game/authority';
+import { personName, waitsInTown } from './game/authority';
 import type { Context } from './context';
 import type { Row } from './db';
 import { num, str } from './db';
@@ -402,7 +402,8 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
         for (const tableId of tableIds) {
           const entry = ctx.tables.roster(tableId).find((each) => each.character_id === characterId);
           if (entry === undefined) continue;
-          const memberId = entry.member_id ?? null;
+          const awayId = entry.away_member_id ?? null;
+          const memberId = entry.member_id ?? awayId;
           // In a game with no referee, the person who made the character may have given it to someone.
           if (!ctx.tables.isRefereed(tableId) && entry.left_game !== true) {
             const playerId = ctx.tables.playerOf(tableId, entry.owner_user_id, memberId);
@@ -416,6 +417,10 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
                 { reason: 'played_in_game', name, character: entry.name, game },
               );
             }
+          }
+          if (awayId !== null) {
+            const game = String(ctx.tables.row(tableId)?.name ?? '');
+            throw new ApiError('game_active', waitsInTown(entry.name, game));
           }
           if (memberId !== null) {
             throw new ApiError(
