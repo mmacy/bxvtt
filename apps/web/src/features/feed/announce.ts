@@ -23,6 +23,9 @@ const READ_ON_STAGE: ReadonlySet<string> = new Set([
   'encounter_ended',
 ]);
 
+/** What the map of the country reads out while it's on screen: the hex that the party comes to, and a corrected map. */
+const READ_ON_THE_MAP: ReadonlySet<string> = new Set(['hex_entered', 'bearings_found']);
+
 function clip(text: string): string {
   return text.length <= MAX_LENGTH ? text : `${text.slice(0, MAX_LENGTH - 1).trimEnd()}…`;
 }
@@ -84,6 +87,7 @@ export function announcementFor(
         .flatMap((item) => (item.kind === 'trap' ? item.lines : item.kind === 'cluster' ? [] : [item.line]))
         .filter((line) => line.weight !== 'minor' && !READ_ON_STAGE.has(line.eventType))
         .filter((line) => options.inFight || !onCard.has(`${line.eventType} ${line.actorIds[0] ?? ''}`))
+        .filter((line) => !(options.mapShown && READ_ON_THE_MAP.has(line.eventType)))
         .filter((line) => !(options.mapShown && line.place !== undefined && line.place.kind !== 'town'));
       if (lines.length === 0) return null;
       // The rounds of a chase say the same thing until something changes, and once is enough to hear.

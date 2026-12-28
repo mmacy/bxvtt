@@ -7,6 +7,7 @@ import type { HexDirection } from '@bxvtt/shared/bxapi';
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -71,9 +72,23 @@ export interface HexMapProps {
   onPick?: (at: string) => void;
   /** Leaves out the chip with the map's name and the view's buttons, for a small copy. */
   bare?: boolean;
-  /** What Enter does on the cursor's hex, each time it changes, for a list of keys. `null` for nothing. */
+  /** What Enter does on the cursor's hex, each time it changes, for a list of keys. It's there whether or not the map has focus. `null` for nothing. */
   onCursorAct?: (act: CursorAct | null) => void;
+  /** Takes what the map's buttons do, for a screen that has other ways to them, such as a list of commands. */
+  controls?: Ref<HexMapControls>;
   className?: string;
+}
+
+/** What the buttons and the keys of the map do. */
+export interface HexMapControls {
+  zoomIn: () => void;
+  zoomOut: () => void;
+  fit: () => void;
+  centreOnParty: () => void;
+  /** Opens the details of the cursor's hex, or does nothing on a hex with none. */
+  inspect: () => void;
+  /** Opens the menu of the cursor's hex. */
+  openMenu: () => void;
 }
 
 const NO_MOVES: readonly HexMove[] = [];
@@ -85,6 +100,8 @@ const SETTLE_MS = 250;
 const PAN_STEP = 80;
 
 const ARROWS: ReadonlySet<string> = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+/** The other keys that work with Shift. */
+const WITH_SHIFT: ReadonlySet<string> = new Set(['F10', '+', '_']);
 const PAN: Record<ArrowKey, readonly [dx: number, dy: number]> = {
   ArrowUp: [0, PAN_STEP],
   ArrowDown: [0, -PAN_STEP],
@@ -147,8 +164,8 @@ interface Opened {
   openedBy: PointerPress | null;
 }
 
-/** Lays the button that a menu or the details open from over its hex, or over the middle of it. */
-function layOver(button: HTMLButtonElement | null, map: HexCanvas, at: string, middle: boolean) {
+/** Lays something of the page over a hex, or over the middle of it: what a menu or the details open from, or the party. */
+function layOver(button: HTMLElement | null, map: HexCanvas, at: string, middle: boolean) {
   if (button === null) return;
   const { x, y, width, height } = map.boxOf(at);
   button.style.transform = `translate(${x + (middle ? width / 2 : 0)}px, ${y + (middle ? height / 2 : 0)}px)`;
@@ -172,6 +189,7 @@ export function HexMap({
   onPick,
   bare = false,
   onCursorAct,
+  controls,
   className,
 }: HexMapProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -179,6 +197,7 @@ export function HexMap({
   const canvas = useRef<HexCanvas | null>(null);
   const menuAnchor = useRef<HTMLButtonElement>(null);
   const detailsAnchor = useRef<HTMLButtonElement>(null);
+  const partyMark = useRef<HTMLSpanElement>(null);
   const pressed = useRef(false);
   const keyMenuAt = useRef(-Infinity);
   // The hex to read once the menu that asked for it has closed and given its focus back.
@@ -193,6 +212,8 @@ export function HexMap({
   const coarse = useMediaQuery('(pointer: coarse)');
   const phone = useMediaQuery(`(max-width: ${breakpoints.phone - 1}px)`);
 
+  const narrow = useMediaQuery(`(max-width: ${breakpoints.tablet - 1}px)`);
+
   const party = { at, crossedPercent };
   const picking = onPick !== undefined;
   const actAt = (hex: string) => actOn(hex, { chart, moves, picking });
@@ -203,6 +224,7 @@ export function HexMap({
     if (map === null) return;
     layOver(menuAnchor.current, map, menu.at, true);
     layOver(detailsAnchor.current, map, details.at, false);
+    layOver(partyMark.current, map, at, false);
   };
 
   useLayoutEffect(() => {
@@ -274,8 +296,8 @@ export function HexMap({
     lastAct.current = act;
   });
   useEffect(() => {
-    reportAct.current?.(focused ? lastAct.current : null);
-  }, [actKey, focused]);
+    reportAct.current?.(lastAct.current);
+  }, [actKey]);
 
   const focus = useCallback(() => element.current?.focus({ preventScroll: true }), []);
 
@@ -297,10 +319,18 @@ export function HexMap({
     read(hex);
   };
 
+  const menuAtCursor = () => {
+    keyMenuAt.current = performance.now();
+    canvas.current?.show(cursor);
+    openMenu(cursor, null);
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLCanvasElement>) => {
     const map = canvas.current;
     if (map === null || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key;
+    // Shift has a use with an arrow and with F10, and types the plus sign on many keyboards.
+    if (event.shiftKey && !ARROWS.has(key) && !WITH_SHIFT.has(key)) return;
     if (ARROWS.has(key)) {
       const arrow = key as ArrowKey;
       if (event.shiftKey) map.pan(...PAN[arrow]);
@@ -309,9 +339,7 @@ export function HexMap({
       if (event.repeat) return;
       run(cursor);
     } else if ((key === 'F10' && event.shiftKey) || key === 'ContextMenu') {
-      keyMenuAt.current = performance.now();
-      map.show(cursor);
-      openMenu(cursor, null);
+      menuAtCursor();
     } else if (key === 'Escape') {
       // A pick is the screen's to cancel, and a cursor at rest leaves the key to the screen.
       if (picking || cursor === at) return;
@@ -360,6 +388,20 @@ export function HexMap({
     ];
   };
 
+  const inspect = () => {
+    if (!canInspect(chart, cursor)) return;
+    canvas.current?.show(cursor);
+    setDetails({ at: cursor, open: true });
+  };
+  useImperativeHandle(controls, () => ({
+    zoomIn: () => canvas.current?.zoomIn(),
+    zoomOut: () => canvas.current?.zoomOut(),
+    fit: () => canvas.current?.fit(),
+    centreOnParty: () => canvas.current?.centreOnParty(),
+    inspect,
+    openMenu: menuAtCursor,
+  }));
+
   const button = (ref: Ref<HTMLButtonElement>, label: string) => (
     <button
       ref={ref}
@@ -399,6 +441,8 @@ export function HexMap({
           pressed.current = false;
         }}
       />
+      {/* The canvas has no parts that a screen reader can find, so the marker has a name of its own over it. */}
+      <span ref={partyMark} role="img" aria-label="The party" className={styles.anchor} />
       <StageLiveRegion className="visually-hidden">{spoken}</StageLiveRegion>
       <DropdownMenu
         open={menu.open}
@@ -412,7 +456,8 @@ export function HexMap({
       <Popover
         open={details.open}
         onOpenChange={(open) => setDetails((was) => ({ ...was, open }))}
-        side="right"
+        // Beside a hex there's no room for the details on a narrow screen, where they would leave it.
+        side={narrow ? 'bottom' : 'right'}
         title={<span className={styles.heading}>{hexTitle(chart, details.at)}</span>}
         trigger={button(detailsAnchor, hexTitle(chart, details.at))}
       >
@@ -455,10 +500,7 @@ export function HexMap({
             tooltipSide="left"
             disabled={!canInspect(chart, cursor)}
             disabledReason="Unknown hex"
-            onClick={() => {
-              canvas.current?.show(cursor);
-              setDetails({ at: cursor, open: true });
-            }}
+            onClick={inspect}
           />
           <IconButton
             icon="zoom-in"
