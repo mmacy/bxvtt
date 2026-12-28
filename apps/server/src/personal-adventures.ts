@@ -691,7 +691,7 @@ export class PersonalAdventures {
     }
     // The page of an adventure that the person rolled says nothing of its end, which has no quest. The cleanup reads the
     // ending later when bxapi is too old to know it.
-    if (source === 'added' && (await isBxapiCurrent(this.ctx))) await this.readEnding(id);
+    if (source === 'added' && current) await this.readEnding(id);
     if (stored.review) this.ctx.adventureChecks.keep(id, stored.review.combat_mode, stored.review.summary);
     const adventure = this.owned(user.id, id);
     if (adventure === null) notFound('adventure', id);
