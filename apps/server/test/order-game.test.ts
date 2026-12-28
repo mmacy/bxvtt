@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BxvttClient, isProblem } from '@bxvtt/shared/client';
 import type { GameState } from '@bxvtt/shared/protocol';
 import { ClientMessage, PROTOCOL_HEADER, PROTOCOL_VERSION, ReportedActivity } from '@bxvtt/shared/protocol';
@@ -13,6 +13,9 @@ import {
   startServer,
   waitFor,
 } from './helpers';
+
+// Register the campaign routes so the checks cover every write.
+vi.mock('../src/campaigns/switch', () => ({ CAMPAIGNS_ENABLED: true }));
 
 const BARROW = 'builtin-barrow';
 const WREN = 'character-0001';

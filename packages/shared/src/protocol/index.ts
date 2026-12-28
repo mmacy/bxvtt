@@ -9,6 +9,7 @@ export * from './adventures';
 export * from './annotations';
 export * from './authority';
 export * from './battle';
+export * from './campaigns';
 export * from './characters';
 export * from './common';
 export * from './feed';

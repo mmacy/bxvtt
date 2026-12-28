@@ -56,6 +56,10 @@ const PARENTS_OF_AUTHORED_KIND = new Set(['effects', 'params']);
  */
 const REFEREE_FIELDS: Record<string, (value: unknown, parent: string) => boolean> = {
   // The referee's part of a game state, and the referee's notes in a snapshot.
+  opening_digest: () => true,
+  opened: (value) => typeof value === 'boolean',
+  placed: (value) => typeof value === 'boolean',
+  published: (value) => typeof value === 'boolean',
   referee: isObject,
   started_unread: (value) => typeof value === 'boolean',
   referee_text: isObject,
