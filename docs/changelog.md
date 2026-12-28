@@ -37,6 +37,7 @@ bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxap
 
 ### Fixed
 
+- **Reading position (`@bxvtt/web`).** When you restore a game of another adventure with the adventure module open, the module opens where you left that adventure, or at its overview. Before, it could open at a page from the last game.
 - **Set out by keyboard (`@bxvtt/web`).** While the dungeons load, and when they can't be loaded, the focus stays in the **Set out** dialog. It moves to **Set out** when they arrive.
 - **Order strip on a phone (`@bxvtt/web`).** The strip scrolls to the current turn without cutting off the start of a name. When you drag the names to the left, they fade before they reach the round number. The strip shortens long names with an ellipsis to fit the current turn and the next one. You can still see each monster's number. Your screen reader reads each name in full.
 - **Aiming at an area (`@bxvtt/web`).** The tip on the board omits the "Catches" sentence only when you can see the whole sentence in the turn panel. If you fold the battle sheet and aim a cone past the edge of the battlefield, the tip still lists the creatures it catches. Each creature's number stays on the same line as the last word of its name.
