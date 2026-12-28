@@ -41,18 +41,26 @@ export function resetDungeonCache(): void {
   dungeonCache.clear();
 }
 
-function loadDungeons(tableId: string, adventureId: string | null): Promise<Dungeon[]> {
-  const key = `${tableId}:${adventureId ?? ''}`;
+function loadDungeons(
+  tableId: string,
+  adventureId: string | null,
+  adventureName: string | null,
+): Promise<Dungeon[]> {
+  const key = `${tableId}:${adventureId ?? adventureName ?? ''}`;
   const known = dungeonCache.get(key);
   if (known !== undefined) return known;
   const request = getApi()
     .listAdventures(tableId)
     .then((list) => {
-      const listing = list.items.find((item) => item.id === adventureId);
+      const listing =
+        list.items.find((item) => item.id === adventureId) ??
+        list.items.find((item) => item.info.name === adventureName);
       return (listing?.info.dungeons ?? []).map((dungeon) => ({ id: dungeon.id, name: dungeon.name }));
     });
   dungeonCache.set(key, request);
-  request.catch(() => dungeonCache.delete(key));
+  // An empty list can be one that the server couldn't fill, so the next reader asks again.
+  const forget = () => dungeonCache.delete(key);
+  request.then((dungeons) => dungeons.length === 0 && forget(), forget);
   return request;
 }
 
@@ -65,18 +73,20 @@ function loadDungeons(tableId: string, adventureId: string | null): Promise<Dung
  */
 export function useDungeons(): { dungeons: Dungeon[] | null; failed: boolean; retry: () => void } {
   const tableId = useTableId();
-  const adventureId = useGame()?.adventure_id ?? null;
+  const game = useGame();
+  const adventureId = game?.adventure_id ?? null;
+  const adventureName = game?.adventure_name ?? null;
   const [state, setState] = useState<{ key: string; dungeons: Dungeon[] | null; failed: boolean }>({
     key: '',
     dungeons: null,
     failed: false,
   });
   const [attempt, setAttempt] = useState(0);
-  const key = `${tableId}:${adventureId ?? ''}`;
+  const key = `${tableId}:${adventureId ?? adventureName ?? ''}`;
 
   useEffect(() => {
     let cancelled = false;
-    loadDungeons(tableId, adventureId).then(
+    loadDungeons(tableId, adventureId, adventureName).then(
       (dungeons) => {
         if (!cancelled) setState({ key, dungeons, failed: false });
       },
@@ -87,7 +97,7 @@ export function useDungeons(): { dungeons: Dungeon[] | null; failed: boolean; re
     return () => {
       cancelled = true;
     };
-  }, [tableId, adventureId, key, attempt]);
+  }, [tableId, adventureId, adventureName, key, attempt]);
 
   const retry = () => setAttempt((n) => n + 1);
   return state.key === key

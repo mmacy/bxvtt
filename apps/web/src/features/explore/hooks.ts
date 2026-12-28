@@ -169,7 +169,9 @@ export function useDungeonNames(): Record<string, string> {
           return names;
         });
       listings.set(key, request);
-      request.catch(() => listings.delete(key));
+      // An empty list can be one that the server couldn't fill, so the next reader asks again.
+      const forget = () => listings.delete(key);
+      request.then((names) => Object.keys(names).length === 0 && forget(), forget);
     }
     request.then(
       (names) => {

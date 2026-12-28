@@ -197,6 +197,17 @@ export async function checkHealth(ctx: Context): Promise<Health> {
 }
 
 /**
+ * Whether bxapi is new enough for bxvtt, by what the server last learned of it. Until a check succeeds, it asks bxapi.
+ *
+ * @param ctx - The server's services.
+ * @returns `false` as well when bxapi doesn't answer.
+ */
+export async function isBxapiCurrent(ctx: Context): Promise<boolean> {
+  if (!ctx.engine.checked) await checkHealth(ctx);
+  return ctx.engine.checked && !ctx.engine.tooOld;
+}
+
+/**
  * The part of the health that anyone may read: the status, the version, whether a host key is needed, and
  * whether bxapi is reachable and up to date. bxapi's versions and storage, and the cause of a failure, go only to a user.
  *

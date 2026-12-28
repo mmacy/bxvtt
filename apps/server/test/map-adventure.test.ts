@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Command, GameEntry, GameEvent } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, describeEvent, extendContextWithEvents } from '@bxvtt/shared/text';
+import { BxapiUnreachable } from '../src/bxapi';
 import type { TestServer, TestUser } from './helpers';
 import { createCharacter, createTable, createUser, startServer } from './helpers';
 
@@ -51,8 +52,8 @@ describe('a game on a map', () => {
          json_set(json_remove(info_json, '$.info_version'), '$.dungeons', json(?)) WHERE file_name = 'marsh.json'`,
       listed,
     );
-    const away = vi.spyOn(bxapi, 'get').mockRejectedValue(new TypeError('fetch failed'));
-    expect(await names()).toEqual([]);
+    const away = vi.spyOn(bxapi, 'request').mockRejectedValue(new BxapiUnreachable('No answer.', false));
+    await expect(names()).rejects.toMatchObject({ problem: { code: 'bxapi_unavailable' } });
     away.mockRestore();
     await personalAdventures.refreshInfo({ again: true });
     expect(await names()).toEqual(['The Long Hall']);

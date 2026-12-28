@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { request } from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GameState, SpellTemplate, StoredCharacter } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
 import { BXAPI_URL, createTable, createUser, importSave, startServer } from './helpers';
@@ -46,6 +46,33 @@ async function getSpell(
     `${server.url}/api/tables/${encodeURIComponent(tableId)}/game/rules/spells/${encodeURIComponent(spellId)}`,
     { headers: { Authorization: `Bearer ${user.token}`, ...headers } },
   );
+}
+
+/** Asks for a spell with the path as given, which `fetch` would normalize. */
+function getSpellPath(
+  server: TestServer,
+  user: TestUser,
+  tableId: string,
+  segment: string,
+): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(server.url);
+    const call = request(
+      {
+        host: url.hostname,
+        port: url.port,
+        path: `/api/tables/${tableId}/game/rules/spells/${segment}`,
+        headers: { Authorization: `Bearer ${user.token}` },
+      },
+      (response) => {
+        let body = '';
+        response.on('data', (chunk: Buffer) => (body += chunk.toString()));
+        response.on('end', () => resolve({ status: response.statusCode ?? 0, body }));
+      },
+    );
+    call.on('error', reject);
+    call.end();
+  });
 }
 
 /**
@@ -143,26 +170,43 @@ describe('the spells of a session', () => {
 
   it('refuses a dot segment as a spell ID, even when the client sends it unnormalized', async () => {
     for (const segment of ['.', '..']) {
-      const answer = await new Promise<{ status: number; body: string }>((resolve, reject) => {
-        const url = new URL(server.url);
-        const call = request(
-          {
-            host: url.hostname,
-            port: url.port,
-            path: `/api/tables/${tableId}/game/rules/spells/${segment}`,
-            headers: { Authorization: `Bearer ${alice.token}` },
-          },
-          (response) => {
-            let body = '';
-            response.on('data', (chunk: Buffer) => (body += chunk.toString()));
-            response.on('end', () => resolve({ status: response.statusCode ?? 0, body }));
-          },
-        );
-        call.on('error', reject);
-        call.end();
-      });
+      const answer = await getSpellPath(server, alice, tableId, segment);
       expect(answer.status, segment).toBe(404);
       expect(JSON.parse(answer.body), segment).toMatchObject({ code: 'not_found', resource: 'spell' });
+    }
+  });
+
+  it("asks bxapi for a spell of the game's session, whatever path the ID spells out", async () => {
+    const asked: string[] = [];
+    const realFetch = globalThis.fetch;
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      asked.push(input instanceof Request ? input.url : String(input));
+      return realFetch(input, init);
+    });
+    const route = `${BXAPI_URL}/v1/sessions/${game.session_id}/rules/spells/`;
+    try {
+      for (const segment of [
+        '..%2F..%2Fsessions',
+        '..%2F..%2Freferee-view',
+        '%2e%2e%2f%2e%2e%2freferee-view',
+        '..%5C..%5Creferee-view',
+        '%252e%252e%252freferee-view',
+        'ember_dart%2F..%2F..%2F..%2Freferee-view',
+        '%2Fv1%2Fsessions',
+        '..%2F..%2Freferee-view%3Fa=b%23c',
+      ]) {
+        asked.length = 0;
+        const answer = await getSpellPath(server, alice, tableId, segment);
+        expect(answer.status, segment).toBe(404);
+        expect(JSON.parse(answer.body), segment).toMatchObject({ code: 'not_found', resource: 'spell' });
+        expect(asked, segment).toHaveLength(1);
+        const id = asked[0]?.slice(route.length) ?? '';
+        expect(asked[0], segment).toBe(route + id);
+        expect(id, segment).not.toMatch(/[/\\?#]/);
+        expect(decodeURIComponent(id), segment).toBe(decodeURIComponent(segment));
+      }
+    } finally {
+      spy.mockRestore();
     }
   });
 
