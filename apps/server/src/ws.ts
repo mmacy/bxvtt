@@ -11,6 +11,7 @@ import { ApiError } from './errors';
 import type { Connection } from './hub';
 import { now } from './ids';
 import { readNotes } from './notes';
+import { checkProtocol, isOrderFrame } from './protocol-version';
 import { addressKey, RateLimiter } from './util';
 
 /** How long a client has to send its `auth` message after the socket opens. */
@@ -294,6 +295,19 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
       } catch {
         fail('bad_request', 'Each WebSocket message must be a JSON object.');
         return;
+      }
+      if (connection !== null && isOrderFrame(parsed)) {
+        try {
+          checkProtocol(parsed.protocol);
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          fail(error.code, error.message);
+          // A page of 0.28.0 or earlier shows nothing for an error frame, and only games with no referee have these frames.
+          // In such a game it shows the detail of this notice as it is.
+          if (parsed.protocol === undefined)
+            send({ type: 'notice', code: 'game_restored', detail: 'Reload the page.' });
+          return;
+        }
       }
       const result = ClientMessage.safeParse(parsed);
       if (!result.success) {

@@ -1,8 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BxvttClient, isProblem } from '@bxvtt/shared/client';
 import type { GameState } from '@bxvtt/shared/protocol';
+import { PROTOCOL_HEADER, PROTOCOL_VERSION } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
-import { connect, createCharacter, createTable, createUser, startServer, waitFor } from './helpers';
+import {
+  ORDER_HEADERS,
+  connect,
+  createCharacter,
+  createTable,
+  createUser,
+  startServer,
+  waitFor,
+} from './helpers';
 
 const BARROW = 'builtin-barrow';
 const WREN = 'character-0001';
@@ -91,6 +100,48 @@ describe.each([
     expect(await outcome(send(['POST', 'commands', { command: ENTER }], restored.game_number))).toBe('ok');
     expect((await alice.client.getGame(id)).mode).toBe('exploring');
   });
+
+  it.each([
+    ['no version', {}],
+    ['an earlier version', { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION - 1) }],
+  ])(
+    'is refused on every route from a page with %s, which names the game that is on',
+    async (_page, version) => {
+      const { id, save, restore } = await begin();
+      const restored = await restore();
+      // No route that could be an order is left out of the check by accident.
+      const orders = server.server.routes.filter(
+        (route) =>
+          !route.startsWith('GET ') &&
+          /\/tables\/:tableId\/(game(\/.*)?|saves\/:saveId\/restore|order-questions)$/.test(route) &&
+          !/\/(preview|check|area-preview)$/.test(route),
+      );
+      expect(orders).toHaveLength(16);
+      const send = (route: string, body: object, headers: Record<string, string>) => {
+        const [method = '', url = ''] = route.split(' ');
+        const path = url.replace(':tableId', id).replace(':memberId', WREN).replace(':saveId', save.id);
+        return fetch(`${server.url}${path}?game_number=${restored.game_number}`, {
+          method,
+          headers: { authorization: `Bearer ${alice.token}`, 'content-type': 'application/json', ...headers },
+          body: JSON.stringify({ ...body, game_number: restored.game_number }),
+        });
+      };
+      const bodies: Record<string, object> = {
+        'POST /api/tables/:tableId/game/commands': { command: ENTER },
+        'PATCH /api/tables/:tableId': { name: 'Bell night', settings: { auto_resolve: true } },
+        'PUT /api/tables/:tableId/game/seats/:memberId': { user_id: null },
+      };
+      const before = await alice.client.getTable(id);
+      for (const route of [...orders, 'PATCH /api/tables/:tableId']) {
+        const refused = await send(route, bodies[route] ?? {}, version);
+        expect([refused.status, await refused.json()], route).toMatchObject([400, { code: 'bad_request' }]);
+      }
+      expect(await alice.client.getGame(id)).toEqual(restored);
+      expect(await alice.client.getTable(id)).toEqual(before);
+      const [commands] = orders.filter((route) => route.endsWith('/commands'));
+      expect((await send(commands ?? '', { command: ENTER }, ORDER_HEADERS)).status).toBe(200);
+    },
+  );
 
   it('is refused when it waits for the restore', async () => {
     const { id, started, restore, send } = await begin();
