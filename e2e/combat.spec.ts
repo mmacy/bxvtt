@@ -10,6 +10,7 @@
 import type { GameState } from '@bxvtt/shared/protocol';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Actor, type Crew } from './support/fixtures';
+import { tollWithoutMap } from './support/game';
 import {
   battleBoard,
   combatTable,
@@ -377,7 +378,7 @@ test.describe('waiting on indifferent monsters', () => {
         { owner: ann, name: 'Mazpar', classId: 'magic_user' },
         { owner: ann, name: 'Elfy', classId: 'elf' },
       ],
-      adventure: ADVENTURES.toll,
+      adventure: tollWithoutMap(),
     });
     const tableId = setup.table.id;
     await enterDungeon(sam.client, tableId, 'bridge');
@@ -444,7 +445,7 @@ test.describe('console errors fixed in the first round', () => {
       referee: ruth,
       players: [sam],
       party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
-      adventure: ADVENTURES.toll,
+      adventure: tollWithoutMap(),
     });
     const tableId = setup.table.id;
     await send(sam.client, tableId, { command_type: 'enter_dungeon', dungeon_id: 'bridge' });

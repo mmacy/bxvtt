@@ -7,14 +7,21 @@ import type { Page } from '@playwright/test';
 import { describeViolations, seriousViolations } from './support/a11y';
 import { BXAPI_URL } from './support/env';
 import { expect, test, type Actor } from './support/fixtures';
-import { force, lose, openGame, startGameWithNoReferee, type StartedGame } from './support/game';
+import {
+  force,
+  lose,
+  openGame,
+  startGameWithNoReferee,
+  type StartedGame,
+  tollWithoutMap,
+} from './support/game';
 import { HAS_BUILD, NO_BUILD, startOwnServer, type OwnServer } from './support/own-server';
-import { ADVENTURES, enterDungeon } from './support/table';
+import { enterDungeon } from './support/table';
 import { startSpoilingProxy, type SpoilingProxy } from './support/unreadable';
 
 /** A game at Crookback Bridge with a save named "On the Kingsway". */
 async function atTheBridge(starter: Actor, friends: Actor[] = []): Promise<StartedGame> {
-  const started = await startGameWithNoReferee({ starter, friends, adventure: ADVENTURES.toll });
+  const started = await startGameWithNoReferee({ starter, friends, adventure: tollWithoutMap() });
   await enterDungeon(starter.client, started.tableId, 'bridge');
   await starter.client.createSave(started.tableId, 'On the Kingsway');
   return started;

@@ -6,6 +6,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { describeViolations, seriousViolations } from './support/a11y';
 import { expect, test } from './support/fixtures';
+import { tollWithoutMap } from './support/game';
 import {
   battleBoard,
   combatTable,
@@ -56,7 +57,7 @@ test('after a victory, the end screen tells the story and the referee restores a
       { owner: sam, name: 'Flarg', classId: 'fighter' },
       { owner: sam, name: 'Mazpar', classId: 'magic_user' },
     ],
-    adventure: ADVENTURES.toll,
+    adventure: tollWithoutMap(),
   });
   const tableId = setup.table.id;
   // Entering the bridge autosaves. The referee then saves by hand, and completes the quest that ends the game.
@@ -110,7 +111,7 @@ test('a wolf attacks before anyone can act, and the member it kills is dead on t
     players: [sam, ann],
     // With this seed the wolf surprises the party, and its first bite kills Flarg, who has 1 hit point.
     seed: 3,
-    adventure: ADVENTURES.toll,
+    adventure: tollWithoutMap(),
     settings: { ruleset: { hp_reroll_at_first_level: false } },
     party: [
       {
@@ -232,14 +233,14 @@ test('after a victory, the end screen tells how the adventure ends in its own wo
     referee: ruth,
     players: [sam],
     party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
-    adventure: ADVENTURES.toll,
+    adventure: tollWithoutMap(),
   });
   const tableId = setup.table.id;
   await enterDungeon(sam.client, tableId, 'bridge');
   await send(ruth.client, tableId, { command_type: 'complete_quest', quest_id: 'open_the_kingsway' });
   await openTable(sam.page, setup.path);
   await expect(sam.page.getByRole('heading', { name: 'Victory', level: 2 })).toBeVisible();
-  const closing = 'By evening the first carts are rolling over Crookback Bridge';
+  const closing = 'Two days later the first carts from Staddon come down the Kingsway';
   // The feed has the closing text, from the quest's completion.
   await expect(await openFeed(sam.page)).toContainText(closing);
   await expect(sam.page.getByRole('main')).toContainText(closing);
@@ -255,7 +256,7 @@ test('the end screen names each save in its restore button and its confirmation 
     referee: ruth,
     players: [sam],
     party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
-    adventure: ADVENTURES.toll,
+    adventure: tollWithoutMap(),
   });
   const tableId = setup.table.id;
   await enterDungeon(sam.client, tableId, 'bridge');
@@ -276,7 +277,7 @@ test('a victory in the table’s second adventure counts only that game’s ques
     referee: ruth,
     players: [sam],
     party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
-    adventure: ADVENTURES.toll,
+    adventure: tollWithoutMap(),
   });
   const tableId = setup.table.id;
   await enterDungeon(sam.client, tableId, 'bridge');

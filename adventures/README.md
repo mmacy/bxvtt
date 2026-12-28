@@ -22,6 +22,8 @@ Each sample fills in the text fields for the referee and the players: referee no
 
 The build reads the `osrlib` version from `GET /v1/meta` on a running `bxapi` (`BXAPI_URL` or `--url`, default port 8651) and writes it into each document's `engine_version`. Pass `--engine-version 2.36.0` to stamp a version and ask no server.
 
+The build also writes `apps/server/test/fixtures/toll-without-map.adventure.json`, a copy of the Toll with no map that bxvtt's tests play. `the-toll-without-map.mjs` makes it from the Toll. No table is offered it.
+
 ## Put a second adventure on the Kingsway
 
 `kingsway.mjs` has the map that The Toll at Crookback Bridge is played on: the terrain, the road, the two towns, the named places, and the wandering monster tables. bxapi puts two adventures in one campaign only when their maps are equal, so import `KINGSWAY` into `payload.setting` and don't change it in your adventure. Put anything that only your adventure needs in your own file.

@@ -2834,8 +2834,8 @@
               {
                 "id": "far_road",
                 "name": "The far road",
-                "description": "Beyond the east gate, the Kingsway runs on toward Staddon and the lowlands. A cart with a broken axle stands at the roadside, long since emptied.",
-                "referee_notes": "A party bound for Staddon goes back over the bridge to its west end, leaves there, and marches on from the hex.",
+                "description": "Beyond the east gate, the Kingsway runs on toward Staddon and the lowlands. A cart with a broken axle stands at the roadside, long since emptied. The party can leave the bridge only by its west end, even on the way to Staddon.",
+                "referee_notes": "",
                 "cells": [
                   [
                     23,

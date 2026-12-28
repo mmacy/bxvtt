@@ -6,6 +6,13 @@ import { KINGSWAY, WETHERCOTE } from '../src/kingsway.mjs';
 
 const baseUrl = process.env.BXAPI_URL ?? 'http://127.0.0.1:8651';
 const TOLL = JSON.parse(readFileSync(new URL('../the-toll-bridge.json', import.meta.url), 'utf8'));
+// The copy that other tests play. It plays from the town in `payload.town`.
+const PLAIN_TOLL = JSON.parse(
+  readFileSync(
+    new URL('../../apps/server/test/fixtures/toll-without-map.adventure.json', import.meta.url),
+    'utf8',
+  ),
+);
 const RULESET = { referee: 'absent', combat_mode: 'abstract', individual_initiative: true };
 
 // The road from home, and the way round the Gibbet by the fell.
@@ -191,18 +198,9 @@ const states = (game) =>
     ['beat_mag_corrie', 'raise_portcullis', 'bring_word_home'].map((id) => [id, game.objective(id)?.state]),
   );
 
-/** The Toll with no map, which plays from the town in `payload.town`. */
-function withoutMap() {
-  const document = structuredClone(TOLL);
-  delete document.payload.setting;
-  delete document.payload.placement;
-  document.payload.triggers = document.payload.triggers.filter(({ id }) => id !== 'gibbet_watch');
-  return document;
-}
-
 /** A second adventure, with one cellar in the wood south of the Gibbet, on the same map. */
 function inAskesWood() {
-  const document = withoutMap();
+  const document = structuredClone(PLAIN_TOLL);
   const [dungeon] = document.payload.dungeons;
   Object.assign(document.payload, {
     name: 'A second adventure on the Kingsway',
@@ -212,10 +210,19 @@ function inAskesWood() {
   return document;
 }
 
+describe('the Toll without a map', () => {
+  it('is the Toll in everything but the map', () => {
+    const { setting, placement, ...rest } = structuredClone(TOLL.payload);
+    expect([setting.id, placement.town]).toEqual(['kingsway', 'wethercote']);
+    rest.triggers = rest.triggers.filter(({ id }) => id !== 'gibbet_watch');
+    expect(PLAIN_TOLL).toEqual({ ...TOLL, payload: rest });
+  });
+});
+
 describe('the towns of the Kingsway', () => {
   it('leaves Wethercote as it is without a map', async () => {
     const seen = [];
-    for (const document of [TOLL, withoutMap()]) {
+    for (const document of [TOLL, PLAIN_TOLL]) {
       const look = async (game) => {
         await game.send({ command_type: 'seek_retainers' });
         const town = Object.fromEntries(Object.entries(game.view).filter(([key]) => key.startsWith('town_')));

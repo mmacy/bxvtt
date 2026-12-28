@@ -17,8 +17,11 @@ export interface GameSetup {
   starter: Actor;
   /** Friends who join with the invite link before the game starts. */
   friends?: Actor[];
-  /** A public sample adventure, from {@link ADVENTURES}. Defaults to The Drowned Bell. */
-  adventure?: string;
+  /**
+   * An adventure's ID, such as a public sample from {@link ADVENTURES}, or a document for the starter to add. Defaults to
+   * The Drowned Bell.
+   */
+  adventure?: string | AdventureDocument;
   /** The seed for the party that the server rolls. */
   partySeed?: number;
   /** The seed for the game's dice. */
@@ -53,14 +56,18 @@ export async function startGameWithNoReferee({
   grid,
   wide = false,
 }: GameSetup): Promise<StartedGame> {
-  const table = await starter.client.createTable({ kind: 'no_referee', adventure_id: adventure });
+  const adventure_id =
+    typeof adventure === 'string'
+      ? adventure
+      : (await starter.client.addPlayableAdventure(adventure)).adventure.id;
+  const table = await starter.client.createTable({ kind: 'no_referee', adventure_id });
   for (const friend of friends) await friend.client.joinTable(table.invite_code);
   if (grid !== 'default')
     await starter.client.updateTable(table.id, {
       settings: { ruleset: grid === 'sides' ? GRID_BY_SIDES : WITHOUT_A_MAP },
     });
   await starter.client.rollParty(table.id, { seed: partySeed });
-  let game = await starter.client.startGame(table.id, { adventure_id: adventure, seed });
+  let game = await starter.client.startGame(table.id, { adventure_id, seed });
   if (wide) game = await widenParty(starter.client, table.id);
   return { table, tableId: table.id, inviteCode: table.invite_code, game };
 }
@@ -90,6 +97,12 @@ export const heronMarket = () => fixture('heron-market');
 
 /** The Toll Road, whose rooms have calm groups, and a trap that carries the party away (see `apps/server/test/fixtures`). */
 export const tollRoad = () => fixture('toll-road');
+
+/**
+ * The Toll at Crookback Bridge with no map, for a test that isn't about travel: the party enters the bridge straight from
+ * town (see `apps/server/test/fixtures`).
+ */
+export const tollWithoutMap = () => fixture('toll-without-map');
 
 /** The Long Watch, where the sea ends a game that rests too long (see `apps/server/test/fixtures`). */
 export const longWatch = () => fixture('long-watch');
