@@ -1390,6 +1390,25 @@ describe('what the referee lens adds', () => {
 });
 
 describe('the outdoor camera', () => {
+  it('keeps a foe in view when its edge button gives the field its row back', () => {
+    const canvas = sizedCanvas(390, 180);
+    const board = new Board(canvas);
+    board.setField(hall({ wilderness: true, width: 37, height: 25 }));
+    board.frameOn([[5, 12]]);
+    const resize = (height: number) => {
+      Object.defineProperty(canvas, 'clientHeight', { value: height });
+      observers.at(-1)?.resized();
+    };
+    resize(180);
+    const east = () => board.pointOf([13, 12])?.[0] ?? Infinity;
+    expect(east()).toBeGreaterThan(390);
+    resize(140);
+    expect(east()).toBeLessThan(390);
+    resize(180);
+    expect(east()).toBeLessThan(390);
+    board.destroy();
+  });
+
   it('frames a turn on a wide field and keeps a small field whole', () => {
     const board = new Board(sizedCanvas(390, 600));
     board.setField(hall({ wilderness: true, width: 37, height: 25 }));

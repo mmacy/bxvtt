@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { AdventureDocument } from '@bxvtt/shared/protocol';
+import type { AdventureDocument, ServerMessage } from '@bxvtt/shared/protocol';
 import { battleBoard, boardOf, declarationRow } from './support/combat';
 import { REPO_ROOT } from './support/env';
 import { expect, readFeedLines, test, type Crew } from './support/fixtures';
@@ -263,6 +263,40 @@ test('hostile wolves surprise the party and take their turns on the open field',
   });
 });
 
+test('F waits for the encounter popover and the square menu to close', async ({ crew }) => {
+  const { id, page, path, ref, sam } = await refereeGame(crew);
+  await send(ref, id, {
+    command_type: 'spawn_monsters',
+    template_id: 'goblin',
+    count_fixed: 1,
+    distance_feet: 30,
+  });
+  await openTable(page, path);
+  await page.getByRole('button', { name: 'Drop items', exact: true }).click();
+  const drop = page.getByRole('dialog', { name: 'Drop items' });
+  await expect(drop).toBeVisible();
+  await drop.getByRole('checkbox').first().press('f');
+  await page.keyboard.press('Escape');
+  await expect(drop).toHaveCount(0);
+  expect((await sam.client.getGame(id)).mode).toBe('encounter');
+  await page.keyboard.press('f');
+  await expect(boardOf(page)).toBeVisible();
+  if (!(await sam.client.getGame(id)).view.encounter?.tactical?.round_open)
+    await sam.client.openTacticalRound(id);
+  await expect(page.getByRole('button', { name: /^End .+'s turn$/ })).toBeVisible();
+  await boardOf(page).press('ArrowLeft');
+  await page.keyboard.press('Shift+F10');
+  const menu = page.getByRole('menu', { name: 'This square' });
+  await expect(menu).toBeVisible();
+  const follow = page.getByRole('button', { name: 'Follow the fight' });
+  await page.keyboard.press('f');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('f');
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
+});
+
 async function reachWestExit(crew: Crew, distance: number) {
   const referee = await crew.person('Ruth');
   const sam = await crew.person('Sam', { playbackSpeed: 'fastest', suggestActions: false });
@@ -326,6 +360,95 @@ async function reachWestExit(crew: Crew, distance: number) {
   const exit = page.getByRole('button', { name, exact: true });
   await expect(exit).toBeVisible();
   return { page, referee, sam, column, name, exit, id };
+}
+
+// Give the browser a field with more groups than the marsh encounter has. Only the player's
+// snapshot changes. The party stays on its squares and the camera follows the acting member.
+for (const count of [1, 2, 3, 4]) {
+  test(`each of ${count} groups on each edge stays in reach above the battle sheet`, async ({ crew }) => {
+    const { page, path, spawn, sam, id } = await refereeGame(crew);
+    await spawn('normal_wolf', 2, 90);
+    await sam.client.openTacticalRound(id);
+    await page.routeWebSocket(/\/ws$/, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        const frame = JSON.parse(message.toString()) as ServerMessage;
+        if (frame.type !== 'snapshot') return socket.send(message);
+        const encounter = frame.game?.view.encounter;
+        const field = encounter?.tactical;
+        const group = encounter?.groups[0];
+        const wolf = field?.combatants.find((c) => c.side === 'monsters');
+        if (!encounter || !group || !field || !wolf) throw new Error('Missing wolves');
+        field.origin = [-34, -28];
+        field.width = field.height = 81;
+        field.combatants = field.combatants.filter((c) => c.side === 'party');
+        encounter.groups = [];
+        for (const [dx, dy] of [
+          [1, 0],
+          [0, 1],
+          [-1, 0],
+          [0, -1],
+        ] as const) {
+          for (let i = 0; i < count; i++) {
+            const groupId = 'pack-' + encounter.groups.length;
+            const members = group.members.map((member, j) => {
+              const id = groupId + '-' + j;
+              const offset = 2 * i + j;
+              field.combatants.push({
+                ...wolf,
+                id,
+                group_id: groupId,
+                square: [6 + 38 * dx + offset * dy, 12 + 38 * dy + offset * dx],
+              });
+              return { ...member, id };
+            });
+            encounter.groups.push({ ...group, id: groupId, members });
+          }
+        }
+        socket.send(JSON.stringify(frame));
+      });
+    });
+    await openTable(page, path);
+    const sheet = page.getByRole('region', { name: 'Battle', exact: true });
+    const edges = page.getByRole('button', { name: /^Show .* of the view/ });
+    const check = async () => {
+      for (const side of ['north', 'south', 'east', 'west']) {
+        await expect(
+          page.getByRole('button', { name: new RegExp('^Show .* ' + side + ' of the view') }),
+        ).toHaveCount(count);
+      }
+      const problems = () =>
+        edges.evaluateAll((buttons) => {
+          const canvas = document.querySelector('canvas[role="application"]')?.getBoundingClientRect();
+          if (!canvas || canvas.height <= 0) throw new Error('Missing battlefield');
+          return buttons.flatMap((button) => {
+            button.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+            const { left, top, right, bottom } = button.getBoundingClientRect();
+            // Every square, including the acting member's, must be clear. Test the corners
+            // too, since a second button can cover only part of the label.
+            const clear = bottom <= canvas.top || top >= canvas.bottom;
+            const reachable = [left + 5, right - 5].every((x) =>
+              [top + 5, bottom - 5].every((y) => button.contains(document.elementFromPoint(x, y))),
+            );
+            return clear && reachable ? [] : [button.getAttribute('aria-label')];
+          });
+        });
+      await expect.poll(problems).toEqual([]);
+    };
+    for (const width of [320, 390, 640, 1099, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      if (width < 1100) {
+        const expand = sheet.getByRole('button', { name: 'Expand', exact: true });
+        await expect(expand).toBeVisible();
+        await check();
+        await expand.click();
+        const collapse = sheet.getByRole('button', { name: 'Collapse', exact: true });
+        await expect(collapse).toBeVisible();
+        await check();
+        await collapse.click();
+      } else await check();
+    }
+  });
 }
 
 test('the east button clears Wren with the sheet open and the west exit focused at 390', async ({

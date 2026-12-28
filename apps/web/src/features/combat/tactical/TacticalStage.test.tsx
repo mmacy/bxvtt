@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShortcutLayer, ShownModeProvider, useCombatStage, useHeldMode, usePreferences } from '@/app';
 import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { ActionBar } from '@/ui';
+import { ActionBar, Button, Popover } from '@/ui';
 import { StoryProvider } from '../../feed';
 import { Stage } from '../../table/Stage';
 import { openingEntry } from './playbackOpening.fixtures';
@@ -270,6 +270,44 @@ describe('the board view', () => {
     }
     press('Show the whole battlefield');
     expect(control('Show the whole battlefield')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('leaves F to a popover, a menu or playback until the board has the front', async () => {
+    const { api, snapshot } = round();
+    const { user } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <TacticalStage />
+        <Popover title="Friends" trigger={<Button>Friends</Button>}>
+          <Button>Invite friends</Button>
+        </Popover>
+      </>,
+      { snapshot, api },
+    );
+    const follow = control('Follow the fight');
+    await user.click(control('Friends'));
+    await user.keyboard('f');
+    expect(follow).toHaveAttribute('aria-pressed', 'true');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const move = snapshot.tactical?.turns['character-0001']?.moves[0];
+    if (!move) throw new Error('Missing move');
+    act(() => useTacticalUi.getState().board?.setCursor(move.square));
+    fireEvent.keyDown(screen.getByRole('application'), { key: 'F10', shiftKey: true });
+    await screen.findByRole('menu');
+    // The menu can mount before it takes focus.
+    fireEvent.keyDown(document.body, { key: 'f' });
+    expect(follow).toHaveAttribute('aria-pressed', 'true');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+    act(() => useCombatStage.getState().setPlaying(true));
+    fireEvent.keyDown(document.body, { key: 'f' });
+    expect(follow).toHaveAttribute('aria-pressed', 'true');
+    act(() => useCombatStage.getState().setPlaying(false));
+    fireEvent.keyDown(document.body, { key: 'f' });
+    expect(follow).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('keeps Follow the fight as the person left it, whatever moves the view', () => {
@@ -1634,7 +1672,7 @@ describe('the focus when the keyboard selects another member who acts', () => {
 
 describe('the keyboard in a battle', () => {
   /** Starts the round with Mod+Enter, from wherever `from` puts the focus. */
-  async function starting(from: () => void = () => undefined) {
+  async function starting(from: () => void = () => undefined, onStart?: () => void) {
     sizeCanvas();
     const api = createFakeApi();
     const snapshot = fixtureSnapshot('tactical-declare', 'referee');
@@ -1642,10 +1680,13 @@ describe('the keyboard in a battle', () => {
     const game = next.game as GameState;
     game.session_id = snapshot.game?.session_id ?? '';
     game.revision = (snapshot.game?.revision ?? 0) + 1;
-    api.openTacticalRound.mockResolvedValue({
-      accepted: true,
-      game,
-      tactical: { ...(next.tactical as TacticalState), revision: game.revision },
+    api.openTacticalRound.mockImplementation(async () => {
+      onStart?.();
+      return {
+        accepted: true,
+        game,
+        tactical: { ...(next.tactical as TacticalState), revision: game.revision },
+      };
     });
     const { user } = renderWithTable(
       <>
@@ -1677,9 +1718,10 @@ describe('the keyboard in a battle', () => {
   });
 
   it('takes the focus after a dialog that gives it back once it has closed', async () => {
-    const dialog = document.body.appendChild(document.createElement('div'));
+    const dialog = document.createElement('div');
     dialog.setAttribute('role', 'dialog');
-    await starting();
+    // The dialog opens after the key starts the round and before the answer gives the board focus.
+    await starting(undefined, () => document.body.appendChild(dialog));
     expect(screen.getByRole('application')).not.toHaveFocus();
     const opener = within(screen.getByRole('toolbar')).getAllByRole('button')[0];
     // The page is busy until the board looks for the dialog again, and the dialog gives focus back a moment later.

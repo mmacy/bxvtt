@@ -390,21 +390,6 @@ export class Board {
     );
   }
 
-  /** The room above and below the selected figure in the uncovered part of the canvas. */
-  get roomBySelection() {
-    const { height } = this.clearSize;
-    if (!this.field || height <= 0) return null;
-    for (const token of this.placed.values()) {
-      if (!token.selected) continue;
-      const box = tokenBox(token, this.field.origin);
-      return {
-        above: box.head * this.cam.scale + this.cam.y,
-        below: height - ((box.y + box.h) * this.cam.scale + this.cam.y),
-      };
-    }
-    return null;
-  }
-
   /** Animation speed: 1 is normal, 0 shows each result at once, and more than 1 is slower. */
   get speed(): number {
     return this.currentSpeed;
@@ -506,7 +491,7 @@ export class Board {
     }
     for (const [id, token] of this.placed) if (token.leaving && !next.has(id)) next.set(id, token);
     this.placed = next;
-    this.figuresChanged = true;
+    this.viewChanged = true;
     this.#cursorFigureChanged(heard);
     this.redraw();
   }
@@ -520,7 +505,7 @@ export class Board {
     if (changes.facing) token.flip = this.#flip(token, token);
     if (changes.square) {
       token.pos = [changes.square[0], changes.square[1]];
-      this.figuresChanged = true;
+      this.viewChanged = true;
     }
     this.#cursorFigureChanged(heard);
     this.redraw();
@@ -533,7 +518,7 @@ export class Board {
   addToken(token: BoardToken): void {
     const heard = this.#cursorFigure();
     this.placed.set(token.id, this.#placed(token, undefined));
-    this.figuresChanged = true;
+    this.viewChanged = true;
     this.#cursorFigureChanged(heard);
     this.redraw();
   }
@@ -662,7 +647,7 @@ export class Board {
       const start: Point = [from[0], from[1]];
       if (square[0] !== start[0]) token.flip = square[0] < start[0];
       await this.#tween(perStep, (t) => {
-        this.figuresChanged = true;
+        this.viewChanged = true;
         token.pos = [start[0] + (square[0] - start[0]) * t, start[1] + (square[1] - start[1]) * t];
         // Each step is a small hop.
         token.offset = [0, -Math.sin(t * Math.PI) * 1.6];
@@ -758,7 +743,7 @@ export class Board {
     if (token.leaving && this.placed.get(id) === token) {
       const heard = this.#cursorFigure();
       this.placed.delete(id);
-      this.figuresChanged = true;
+      this.viewChanged = true;
       this.#cursorFigureChanged(heard);
     }
     this.redraw();
@@ -848,7 +833,7 @@ export class Board {
 
   private viewers = new Set<() => void>();
 
-  private figuresChanged = false;
+  private viewChanged = false;
 
   /** Notify controls when figures move or the view changes. */
   watchView(listener: () => void): () => void {
@@ -883,6 +868,7 @@ export class Board {
   setCovered(right: number, bottom = 0): void {
     if (this.covered === right && this.coveredBottom === bottom) return;
     const opened = this.coveredBottom !== bottom;
+    this.viewChanged = true;
     this.covered = right;
     this.coveredBottom = bottom;
     if (opened && this.following) this.strayed = false;
@@ -918,10 +904,13 @@ export class Board {
   }
 
   /** Lay out again a view that the canvas's size decides, unless the user has moved it. */
-  #refit(): void {
+  #refit(limit = Infinity): void {
     if (this.strayed) return;
     if (this.view.kind === 'whole') this.fit();
-    else if (this.view.kind === 'squares') this.frameOn(this.view.squares, this.view.maxScale);
+    else if (this.view.kind === 'squares' && this.field) {
+      const scale = Math.min(limit, this.view.maxScale);
+      this.#moveTo(frameCamera(this.field, this.#viewport(), this.view.squares, scale), false);
+    }
   }
 
   #resize(): void {
@@ -935,9 +924,12 @@ export class Board {
     const was = this.laidOut;
     if (this.field) {
       const resized = was.width !== width || was.height !== height;
+      if (resized) this.viewChanged = true;
       if (resized && this.following) this.strayed = false;
       this.laidOut = { width, height };
-      this.#refit();
+      // A row of buttons can make the field shorter and bring a foe into view. Zooming back
+      // in when the row disappears would put the foe out of view and bring the row back.
+      this.#refit(this.field.wilderness && width === was.width ? this.cam.scale : Infinity);
       if (this.view.kind === 'close' && was.width === 0) this.#closeIn(false);
       // The close view stays where it is, and shows the acting figure again when it follows the fight.
       else if (this.view.kind === 'close' && resized) this.#showSubject(false);
@@ -1725,8 +1717,8 @@ export class Board {
   #draw(now: number): void {
     const moved = this.painted !== this.cam;
     this.painted = this.cam;
-    if (moved || this.figuresChanged) {
-      this.figuresChanged = false;
+    if (moved || this.viewChanged) {
+      this.viewChanged = false;
       for (const listener of this.viewers) listener();
     }
     const main = this.context;

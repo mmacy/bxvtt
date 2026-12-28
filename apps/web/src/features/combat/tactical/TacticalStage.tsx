@@ -123,7 +123,7 @@ function BoardView({
   const controls = useRef<HTMLDivElement>(null);
   const boardArea = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLElement>(null);
-  const { covered, coveredBottom } = useBoardRoom({ compact, phone, board: boardArea, sheet, controls });
+  const { covered, coveredBottom } = useBoardRoom({ compact, board: boardArea, sheet, controls });
   const follow = usePreferences((s) => s.followFight);
   const setWhole = useTacticalUi((s) => s.setWhole);
   const picking = usePickState((s) => s.pick !== null);
@@ -250,37 +250,44 @@ function BoardView({
       <div ref={boardArea} className={frame.boardArea} data-sheet={compact || undefined}>
         <div
           className={styles.stage}
+          data-field={wilderness || undefined}
           role={wilderness ? 'region' : undefined}
           aria-label={fieldName}
           style={{ '--covered-bottom': `${coveredBottom}px` } as React.CSSProperties}
         >
-          <TacticalBoard
-            ref={boardRef}
-            field={field}
-            tokens={tokens}
-            bodies={bodies}
-            effects={effects}
-            highlights={input.highlights}
-            speed={speed}
-            turn={turnKey}
-            covered={covered}
-            coveredBottom={coveredBottom}
-            follow={follow}
-            still={picking}
-            onCamera={setWhole}
-            ariaLabel={undefined}
-            describeCursor={input.describeCursor}
-            described={input.previewed}
-            onHover={input.onHover}
-            onClick={input.onClick}
-            onCancel={input.onCancel}
-            leavesEscape={input.leavesEscape}
-            onContext={input.onContext}
-            onChoose={input.onChoose}
-            onEnter={input.onEnter}
-            onCursor={input.onCursor}
-            cursorStart={input.cursorStart}
-          />
+          <div className={styles.battlefield}>
+            <TacticalBoard
+              ref={boardRef}
+              field={field}
+              tokens={tokens}
+              bodies={bodies}
+              effects={effects}
+              highlights={input.highlights}
+              speed={speed}
+              turn={turnKey}
+              covered={phone ? covered : 0}
+              coveredBottom={wilderness ? 0 : coveredBottom}
+              follow={follow}
+              still={picking}
+              onCamera={setWhole}
+              ariaLabel={undefined}
+              describeCursor={input.describeCursor}
+              described={input.previewed}
+              onHover={input.onHover}
+              onClick={input.onClick}
+              onCancel={input.onCancel}
+              leavesEscape={input.leavesEscape}
+              onContext={input.onContext}
+              onChoose={input.onChoose}
+              onEnter={input.onEnter}
+              onCursor={input.onCursor}
+              cursorStart={input.cursorStart}
+            />
+            {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
+            <TurnControls key={turnKey}>
+              <SquareMenu menu={input.menu} />
+            </TurnControls>
+          </div>
           {wilderness && (
             <FieldFoes
               board={board}
@@ -288,13 +295,8 @@ function BoardView({
               approaches={approaches}
               settled={settled}
               covered={covered}
-              coveredBottom={coveredBottom}
             />
           )}
-          {interactive && <PointerTip pointer={input.pointer} input={tipInput} />}
-          <TurnControls key={turnKey}>
-            <SquareMenu menu={input.menu} />
-          </TurnControls>
           <ViewControls ref={controls} selectedName={selectedName} />
         </div>
       </div>

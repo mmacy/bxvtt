@@ -56,14 +56,12 @@ export function FieldFoes({
   approaches,
   settled,
   covered,
-  coveredBottom,
 }: {
   board: Board | null;
   scene: Scene;
   approaches: ReadonlyMap<string, number>;
   settled: boolean;
   covered: number;
-  coveredBottom: number;
 }) {
   const store = useTableStoreApi();
   const ctx = useTextContext();
@@ -110,9 +108,8 @@ export function FieldFoes({
   const [, redraw] = useState(0);
   useEffect(() => {
     if (!board) return;
-    if (opening && document.activeElement === document.body) board.canvas.focus({ preventScroll: true });
     return board.watchView(() => redraw((n) => n + 1));
-  }, [board, opening]);
+  }, [board]);
   const edges = board
     ? groups.flatMap((group) => {
         const off = beyondView(
@@ -126,17 +123,33 @@ export function FieldFoes({
         return [{ ...off, title, name, id: group.id }];
       })
     : [];
-  const room = board?.roomBySelection;
-  const sideRoom =
-    room && room.above > room.below * 1.5
-      ? { top: 0, bottom: 'auto', maxHeight: room.above }
-      : room
-        ? { bottom: 0, maxHeight: room.below }
-        : undefined;
+  const buttons = (side: Side) =>
+    edges
+      .filter((edge) => edge.side === side)
+      .map((edge) => (
+        <Button
+          key={edge.id}
+          variant="secondary"
+          size="md"
+          data-side={side}
+          icon={side === 'west' ? 'arrow-left' : undefined}
+          iconEnd={side === 'west' ? undefined : arrows[side]}
+          aria-label={edge.name}
+          onClick={() => {
+            board?.canvas.focus({ preventScroll: true });
+            const square: Square = [Math.round(edge.square[0]), Math.round(edge.square[1])];
+            board?.setCursor(square);
+            // The row can shrink when this group comes into view. Frame the same square after the resize.
+            if (board) board.frameOn([square], board.camera.scale);
+          }}
+        >
+          {edge.title}
+        </Button>
+      ));
   return (
     <>
       <StageLiveRegion className={styles.hidden}>{board ? opening : ''}</StageLiveRegion>
-      <div className={styles.foes} style={{ right: covered, bottom: coveredBottom }}>
+      <div className={styles.north} style={{ marginRight: covered }}>
         {chips.length > 0 && (
           <ul role="list" className={styles.chips} aria-label={foes.length ? 'Other foes' : 'Foes'}>
             {chips.map((chip) => (
@@ -147,35 +160,12 @@ export function FieldFoes({
             ))}
           </ul>
         )}
-        {(['west', 'east', 'north', 'south'] as const).map((side) => (
-          <div
-            key={side}
-            className={styles.edge}
-            data-side={side}
-            style={side === 'east' || side === 'west' ? sideRoom : undefined}
-          >
-            {edges
-              .filter((e) => e.side === side)
-              .map((edge) => (
-                <Button
-                  key={edge.id}
-                  variant="secondary"
-                  size="md"
-                  icon={side === 'west' ? 'arrow-left' : undefined}
-                  iconEnd={side === 'west' ? undefined : arrows[side]}
-                  aria-label={edge.name}
-                  onClick={() => {
-                    board?.canvas.focus({ preventScroll: true });
-                    const square: Square = [Math.round(edge.square[0]), Math.round(edge.square[1])];
-                    board?.setCursor(square);
-                    board?.centreOn(square);
-                  }}
-                >
-                  {edge.title}
-                </Button>
-              ))}
-          </div>
-        ))}
+        {buttons('north')}
+      </div>
+      <div className={styles.south} style={{ marginRight: covered }}>
+        {buttons('west')}
+        {buttons('south')}
+        {buttons('east')}
       </div>
     </>
   );
