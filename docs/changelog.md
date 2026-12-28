@@ -12,9 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxapi-version` names `v0.27.0`. The database layout goes to `SCHEMA_VERSION` 26, which records who played each character who waits in town and which added adventures are won in town. It also raises every table's `game_number` once, so a request from before the upgrade can't match a game after it. Reload every page that was open during the upgrade.
+bxvtt needs `bxapi` 0.28.0 or later and `osrlib` 4.1.0 or later. The file `.bxapi-version` names `v0.28.0`. The database layout goes to `SCHEMA_VERSION` 26, which records who played each character who waits in town and which added adventures are won in town. It also raises every table's `game_number` once, so a request from before the upgrade can't match a game after it. Reload every page that was open during the upgrade.
 
-`bxapi` 0.27.0 upgrades an older save when you restore it. A game or save from an earlier release still ends when its concluding quest completes.
+`bxapi` 0.28.0 upgrades an older save when you restore it. A game or save from an earlier release still ends when its concluding quest completes.
 
 ### Changed
 
