@@ -2,11 +2,8 @@
  * The whole-game smoke test: a referee and two players play The Toll at Crookback Bridge from table creation to
  * victory through the interface alone, as a group would. Nothing here calls the SDK.
  *
- * The ability rolls and the session use fixed seeds (added to the requests the interface sends), so every run
- * rolls the same dice. The route is the one a first group takes on the rebalanced map: talk at the one-cell toll
- * gate and let the referee settle the toll, light a torch, fight the clerk and his bandit in the counting room and
- * pick up what they drop, climb the stairs from the counting room's door to the captain's loft, sleep the captain,
- * take her chest, then walk into the east gatehouse to raise the portcullis.
+ * The players retreat at the Gibbet, camp, and reach the bridge by daylight. The referee settles both gates
+ * in parley. The players fight in the counting room and the loft, then bring the strongbox home to Wethercote.
  */
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Actor } from './support/fixtures';
@@ -19,12 +16,13 @@ import {
   openFeed,
   stepParty,
 } from './support/combat';
+import { marchHome, marchToBridge, marchToGibbet } from './support/kingsway';
 import { SCREENS_DIR } from './support/env';
 import { doorRow, openScene, restCard, scenePanel } from './support/map';
 
 /** The seed for each character's ability roll, chosen so each class qualifies with useful scores. */
 const ROLLS = { Flarg: 56, Clarence: 34, Mazpar: 27, Elfy: 9 } as const;
-const SESSION_SEED = 1987;
+const SESSION_SEED = 11;
 
 interface WizardChoices {
   name: keyof typeof ROLLS;
@@ -252,19 +250,35 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party sets out for Crookback Bridge', async () => {
-    await sam.page
-      .getByRole('toolbar', { name: 'Party actions' })
-      .getByRole('button', { name: 'Set out' })
-      .click();
-    const confirm = sam.page.getByRole('dialog', { name: 'Set out for Crookback Bridge?' });
-    await expect(confirm.getByText('Ready for the dungeon?')).toHaveCount(0);
-    await confirm.getByRole('button', { name: 'Set out' }).click();
+    await marchToGibbet(sam.page);
+    await newRound(players);
+    for (const [page, name] of [
+      [sam.page, 'Flarg'],
+      [sam.page, 'Clarence'],
+      [ann.page, 'Mazpar'],
+      [ann.page, 'Elfy'],
+    ] as const) {
+      const composer = await choicesFor(page, name);
+      await composer.getByRole('radio', { name: 'Move' }).click();
+      await declaring(page, () => composer.getByRole('button', { name: 'Retreat' }).click());
+    }
+    await marchToBridge(sam.page);
     for (const page of everyone) {
       await expect(scenePanel(page).getByRole('heading', { name: 'The Kingsway' })).toBeVisible({
         timeout: 30_000,
       });
     }
   });
+
+  async function settleGate(group: string) {
+    const tools = encounterPanel(ruth.page);
+    await tools.getByText('Monsters and referee tools').click();
+    await tools.getByRole('button', { name: 'End in parley' }).click();
+    const settle = ruth.page.getByRole('alertdialog', { name: `End encounter in parley with ${group}?` });
+    await settle.getByRole('checkbox', { name: 'Mark area encounter resolved' }).click();
+    await settle.getByRole('button', { name: 'End encounter' }).click();
+    for (const page of everyone) await expect(encounterPanel(page)).toHaveCount(0);
+  }
 
   await test.step('at the toll gate, the caller talks and the referee settles the toll', async () => {
     await stepParty(sam.page, 'east', [2, 6]);
@@ -280,20 +294,12 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await sam.page.getByRole('dialog', { name: 'Choose a speaker' }).getByRole('option').first().click();
     await expect(await openFeed(sam.page)).toContainText(/talks to the bandits, who [a-z ]+\./);
 
-    const tools = encounterPanel(ruth.page);
-    await tools.getByText('Monsters and referee tools').click();
-    await tools.getByRole('button', { name: 'End in parley' }).click();
-    const settle = ruth.page.getByRole('alertdialog', {
-      name: 'End encounter in parley with the bandits?',
-    });
-    await settle.getByRole('checkbox', { name: 'Mark area encounter resolved' }).click();
-    await settle.getByRole('button', { name: 'End encounter' }).click();
-    for (const page of everyone) await expect(encounterPanel(page)).toHaveCount(0);
+    await settleGate('the bandits');
     await shot(sam.page, 'toll-gate-settled');
   });
 
   await test.step('the caller has Flarg light a torch, and the map and the party panel say so', async () => {
-    await expect(sam.page.getByRole('button', { name: 'Light: The party has no light.' })).toBeVisible();
+    await expect(sam.page.getByRole('img', { name: 'Open sky, day' })).toBeVisible();
     await sam.page
       .getByRole('toolbar', { name: 'Party actions' })
       .getByRole('button', { name: 'Light' })
@@ -329,7 +335,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await shot(sam.page, 'counting-room');
   });
 
-  await test.step('the party fights in the counting room, and Mazpar puts the clerk to sleep', async () => {
+  await test.step('the party fights in the counting room, and Mazpar tries to put the clerk to sleep', async () => {
     await encounterPanel(sam.page).getByRole('button', { name: 'Fight' }).click();
     await newRound(players);
     await closeIn(sam.page, 'Flarg', 'the bandit');
@@ -346,8 +352,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     ] as const) {
       await attack(page, name, 'the ink-stained clerk');
     }
-    // The clerk falls to the first blow. On osrlib 2.18.0 the monsters check morale as one side, and with these seeds
-    // the bandit breaks and flees in the same round, so the fight ends after two rounds.
+    // The clerk falls and the bandit flees in the second round.
     await expect(battleBoard(sam.page)).toHaveCount(0, { timeout: 30_000 });
     const summary = sam.page.getByRole('region', { name: 'The ink-stained clerk and the bandit are beaten' });
     await expect(summary).toContainText('2 rounds');
@@ -431,7 +436,7 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     await expect(summary).toHaveCount(0);
   });
 
-  await test.step('the party walks to the east gatehouse, the portcullis rises, and the table wins', async () => {
+  await test.step('the party raises the portcullis in the east gatehouse', async () => {
     await openScene(sam.page);
     await scenePanel(sam.page)
       .getByRole('button', { name: /^Go down the stairs/ })
@@ -441,20 +446,25 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
     for (let x = 13; x <= 18; x += 1) await stepParty(sam.page, 'east', [x, 5]);
     await stepParty(sam.page, 'south', [18, 6]);
     await stepParty(sam.page, 'east', [19, 6]);
-    // The last step ends the game, so the map goes away. Press again only if the step didn't register.
-    const won = sam.page.getByRole('heading', { name: 'Victory', level: 2 });
-    for (let attempt = 0; attempt < 3 && !(await won.isVisible()); attempt += 1) {
-      await sam.page.getByRole('application', { name: /^Dungeon map/ }).focus();
-      await sam.page.keyboard.press('ArrowUp');
-      await won.waitFor({ timeout: 3000 }).catch(() => undefined);
-    }
+    await stepParty(sam.page, 'east', [20, 6]);
+    await expect(await openFeed(sam.page)).toContainText('the east portcullis rises with a shriek of rust.');
+    await settleGate('the bandit');
+  });
 
+  await test.step('the party leaves by the west end and brings word home to Wethercote', async () => {
+    await sam.page.keyboard.press('Shift+R');
+    await expect(sam.page.getByRole('button', { name: 'Leave dungeon' }).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(sam.page.getByRole('region', { name: 'Party conditions' })).toContainText('Fatigued');
+    await sam.page.keyboard.press('Shift+R');
+    await marchHome(sam.page);
     for (const page of everyone) {
       await expect(page.getByRole('heading', { name: 'Victory', level: 2 })).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole('list', { name: 'The party' }).getByRole('listitem')).toHaveCount(4);
       // The victory screen tells the ending in the adventure's own words (R-303).
       await expect(page.getByRole('main')).toContainText(
-        'By evening the first carts are rolling over Crookback Bridge',
+        'Two days later the first carts from Staddon come down the Kingsway',
       );
       await expect(page.getByRole('main')).toContainText(/Quests completed\s*.*Open the Kingsway/);
       await expect(page.getByRole('main')).toContainText("Miller Aske's strongbox");

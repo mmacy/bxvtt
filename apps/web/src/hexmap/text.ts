@@ -145,7 +145,8 @@ function hexParts(chart: HexChart, at: string): string[] {
   const parts: string[] = [];
   if (hex?.name) parts.push(sentence(hex.name));
   if (hex?.town_name) parts.push(`${hex.town_name}, a town.`);
-  for (const site of chart.sites) if (site.at === at) parts.push(`${site.name}, an entrance.`);
+  for (const site of chart.sites)
+    if (site.at === at) parts.push(`${site.name}, ${site.hollow ? 'uncharted entrance' : 'an entrance'}.`);
   if (chart.piles.includes(at)) parts.push('Dropped goods.');
   for (const route of hex?.routes ?? []) {
     if (route.directions.length === 0) continue;

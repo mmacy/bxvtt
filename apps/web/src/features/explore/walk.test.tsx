@@ -547,6 +547,7 @@ describe('a walk', () => {
     await walk();
     await over();
     expect(at()).toBe(2);
+    expect(useMapFeedback.getState().message?.text).toBe('A closed door bars the way.');
     expect(sent.map((step) => step.type)).toEqual(['move_party', 'move_party']);
   });
 

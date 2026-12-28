@@ -7,23 +7,23 @@ sidebar_position: 1
 
 # Included and custom adventures
 
-An adventure is an `osrlib` JSON file. It can include a [wilderness map](authoring-and-checking.md#put-an-adventure-on-a-wilderness-map) with towns and dungeon entrances, as well as monsters, treasure, traps, triggers and quests. `bxapi` runs the adventure. bxvtt shows the players what their party sees, and shows a referee everything.
+Choose an adventure on **Home** to [play with no referee](../playing/play-with-no-referee.md#begin-an-adventure). If you referee, [choose it in the lobby](../refereeing/lobby-and-setup.md#choose-an-adventure).
 
 ## Ready-to-play adventures
 
-Every bxvtt server has three adventures. You can start each one from the home page to play with no referee, or choose it in the lobby of a table that you referee. The badge shows in the lobby:
+The two samples come with bxvtt. The barrow comes with bxapi. Look for the badges in the lobby.
 
 | Title | Badge | Recommended party | Scope |
 | --- | --- | --- | --- |
 | **The Drowned Bell** | `Sample` | 3-6 characters of level 1 | Hollin Ferry and 3 dungeon levels (36 keyed areas, 3 quests, multi-session) |
-| **The Toll at Crookback Bridge** | `Sample` | 4-6 characters of levels 1-2 | Wethercote and 2 levels (13 keyed areas, 2 quests, about 1 hour) |
+| **The Toll at Crookback Bridge** | `Sample` | 4-6 characters of levels 1-2 | A map with 2 towns and 2 dungeon levels (13 keyed areas, 2 quests, an estimated 2 to 4 days of travel) |
 | **The Barrow of the Forgotten King** | `Built-in` | Not stated | Built-in barrow adventure bundled directly inside `bxapi` |
 
-Both sample adventures fill in the text fields an adventure has for the referee and the players, so you can read them as examples: referee notes on the town, the dungeon, each level, and most rooms, headed sections for the referee, NPCs and factions, and a name and a description for each dungeon and level. Each town has five places of business with their own names and descriptions, a person to talk to, and two people for hire as retainers. Each adventure also has a character who can join the party as a companion, a group of calm monsters with a line of its own, a thing in their room with two uses, and traps with their own words. The Drowned Bell's levels are the Undercroft, the Crypts, and the Drowned Belfry, and the Toll's are the Deck and the Pier.
+If you write adventures, see the [sample scripts](authoring-and-checking.md#build-adventures-from-scripts) for examples of referee notes, factions, companions, traps and choices the players can make without a referee.
 
 ### The Drowned Bell
 
-On still nights, the people of Hollin Ferry hear a bell tolling beneath the Grey Mere from the sunken priory on Corvane's Holm, and drowned dead have begun walking the causeway. Mother Aldis at the temple wants the bell's iron tongue brought back and melted down, Reeve Tamsin Hale offers 100 gp to whoever rids the Holm of the hobgoblin raider Gashnak One-Ear, and the priory's lost relic (the Hand of Saint Corvane) still lies somewhere below. Designed as an introductory B/X campaign, it exercises every door type, stairs, a trapdoor, a chute, secret passages, room and treasure traps, parleyable kobolds, turnable undead, and level-specific wandering monster tables.
+On still nights, the people of Hollin Ferry hear a bell tolling beneath the Grey Mere from the sunken priory on Corvane's Holm, and drowned dead have begun walking the causeway. Mother Aldis at the temple wants the bell's iron tongue brought back and melted down, Reeve Tamsin Hale offers 100 gp to whoever rids the Holm of the hobgoblin raider Gashnak One-Ear, and the priory's lost relic (the Hand of Saint Corvane) still lies somewhere below. Three levels lie below the priory. Explore the Undercroft, the Crypts and the Drowned Belfry.
 
 In Hollin Ferry, Wat Tarrow the eel-catcher tells what he has seen for the price of a drink, 5 sp, and he has another answer once Gashnak is beaten. In the Undercroft, the Drain Folk kobolds are calm at first. While they stay calm, the party can ask them about the goblins, or trade 3 standard rations for news. Iron rations don't count.
 
@@ -38,15 +38,29 @@ The adventure's main events need no referee:
 
 ### The Toll at Crookback Bridge
 
-Mag Corrie's bandits have seized the toll tower on Crookback Bridge and extort travelers crossing the gorge. Reeve Odo Pell of Wethercote wants the bandits driven off and the east portcullis raised, while Miller Aske wants his stolen strongbox recovered. Built for a single evening of play, it pits a small party against human brigands in a compact 13-area tower and bridge.
+Mag Corrie's bandits have seized the toll tower on Crookback Bridge. The first time the party passes under the west arch, the bandits take one gold piece from each traveller who has one. Reeve Odo Pell of Wethercote wants the bandits beaten, the east portcullis raised, and word of it brought home. Miller Aske wants his stolen strongbox back.
 
-In Wethercote, Miller Aske tells his story for nothing. In the counting room, the party can read the open ledger, and can pay the toll clerk 10 gp to talk while the clerk and his bandit are calm. That payment buys only what he says, and he doesn't change sides for it.
+Start a new game to play on the Kingsway. A game or save from before the update still uses the old adventure.
+
+![The Toll at Crookback Bridge with Wethercote under Why go and The Kingsway listed as the map under About](../images/kingsway.webp)
+
+1. In Wethercote, choose **Hear the miller out**. With **Hunger and thirst** on, pack food and a waterskin. Select **Set out**.
+2. [March](../playing/wilderness-travel.md#march) southeast, northeast and southeast along the Kingsway. Three bandits and two wolves attack at the Gibbet. The patrol attacks only once. To avoid it, leave the road before the Gibbet and go round by the fell to the north.
+3. From the Gibbet, march northeast to Crookback Bridge. Allow a night in [camp](../playing/wilderness-travel.md#camp) if anyone wears chainmail or plate. Select **Enter** beside the bridge. On a phone, tap the name above the map to find the entrance.
+4. Beat Mag Corrie and raise the east portcullis. If you want the miller's reward, take the strongbox from Mag's chest before you head home. Leave the bridge at its west end.
+5. March southwest, northwest, southwest and northwest. Choose **Enter town** in Wethercote to win. If you come back early, the quest stays open.
+
+Staddon lies one hex beyond the bridge. Entering Staddon ends the expedition, but Reeve Pell still waits for word in Wethercote.
+
+More of Mag's bandits wander the toll road between the Gibbet and the bridge. Once you beat Mag, her patrol leaves the Gibbet and her bandits leave the road. Wolves and pedlars still travel it. Elsewhere on land you might meet sheep, shepherds or brigands.
+
+In Wethercote, Miller Aske tells his story free of charge as often as you ask. Until you beat Mag Corrie, he warns you about the armed men and wolves at the Gibbet and describes the shepherds' way round. In Staddon, Jennet Crake charges nothing to tell you what lies under the bridge. You can buy food and gear, change money, and hire retainers in Staddon. The town has no temple or treasure buyer. In the counting room on the bridge, you can read the open ledger. Before you beat Mag Corrie, you can pay the toll clerk 10 gp for information if he and his bandit are calm. He won't change sides for that sum.
 
 Wilf Garth, a carter who carries a lantern, and Hester Lorne, a first-level cleric, are for hire in Wethercote, where looking for retainers costs 2 gp. The toll clerk, Ambrose Tew, changes sides for a price. No trigger adds him, so at a table with a referee, use **Add companion** when the party makes the deal. The players see him as a normal human while you run him, and he is a magic-user.
 
-Play starts at 06:00, before dawn. The days are short, as they are in a deep gorge: dawn comes at 07:00 and dusk at 16:00. The first level, the Deck, holds the bridge and its towers, the gatehouse, the far road, the ledge, and the river. It is open to the sky, so it is lit by day and dark at night. The pier undercroft and the smugglers' hole are on a second level, the Pier, that no sky reaches, so the party needs its own light there at any hour. An iron ladder joins the two levels, and so does a passage from the undercroft to the ledge. The Deck's wandering monster table is rolled on 2d6, and the Pier's on 1d6.
+Play starts at 06:00. Dawn comes at 07:00 and dusk at 16:00 on the road and the Deck, the first level of the bridge. The Pier, the second level, has the undercroft and the smugglers' hole. It stays dark, so the party needs its own light there at any hour. An iron ladder joins the two levels, and so does a passage from the undercroft to the ledge under the bridge. The Deck's wandering monster table uses 2d6, and the Pier's uses 1d6.
 
-A party that sets out at once reaches the bridge at 06:10 and sees dawn in its fifth turn there. A party that rests a night and prepares spells first reaches the bridge at 15:10 and sees dusk in its fifth turn. Either way, the party meets a change of light on its first visit without waiting for it. The story says "Dawn breaks." or "Dusk falls.", and the map changes as [Day, night, and open sky](../playing/dungeon-exploration.md#day-night-and-open-sky) describes. The authoring guide's [section on hours and light](authoring-and-checking.md#day-night-and-open-sky) shows how the Toll sets them.
+For the change at dawn and dusk, see [Day, night, and open sky](../playing/dungeon-exploration.md#day-night-and-open-sky). The authoring guide explains [how the Toll sets those hours](authoring-and-checking.md#day-night-and-open-sky).
 
 ### The Barrow of the Forgotten King
 
@@ -54,11 +68,9 @@ A plundered burial mound outside town contains an idol that the local temple wan
 
 ## Add an adventure to play with no referee
 
-On the home page, select **Add an adventure** to add an `osrlib` JSON file of up to 8 MB, or **Roll a dungeon** to make one with dice. The adventure is yours: only you see it on the home page, and friends play it when you invite them. See [Add an adventure of your own](../playing/play-with-no-referee.md#add-an-adventure-of-your-own).
+On **Home**, select **Add an adventure** for an `osrlib` JSON file or **Roll a dungeon** to make one with dice. Only you see it on **Home**. [Invite friends to play](../playing/play-with-no-referee.md#add-an-adventure-of-your-own) or play alone.
 
-If the adventure has a named map, look under **About** for its name. You can read about the home town before you play. The page leaves the dungeons for you to discover.
-
-If the game finds problems in the adventure, you see the file name. You see a count only when the game reports more than one problem.
+Before you play, you can read about the home town and look under **About** for the map's name. You discover the dungeons in play.
 
 ## Upload a custom adventure to one table
 

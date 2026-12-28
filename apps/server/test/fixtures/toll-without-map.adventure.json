@@ -1,0 +1,3602 @@
+{
+  "kind": "adventure",
+  "schema_version": 7,
+  "engine_version": "4.1.0",
+  "payload": {
+    "name": "The Toll at Crookback Bridge",
+    "author": "Produced by Slophaus Games, with the assistance of AI: Claude Fable 5.2 and Claude Opus 5.6.",
+    "document_version": "1.1",
+    "description": "Bandits have taken the toll tower on Crookback Bridge, and they charge whatever they like to cross the gorge.",
+    "hooks": [
+      "Reeve Odo Pell of Wethercote wants the bandits off the bridge and the east portcullis raised, so the carts can run again. He pays whoever brings him word that it is done.",
+      "Miller Aske refused to pay the toll. The bandits took his strongbox and threw his cart into the river, and he wants the box back.",
+      "Armed men lie in the heather below the Gibbet, and wolves follow them for what they leave. Shepherds go round by the open fell to the north."
+    ],
+    "party": {
+      "min_level": 1,
+      "max_level": 2,
+      "min_size": 4,
+      "max_size": 6
+    },
+    "referee_sections": [
+      {
+        "kind": "background",
+        "title": "",
+        "text": "Crookback Bridge carries the Kingsway over the gorge between Wethercote and the lowland towns, and every cart of wool from the hill farms crosses it. The old toll keeper died in the autumn with no heir, and the tower stood empty. Three weeks ago Mag Corrie's band moved in, lowered the east portcullis, and began charging whatever they liked. No cart has come up from the lowlands since."
+      },
+      {
+        "kind": "running",
+        "title": "Running the bridge",
+        "text": "Let the players learn about the captain's loft from the ledgers in the counting room or from a captured bandit, so that they can plan the hardest fight.\n\nThe adventure ends when the party returns to Wethercote with Mag Corrie beaten and the east portcullis up. If the party returns sooner, the quest stays open and the party can set out again. For the miller's reward, the party must take the strongbox from Mag's chest before that last trip home.\n\nA visit to Staddon ends the expedition and earns the party its experience, but not the reeve's reward. He pays in Wethercote."
+      },
+      {
+        "kind": "approach",
+        "title": "The Kingsway",
+        "text": "The bridge is four hexes east of Wethercote by road. Staddon lies one hex farther on. A party in leather or no armour can reach the bridge in a day. Allow a night in camp if anyone wears chainmail or plate. A forced march can get the party to the bridge in a day but costs a day of rest afterwards. Each member needs food for each day out. The party needs a waterskin. Both towns sell food and waterskins.\n\nThree of Mag Corrie's bandits lie in wait at the Gibbet, with two wolves behind them. They attack the first time the party comes to that hex, unless Mag is already beaten. The detour over the fell in 0402 takes longer, and the party may lose its way.\n\nThe bandits stop carts at the bridge. Travellers on foot can wade the Crook upstream. The party can walk on to Staddon and back without setting foot on the bridge.\n\nUse two tables for wandering monsters. Check once a day on the toll road (the Gibbet and bridge hexes). The chance of an encounter is 4-in-6. Elsewhere it depends on the terrain. Once Mag is beaten, her bandits leave the road. Wolves and pedlars still use it."
+      },
+      {
+        "kind": "aftermath",
+        "title": "",
+        "text": "With the bridge open, the carts at Staddon cross within two days, and prices in Wethercote fall within the week. If Mag Corrie escapes, she turns up with a new band at another crossing by the spring. If the party spares the clerk, he offers to keep the reeve's tolls honestly. He does, for a while."
+      }
+    ],
+    "roster": [
+      {
+        "id": "mag-corrie",
+        "name": "Mag Corrie",
+        "kind": "npc",
+        "referee_notes": "Captain of the bridge, by her own say. A former caravan guard who learned that a bridge pays better than a wagon. Clever and proud. Hurt, she offers the week's tolls for her life, then lies about where they are. She means to hold the bridge through the winter and leave rich in the spring."
+      },
+      {
+        "id": "mags-bodyguard",
+        "name": "Mag's bodyguard",
+        "kind": "npc",
+        "referee_notes": "A huge, silent man who fights in a rage and never leaves her side. He takes orders from nobody else, and if she dies he fights on until he falls."
+      },
+      {
+        "id": "toll-clerk",
+        "name": "Ambrose Tew",
+        "kind": "npc",
+        "referee_notes": "The toll clerk. A wizened hedge-wizard who keeps the band's books and passes for a harmless clerk. He joined Mag for the money, and he would change sides for more. His price is 50 gp, or the strongbox under his desk. For that he goes with the party until Mag is beaten. He stays at the back, and he hides that he can cast until he has to.\n\nWhat he knows:\n- The strongbox under his desk is trapped.\n- Miller Aske's box is in the captain's chest, still locked.\n- Mag lies when she bargains, and her bodyguard fights until he drops."
+      },
+      {
+        "id": "odo-pell",
+        "name": "Reeve Odo Pell",
+        "kind": "npc",
+        "referee_notes": "Runs Wethercote. He wants the carts running before the winter fair, and he pays the party out of his own purse."
+      },
+      {
+        "id": "miller-aske",
+        "name": "Miller Aske",
+        "kind": "npc",
+        "referee_notes": "Refused the toll and lost his cart to the river and his strongbox to the bandits. The box holds his savings and the deeds to his mill. He wants it back unopened, and he pays the finder as he promised."
+      },
+      {
+        "id": "wilf-garth",
+        "name": "Wilf Garth",
+        "kind": "npc",
+        "referee_notes": "For hire to carry a lantern. A carter, out of work since the bandits took the bridge. Loud, cheerful, and sure of everything. He asks for more pay than most and no share of the treasure, because he doubts there is any. He has crossed the bridge for twenty years, and he knows that the iron ladder on the deck goes down inside the pier."
+      },
+      {
+        "id": "hester-lorne",
+        "name": "Hester Lorne",
+        "kind": "npc",
+        "referee_notes": "For hire as a cleric. She tends the wayside shrine of the Shepherd, and her share of any treasure goes to it. Mild, until someone mentions Mag Corrie. She climbed down to the beach to bury a traveller, and ran when something pale with too many legs moved among the rocks."
+      },
+      {
+        "id": "corries-band",
+        "name": "Mag Corrie's band",
+        "kind": "faction",
+        "referee_notes": "Caravan guards out of work and drovers' sons who followed Mag to the bridge for an easy living. They are lazy and greedy rather than cruel, and they have no stomach for a fight they might lose."
+      }
+    ],
+    "start_hour": 6,
+    "dawn_hour": 7,
+    "dusk_hour": 16,
+    "town": {
+      "name": "Wethercote",
+      "description": "A market village of stone barns and sheep pens at the foot of the Kingsway. Since the bandits took the bridge, no carts have come up from the lowlands, and prices in the market have doubled.",
+      "description_when": [
+        {
+          "condition": {
+            "condition_type": "any_of",
+            "negate": true,
+            "conditions": [
+              {
+                "condition_type": "flag_equals",
+                "key": "bridge.captain",
+                "value": "beaten",
+                "negate": true
+              },
+              {
+                "condition_type": "flag_equals",
+                "key": "bridge.portcullis",
+                "value": "raised",
+                "negate": true
+              }
+            ]
+          },
+          "text": "A market village of stone barns and sheep pens at the foot of the Kingsway. Crookback Bridge is open again. Wool for the lowlands comes down from the lofts."
+        },
+        {
+          "condition": {
+            "condition_type": "flag_equals",
+            "key": "bridge.captain",
+            "value": "beaten"
+          },
+          "text": "A market village of stone barns and sheep pens at the foot of the Kingsway. Mag Corrie has lost the bridge, but its east portcullis is still down, and the carts wait in the market."
+        },
+        {
+          "condition": {
+            "condition_type": "flag_equals",
+            "key": "bridge.portcullis",
+            "value": "raised"
+          },
+          "text": "A market village of stone barns and sheep pens at the foot of the Kingsway. The east portcullis of the bridge is up, but no carter will cross while Mag Corrie has the toll tower."
+        }
+      ],
+      "services": [],
+      "offered_services": [
+        {
+          "kind": "outfitter",
+          "name": "Hob Tanner's smithy",
+          "description": "A forge beside the market, hung with blades and mail. Hob keeps rope, packs, and lamp oil in the lean-to."
+        },
+        {
+          "kind": "temple",
+          "name": "The wayside shrine of the Shepherd",
+          "description": "A stone hut beside the Kingsway, with a crook carved over its door. The shrine heals at a high price."
+        },
+        {
+          "kind": "treasure_buyer",
+          "name": "Old Nan Colley, gem buyer",
+          "description": "A kitchen table, a lens on a string, and a crock of coin on the shelf above."
+        },
+        {
+          "kind": "money_changer",
+          "name": "The wool hall",
+          "description": "The tally clerk changes coin at the wool scales below the loft."
+        },
+        {
+          "kind": "hiring_hall",
+          "name": "The Drover's Rest",
+          "description": "Beds, supper, and a board by the door for work wanted. The landlord charges to chalk a notice on it."
+        }
+      ],
+      "features": [
+        {
+          "id": "miller_aske",
+          "kind": "custom",
+          "description": "Miller Aske has a seat by the door of the Drover's Rest, and a story for anyone who will listen.",
+          "referee_notes": "",
+          "cell": null,
+          "item_ids": [],
+          "magic_item_ids": [],
+          "coins": {
+            "pp": 0,
+            "gp": 0,
+            "ep": 0,
+            "sp": 0,
+            "cp": 0
+          },
+          "valuables": [],
+          "trap": null,
+          "uses": [
+            {
+              "id": "hear_story",
+              "label": "Hear the miller out",
+              "turns": 0,
+              "shown_when": [
+                {
+                  "condition_type": "flag_equals",
+                  "key": "bridge.captain",
+                  "value": "beaten",
+                  "negate": true
+                }
+              ],
+              "narrative": {
+                "refusal": "",
+                "success": "\"One gold a head, to cross a bridge I have crossed all my life. I said no,\" says the miller. \"They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade. The shepherds leave the road before the Gibbet and go north over the fell. They've seen armed men in the heather, with wolves at their heels.\"",
+                "fired": "",
+                "offer": "",
+                "progress": "",
+                "completion": "",
+                "failure": "",
+                "journal": "",
+                "guidance": "",
+                "speaker": ""
+              }
+            },
+            {
+              "id": "hear_story_after_mag",
+              "label": "Hear the miller out",
+              "turns": 0,
+              "shown_when": [
+                {
+                  "condition_type": "flag_equals",
+                  "key": "bridge.captain",
+                  "value": "beaten"
+                }
+              ],
+              "narrative": {
+                "refusal": "",
+                "success": "\"One gold a head, to cross a bridge I have crossed all my life. I said no,\" says the miller. \"They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade.\"",
+                "fired": "",
+                "offer": "",
+                "progress": "",
+                "completion": "",
+                "failure": "",
+                "journal": "",
+                "guidance": "",
+                "speaker": ""
+              }
+            }
+          ]
+        }
+      ],
+      "referee_notes": "Reeve Odo Pell runs Wethercote. Miller Aske drinks at the Drover's Rest every evening.\n\nWilf Garth and Hester Lorne are the two villagers who will go to the bridge for pay. Both answer the party's first call for retainers.\n\nWhat the village knows:\n- The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.\n- Their captain is a woman called Mag Corrie, who used to guard wool caravans.\n- The toll is a gold piece a head, and anyone who argues goes in the river.\n- Armed men lie in wait below the Gibbet, with wolves at their heels. The shepherds leave the road before it and cross the fell to the north.\n- A goat path climbs down from the road to a beach under the west end of the bridge.",
+      "healing_prices": {
+        "cure_light_wounds": 30,
+        "cure_serious_wounds": 120,
+        "raise_dead": 2000
+      },
+      "retainers": {
+        "applicants_dice": "1d4-1",
+        "search_fee_gp": 2,
+        "candidates": [
+          {
+            "id": "wilf-garth",
+            "name": "Wilf Garth",
+            "class_id": "normal_human",
+            "level": 0,
+            "item_ids": [
+              "club",
+              "lantern",
+              "oil_flask",
+              "oil_flask",
+              "tinder_box",
+              "rope"
+            ],
+            "wage_cp_per_day": 100,
+            "treasure_share_pct": 0
+          },
+          {
+            "id": "hester-lorne",
+            "name": "Hester Lorne",
+            "class_id": "cleric",
+            "level": 1,
+            "item_ids": [
+              "chainmail",
+              "shield",
+              "mace",
+              "holy_symbol",
+              "backpack",
+              "rations_standard"
+            ],
+            "wage_cp_per_day": null,
+            "treasure_share_pct": null
+          }
+        ]
+      },
+      "travel_turns": {
+        "bridge": 1
+      }
+    },
+    "characters": [
+      {
+        "id": "ambrose-tew",
+        "name": "Ambrose Tew",
+        "class_id": "magic_user",
+        "level": 1,
+        "scores": null,
+        "hit_points": null,
+        "alignment": "neutral",
+        "item_ids": [
+          "dagger"
+        ],
+        "xp_share_pct": 50,
+        "appears_as": "normal_human"
+      }
+    ],
+    "dungeons": [
+      {
+        "id": "bridge",
+        "name": "Crookback Bridge",
+        "description": "Crookback Bridge crosses the gorge on three humped arches of black stone, high over a white and roaring river. A squat toll tower stands in the middle of the span, and a gatehouse closes each end.",
+        "referee_notes": "The bridge has two levels. The Deck is open to the sky: the roadway over the bridge, its towers, the road at each end, the ledge under the arch, the river, and the shingle beach. The Pier is the dark inside of the central pier. The iron ladder from the roadway joins them, and so does the passage from the ledge under the arch.\n\nMag Corrie's band holds five posts: the toll gate at the west end, the bunkroom beside it, the counting room in the toll tower, the captain's loft above it, and the east gatehouse. The wolf in the kennel is theirs too.\n\nEach post fights alone, and none goes to another's help. That is the party's best chance.",
+        "levels": [
+          {
+            "number": 1,
+            "name": "The Deck",
+            "description": "Wind funnels down the gorge, cold and wet with spray, and the roar of the river below fills the air.",
+            "referee_notes": "What every place on this level shares:\n- Light: daylight reaches the gorge from dawn at seven to dusk at four. The party can arrive at any hour and needs its own light from dusk to dawn.\n- The roadway: cobbled, wide enough for one cart, and walled by a waist-high parapet.\n- Doors: heavy oak. The east portcullis is down and locked.\n- The river: fast and deep. If the party goes into it from the ledge, the whole party is swept downstream to the shingle beach.\n\nThe goat path from the Kingsway is the only way down to the shingle beach on foot, and the bandits never use it.",
+            "width": 26,
+            "height": 14,
+            "edges": {
+              "21,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "22,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "23,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "20,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "21,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "21,1:west": {
+                "kind": "open",
+                "door": null
+              },
+              "22,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "22,1:west": {
+                "kind": "open",
+                "door": null
+              },
+              "23,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "23,1:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "12,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "13,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "14,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "20,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "21,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "21,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "22,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "22,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "23,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "23,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "5,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "11,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "12,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "12,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "13,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "13,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "14,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "14,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "5,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "11,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "12,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "12,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "13,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "13,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "14,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "14,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "1,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,5:north": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null
+                }
+              },
+              "4,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "6,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "10,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "11,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "12,5:north": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null
+                }
+              },
+              "12,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "13,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "14,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "15,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "16,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "17,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "18,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "19,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "21,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "22,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "24,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "25,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "0,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "2,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "5,6:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null
+                }
+              },
+              "6,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "6,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "9,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "10,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "10,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "11,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "11,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "12,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "12,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "13,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "13,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "14,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "14,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "15,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "15,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "16,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "16,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "17,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "17,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "18,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "18,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "19,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "19,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "20,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "20,6:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": true,
+                  "requires": null
+                }
+              },
+              "21,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "21,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "22,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "22,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "23,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "23,6:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": true,
+                  "starts_open": false,
+                  "requires": null
+                }
+              },
+              "24,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "24,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "25,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "25,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "0,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "2,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "6,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "6,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "9,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "10,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "10,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "11,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "11,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "12,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "12,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "13,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "13,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "14,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "14,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "15,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "15,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "16,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "16,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "17,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "17,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "18,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "18,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "19,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "19,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "20,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "21,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "21,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "22,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "22,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "23,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "24,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "24,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "25,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "25,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,8:north": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null
+                }
+              },
+              "4,8:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,8:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,9:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,9:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,9:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,9:north": {
+                "kind": "open",
+                "door": null
+              },
+              "5,9:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,10:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,10:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,10:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,10:north": {
+                "kind": "open",
+                "door": null
+              },
+              "5,10:west": {
+                "kind": "open",
+                "door": null
+              },
+              "14,10:west": {
+                "kind": "open",
+                "door": null
+              },
+              "15,10:west": {
+                "kind": "open",
+                "door": null
+              },
+              "16,10:west": {
+                "kind": "open",
+                "door": null
+              },
+              "17,10:west": {
+                "kind": "open",
+                "door": null
+              },
+              "18,10:west": {
+                "kind": "open",
+                "door": null
+              },
+              "1,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "13,11:north": {
+                "kind": "open",
+                "door": null
+              },
+              "14,11:north": {
+                "kind": "open",
+                "door": null
+              },
+              "14,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "15,11:north": {
+                "kind": "open",
+                "door": null
+              },
+              "15,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "16,11:north": {
+                "kind": "open",
+                "door": null
+              },
+              "16,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "17,11:north": {
+                "kind": "open",
+                "door": null
+              },
+              "17,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "18,11:north": {
+                "kind": "open",
+                "door": null
+              },
+              "18,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "19,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "20,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "0,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,12:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "2,12:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,12:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,12:west": {
+                "kind": "open",
+                "door": null
+              },
+              "13,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "14,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "14,12:west": {
+                "kind": "open",
+                "door": null
+              },
+              "15,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "15,12:west": {
+                "kind": "open",
+                "door": null
+              },
+              "16,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "16,12:west": {
+                "kind": "open",
+                "door": null
+              },
+              "17,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "17,12:west": {
+                "kind": "open",
+                "door": null
+              },
+              "18,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "18,12:west": {
+                "kind": "open",
+                "door": null
+              },
+              "19,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "19,12:west": {
+                "kind": "open",
+                "door": null
+              },
+              "20,12:north": {
+                "kind": "open",
+                "door": null
+              },
+              "20,12:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "areas": [
+              {
+                "id": "kingsway",
+                "name": "The Kingsway",
+                "description": "The old high road climbs out of the pines and runs straight at the bridge. A board nailed to a post reads TOLL in red letters a foot high. To the south-west, a goat path drops over the edge of the gorge.",
+                "referee_notes": "",
+                "cells": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    1,
+                    5
+                  ],
+                  [
+                    2,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ],
+                  [
+                    0,
+                    6
+                  ],
+                  [
+                    1,
+                    6
+                  ],
+                  [
+                    2,
+                    6
+                  ],
+                  [
+                    3,
+                    6
+                  ],
+                  [
+                    0,
+                    7
+                  ],
+                  [
+                    1,
+                    7
+                  ],
+                  [
+                    2,
+                    7
+                  ],
+                  [
+                    3,
+                    7
+                  ]
+                ],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "toll_gate",
+                "name": "Toll gate",
+                "description": "A squat stone arch closes the west end of Crookback Bridge, and a striped pole is lowered across the road. Under the arch, three bandits in odd pieces of armour lounge on upturned barrels with cudgels across their knees. A slate by the pole reads: ONE GOLD A HEAD. NO ARGUING.",
+                "referee_notes": "The collectors would rather take a bribe than fight. Once Mag Corrie is beaten, they give up the next time the party comes to the gate.",
+                "cells": [
+                  [
+                    4,
+                    5
+                  ],
+                  [
+                    4,
+                    6
+                  ],
+                  [
+                    4,
+                    7
+                  ]
+                ],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "bandit",
+                      "count_dice": null,
+                      "count_fixed": 3
+                    }
+                  ],
+                  "alignment": "neutral",
+                  "aware": false,
+                  "stance": "indifferent",
+                  "hoard": false,
+                  "party_aware": true
+                },
+                "features": [],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "toll_gate",
+                      "state": "gone"
+                    },
+                    "text": "A squat stone arch closes the west end of Crookback Bridge, with a striped pole to bar the road. Nobody sits on the three upturned barrels under the arch. A slate by the pole reads: ONE GOLD A HEAD. NO ARGUING."
+                  }
+                ]
+              },
+              {
+                "id": "kennel",
+                "name": "Kennel",
+                "description": "Straw, gnawed bones, and the rank smell of animals. A lean grey wolf, bought as a cub from a trapper and kept hungry ever since, rises out of the straw with its hackles up.",
+                "referee_notes": "The wolf is starved. Meat thrown to it holds its attention for as long as it eats.",
+                "cells": [
+                  [
+                    3,
+                    2
+                  ],
+                  [
+                    4,
+                    2
+                  ],
+                  [
+                    5,
+                    2
+                  ],
+                  [
+                    3,
+                    3
+                  ],
+                  [
+                    4,
+                    3
+                  ],
+                  [
+                    5,
+                    3
+                  ],
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    4,
+                    4
+                  ],
+                  [
+                    5,
+                    4
+                  ]
+                ],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "normal_wolf",
+                      "count_dice": null,
+                      "count_fixed": 1
+                    }
+                  ],
+                  "alignment": null,
+                  "aware": false,
+                  "stance": "attacks",
+                  "hoard": false
+                },
+                "features": [],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "kennel",
+                      "state": "gone"
+                    },
+                    "text": "Straw, gnawed bones, and the rank smell of animals."
+                  }
+                ]
+              },
+              {
+                "id": "bunkroom",
+                "name": "Bunkroom",
+                "description": "Six bunks, two of them full of snoring bandits. Boots, dice, and empty wine jugs cover the floor, and a battered sea chest sits under the window.",
+                "referee_notes": "",
+                "cells": [
+                  [
+                    3,
+                    8
+                  ],
+                  [
+                    4,
+                    8
+                  ],
+                  [
+                    5,
+                    8
+                  ],
+                  [
+                    3,
+                    9
+                  ],
+                  [
+                    4,
+                    9
+                  ],
+                  [
+                    5,
+                    9
+                  ],
+                  [
+                    3,
+                    10
+                  ],
+                  [
+                    4,
+                    10
+                  ],
+                  [
+                    5,
+                    10
+                  ]
+                ],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "bandit",
+                      "count_dice": null,
+                      "count_fixed": 2
+                    }
+                  ],
+                  "alignment": null,
+                  "aware": false,
+                  "stance": null,
+                  "hoard": false,
+                  "party_aware": true
+                },
+                "features": [
+                  {
+                    "id": "sea_chest",
+                    "kind": "treasure_cache",
+                    "description": "The battered sea chest under the window has a lid ringed with cup marks and nicked by knives.",
+                    "referee_notes": "The coins are the bandits' pooled winnings from a month of dice.",
+                    "cell": null,
+                    "item_ids": [
+                      "crossbow",
+                      "crossbow_bolts"
+                    ],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 180,
+                      "cp": 300
+                    },
+                    "valuables": [],
+                    "trap": null
+                  }
+                ],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "bunkroom",
+                      "state": "gone"
+                    },
+                    "text": "Six bunks, all of them empty. Boots, dice, and empty wine jugs cover the floor, and a battered sea chest sits under the window."
+                  }
+                ]
+              },
+              {
+                "id": "counting_room",
+                "name": "Counting room",
+                "description": "A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. A wizened man in an ink-stained robe sits behind the desk, and a bandit with a crossbow stands at his shoulder. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above.",
+                "referee_notes": "The clerk, Ambrose Tew, is a hedge-wizard. The ledgers name every traveller who paid, and one entry, three weeks old, reads: Aske, miller, refused. Cart in river, box to the captain. The trapdoor drops to the ledge under the arch, and the ladder climbs to the captain's loft. If the party buys him, the bandit goes along with the deal. End the encounter, clear the room, and add Ambrose Tew to the party. The players see him as a normal human while you control him.",
+                "cells": [
+                  [
+                    11,
+                    2
+                  ],
+                  [
+                    12,
+                    2
+                  ],
+                  [
+                    13,
+                    2
+                  ],
+                  [
+                    14,
+                    2
+                  ],
+                  [
+                    11,
+                    3
+                  ],
+                  [
+                    12,
+                    3
+                  ],
+                  [
+                    13,
+                    3
+                  ],
+                  [
+                    14,
+                    3
+                  ],
+                  [
+                    11,
+                    4
+                  ],
+                  [
+                    12,
+                    4
+                  ],
+                  [
+                    13,
+                    4
+                  ],
+                  [
+                    14,
+                    4
+                  ]
+                ],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "toll_clerk",
+                      "count_dice": null,
+                      "count_fixed": 1
+                    },
+                    {
+                      "template_id": "bandit",
+                      "count_dice": null,
+                      "count_fixed": 1
+                    }
+                  ],
+                  "alignment": null,
+                  "aware": false,
+                  "stance": "indifferent",
+                  "hoard": false,
+                  "description": "The clerk does not look up from his column of figures. The bandit at his shoulder watches your hands.",
+                  "description_when": [
+                    {
+                      "condition": {
+                        "condition_type": "flag_equals",
+                        "key": "bridge.clerk",
+                        "value": "beaten"
+                      },
+                      "text": "The bandit watches your hands."
+                    }
+                  ]
+                },
+                "features": [
+                  {
+                    "id": "toll_strongbox",
+                    "kind": "treasure_cache",
+                    "description": "A strongbox is bolted to the floor under the desk, its lid worn bright by daily use.",
+                    "referee_notes": "The coins are the week's tolls.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 90,
+                      "ep": 0,
+                      "sp": 240,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": {
+                      "kind": "treasure",
+                      "trigger": "open",
+                      "effect": {
+                        "damage_dice": "1d4",
+                        "volley_dice": null,
+                        "save": {
+                          "category": "death",
+                          "modifier": 0,
+                          "on_save": "negates"
+                        },
+                        "kills": false,
+                        "condition": null,
+                        "condition_duration_dice": null,
+                        "condition_duration_amount": null,
+                        "condition_duration_unit": null,
+                        "fall_feet": null,
+                        "transition": null,
+                        "manual": null
+                      },
+                      "affects": "triggerer"
+                    }
+                  },
+                  {
+                    "id": "open_ledger",
+                    "kind": "custom",
+                    "description": "A ledger lies open on the desk, beside a brass tray worn bright by coins.",
+                    "referee_notes": "",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "uses": [
+                      {
+                        "id": "read_ledger",
+                        "label": "Read the open ledger",
+                        "turns": 0,
+                        "narrative": {
+                          "refusal": "",
+                          "success": "Each line gives a date, a name, a trade, and one gold. Three weeks back, one line runs longer: \"Aske, miller, refused. Cart in river, box to the captain.\"",
+                          "fired": "",
+                          "offer": "",
+                          "progress": "",
+                          "completion": "",
+                          "failure": "",
+                          "journal": "",
+                          "guidance": "",
+                          "speaker": ""
+                        }
+                      },
+                      {
+                        "id": "pay_clerk",
+                        "label": "Pay the clerk to talk",
+                        "turns": 0,
+                        "price": {
+                          "value_cp": 1000
+                        },
+                        "shown_when": [
+                          {
+                            "condition_type": "keyed_group",
+                            "dungeon_id": "bridge",
+                            "level_number": 1,
+                            "area_id": "counting_room",
+                            "state": "calm"
+                          },
+                          {
+                            "condition_type": "flag_equals",
+                            "key": "bridge.captain",
+                            "value": "beaten",
+                            "negate": true
+                          },
+                          {
+                            "condition_type": "flag_equals",
+                            "key": "bridge.clerk",
+                            "value": "beaten",
+                            "negate": true
+                          }
+                        ],
+                        "narrative": {
+                          "refusal": "",
+                          "success": "The clerk counts the coins into his tray before he says a word. \"Up the ladder. Her bodyguard will not stop while he can stand. If she offers you terms, she is lying.\"",
+                          "fired": "",
+                          "offer": "",
+                          "progress": "",
+                          "completion": "",
+                          "failure": "",
+                          "journal": "",
+                          "guidance": "",
+                          "speaker": ""
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "counting_room",
+                      "state": "gone"
+                    },
+                    "text": "A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. The chair behind the desk is empty. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "bridge.clerk",
+                      "value": "beaten"
+                    },
+                    "text": "A cramped office inside the toll tower, lit by a smoking lamp. Ledgers record every toll in a neat hand. The chair behind the desk is empty. A bandit with a crossbow stands by the chair. Beside the desk is a square trapdoor with a rope handle, and a ladder climbs to the room above."
+                  }
+                ]
+              },
+              {
+                "id": "captains_loft",
+                "name": "Captain's loft",
+                "description": "The top room of the toll tower, with arrow slits on four sides and a view down the whole gorge. Mag Corrie, who calls herself captain of the bridge, wears a mail shirt even in bed and has furnished it with a stolen carpet and a curtained bed. Her bodyguard, a huge bare-chested man with a meat cleaver, never leaves her side.",
+                "referee_notes": "Mag Corrie bargains for her life once she is hurt, and she lies about where the tolls are. Her bodyguard fights until he drops. Miller Aske's strongbox is in her chest, still locked.",
+                "cells": [
+                  [
+                    20,
+                    0
+                  ],
+                  [
+                    21,
+                    0
+                  ],
+                  [
+                    22,
+                    0
+                  ],
+                  [
+                    23,
+                    0
+                  ],
+                  [
+                    20,
+                    1
+                  ],
+                  [
+                    21,
+                    1
+                  ],
+                  [
+                    22,
+                    1
+                  ],
+                  [
+                    23,
+                    1
+                  ],
+                  [
+                    20,
+                    2
+                  ],
+                  [
+                    21,
+                    2
+                  ],
+                  [
+                    22,
+                    2
+                  ],
+                  [
+                    23,
+                    2
+                  ]
+                ],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "mag_corrie",
+                      "count_dice": null,
+                      "count_fixed": 1
+                    },
+                    {
+                      "template_id": "mags_bodyguard",
+                      "count_dice": null,
+                      "count_fixed": 1
+                    }
+                  ],
+                  "alignment": null,
+                  "aware": false,
+                  "stance": null,
+                  "hoard": false
+                },
+                "features": [
+                  {
+                    "id": "captains_chest",
+                    "kind": "treasure_cache",
+                    "description": "A brass-cornered chest stands on the stolen carpet at the foot of the curtained bed.",
+                    "referee_notes": "The coins are Mag Corrie's share of the tolls. The small iron box has a miller's mark on the lid.",
+                    "cell": null,
+                    "item_ids": [
+                      "millers_strongbox"
+                    ],
+                    "magic_item_ids": [
+                      "sword_plus_1"
+                    ],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 220,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [
+                      {
+                        "kind": "jewellery",
+                        "name": "Silver brooch",
+                        "value_gp": 120,
+                        "weight_coins": 0
+                      }
+                    ],
+                    "trap": null
+                  }
+                ],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "captains_loft",
+                      "state": "gone"
+                    },
+                    "text": "The top room of the toll tower, with arrow slits on four sides and a view down the whole gorge. Mag Corrie, who called herself captain of the bridge, furnished it with a stolen carpet and a curtained bed."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "bridge.captain",
+                      "value": "beaten"
+                    },
+                    "text": "The top room of the toll tower, with arrow slits on four sides and a view down the whole gorge. Mag Corrie, who called herself captain of the bridge, furnished it with a stolen carpet and a curtained bed. Her bodyguard, a huge bare-chested man with a meat cleaver, is still here."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "bridge.bodyguard",
+                      "value": "beaten"
+                    },
+                    "text": "The top room of the toll tower, with arrow slits on four sides and a view down the whole gorge. Mag Corrie, who calls herself captain of the bridge, wears a mail shirt even in bed and has furnished it with a stolen carpet and a curtained bed."
+                  }
+                ]
+              },
+              {
+                "id": "east_gatehouse",
+                "name": "East gatehouse",
+                "description": "The east end of the bridge is closed by a rusted portcullis, worked from this room by a great winch. A bandit dozes by the winch with a crossbow across his knees.",
+                "referee_notes": "Walking into this room raises and unlocks the east portcullis at once, whatever becomes of the bandit at the winch.",
+                "cells": [
+                  [
+                    20,
+                    5
+                  ],
+                  [
+                    21,
+                    5
+                  ],
+                  [
+                    22,
+                    5
+                  ],
+                  [
+                    20,
+                    6
+                  ],
+                  [
+                    21,
+                    6
+                  ],
+                  [
+                    22,
+                    6
+                  ],
+                  [
+                    20,
+                    7
+                  ],
+                  [
+                    21,
+                    7
+                  ],
+                  [
+                    22,
+                    7
+                  ]
+                ],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "bandit",
+                      "count_dice": null,
+                      "count_fixed": 1
+                    }
+                  ],
+                  "alignment": null,
+                  "aware": false,
+                  "stance": null,
+                  "hoard": false,
+                  "party_aware": true
+                },
+                "features": [],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "east_gatehouse",
+                      "state": "gone"
+                    },
+                    "text": "A great winch in this room works the rusted portcullis at the east end of the bridge. The portcullis stands raised."
+                  },
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "bridge.portcullis",
+                      "value": "raised"
+                    },
+                    "text": "A great winch in this room works the rusted portcullis at the east end of the bridge. The portcullis stands raised. The bandit on watch was dozing by the winch with a crossbow across his knees."
+                  }
+                ]
+              },
+              {
+                "id": "far_road",
+                "name": "The far road",
+                "description": "Beyond the east gate, the Kingsway runs on toward Staddon and the lowlands. A cart with a broken axle stands at the roadside, long since emptied. The party can leave the bridge only by its west end, even on the way to Staddon.",
+                "referee_notes": "",
+                "cells": [
+                  [
+                    23,
+                    5
+                  ],
+                  [
+                    24,
+                    5
+                  ],
+                  [
+                    25,
+                    5
+                  ],
+                  [
+                    23,
+                    6
+                  ],
+                  [
+                    24,
+                    6
+                  ],
+                  [
+                    25,
+                    6
+                  ],
+                  [
+                    23,
+                    7
+                  ],
+                  [
+                    24,
+                    7
+                  ],
+                  [
+                    25,
+                    7
+                  ]
+                ],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "ledge",
+                "name": "Ledge under the arch",
+                "description": "A narrow stone ledge runs along the inside of the arch, slick with spray. A few feet below, the river runs fast and white.",
+                "referee_notes": "Stepping off the ledge into the river sweeps the whole party downstream to the shingle beach, and a turn passes. The passage at the west end of the ledge leads into the Pier.",
+                "cells": [
+                  [
+                    13,
+                    10
+                  ],
+                  [
+                    14,
+                    10
+                  ],
+                  [
+                    15,
+                    10
+                  ],
+                  [
+                    16,
+                    10
+                  ],
+                  [
+                    17,
+                    10
+                  ],
+                  [
+                    18,
+                    10
+                  ]
+                ],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "river",
+                "name": "The river",
+                "description": "Fast, cold water, white over the rocks, and much deeper than it looked.",
+                "referee_notes": "",
+                "cells": [
+                  [
+                    13,
+                    11
+                  ],
+                  [
+                    14,
+                    11
+                  ],
+                  [
+                    15,
+                    11
+                  ],
+                  [
+                    16,
+                    11
+                  ],
+                  [
+                    17,
+                    11
+                  ],
+                  [
+                    18,
+                    11
+                  ],
+                  [
+                    19,
+                    11
+                  ],
+                  [
+                    20,
+                    11
+                  ],
+                  [
+                    13,
+                    12
+                  ],
+                  [
+                    14,
+                    12
+                  ],
+                  [
+                    15,
+                    12
+                  ],
+                  [
+                    16,
+                    12
+                  ],
+                  [
+                    17,
+                    12
+                  ],
+                  [
+                    18,
+                    12
+                  ],
+                  [
+                    19,
+                    12
+                  ],
+                  [
+                    20,
+                    12
+                  ]
+                ],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "shingle_beach",
+                "name": "Shingle beach",
+                "description": "A beach of grey stones under the west end of the gorge, strewn with driftwood and with what is left of travellers who would not pay. A goat path climbs the cliff to the road above. Something pale and many-legged sits very still among the rocks.",
+                "referee_notes": "",
+                "cells": [
+                  [
+                    0,
+                    11
+                  ],
+                  [
+                    1,
+                    11
+                  ],
+                  [
+                    2,
+                    11
+                  ],
+                  [
+                    3,
+                    11
+                  ],
+                  [
+                    4,
+                    11
+                  ],
+                  [
+                    0,
+                    12
+                  ],
+                  [
+                    1,
+                    12
+                  ],
+                  [
+                    2,
+                    12
+                  ],
+                  [
+                    3,
+                    12
+                  ],
+                  [
+                    4,
+                    12
+                  ]
+                ],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "crab_spider",
+                      "count_dice": null,
+                      "count_fixed": 1
+                    }
+                  ],
+                  "alignment": null,
+                  "aware": false,
+                  "stance": null,
+                  "hoard": false
+                },
+                "features": [
+                  {
+                    "id": "drowned_pack",
+                    "kind": "treasure_cache",
+                    "description": "A drowned pedlar's pack, wedged between two rocks.",
+                    "referee_notes": "",
+                    "cell": null,
+                    "item_ids": [
+                      "lantern",
+                      "oil_flask",
+                      "oil_flask"
+                    ],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 30,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null
+                  }
+                ],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 1,
+                      "area_id": "shingle_beach",
+                      "state": "gone"
+                    },
+                    "text": "A beach of grey stones under the west end of the gorge, strewn with driftwood and with what is left of travellers who would not pay. A goat path climbs the cliff to the road above."
+                  }
+                ]
+              }
+            ],
+            "features": [],
+            "transitions": [
+              {
+                "side": null,
+                "requires": null,
+                "kind": "stairs_up",
+                "position": [
+                  12,
+                  4
+                ],
+                "to_dungeon_id": "bridge",
+                "to_level_number": 1,
+                "to_position": [
+                  21,
+                  1
+                ],
+                "to_facing": "south"
+              },
+              {
+                "side": null,
+                "requires": null,
+                "kind": "stairs_down",
+                "position": [
+                  21,
+                  1
+                ],
+                "to_dungeon_id": "bridge",
+                "to_level_number": 1,
+                "to_position": [
+                  12,
+                  4
+                ],
+                "to_facing": "south"
+              },
+              {
+                "side": null,
+                "requires": null,
+                "kind": "trapdoor",
+                "position": [
+                  14,
+                  3
+                ],
+                "to_dungeon_id": "bridge",
+                "to_level_number": 1,
+                "to_position": [
+                  14,
+                  10
+                ],
+                "to_facing": "west"
+              },
+              {
+                "side": null,
+                "requires": null,
+                "kind": "stairs_down",
+                "position": [
+                  11,
+                  7
+                ],
+                "to_dungeon_id": "bridge",
+                "to_level_number": 2,
+                "to_position": [
+                  3,
+                  0
+                ],
+                "to_facing": "south"
+              },
+              {
+                "side": "west",
+                "requires": null,
+                "kind": "passage",
+                "position": [
+                  13,
+                  10
+                ],
+                "to_dungeon_id": "bridge",
+                "to_level_number": 2,
+                "to_position": [
+                  4,
+                  1
+                ],
+                "to_facing": "west"
+              },
+              {
+                "side": null,
+                "requires": null,
+                "kind": "stairs_down",
+                "position": [
+                  0,
+                  7
+                ],
+                "to_dungeon_id": "bridge",
+                "to_level_number": 1,
+                "to_position": [
+                  1,
+                  11
+                ],
+                "to_facing": "east"
+              },
+              {
+                "side": null,
+                "requires": null,
+                "kind": "stairs_up",
+                "position": [
+                  1,
+                  11
+                ],
+                "to_dungeon_id": "bridge",
+                "to_level_number": 1,
+                "to_position": [
+                  0,
+                  7
+                ],
+                "to_facing": "east"
+              }
+            ],
+            "wandering": {
+              "chance_in_six": 1,
+              "interval_turns": 2,
+              "table": {
+                "id": "bridge_deck",
+                "label": "The Deck",
+                "min_level": 1,
+                "max_level": 1,
+                "dice": "2d6",
+                "rows": [
+                  {
+                    "roll": 2,
+                    "roll_max": null,
+                    "name": "Crab spider",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "crab_spider"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": null,
+                    "count_fixed": 1
+                  },
+                  {
+                    "roll": 3,
+                    "roll_max": null,
+                    "name": "Rock baboons",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "rock_baboon"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 4,
+                    "roll_max": 5,
+                    "name": "Wolves",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "normal_wolf"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d2",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 6,
+                    "roll_max": 8,
+                    "name": "Bandits on their rounds",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "bandit"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 9,
+                    "roll_max": 10,
+                    "name": "Travellers waiting to cross",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "trader"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d4",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 11,
+                    "roll_max": 12,
+                    "name": "Giant bats",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "giant_bat"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d3",
+                    "count_fixed": null
+                  }
+                ],
+                "overrides_applied": []
+              }
+            },
+            "entrance": [
+              1,
+              6
+            ],
+            "guidance": "Play the bandits as lazy and greedy rather than cruel. Reveal that the clerk is a hedge-wizard only when he casts a spell. Mag is clever and proud. She lies when she bargains for her life.",
+            "light": "open_sky"
+          },
+          {
+            "number": 2,
+            "name": "The Pier",
+            "description": "Inside the pier the air is cold and still, and the stone sweats.",
+            "referee_notes": "The pier is solid stone and no sky reaches it, so the party needs its own light at every hour.",
+            "width": 6,
+            "height": 4,
+            "edges": {
+              "3,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,1:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,1:west": {
+                "kind": "open",
+                "door": null
+              },
+              "1,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "2,2:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "secret",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null
+                }
+              },
+              "3,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "0,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,3:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "areas": [
+              {
+                "id": "pier_undercroft",
+                "name": "Pier undercroft",
+                "description": "A dark chamber inside the central pier of the bridge, reached by an iron ladder from the deck. The river roars somewhere below. Bats hang in the vault, and their droppings make the floor treacherous.",
+                "referee_notes": "Three ways lead out: the iron ladder up to the roadway, the passage in the east wall to the ledge under the arch, and a secret door in the west wall to the smugglers' hole.",
+                "cells": [
+                  [
+                    2,
+                    0
+                  ],
+                  [
+                    3,
+                    0
+                  ],
+                  [
+                    4,
+                    0
+                  ],
+                  [
+                    2,
+                    1
+                  ],
+                  [
+                    3,
+                    1
+                  ],
+                  [
+                    4,
+                    1
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    3,
+                    2
+                  ],
+                  [
+                    4,
+                    2
+                  ]
+                ],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "giant_bat",
+                      "count_dice": null,
+                      "count_fixed": 2
+                    }
+                  ],
+                  "alignment": null,
+                  "aware": false,
+                  "stance": null,
+                  "hoard": false,
+                  "party_aware": true
+                },
+                "features": [],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "bridge",
+                      "level_number": 2,
+                      "area_id": "pier_undercroft",
+                      "state": "gone"
+                    },
+                    "text": "A dark chamber inside the central pier of the bridge, reached by an iron ladder from the deck. The river roars somewhere below. Bat droppings make the floor treacherous."
+                  }
+                ]
+              },
+              {
+                "id": "smugglers_hole",
+                "name": "Smugglers' hole",
+                "description": "A dry niche cut into the pier behind a false wall of fitted stone. One of the bandits has been keeping things here that he did not want to share with the rest of the band.",
+                "referee_notes": "The bundle is one bandit's private savings, hidden from the rest of the band, and he set the crossbow behind it himself.",
+                "cells": [
+                  [
+                    0,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    0,
+                    3
+                  ],
+                  [
+                    1,
+                    3
+                  ]
+                ],
+                "encounter": null,
+                "features": [
+                  {
+                    "id": "hidden_bundle",
+                    "kind": "treasure_cache",
+                    "description": "An oilcloth bundle sits on the shelf, tied with wire that runs back into a crack in the stone.",
+                    "referee_notes": "A small crossbow is fixed behind the bundle and aimed outward. Opening the bundle fires it.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [
+                      "potion_of_healing"
+                    ],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 75,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [
+                      {
+                        "kind": "gem",
+                        "name": "Piece of amber",
+                        "value_gp": 100,
+                        "weight_coins": 0
+                      }
+                    ],
+                    "trap": {
+                      "kind": "treasure",
+                      "trigger": "open",
+                      "effect": {
+                        "damage_dice": "1d3",
+                        "volley_dice": "1d4",
+                        "save": null,
+                        "kills": false,
+                        "condition": null,
+                        "condition_duration_dice": null,
+                        "condition_duration_amount": null,
+                        "condition_duration_unit": null,
+                        "fall_feet": null,
+                        "transition": null,
+                        "manual": null
+                      },
+                      "affects": "triggerer",
+                      "sprung_text": "The wire pulls taut, a bowstring snaps behind the bundle, and iron hisses out of the crack.",
+                      "found_text": "The wire runs back to a small crossbow wedged in the crack and aimed at whoever opens the bundle."
+                    },
+                    "description_emptied": "The oilcloth lies open and empty on the shelf."
+                  }
+                ],
+                "trap": null,
+                "treasure": null
+              }
+            ],
+            "features": [],
+            "transitions": [
+              {
+                "side": null,
+                "requires": null,
+                "kind": "stairs_up",
+                "position": [
+                  3,
+                  0
+                ],
+                "to_dungeon_id": "bridge",
+                "to_level_number": 1,
+                "to_position": [
+                  11,
+                  7
+                ],
+                "to_facing": "north"
+              },
+              {
+                "side": "east",
+                "requires": null,
+                "kind": "passage",
+                "position": [
+                  4,
+                  1
+                ],
+                "to_dungeon_id": "bridge",
+                "to_level_number": 1,
+                "to_position": [
+                  13,
+                  10
+                ],
+                "to_facing": "east"
+              }
+            ],
+            "wandering": {
+              "chance_in_six": 1,
+              "interval_turns": 2,
+              "table": {
+                "id": "bridge_pier",
+                "label": "The Pier",
+                "min_level": 2,
+                "max_level": 2,
+                "dice": "1d6",
+                "rows": [
+                  {
+                    "roll": 1,
+                    "roll_max": 4,
+                    "name": "Giant bats",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "giant_bat"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d3",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 5,
+                    "roll_max": null,
+                    "name": "Crab spider",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "crab_spider"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": null,
+                    "count_fixed": 1
+                  },
+                  {
+                    "roll": 6,
+                    "roll_max": null,
+                    "name": "A bandit checking his hoard",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "bandit"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": null,
+                    "count_fixed": 1
+                  }
+                ],
+                "overrides_applied": []
+              }
+            },
+            "entrance": null,
+            "guidance": "Make the pier feel close and loud: the river roars under the floor, and every sound echoes.",
+            "light": "dark"
+          }
+        ]
+      }
+    ],
+    "monsters": [
+      {
+        "id": "mag_corrie",
+        "name": "Mag Corrie",
+        "display_name": "Mag Corrie",
+        "display_name_plural": "Mag Corries",
+        "family_id": "veteran",
+        "page": "",
+        "intro": "A hard-faced woman in a mail shirt, with a shield on her arm.",
+        "ac": 4,
+        "ac_ascending": 15,
+        "ac_alternates": [],
+        "attack_roll_required": true,
+        "hit_dice": {
+          "count": 2,
+          "die": 8,
+          "modifier": 0,
+          "asterisks": 0,
+          "average_hp": 9,
+          "fixed_hp": null
+        },
+        "attacks": [
+          {
+            "attacks": [
+              {
+                "count": 1,
+                "name": "weapon",
+                "damage": "1d8",
+                "fixed_damage": null,
+                "fixed_damage_options": [],
+                "by_weapon": true,
+                "by_weapon_modifier": 0,
+                "effects": []
+              }
+            ],
+            "use": "primary"
+          }
+        ],
+        "thac0": 19,
+        "attack_bonus": 0,
+        "movement": [
+          {
+            "rate_feet": 60,
+            "encounter_rate_feet": 20,
+            "descriptor": null
+          }
+        ],
+        "saves": {
+          "values": {
+            "death": 12,
+            "wands": 13,
+            "paralysis": 14,
+            "breath": 15,
+            "spells": 16
+          },
+          "save_as": "F1 to F3"
+        },
+        "morale": 9,
+        "morale_alternates": [],
+        "alignment": {
+          "options": [
+            "lawful",
+            "neutral",
+            "chaotic"
+          ],
+          "usual": null
+        },
+        "xp": 20,
+        "xp_notes": [],
+        "number_appearing": {
+          "dungeon": {
+            "dice": "2d4",
+            "fixed": null,
+            "see_below": false
+          },
+          "lair": {
+            "dice": "2d6",
+            "fixed": null,
+            "see_below": false
+          }
+        },
+        "treasure": {
+          "letters": [
+            "V"
+          ],
+          "parenthetical": [],
+          "extra_gp": 0,
+          "multiplier": 1,
+          "special": [],
+          "see_below": false
+        },
+        "abilities": [
+          {
+            "tag": "level_and_alignment",
+            "name": "Level and alignment",
+            "prose": "A group may all be of the same level and alignment, or these may be determined randomly, per individual.",
+            "manual": true,
+            "params": {}
+          }
+        ],
+        "defenses": {
+          "harmed_only_by": [],
+          "reductions": [],
+          "energy": {},
+          "condition_immunities": []
+        },
+        "categories": [
+          "person"
+        ],
+        "overrides_applied": [],
+        "player_intro": "A hard-faced woman in a mail shirt, with a shield on her arm."
+      },
+      {
+        "id": "mags_bodyguard",
+        "name": "Mag Corrie's bodyguard",
+        "display_name": "Mag's bodyguard",
+        "display_name_plural": "Mag's bodyguards",
+        "family_id": "berserker",
+        "page": "",
+        "intro": "A huge, bare-chested man with a meat cleaver.",
+        "ac": 7,
+        "ac_ascending": 12,
+        "ac_alternates": [],
+        "attack_roll_required": true,
+        "hit_dice": {
+          "count": 1,
+          "die": 8,
+          "modifier": 1,
+          "asterisks": 1,
+          "average_hp": 5,
+          "fixed_hp": null
+        },
+        "attacks": [
+          {
+            "attacks": [
+              {
+                "count": 1,
+                "name": "weapon",
+                "damage": "1d8",
+                "fixed_damage": null,
+                "fixed_damage_options": [],
+                "by_weapon": true,
+                "by_weapon_modifier": 0,
+                "effects": []
+              }
+            ],
+            "use": "primary"
+          }
+        ],
+        "thac0": 18,
+        "attack_bonus": 1,
+        "movement": [
+          {
+            "rate_feet": 120,
+            "encounter_rate_feet": 40,
+            "descriptor": null
+          }
+        ],
+        "saves": {
+          "values": {
+            "death": 12,
+            "wands": 13,
+            "paralysis": 14,
+            "breath": 15,
+            "spells": 16
+          },
+          "save_as": "1"
+        },
+        "morale": 12,
+        "morale_alternates": [],
+        "alignment": {
+          "options": [
+            "neutral"
+          ],
+          "usual": null
+        },
+        "xp": 19,
+        "xp_notes": [],
+        "number_appearing": {
+          "dungeon": {
+            "dice": "1d6",
+            "fixed": null,
+            "see_below": false
+          },
+          "lair": {
+            "dice": "3d10",
+            "fixed": null,
+            "see_below": false
+          }
+        },
+        "treasure": {
+          "letters": [
+            "P"
+          ],
+          "parenthetical": [
+            "B"
+          ],
+          "extra_gp": 0,
+          "multiplier": 1,
+          "special": [],
+          "see_below": false
+        },
+        "abilities": [
+          {
+            "tag": "battle_rage",
+            "name": "Battle rage",
+            "prose": "+2 to hit humans and similar humanoids (e.g. orcs, goblins). Rage sometimes makes them attack their allies.",
+            "manual": true,
+            "params": {}
+          },
+          {
+            "tag": "hoard",
+            "name": "Hoard",
+            "prose": "Only have treasure type B when encountered in the wilderness.",
+            "manual": true,
+            "params": {}
+          }
+        ],
+        "defenses": {
+          "harmed_only_by": [],
+          "reductions": [],
+          "energy": {},
+          "condition_immunities": []
+        },
+        "categories": [
+          "person"
+        ],
+        "overrides_applied": [],
+        "player_intro": "A huge, bare-chested man with a meat cleaver."
+      },
+      {
+        "id": "toll_clerk",
+        "name": "Toll clerk",
+        "display_name": "ink-stained clerk",
+        "display_name_plural": "ink-stained clerks",
+        "family_id": "normal_human",
+        "page": "",
+        "intro": "A wizened little man in an ink-stained robe, with a pen behind his ear.",
+        "ac": 9,
+        "ac_ascending": 10,
+        "ac_alternates": [],
+        "attack_roll_required": true,
+        "hit_dice": {
+          "count": 1,
+          "die": 8,
+          "modifier": 0,
+          "asterisks": 2,
+          "average_hp": 4,
+          "fixed_hp": null
+        },
+        "attacks": [
+          {
+            "attacks": [
+              {
+                "count": 1,
+                "name": "dagger",
+                "damage": "1d4",
+                "fixed_damage": null,
+                "fixed_damage_options": [],
+                "by_weapon": false,
+                "by_weapon_modifier": 0,
+                "effects": []
+              }
+            ],
+            "use": "primary"
+          },
+          {
+            "attacks": [
+              {
+                "count": 1,
+                "name": "spell",
+                "damage": null,
+                "fixed_damage": null,
+                "fixed_damage_options": [],
+                "by_weapon": false,
+                "by_weapon_modifier": 0,
+                "effects": []
+              }
+            ],
+            "use": "special"
+          }
+        ],
+        "thac0": 19,
+        "attack_bonus": 0,
+        "movement": [
+          {
+            "rate_feet": 120,
+            "encounter_rate_feet": 40,
+            "descriptor": null
+          }
+        ],
+        "saves": {
+          "values": {
+            "death": 13,
+            "wands": 14,
+            "paralysis": 13,
+            "breath": 16,
+            "spells": 15
+          },
+          "save_as": "Magic-user 1"
+        },
+        "morale": 7,
+        "morale_alternates": [],
+        "alignment": {
+          "options": [
+            "lawful",
+            "neutral",
+            "chaotic"
+          ],
+          "usual": null
+        },
+        "xp": 16,
+        "xp_notes": [],
+        "number_appearing": {
+          "dungeon": {
+            "dice": "1d4",
+            "fixed": null,
+            "see_below": false
+          },
+          "lair": {
+            "dice": "1d12",
+            "fixed": null,
+            "see_below": false
+          }
+        },
+        "treasure": {
+          "letters": [
+            "V"
+          ],
+          "parenthetical": [],
+          "extra_gp": 0,
+          "multiplier": 1,
+          "special": [],
+          "see_below": false
+        },
+        "abilities": [
+          {
+            "tag": "spells",
+            "name": "Spells",
+            "prose": "Each individual has one 1st level arcane spell memorized. (Choose or select at random.)",
+            "manual": true,
+            "params": {}
+          },
+          {
+            "tag": "master",
+            "name": "Master",
+            "prose": "50% of groups are led by a magic-user of 3rd level. The master has two 1st level spells and one 2nd level spell. (Choose or select at random.)",
+            "manual": true,
+            "params": {}
+          }
+        ],
+        "defenses": {
+          "harmed_only_by": [],
+          "reductions": [],
+          "energy": {},
+          "condition_immunities": []
+        },
+        "categories": [
+          "person"
+        ],
+        "overrides_applied": [],
+        "player_intro": "A wizened little man in an ink-stained robe, with a pen behind his ear."
+      }
+    ],
+    "items": [
+      {
+        "item_type": "gear",
+        "id": "millers_strongbox",
+        "name": "Miller Aske's strongbox",
+        "cost_gp": 0,
+        "lot_size": 1,
+        "capacity_coins": null,
+        "combat": null,
+        "params": {},
+        "overrides_applied": []
+      }
+    ],
+    "spells": [],
+    "triggers": [
+      {
+        "id": "pay_the_toll",
+        "when": {
+          "pattern_type": "area_entered",
+          "dungeon_id": "bridge",
+          "level_number": 1,
+          "area_id": "toll_gate"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "remove_coins",
+            "source": null,
+            "character_id": "@party",
+            "coins": {
+              "pp": 0,
+              "gp": 1,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            }
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "Each member who has a gold piece loses one to the toll collectors. Members with no gold keep their purses.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "Hands dart into your purses as you duck under the arch. \"One gold a head,\" says the largest bandit, grinning. \"Paid in full. Now, are you crossing or are you staying?\"",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "portcullis_rises",
+        "when": {
+          "pattern_type": "area_entered",
+          "dungeon_id": "bridge",
+          "level_number": 1,
+          "area_id": "east_gatehouse"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_door_state",
+            "source": null,
+            "dungeon_id": "bridge",
+            "level_number": 1,
+            "x": 22,
+            "y": 6,
+            "direction": "east",
+            "open": true,
+            "wedged": null,
+            "discovered": null,
+            "unlocked": true
+          },
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "bridge.portcullis",
+            "value": "raised"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "The portcullis is up. It stays up unless the referee lowers it.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "Someone kicks the winch pawl loose. The great wheel spins, chains rattle up through the floor, and the east portcullis rises with a shriek of rust.",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "swept_away",
+        "when": {
+          "pattern_type": "area_entered",
+          "dungeon_id": "bridge",
+          "level_number": 1,
+          "area_id": "river"
+        },
+        "conditions": [],
+        "repeatable": true,
+        "consequences": [
+          {
+            "command_type": "advance_time",
+            "source": null,
+            "n": 1,
+            "unit": "turn"
+          },
+          {
+            "command_type": "place_party",
+            "source": null,
+            "location": {
+              "kind": "dungeon",
+              "dungeon_id": "bridge",
+              "level_number": 1,
+              "position": [
+                3,
+                12
+              ],
+              "facing": "north"
+            }
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "The river takes the party downstream to the shingle beach. A turn passes.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "The current snatches you off your feet and rolls you over and over through the white water. Battered and half drowned, you wash up on a beach of grey stones below the west end of the gorge.",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "mag_falls",
+        "when": {
+          "pattern_type": "monster_defeated",
+          "template_id": "mag_corrie"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "bridge.captain",
+            "value": "beaten"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "Mag Corrie is beaten. Any bandit who meets the party from now on checks morale at once.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "Mag Corrie is beaten, and word of it runs along the bridge faster than you can walk.",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "clerk_falls",
+        "when": {
+          "pattern_type": "monster_defeated",
+          "template_id": "toll_clerk"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "bridge.clerk",
+            "value": "beaten"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "bodyguard_falls",
+        "when": {
+          "pattern_type": "monster_defeated",
+          "template_id": "mags_bodyguard"
+        },
+        "conditions": [],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "source": null,
+            "key": "bridge.bodyguard",
+            "value": "beaten"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "gate_surrenders",
+        "when": {
+          "pattern_type": "area_entered",
+          "dungeon_id": "bridge",
+          "level_number": 1,
+          "area_id": "toll_gate"
+        },
+        "conditions": [
+          {
+            "condition_type": "flag_equals",
+            "key": "bridge.captain",
+            "value": "beaten"
+          },
+          {
+            "condition_type": "keyed_group",
+            "dungeon_id": "bridge",
+            "level_number": 1,
+            "area_id": "toll_gate",
+            "state": "present"
+          }
+        ],
+        "repeatable": false,
+        "consequences": [
+          {
+            "command_type": "end_encounter",
+            "source": null,
+            "outcome": "parley",
+            "resolve_area": true
+          },
+          {
+            "command_type": "resolve_area",
+            "source": null,
+            "dungeon_id": "bridge",
+            "level_number": 1,
+            "area_id": "toll_gate"
+          }
+        ],
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "The toll collectors give up without a fight. Their encounter ends and the gate is clear for good.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "The toll collectors have heard about their captain. They throw down their cudgels, lift the pole for you, and run for the trees.",
+          "guidance": "",
+          "speaker": ""
+        }
+      }
+    ],
+    "quests": [
+      {
+        "id": "open_the_kingsway",
+        "name": "Open the Kingsway",
+        "activation": null,
+        "objectives": [
+          {
+            "id": "beat_mag_corrie",
+            "name": "Beat Mag Corrie",
+            "when": {
+              "pattern": {
+                "pattern_type": "monster_defeated",
+                "template_id": "mag_corrie"
+              },
+              "conditions": []
+            },
+            "hidden": false,
+            "reveal_when": null,
+            "narrative": {
+              "refusal": "",
+              "success": "",
+              "fired": "",
+              "offer": "",
+              "progress": "Mag Corrie has lost the tower. Reeve Pell wants word in Wethercote once the east gate is open.",
+              "completion": "",
+              "failure": "",
+              "journal": "",
+              "guidance": "",
+              "speaker": ""
+            }
+          },
+          {
+            "id": "raise_portcullis",
+            "name": "Raise the east portcullis",
+            "when": {
+              "pattern": {
+                "pattern_type": "flag_set",
+                "key": "bridge.portcullis",
+                "value": "raised"
+              },
+              "conditions": []
+            },
+            "hidden": false,
+            "reveal_when": null,
+            "narrative": {
+              "refusal": "",
+              "success": "",
+              "fired": "",
+              "offer": "",
+              "progress": "The east portcullis stands open. Reeve Pell wants word in Wethercote once Mag Corrie is beaten.",
+              "completion": "",
+              "failure": "",
+              "journal": "",
+              "guidance": "",
+              "speaker": ""
+            }
+          }
+        ],
+        "rewards": [
+          {
+            "command_type": "grant_coins",
+            "source": null,
+            "character_id": "@party",
+            "coins": {
+              "pp": 0,
+              "gp": 25,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            }
+          },
+          {
+            "command_type": "award_xp",
+            "source": null,
+            "character_id": "@party",
+            "amount": 150
+          }
+        ],
+        "completion": "all",
+        "concludes_adventure": true,
+        "wins_on": "completion",
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "Crookback Bridge lies on the Kingsway in the hex beyond the Gibbet. Reeve Odo Pell wants the bandit captain Mag Corrie beaten and the east portcullis raised so the carts can cross. He wants word brought home to Wethercote. The trip there and back takes more than a day. The party needs food and a waterskin.",
+          "progress": "",
+          "completion": "Reeve Pell pays the party out of his own purse. The Drover's Rest stays open all night. Two days later the first carts from Staddon come down the Kingsway with their bells ringing.",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "millers_strongbox",
+        "name": "Miller Aske's strongbox",
+        "activation": null,
+        "objectives": [
+          {
+            "id": "find_strongbox",
+            "name": "Find the strongbox",
+            "when": {
+              "pattern": {
+                "pattern_type": "item_acquired",
+                "item_id": "millers_strongbox"
+              },
+              "conditions": []
+            },
+            "hidden": false,
+            "reveal_when": null,
+            "narrative": {
+              "refusal": "",
+              "success": "",
+              "fired": "",
+              "offer": "",
+              "progress": "The miller's mark is on the lid, and the box is still locked.",
+              "completion": "",
+              "failure": "",
+              "journal": "",
+              "guidance": "",
+              "speaker": ""
+            }
+          }
+        ],
+        "rewards": [
+          {
+            "command_type": "grant_coins",
+            "source": null,
+            "character_id": "@first",
+            "coins": {
+              "pp": 0,
+              "gp": 50,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            }
+          },
+          {
+            "command_type": "award_xp",
+            "source": null,
+            "character_id": "@party",
+            "amount": 50
+          }
+        ],
+        "completion": "any",
+        "concludes_adventure": false,
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "Miller Aske offers 50 gp to whoever finds his stolen strongbox. He says the money is under the strap.",
+          "progress": "",
+          "completion": "Tucked into the strap of the strongbox is a note in the miller's hand: FOR THE FINDER. It is wrapped around fifty gold pieces.",
+          "failure": "",
+          "journal": "",
+          "guidance": "",
+          "speaker": ""
+        }
+      }
+    ]
+  }
+}

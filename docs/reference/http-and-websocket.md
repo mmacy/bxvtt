@@ -289,6 +289,8 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `GET /tables/{t}/notes/{kind}` | `getNotes(tableId, kind)` | Table member (`referee` kind requires referee) | `Notes` |
 | `PUT /tables/{t}/notes/{kind}` | `updateNotes(tableId, kind, text, version)` | Table member (`referee` kind requires referee) | `Notes` |
 
+Pins and drawings belong to an adventure at a table. Annotation responses and `annotations` frames include `adventure_id`. Two adventures can use the same dungeon ID and level without sharing marks. See [Marks on a map](../architecture.md#marks-on-a-map).
+
 `GET /api/rules/{path}` proxies `classes`, `monsters`, `spells`, `equipment`, `magic-items`, `languages`, `tables`, `commands`, `adventure-sizes`, and `license` (plus optional `/{id}` and query filters). It also proxies the rules of `wilderness`, which have no IDs, and two calculations that take their numbers in the query: `wilderness/march` and `wilderness/evasion`. It caches entries in memory and revalidates them with `bxapi` every 5 minutes. The rules and catalog responses set `Cache-Control: private, no-cache`, so a browser checks each one with its `ETag` before it uses a stored copy. `GET /api/rules/license` and `GET /api/rules/tables/dungeon-design` ignore their query strings. `GET /api/catalogs/{catalog}` bundles every full entry of `classes`, `equipment`, `monsters`, `spells`, or `magic-items` into a single gzip-compressed, `ETag`-cached response so the client never issues N+1 entry fetches.
 
 Both routes answer a visitor with no token, so anyone can read the rules reference from the home page. They return the rulebook's text and tables, which are the same for everyone. A request with a token that the server doesn't know still gets `401 unauthorized`. One IP address can read 300 responses a minute without a token, not counting `license` and `tables/dungeon-design`, and gets `429 rate_limited` beyond that.
@@ -320,7 +322,7 @@ A `PlayableAdventure` has only these fields:
 - **`size`:** `small`, `medium`, or `large`, or `null` until the server has read it from `bxapi`. The server never sends the counts of levels and rooms behind it.
 - **`author`, `based_on`, `license_notice`, and `document_version`:** the credit, the source, the licence, and the version that the file states, each as its author wrote it, or an empty string. The items of `GET /api/adventures` have no `license_notice`, because its length has no limit but the file's. Read the adventure itself to show its licence.
 - **`town`:** the town's `name` and `description`.
-- **`map_name`:** the name of the map that the party crosses, or `null` for an adventure with no map. It's also `null` for an adventure that an earlier release stored, until the server has read it again, and for a built-in adventure whose document the server can't read within 2 seconds. The server sends nothing else of the map.
+- **`map_name`:** the name of the map that the party crosses. An unnamed map can have an empty string. An adventure with no map has `null`. It's also `null` for an adventure that an earlier release stored, until the server has read it again, and for a built-in adventure whose document the server can't read within 2 seconds. The server sends nothing else of the map.
 - **`added_at`:** when the user added or rolled the adventure, or `null` for one of the server's.
 - **`ignored_fields`:** how many fields of the user's file the game ignores.
 - **`wins_on_return`:** `true` for an adventure from the user's file with a quest that wins only when the party is in town with no expedition under way. It is `false` for every other adventure, and `null` until the server has read the file's quests.
@@ -399,7 +401,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Server to client | `feed` | Single new `FeedEntry` visible to the recipient. |
 | Server to client | `declarations` | Complete `DeclarationsState`, or `null` outside battle. |
 | Server to client | `tactical` | Complete `TacticalState`, or `null` after a tactical battle. The server sends it after the `game` message of the same revision, and a table that has never fought on a grid receives none. |
-| Server to client | `annotations` | Full annotation list for one dungeon level visible to the recipient. A player gets it only for a level on the party's map. |
+| Server to client | `annotations` | Full annotation list for one dungeon level in the adventure identified by `adventure_id`. A player gets it only for a level on the party's map. |
 | Server to client | `ping` | Map ping with `user_id` and `at` timestamp (delivered to players only on mapped levels). |
 | Server to client | `notes` | Updated `Notes` document (`party` or `referee`). |
 | Server to client | `rejoin_requests` | Pending rejoin requests for the table (referees, and every member of a game with no referee). |
@@ -533,7 +535,7 @@ In a battle on a grid, a game feed entry whose command led the session to play a
 
 A game feed entry whose command changed the game's mode has `mode_change` in both copies, such as `{"from": "battle", "to": "tactical"}`. The server reads both modes under the table's lock, so they're the ones just before and just after the command. When a fight on a hex moves from ranges to the battlefield, `describeGameEntry` says "The fight continues on open ground." at the entry's `battlefield_set` event. An entry whose command left the mode as it was has no `mode_change`, and neither does an entry written before the server recorded it.
 
-`names.towns` has the names of the towns where the party stood before and after the command, by the address of the town's hex in the player view, such as `{"0302": "Wethercote"}`. A `hex_entered` event states only the address, so `describeGameEntry` finds the town there. The field is missing when the party stood in no town.
+`names.towns` has the names of the towns where the party stood before and after the command, by the address of the town's hex in the player view, such as `{"0103": "Wethercote"}`. A `hex_entered` event states only the address, so `describeGameEntry` finds the town there. The field is missing when the party stood in no town.
 
 `names.town` has the name of the town where the party was after the command, or of the last one where it was, with a map or without. A line about a character who waits in town takes the town from here, so it reads the same after the party moves to another town, restores a save, or plays another adventure.
 

@@ -1,4 +1,4 @@
-import { useCommandCatalog, useGameMode, useLegalCommands, useRefereeLens } from '@/app';
+import { useCommandCatalog, useGameMode, useLegalCommands, usePlayerView, useRefereeLens } from '@/app';
 import type { CommandSummary } from '@bxvtt/shared/bxapi';
 import { commandInfo, sessionModeLabel } from '@bxvtt/shared/text';
 import { Badge, DataTable, SearchInput, SegmentedControl, type DataColumn } from '@/ui';
@@ -33,12 +33,21 @@ export function CommandsSection() {
   const lens = useRefereeLens();
   const legal = useLegalCommands();
   const mode = useGameMode();
+  const travel = usePlayerView()?.travel;
   const { go } = useNavigation();
   const filter = useIndexState((s) => s.commands);
   const setIndex = useIndexState((s) => s.set);
   const set = (patch: Partial<typeof filter>) => setIndex({ commands: { ...filter, ...patch } });
 
-  const legalNow = useMemo(() => new Set(legal.map((command) => command.command_type)), [legal]);
+  const legalNow = useMemo(() => {
+    const available = new Set(legal.map((command) => command.command_type));
+    if (mode === 'traveling') {
+      if (travel?.town_id == null || travel.enter_town_rejections.length > 0) available.delete('enter_town');
+      if (!travel?.entrances.some((entrance) => entrance.rejections.length === 0))
+        available.delete('enter_dungeon');
+    }
+    return available;
+  }, [legal, mode, travel]);
   const scope = lens && filter.scope === 'referee' ? 'referee' : 'play';
   const inScope = useMemo(
     () =>

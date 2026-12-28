@@ -5,10 +5,8 @@
 //
 //   node docs/images/capture.mjs
 //
-// The script starts its own bxvtt server on a temporary data directory and plays The Drowned Bell in headless Chromium
-// at 1440 by 900, first with no referee, alone and with friends, and then at three tables with a referee and three
-// players. It writes one WebP file for each screen. When it finishes, the script stops the server, deletes what the
-// server stored in bxapi, and deletes the data directory.
+// The script starts a temporary bxvtt server and plays The Drowned Bell and The Toll at Crookback Bridge
+// in headless Chromium. It writes one WebP per screen, stops its server and removes the games and temporary data.
 //
 // The browsers send only the commands that a screenshot shows, such as the town purchase. Every other game command,
 // declaration, and fight goes through the HTTP API in a fixed order, so the session's dice come out the same on
@@ -25,12 +23,11 @@
 // - BXVTT_CAPTURE_PORT: the port of the temporary bxvtt server. Default: 8670
 // - CAPTURE_ONLY: a comma-separated list of file names (without the extension) to keep. The script still plays
 //   the whole game, but it writes only those files.
-// - CAPTURE_PARTS: a comma-separated list of the games to play: `alone`, `friends`, `game`, `grid`, and `company`.
-//   Default: all five. The `alone` part makes the first page, an adventure's page, and the screens of a game that one
-//   person plays with no referee. The `friends` part makes the screens of a game that friends play with no referee, and
-//   one of them shows a battle without a map. The games with no referee otherwise keep a new game's rules. The other
-//   three have a referee: the `game` part makes the screens of a table that fights without a map, the `grid` part
-//   makes the screens of a battle on a grid, and the `company` part makes the screens with retainers and a companion.
+// - CAPTURE_PARTS selects games by name, separated by commas. The default runs all of them.
+//   In The Drowned Bell, `alone` and `friends` play without a referee. With a referee, `game` fights by range,
+//   `grid` fights on a grid and `company` hires retainers and takes on a companion.
+//   In The Toll at Crookback Bridge, `kingsway` follows the road to the bridge, `journey` shows the referee's
+//   tools, `flight` follows a pursuit and `exit` shows how to leave the field.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -67,6 +64,9 @@ const COMPANY_SEED = 7;
 const PARTY_SEED = 41;
 const EVEN_SEED = 7;
 const LOSS_SEED = 5;
+const TOLL = 'sample:the-toll-bridge';
+// The bandits surprise the party at the Gibbet before the wolves join the fight.
+const GIBBET_SEED = 30;
 const TABLE_NAME = 'Thursday at the Drowned Bell';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'bxvtt-capture-'));
@@ -418,14 +418,14 @@ async function createCharacter(tableId, person, spec) {
 }
 
 /**
- * Makes a game of The Drowned Bell with no referee: the friends join, the server rolls the party, and each friend gets
+ * Makes a game with no referee: the friends join, the server rolls the party, and each friend gets
  * the character at their place in the marching order, after the starter's. The game has a new game's rules unless
  * `ruleset` changes some. Returns its table ID, a function that begins the adventure, and the starter's API.
  */
-async function newGame(starter, friends, seed, ruleset) {
+async function newGame(starter, friends, seed, ruleset, adventure_id = 'sample:the-drowned-bell') {
   const table = await starter.call('POST', '/tables', {
     kind: 'no_referee',
-    adventure_id: 'sample:the-drowned-bell',
+    adventure_id,
   });
   if (ruleset !== undefined) await starter.call('PATCH', `/tables/${table.id}`, { settings: { ruleset } });
   for (const friend of friends) await friend.call('POST', '/join', { invite_code: table.invite_code });
@@ -438,8 +438,7 @@ async function newGame(starter, friends, seed, ruleset) {
       user_id: friend.user.id,
     });
   }
-  const begin = () =>
-    starter.call('POST', `/tables/${table.id}/game`, { adventure_id: 'sample:the-drowned-bell', seed });
+  const begin = () => starter.call('POST', `/tables/${table.id}/game`, { adventure_id, seed });
   return { tableId: table.id, begin, api: at(starter, table.id) };
 }
 
@@ -469,7 +468,7 @@ async function meetTheGoblins(api) {
 /** Opens a game, and waits for the play screen. */
 async function openPlay(page, tableId) {
   await page.goto(`${base}/tables/${tableId}`);
-  await page.getByRole('button', { name: 'Game menu' }).waitFor();
+  await page.getByRole('button', { name: /^(Game|Table) menu$/ }).waitFor();
 }
 
 /** Plays a battle on a grid in which the party only ends its turns, and returns the game after the battle. */
@@ -724,18 +723,20 @@ async function playTheGame() {
   await ruthPage.goto(`${base}/tables/${tableId}`);
   await ruthPage.getByRole('button', { name: 'Start game' }).waitFor();
   await sleep(1200);
-  // The lobby is taller than the other screens now that the Table settings panel sits under the party, so this shot
-  // uses a window that ends just under that panel.
-  await ruthPage.setViewportSize({ width: viewport.width, height: 2400 });
-  const settings = await ruthPage
+  // Include the adventure cards below the settings, with the map badge on the Toll.
+  await ruthPage.setViewportSize({ width: viewport.width, height: 2800 });
+  const adventure = ruthPage
     .locator('section')
-    .filter({ has: ruthPage.getByRole('heading', { name: 'Table settings' }) })
-    .last()
-    .boundingBox();
-  if (settings === null) throw new Error('The lobby has no Table settings panel.');
+    .filter({
+      has: ruthPage.getByRole('heading', { name: 'Adventure', exact: true }),
+    })
+    .last();
+  await adventure.getByText('Map', { exact: true }).waitFor();
+  const panel = await adventure.boundingBox();
+  if (panel === null) throw new Error('The lobby has no Adventure panel.');
   await ruthPage.setViewportSize({
     width: viewport.width,
-    height: Math.ceil(settings.y + settings.height) + 12,
+    height: Math.ceil(panel.y + panel.height) + 12,
   });
   await sleep(500);
   await snap(ruthPage, 'lobby');
@@ -777,7 +778,7 @@ async function playTheGame() {
 
   // The town square, with its Town services and the bar with Set out, before anyone opens a page.
   await sleep(800);
-  await samPage.setViewportSize({ width: viewport.width, height: 1000 });
+  await samPage.setViewportSize({ width: viewport.width, height: 1280 });
   await snap(samPage, 'town-square');
   await samPage.setViewportSize(viewport);
 
@@ -1337,10 +1338,238 @@ async function playTheCompany() {
   await snap(samPage, 'battle-retainers');
 }
 
+/** The third march on the Kingsway starts the ambush at the Gibbet. */
+async function gibbet(api) {
+  for (const direction of ['southeast', 'northeast', 'southeast']) {
+    await api.send({ command_type: 'travel', direction });
+  }
+  const game = await api.game();
+  if (game.mode !== 'battle' || game.view.travel.at !== '0403') throw new Error('No ambush at the Gibbet.');
+  return game.view.encounter;
+}
+
+/** Ana fights on the road, then plays again to escape the ambush and reach the bridge. */
+async function playKingsway() {
+  const ana = await newPerson('Ana');
+  const page = await newPage(ana);
+  await page.goto(base);
+  await page.getByRole('link', { name: 'The Toll at Crookback Bridge' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+  await snap(page, 'kingsway');
+
+  const { tableId, api, begin } = await newGame(ana, [], GIBBET_SEED, undefined, TOLL);
+  await begin();
+  await openPlay(page, tableId);
+  await page.getByRole('button', { name: 'Hear the miller out', exact: true }).waitFor();
+  await snap(page, 'town-map');
+  await api.send({ command_type: 'set_out' });
+  await page
+    .locator('[data-hex-block]')
+    .getByText(/Wethercote/)
+    .first()
+    .waitFor();
+  await page.keyboard.press('3');
+  await page
+    .locator('[data-march-line]')
+    .getByText(/along the Kingsway/)
+    .waitFor();
+  await snap(page, 'march');
+
+  await page.keyboard.press('b');
+  const book = page.getByRole('dialog', { name: 'Rules reference' });
+  await book.getByRole('tab', { name: 'Rules', exact: true }).click();
+  const wilderness = book.getByRole('region', { name: 'Wilderness' });
+  await wilderness.getByText('Forest', { exact: true }).waitFor();
+  await wilderness.evaluate((section) => section.scrollIntoView({ block: 'center' }));
+  await snap(page, 'wilderness-rules');
+  await page.keyboard.press('Escape');
+
+  const encounter = await gibbet(api);
+  const [leader, second, ...others] = encounter.declarers;
+  const target_group_id = encounter.groups[0].id;
+  await api.declare(leader, { action: 'move', move: 'close', target_group_id });
+  await api.declare(second, { action: 'attack', target_group_id });
+  await page.getByText('Too far', { exact: true }).first().waitFor();
+  await page
+    .getByText(/^Advance to /)
+    .first()
+    .waitFor();
+  await snap(page, 'range-hex');
+
+  // Reopen the game after the round to show the whole field without the playback.
+  await page.goto('about:blank');
+  for (const member of [second, ...others]) await api.declare(member, { action: 'hold' });
+  const field = await api.game();
+  if (field.mode !== 'tactical' || !field.view.encounter.groups[1].approaching)
+    throw new Error('The wolves are no longer approaching.');
+  await openPlay(page, tableId);
+  await page.getByRole('application', { name: /^Battlefield/ }).waitFor();
+  await page
+    .getByText(/Approaching/)
+    .first()
+    .waitFor();
+  const whole = page.getByRole('button', { name: 'Show the whole battlefield' });
+  await whole.waitFor();
+  await sleep(800);
+  if ((await whole.getAttribute('aria-pressed')) !== 'true') await whole.click();
+  await snap(page, 'battlefield');
+
+  const trip = await newGame(ana, [], GIBBET_SEED, WITHOUT_A_MAP, TOLL);
+  await trip.begin();
+  await trip.api.send({ command_type: 'set_out' });
+  const ambush = await gibbet(trip.api);
+  for (const member of ambush.declarers) await trip.api.declare(member, { action: 'move', move: 'retreat' });
+  const { game } = await trip.api.send({ command_type: 'travel', direction: 'northeast', forced: true });
+  if (game.view.travel.at !== '0503' || !game.view.travel.day.rest_owed)
+    throw new Error('The forced march missed the bridge.');
+  await openPlay(page, trip.tableId);
+  await page.getByText('Rest owed', { exact: true }).first().waitFor();
+  await page.locator('[data-rest-open]').click();
+  await page.getByRole('radio', { name: /^Full day/ }).click();
+  await snap(page, 'camp');
+  const phone = await newPage(ana, { phone: true });
+  await openPlay(phone, trip.tableId);
+  await phone.locator('[data-hex-place] h2 button').click();
+  await phone.getByRole('button', { name: 'Enter Crookback Bridge' }).waitFor();
+  await snap(phone, 'hex-phone');
+}
+
+/** Sam plays Wren while Ruth referees on the Kingsway. */
+async function onTheRoad(seed) {
+  const ruth = await newPerson('Ruth');
+  const sam = await newPerson('Sam');
+  const table = await ruth.call('POST', '/tables', { name: 'On the Kingsway' });
+  await sam.call('POST', '/join', { invite_code: table.invite_code });
+  await createCharacter(table.id, sam, {
+    name: 'Wren',
+    classId: 'fighter',
+    seed: 11,
+    buy: ['leather', 'sword', 'rations_standard'],
+    equip: ['leather', 'sword'],
+  });
+  await ruth.call('POST', `/tables/${table.id}/game`, { adventure_id: TOLL, seed });
+  const api = at(ruth, table.id);
+  await api.send({ command_type: 'set_out' });
+  return { api, ruth, sam, tableId: table.id };
+}
+
+async function refereeKingsway() {
+  const { api, ruth, tableId } = await onTheRoad(13);
+  const page = await newPage(ruth);
+  await page.route('**/generate/wandering-encounter', (route) =>
+    route.continue({
+      postData: JSON.stringify({ ...route.request().postDataJSON(), seed: 1 }),
+    }),
+  );
+  await openPlay(page, tableId);
+  await page.getByRole('tab', { name: 'Referee', exact: true }).click();
+  await page.getByRole('tab', { name: 'Generators' }).click();
+  await page.getByRole('button', { name: 'Open march planner' }).click();
+  const planner = page.getByRole('dialog', { name: 'March planner' });
+  await planner.getByRole('combobox', { name: 'Terrain' }).click();
+  await page.getByRole('option', { name: 'Forest', exact: true }).click();
+  await planner.getByRole('spinbutton', { name: "Slowest member's rate" }).fill('60');
+  await planner.getByRole('spinbutton', { name: 'Marching for' }).fill('4');
+  await planner.getByRole('button', { name: 'Calculate' }).click();
+  await planner.getByText(/6 hours to leave the hex/).waitFor();
+  await snap(page, 'march-planner');
+  await planner.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Open wandering monsters' }).click();
+  const wandering = page.getByRole('dialog', { name: 'Wandering monsters' });
+  await wandering.getByRole('button', { name: 'Roll', exact: true }).click();
+  await wandering.getByText(/Brigands/).waitFor();
+  await wandering.getByRole('button', { name: 'Add monsters' }).waitFor();
+  await snap(page, 'wandering');
+  await wandering.getByRole('button', { name: 'Close' }).click();
+
+  await gibbet(api);
+  await page.getByRole('tab', { name: 'Referee', exact: true }).click();
+  await page.getByRole('tab', { name: 'Quick actions' }).click();
+  const ground = page.getByRole('region', { name: 'Battlefield', exact: true });
+  await ground.getByRole('button', { name: 'Set the battlefield' }).click();
+  await ground.getByRole('spinbutton', { name: 'Width' }).fill('20');
+  await ground.getByRole('spinbutton', { name: 'Height' }).fill('12');
+  const coords = ground.getByRole('spinbutton', { name: /^(Column|Row)/ });
+  for (const [i, value] of ['3', '6', '16', '6'].entries()) await coords.nth(i + 2).fill(value);
+  // The party and monster squares follow the walls and exits in the same form.
+  const height = await ground.evaluate((section) => section.offsetHeight);
+  await page.setViewportSize({ width: viewport.width, height: height + 310 });
+  await ground.evaluate((section) => section.scrollIntoView({ block: 'start' }));
+  await blur(page);
+  await snap(page, 'set-battlefield');
+}
+
+/** Sam sees the pursuit on his phone after Wren runs from a dire wolf. */
+async function fleeOnTheRoad() {
+  const { sam, tableId, api } = await onTheRoad(7);
+  for (const direction of ['southeast', 'south']) await api.send({ command_type: 'travel', direction });
+  await api.send({
+    command_type: 'spawn_monsters',
+    template_id: 'dire_wolf',
+    count_fixed: 1,
+    distance_feet: 240,
+    stance: 'hostile',
+  });
+  await api.send({ command_type: 'evade', drop: 'none' });
+  const phone = await newPage(sam, { phone: true });
+  await openPlay(phone, tableId);
+  await phone.getByText('Pursuing', { exact: true }).first().waitFor();
+  await snap(phone, 'flight');
+}
+
+/** Wren steps towards the west edge, then chooses a square with an exit on the next turn. */
+async function leaveTheField() {
+  const { sam, tableId, api } = await onTheRoad(5);
+  await api.send({
+    command_type: 'spawn_monsters',
+    template_id: 'bandit',
+    count_fixed: 1,
+    distance_feet: 60,
+    stance: 'uncertain',
+  });
+  await api.send({ command_type: 'engage_battle' });
+  const startRound = async () => {
+    const game = await api.game();
+    if (!game.view.encounter.tactical.round_open)
+      await sam.call('POST', `/tables/${tableId}/game/tactical/round`, { expected_revision: game.revision });
+  };
+  await startRound();
+  const character_id = memberId(await api.game(), 'Wren');
+  await api.send({
+    command_type: 'move_combatant',
+    character_id,
+    path: [
+      [6, 12],
+      [5, 12],
+      [4, 12],
+      [3, 12],
+      [2, 12],
+      [1, 12],
+      [0, 12],
+    ],
+  });
+  if ((await api.game()).view.encounter.tactical.round_open)
+    await api.send({ command_type: 'end_tactical_turn', character_id });
+  await startRound();
+  const phone = await newPage(sam, { phone: true });
+  await openPlay(phone, tableId);
+  const board = phone.getByRole('application', { name: /^Battlefield/ });
+  await board.waitFor();
+  await sleep(900);
+  await board.focus();
+  // Pick an exit far enough up the edge that the menu leaves Wren in view.
+  for (let step = 0; step < 4; step += 1) await phone.keyboard.press('ArrowUp');
+  await phone.keyboard.press('Shift+F10');
+  const menu = phone.getByRole('menu', { name: 'This square' });
+  await menu.getByRole('menuitem', { name: /Move here/ }).waitFor();
+  await menu.getByRole('menuitem', { name: /Leave by the west exit/ }).waitFor();
+  await snap(phone, 'field-exit');
+}
+
 async function main() {
   await startServer();
   browser = await chromium.launch();
-  const parts = (process.env.CAPTURE_PARTS ?? 'alone,friends,game,grid,company')
+  const parts = (process.env.CAPTURE_PARTS ?? 'alone,friends,game,grid,company,kingsway,journey,flight,exit')
     .split(',')
     .map((part) => part.trim());
   if (parts.includes('alone')) await playAlone();
@@ -1348,6 +1577,10 @@ async function main() {
   if (parts.includes('game')) await playTheGame();
   if (parts.includes('grid')) await playTheGrid();
   if (parts.includes('company')) await playTheCompany();
+  if (parts.includes('kingsway')) await playKingsway();
+  if (parts.includes('journey')) await refereeKingsway();
+  if (parts.includes('flight')) await fleeOnTheRoad();
+  if (parts.includes('exit')) await leaveTheField();
 }
 
 try {

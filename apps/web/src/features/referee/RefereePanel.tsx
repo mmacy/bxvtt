@@ -33,6 +33,7 @@ import { usePartyMoved } from './nowMark';
 import styles from './RefereePanel.module.css';
 import { AreaKey } from './sections/AreaKey';
 import { CommandConsole } from './sections/CommandConsole';
+import { WildernessTools } from './wilderness/Tools';
 import { Generators } from './sections/Generators';
 import { HereNow } from './sections/HereNow';
 import { QuickActions } from './sections/QuickActions';
@@ -386,7 +387,9 @@ export function RefereePanel() {
                 <AreaKey key={session} data={data} />
               </TabsContent>
               <TabsContent value="tables" className={styles.content} keepMounted>
-                <Generators key={session} data={data} />
+                <Generators key={session} data={data}>
+                  <WildernessTools data={data} />
+                </Generators>
               </TabsContent>
               <TabsContent value="log" className={styles.content}>
                 <RefereeLog key={session} />

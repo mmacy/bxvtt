@@ -1195,7 +1195,7 @@ describe('spells to prepare', () => {
     const snapshot = fixtureSnapshot('town', 'player');
     makeCaster(snapshot, 'Tamsin', 'cleric');
     setup(snapshot);
-    await screen.findByRole('heading', { name: 'Ready for the dungeon?' });
+    await screen.findByRole('heading', { name: 'Health and supplies' });
     expect(screen.queryByText('Spells to prepare')).not.toBeInTheDocument();
     expect(screen.queryByText(/before preparing spells/)).not.toBeInTheDocument();
   });
