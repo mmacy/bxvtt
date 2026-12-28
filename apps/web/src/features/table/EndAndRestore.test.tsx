@@ -92,7 +92,7 @@ describe('the end of a game with no referee', () => {
 
   it('says that a party left the adventure, which is neither won nor lost', () => {
     renderWithTable(<EndScreen />, { snapshot: game({ mode: 'left', finished: true }), api: api() });
-    expect(screen.getByRole('heading', { name: 'The party has left' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'The party has left the adventure' })).toBeInTheDocument();
     expect(screen.queryByText(/victory|fallen/i)).toBeNull();
   });
 

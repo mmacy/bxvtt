@@ -226,7 +226,7 @@ export function HeldChanges({
           if (command.command_type === 'place_party')
             return (
               <li key={key}>
-                <span>The party goes to town.</span>
+                <span>Return to town</span>
               </li>
             );
           const name = castName(command.character_ref, ctx);

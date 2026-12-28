@@ -265,7 +265,7 @@ const MODE_CHANGES: Record<string, string> = {
   tactical: 'a battle began',
   exploring: 'the fight ended',
   town: 'the party returned to town',
-  traveling: 'the party is on the road',
+  traveling: 'the party is in the wilderness',
   game_over: 'the game ended',
   victory: 'the game ended',
   left: 'the game ended',

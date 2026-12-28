@@ -11,7 +11,7 @@ import { REPO_ROOT } from './support/env';
 import { expect, readFeedLines, expectNoRawText, test } from './support/fixtures';
 import { openTable, send, setupTable } from './support/table';
 
-test('the page stays whole while the party travels, fights on the road, and leaves the adventure', async ({
+test('the page stays whole while the party travels, fights in the wilderness, and leaves the adventure', async ({
   crew,
 }, testInfo) => {
   const ruth = await crew.person('Ruth');
@@ -43,7 +43,7 @@ test('the page stays whole while the party travels, fights on the road, and leav
 
   await send(sam.client, table.id, { command_type: 'set_out' });
   await send(sam.client, table.id, { command_type: 'travel', direction: 'north' });
-  for (const page of pages) await expect(page.getByRole('main').getByText('On the road')).toBeVisible();
+  for (const page of pages) await expect(page.getByRole('main').getByText('Wilderness')).toBeVisible();
   await shot('road');
 
   await send(ruth.client, table.id, {
@@ -76,7 +76,7 @@ test('the page stays whole while the party travels, fights on the road, and leav
   await shot('town');
   await send(sam.client, table.id, { command_type: 'leave_adventure' });
   for (const page of pages)
-    await expect(page.getByRole('heading', { name: 'The party has left' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'The party has left the adventure' })).toBeVisible();
   await shot('left');
   expectNoRawText(await readFeedLines(sam.page), "Sam's story");
 });

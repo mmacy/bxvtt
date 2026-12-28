@@ -51,7 +51,7 @@ describe('PlayShell', () => {
   });
 
   it.each(['traveling', 'returning', 'encounter'] as const)(
-    'has a plain stage for a party on the road, in the mode %s',
+    'has a plain stage for a party in the wilderness, in the mode %s',
     (mode) => {
       const snapshot = fixtureSnapshot('town', 'player');
       if (snapshot.game === null) throw new Error('The fixture has no game.');
@@ -61,7 +61,7 @@ describe('PlayShell', () => {
       snapshot.game.view.dungeons = [];
       renderWithTable(<PlayShell />, { snapshot });
       const stage = screen.getByRole('main');
-      expect(within(stage).getByText(mode === 'returning' ? 'Returning' : 'On the road')).toBeInTheDocument();
+      expect(within(stage).getByText(mode === 'returning' ? 'Resuming' : 'Wilderness')).toBeInTheDocument();
       expect(screen.queryByRole('toolbar', { name: 'Map tools' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Set out' })).not.toBeInTheDocument();
     },

@@ -1304,7 +1304,7 @@ async function checkFile(name, document) {
     report.warn(warning);
 
   if (adventure.setting) {
-    report.fail("the adventure has a map of the wilderness, and the checker can't travel on one");
+    report.fail("the checker can't test adventures with wilderness maps");
     return;
   }
 
