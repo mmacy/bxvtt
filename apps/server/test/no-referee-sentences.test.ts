@@ -601,7 +601,7 @@ describe('a refusal that names what it is about', () => {
     expect(await problemOf(bob.client.answerRestore(id, 'missing', 'agree'))).toMatchObject({
       code: 'not_found',
       resource: 'question',
-      detail: 'The question ended before you answered.',
+      detail: 'The question closes before you can answer.',
     });
   });
 
