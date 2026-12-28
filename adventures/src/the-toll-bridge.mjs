@@ -576,7 +576,13 @@ const payload = {
     // The road on the starting map leads there, and the party sees the bridge when it arrives.
     dungeons: { [DUNGEON]: { at: CROOKBACK.at, charted: false } },
     // The towns and the wandering tables of the map read these.
-    flags: { 'bridge.captain': 'bridge.captain', 'bridge.portcullis': 'bridge.portcullis' },
+    flags: {
+      'bridge.captain': 'bridge.captain',
+      'bridge.portcullis': 'bridge.portcullis',
+      'ram.marks': 'ram.marks',
+    },
+    // The party can learn the wool thieves' waymarks in The Second Ram.
+    guided_when: [flagEquals('ram.marks', 'copied')],
   },
   characters: [
     // The toll clerk, if the party buys him. No trigger adds him, because only the referee knows when the deal is made.

@@ -139,7 +139,7 @@ export const WETHERCOTE = {
 
 // The town at the other end of the road. It has no temple and nobody who buys treasure, so a wounded or a laden party
 // still has a reason to go home.
-const STADDON = {
+export const STADDON = {
   name: 'Staddon',
   description:
     'A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand in the street behind the west gate. The carters wait for Crookback Bridge to reopen. People on foot wade the Crook above the bridge and come in wet to the waist.',

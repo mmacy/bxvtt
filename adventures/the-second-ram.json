@@ -1,0 +1,2938 @@
+{
+  "kind": "adventure",
+  "schema_version": 7,
+  "engine_version": "4.1.0",
+  "payload": {
+    "name": "The Second Ram",
+    "author": "Produced by Slophaus Games, with the assistance of AI: GPT-6 and Claude Fable 5.2.",
+    "document_version": "1.0",
+    "description": "The brass ram at the staple house in Staddon lost a horn a hundred years ago. This week a carter brought in six sacks of stolen wool. The ram on every seal had both horns.",
+    "hooks": [
+      "Bess Rudd weighs the wool in Staddon. She pays 25 gp a head for word that the false stamp in Aske's Wood is gone.",
+      "Jennet Crake followed the cart ruts to a wool house cut into the hill. From Staddon she goes southwest twice. From the Gibbet she goes due south.",
+      "A packer with a broken arm came to the Fleece last night. He said three ogres came running at the sound of a gong."
+    ],
+    "party": {
+      "min_level": 1,
+      "max_level": 2,
+      "min_size": 4,
+      "max_size": 6
+    },
+    "referee_sections": [
+      {
+        "kind": "background",
+        "title": "The two seals",
+        "text": "The wool merchants of Staddon close each sack with a strip of lead. Bess Rudd stamps it with the town ram. The ram lost its left horn when the roof of the staple house fell in.\n\nThe thieves who rent Miller Aske's old stores copied the ram from a carving over the door. They press the false seal onto stolen wool. Mag Corrie takes a share and sends three ogres to guard the pay chest. Since Jennet brought the six sacks in, the merchants have stopped buying wool."
+      },
+      {
+        "kind": "approach",
+        "title": "Aske's Wood",
+        "text": "From Staddon march southwest twice. From Wethercote follow the road to the Gibbet and turn south. The party can lose its way off the road. Both towns sell food and waterskins. Wethercote has the nearest temple and treasure buyer.\n\nThe track under the oaks leads down to the loading bay. The thieves have cut marks on trees and piled stones at forks all over the Kingsway."
+      },
+      {
+        "kind": "running",
+        "title": "The press and the pay chest",
+        "text": "Lift the bar in the office, cross the wool hall to the scales and open the east door. The party can sink the press without a fight. Pulling the pin costs the party anything left in the chest.\n\nOpening the chest calls three ogres unless the party muffles the gong or beats Mag Corrie at Crookback Bridge. The ogres follow the sound through the cleft above the press. The watch room and the flour cellar lead to the gong. Neither group goes to the help of the other.\n\nThe party can leave and come back. The bar stays up and the wool stays in the gong. After the press falls the packers stop making their rounds. The watch stays at its post until the men there fall or flee."
+      },
+      {
+        "kind": "aftermath",
+        "title": "At the scales",
+        "text": "Bess pays in Staddon alone. She melts the false seals and weighs each sack in public. The owners recognise their sacks by the coloured threads in the seams."
+      }
+    ],
+    "roster": [
+      {
+        "id": "bess",
+        "name": "Bess Rudd",
+        "kind": "npc",
+        "referee_notes": "The weigher at the staple house. She filed the false seals off the six sacks herself. She wants the press at the bottom of the shaft before another carter loses his trade."
+      },
+      {
+        "id": "jennet",
+        "name": "Jennet Crake",
+        "kind": "npc",
+        "referee_notes": "The old carter knows the track to the wool house. She brought the six sacks to Bess and can still pick out the cart by a broken spoke."
+      },
+      {
+        "id": "packers",
+        "name": "The packers",
+        "kind": "faction",
+        "referee_notes": "The bandits shear the marks from stolen sacks with long knives. They take their orders from the packer in the office, who has gone to look for buyers in the lowlands."
+      },
+      {
+        "id": "ogres",
+        "name": "Mag Corrie's ogres",
+        "kind": "faction",
+        "referee_notes": "The three ogres sleep above the gong. They know that one stroke means a thief at the chest. Once Mag loses the bridge they leave for the lowlands."
+      }
+    ],
+    "start_hour": 6,
+    "dawn_hour": 7,
+    "dusk_hour": 16,
+    "town": {
+      "name": "Staddon",
+      "description": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand in the street behind the west gate. The carters wait for Crookback Bridge to reopen. People on foot wade the Crook above the bridge and come in wet to the waist.",
+      "description_when": [
+        {
+          "condition": {
+            "condition_type": "any_of",
+            "negate": true,
+            "conditions": [
+              {
+                "condition_type": "flag_equals",
+                "key": "bridge.captain",
+                "value": "beaten",
+                "negate": true
+              },
+              {
+                "condition_type": "flag_equals",
+                "key": "bridge.portcullis",
+                "value": "raised",
+                "negate": true
+              }
+            ]
+          },
+          "text": "A walled wool town where the Kingsway climbs away from the gorge. The west gate stands open. Carters back their teams into harness for the bridge."
+        },
+        {
+          "condition": {
+            "condition_type": "flag_equals",
+            "key": "bridge.captain",
+            "value": "beaten"
+          },
+          "text": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The carters know Mag Corrie is beaten but still wait for the east portcullis to rise."
+        },
+        {
+          "condition": {
+            "condition_type": "flag_equals",
+            "key": "bridge.portcullis",
+            "value": "raised"
+          },
+          "text": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The east portcullis is up, but the carters still wait for word of Mag Corrie's defeat."
+        }
+      ],
+      "services": [],
+      "offered_services": [
+        {
+          "kind": "outfitter",
+          "name": "The carters' yard",
+          "description": "A woman sells harness, rope, lamp oil, and food for the road from the tail of the wagon she drives."
+        },
+        {
+          "kind": "money_changer",
+          "name": "The staple house",
+          "description": "A long stone hall with a brass balance at each end, where wool is weighed and coin is changed."
+        },
+        {
+          "kind": "hiring_hall",
+          "name": "The Fleece",
+          "description": "An inn built against the town wall. Carters out of work sit on benches along the front. For a coin the landlord points one out."
+        }
+      ],
+      "features": [
+        {
+          "id": "jennet_crake",
+          "kind": "custom",
+          "description": "Jennet Crake, an old carter, sits on the shaft of her cart outside the Fleece and watches the west gate.",
+          "referee_notes": "",
+          "cell": null,
+          "item_ids": [],
+          "magic_item_ids": [],
+          "coins": {
+            "pp": 0,
+            "gp": 0,
+            "ep": 0,
+            "sp": 0,
+            "cp": 0
+          },
+          "valuables": [],
+          "trap": null,
+          "use": {
+            "id": "ask_bridge",
+            "label": "Ask Jennet Crake about the bridge",
+            "turns": 0,
+            "narrative": {
+              "refusal": "",
+              "success": "\"There's an iron ladder in the roadway by the toll tower,\" says Jennet Crake. \"It leads down inside the middle pier. For a share, the old toll keeper let smugglers use the room at the bottom. They came and went by a ledge under the arch. They hid their goods behind what looked like a wall.\"",
+              "fired": "",
+              "offer": "",
+              "progress": "",
+              "completion": "",
+              "failure": "",
+              "journal": "",
+              "guidance": "",
+              "speaker": ""
+            }
+          }
+        },
+        {
+          "id": "bess",
+          "kind": "custom",
+          "description": "Bess Rudd wears six lead seals on a string round her neck. She stands by the scales in the staple house.",
+          "referee_notes": "She has seen the loading bay from the track and knows the layout from the injured packer.",
+          "cell": null,
+          "item_ids": [],
+          "magic_item_ids": [],
+          "coins": {
+            "pp": 0,
+            "gp": 0,
+            "ep": 0,
+            "sp": 0,
+            "cp": 0
+          },
+          "valuables": [],
+          "trap": null,
+          "use": {
+            "id": "ask",
+            "label": "Ask Bess",
+            "turns": 0,
+            "narrative": {
+              "refusal": "",
+              "success": "\"Take the southwest track twice from Staddon. The packer showed me where the chain runs, from the office to the press door. The press stands on boards over a shaft. One iron pin holds the lot up.\"",
+              "fired": "",
+              "offer": "",
+              "progress": "",
+              "completion": "",
+              "failure": "",
+              "journal": "",
+              "guidance": "",
+              "speaker": ""
+            }
+          }
+        }
+      ],
+      "referee_notes": "The wool merchants of the staple run Staddon. They want the bridge open as badly as Wethercote does, but they have offered no reward for it.\n\nNobody here heals, and nobody buys gems or jewellery. The nearest shrine and the nearest buyer are in Wethercote.\n\nJennet Crake drove the Kingsway for forty years. She describes the smugglers' route and hiding place to anyone who asks.",
+      "retainers": {
+        "applicants_dice": "1d4-1",
+        "search_fee_gp": 1,
+        "candidates": []
+      }
+    },
+    "setting": {
+      "id": "kingsway",
+      "name": "The Kingsway",
+      "region": {
+        "rows": [
+          "HHHMMH",
+          "PHHHHH",
+          "GPPHHG",
+          "PPFFHP",
+          "PFFFPW"
+        ],
+        "legend": {
+          "M": "mountains",
+          "H": "hills",
+          "F": "forest",
+          "P": "clear",
+          "G": "settled",
+          "W": "water"
+        },
+        "routes": [
+          {
+            "kind": "road",
+            "name": "The Kingsway",
+            "path": [
+              "0103",
+              "0203",
+              "0303",
+              "0403",
+              "0503",
+              "0603"
+            ]
+          },
+          {
+            "kind": "river",
+            "name": "The Crook",
+            "path": [
+              "0501",
+              "0502",
+              "0503",
+              "0504",
+              "0505"
+            ]
+          }
+        ],
+        "places": [
+          {
+            "at": "0503",
+            "name": "Crookback Bridge",
+            "description": "Crookback Bridge crosses the gorge on three humped arches of black stone, high over a white and roaring river."
+          },
+          {
+            "at": "0403",
+            "name": "The Gibbet",
+            "description": "An empty iron cage hangs from a tall post where the Kingsway starts to climb. The heather on either side of the road is deep enough to hide a man.",
+            "referee_notes": "The post stands on a rise, visible from two hexes away. The party can leave the road in the hex before the Gibbet and pass through 0402 to the north or 0404 to the south.",
+            "landmark_range": 2
+          },
+          {
+            "at": "0402",
+            "name": "High Fold",
+            "description": "A drystone sheepfold under a crag, with a turf roof over one end and old straw on the ground. The post of the Gibbet and the gorge of the Crook are both in view from its wall."
+          },
+          {
+            "at": "0404",
+            "name": "Aske's Wood",
+            "description": "Oak and holly grow close together on the slope below the road. The ground beneath them is dry and bare."
+          }
+        ],
+        "zones": [
+          {
+            "id": "toll-road",
+            "hexes": [
+              "0403",
+              "0503"
+            ],
+            "chance_in_six": 4,
+            "table": {
+              "id": "toll-road",
+              "label": "The toll road",
+              "min_level": 1,
+              "max_level": 1,
+              "dice": "1d6",
+              "rows": [
+                {
+                  "roll": 1,
+                  "roll_max": 3,
+                  "name": "Mag Corrie's bandits",
+                  "entry": {
+                    "kind": "monster",
+                    "monster_ids": [
+                      "bandit"
+                    ],
+                    "variant_dice": null
+                  },
+                  "count_dice": "1d4",
+                  "count_fixed": null,
+                  "requires": {
+                    "condition_type": "flag_equals",
+                    "key": "bridge.captain",
+                    "value": "beaten",
+                    "negate": true
+                  }
+                },
+                {
+                  "roll": 4,
+                  "roll_max": null,
+                  "name": "Wolves",
+                  "entry": {
+                    "kind": "monster",
+                    "monster_ids": [
+                      "normal_wolf"
+                    ],
+                    "variant_dice": null
+                  },
+                  "count_dice": "1d2",
+                  "count_fixed": null
+                },
+                {
+                  "roll": 5,
+                  "roll_max": 6,
+                  "name": "Pedlars bound for the bridge",
+                  "entry": {
+                    "kind": "monster",
+                    "monster_ids": [
+                      "pedlar"
+                    ],
+                    "variant_dice": null
+                  },
+                  "count_dice": "1d4",
+                  "count_fixed": null
+                }
+              ],
+              "overrides_applied": []
+            }
+          },
+          {
+            "id": "fells",
+            "hexes": [
+              "0101",
+              "0201",
+              "0301",
+              "0401",
+              "0501",
+              "0601",
+              "0102",
+              "0202",
+              "0302",
+              "0402",
+              "0502",
+              "0602",
+              "0103",
+              "0203",
+              "0303",
+              "0603",
+              "0104",
+              "0204",
+              "0304",
+              "0404",
+              "0504",
+              "0604",
+              "0105",
+              "0205",
+              "0305",
+              "0405",
+              "0505"
+            ],
+            "table": {
+              "id": "fells",
+              "label": "The fells",
+              "min_level": 1,
+              "max_level": 1,
+              "dice": "1d6",
+              "rows": [
+                {
+                  "roll": 1,
+                  "roll_max": 2,
+                  "name": "Sheep strayed from a fold",
+                  "entry": {
+                    "kind": "monster",
+                    "monster_ids": [
+                      "fell_sheep"
+                    ],
+                    "variant_dice": null
+                  },
+                  "count_dice": "2d4",
+                  "count_fixed": null
+                },
+                {
+                  "roll": 3,
+                  "roll_max": null,
+                  "name": "Shepherds looking for strays",
+                  "entry": {
+                    "kind": "monster",
+                    "monster_ids": [
+                      "fell_shepherd"
+                    ],
+                    "variant_dice": null
+                  },
+                  "count_dice": "1d3",
+                  "count_fixed": null
+                },
+                {
+                  "roll": 4,
+                  "roll_max": null,
+                  "name": "Pedlars",
+                  "entry": {
+                    "kind": "monster",
+                    "monster_ids": [
+                      "pedlar"
+                    ],
+                    "variant_dice": null
+                  },
+                  "count_dice": "1d4",
+                  "count_fixed": null
+                },
+                {
+                  "roll": 5,
+                  "roll_max": null,
+                  "name": "Wolves",
+                  "entry": {
+                    "kind": "monster",
+                    "monster_ids": [
+                      "normal_wolf"
+                    ],
+                    "variant_dice": null
+                  },
+                  "count_dice": "1d2",
+                  "count_fixed": null
+                },
+                {
+                  "roll": 6,
+                  "roll_max": null,
+                  "name": "Brigands",
+                  "entry": {
+                    "kind": "monster",
+                    "monster_ids": [
+                      "brigand"
+                    ],
+                    "variant_dice": null
+                  },
+                  "count_dice": "1d3",
+                  "count_fixed": null
+                }
+              ],
+              "overrides_applied": []
+            }
+          }
+        ],
+        "charted": [
+          "0103",
+          "0203",
+          "0303",
+          "0403",
+          "0503"
+        ]
+      },
+      "towns": [
+        {
+          "id": "wethercote",
+          "at": "0103",
+          "town": {
+            "name": "Wethercote",
+            "description": "A market village of stone barns and sheep pens at the foot of the Kingsway. Since the bandits took the bridge, no carts have come up from the lowlands, and prices in the market have doubled.",
+            "description_when": [
+              {
+                "condition": {
+                  "condition_type": "any_of",
+                  "negate": true,
+                  "conditions": [
+                    {
+                      "condition_type": "flag_equals",
+                      "key": "bridge.captain",
+                      "value": "beaten",
+                      "negate": true
+                    },
+                    {
+                      "condition_type": "flag_equals",
+                      "key": "bridge.portcullis",
+                      "value": "raised",
+                      "negate": true
+                    }
+                  ]
+                },
+                "text": "A market village of stone barns and sheep pens at the foot of the Kingsway. Crookback Bridge is open again. Wool for the lowlands comes down from the lofts."
+              },
+              {
+                "condition": {
+                  "condition_type": "flag_equals",
+                  "key": "bridge.captain",
+                  "value": "beaten"
+                },
+                "text": "A market village of stone barns and sheep pens at the foot of the Kingsway. Mag Corrie has lost the bridge, but its east portcullis is still down, and the carts wait in the market."
+              },
+              {
+                "condition": {
+                  "condition_type": "flag_equals",
+                  "key": "bridge.portcullis",
+                  "value": "raised"
+                },
+                "text": "A market village of stone barns and sheep pens at the foot of the Kingsway. The east portcullis of the bridge is up, but no carter will cross while Mag Corrie has the toll tower."
+              }
+            ],
+            "services": [],
+            "offered_services": [
+              {
+                "kind": "outfitter",
+                "name": "Hob Tanner's smithy",
+                "description": "A forge beside the market, hung with blades and mail. Hob keeps rope, packs, and lamp oil in the lean-to."
+              },
+              {
+                "kind": "temple",
+                "name": "The wayside shrine of the Shepherd",
+                "description": "A stone hut beside the Kingsway, with a crook carved over its door. The shrine heals at a high price."
+              },
+              {
+                "kind": "treasure_buyer",
+                "name": "Old Nan Colley, gem buyer",
+                "description": "A kitchen table, a lens on a string, and a crock of coin on the shelf above."
+              },
+              {
+                "kind": "money_changer",
+                "name": "The wool hall",
+                "description": "The tally clerk changes coin at the wool scales below the loft."
+              },
+              {
+                "kind": "hiring_hall",
+                "name": "The Drover's Rest",
+                "description": "Beds, supper, and a board by the door for work wanted. The landlord charges to chalk a notice on it."
+              }
+            ],
+            "features": [
+              {
+                "id": "miller_aske",
+                "kind": "custom",
+                "description": "Miller Aske has a seat by the door of the Drover's Rest, and a story for anyone who will listen.",
+                "referee_notes": "",
+                "cell": null,
+                "item_ids": [],
+                "magic_item_ids": [],
+                "coins": {
+                  "pp": 0,
+                  "gp": 0,
+                  "ep": 0,
+                  "sp": 0,
+                  "cp": 0
+                },
+                "valuables": [],
+                "trap": null,
+                "uses": [
+                  {
+                    "id": "hear_story",
+                    "label": "Hear the miller out",
+                    "turns": 0,
+                    "shown_when": [
+                      {
+                        "condition_type": "flag_equals",
+                        "key": "bridge.captain",
+                        "value": "beaten",
+                        "negate": true
+                      }
+                    ],
+                    "narrative": {
+                      "refusal": "",
+                      "success": "\"One gold a head, to cross a bridge I have crossed all my life. I said no,\" says the miller. \"They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade. The shepherds leave the road before the Gibbet and go north over the fell. They've seen armed men in the heather, with wolves at their heels.\"",
+                      "fired": "",
+                      "offer": "",
+                      "progress": "",
+                      "completion": "",
+                      "failure": "",
+                      "journal": "",
+                      "guidance": "",
+                      "speaker": ""
+                    }
+                  },
+                  {
+                    "id": "hear_story_after_mag",
+                    "label": "Hear the miller out",
+                    "turns": 0,
+                    "shown_when": [
+                      {
+                        "condition_type": "flag_equals",
+                        "key": "bridge.captain",
+                        "value": "beaten"
+                      }
+                    ],
+                    "narrative": {
+                      "refusal": "",
+                      "success": "\"One gold a head, to cross a bridge I have crossed all my life. I said no,\" says the miller. \"They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade.\"",
+                      "fired": "",
+                      "offer": "",
+                      "progress": "",
+                      "completion": "",
+                      "failure": "",
+                      "journal": "",
+                      "guidance": "",
+                      "speaker": ""
+                    }
+                  }
+                ]
+              }
+            ],
+            "referee_notes": "Reeve Odo Pell runs Wethercote. Miller Aske drinks at the Drover's Rest every evening.\n\nWilf Garth and Hester Lorne are the two villagers who will go to the bridge for pay. Both answer the party's first call for retainers.\n\nWhat the village knows:\n- The bandits came three weeks ago, after the old toll keeper died and the tower stood empty.\n- Their captain is a woman called Mag Corrie, who used to guard wool caravans.\n- The toll is a gold piece a head, and anyone who argues goes in the river.\n- Armed men lie in wait below the Gibbet, with wolves at their heels. The shepherds leave the road before it and cross the fell to the north.\n- A goat path climbs down from the road to a beach under the west end of the bridge.",
+            "healing_prices": {
+              "cure_light_wounds": 30,
+              "cure_serious_wounds": 120,
+              "raise_dead": 2000
+            },
+            "retainers": {
+              "applicants_dice": "1d4-1",
+              "search_fee_gp": 2,
+              "candidates": [
+                {
+                  "id": "wilf-garth",
+                  "name": "Wilf Garth",
+                  "class_id": "normal_human",
+                  "level": 0,
+                  "item_ids": [
+                    "club",
+                    "lantern",
+                    "oil_flask",
+                    "oil_flask",
+                    "tinder_box",
+                    "rope"
+                  ],
+                  "wage_cp_per_day": 100,
+                  "treasure_share_pct": 0
+                },
+                {
+                  "id": "hester-lorne",
+                  "name": "Hester Lorne",
+                  "class_id": "cleric",
+                  "level": 1,
+                  "item_ids": [
+                    "chainmail",
+                    "shield",
+                    "mace",
+                    "holy_symbol",
+                    "backpack",
+                    "rations_standard"
+                  ],
+                  "wage_cp_per_day": null,
+                  "treasure_share_pct": null
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "staddon",
+          "at": "0603",
+          "town": {
+            "name": "Staddon",
+            "description": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand in the street behind the west gate. The carters wait for Crookback Bridge to reopen. People on foot wade the Crook above the bridge and come in wet to the waist.",
+            "description_when": [
+              {
+                "condition": {
+                  "condition_type": "any_of",
+                  "negate": true,
+                  "conditions": [
+                    {
+                      "condition_type": "flag_equals",
+                      "key": "bridge.captain",
+                      "value": "beaten",
+                      "negate": true
+                    },
+                    {
+                      "condition_type": "flag_equals",
+                      "key": "bridge.portcullis",
+                      "value": "raised",
+                      "negate": true
+                    }
+                  ]
+                },
+                "text": "A walled wool town where the Kingsway climbs away from the gorge. The west gate stands open. Carters back their teams into harness for the bridge."
+              },
+              {
+                "condition": {
+                  "condition_type": "flag_equals",
+                  "key": "bridge.captain",
+                  "value": "beaten"
+                },
+                "text": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The carters know Mag Corrie is beaten but still wait for the east portcullis to rise."
+              },
+              {
+                "condition": {
+                  "condition_type": "flag_equals",
+                  "key": "bridge.portcullis",
+                  "value": "raised"
+                },
+                "text": "A walled wool town where the Kingsway climbs away from the gorge. Loaded carts stand idle in the street behind the west gate. The east portcullis is up, but the carters still wait for word of Mag Corrie's defeat."
+              }
+            ],
+            "services": [],
+            "offered_services": [
+              {
+                "kind": "outfitter",
+                "name": "The carters' yard",
+                "description": "A woman sells harness, rope, lamp oil, and food for the road from the tail of the wagon she drives."
+              },
+              {
+                "kind": "money_changer",
+                "name": "The staple house",
+                "description": "A long stone hall with a brass balance at each end, where wool is weighed and coin is changed."
+              },
+              {
+                "kind": "hiring_hall",
+                "name": "The Fleece",
+                "description": "An inn built against the town wall. Carters out of work sit on benches along the front. For a coin the landlord points one out."
+              }
+            ],
+            "features": [
+              {
+                "id": "jennet_crake",
+                "kind": "custom",
+                "description": "Jennet Crake, an old carter, sits on the shaft of her cart outside the Fleece and watches the west gate.",
+                "referee_notes": "",
+                "cell": null,
+                "item_ids": [],
+                "magic_item_ids": [],
+                "coins": {
+                  "pp": 0,
+                  "gp": 0,
+                  "ep": 0,
+                  "sp": 0,
+                  "cp": 0
+                },
+                "valuables": [],
+                "trap": null,
+                "use": {
+                  "id": "ask_bridge",
+                  "label": "Ask Jennet Crake about the bridge",
+                  "turns": 0,
+                  "narrative": {
+                    "refusal": "",
+                    "success": "\"There's an iron ladder in the roadway by the toll tower,\" says Jennet Crake. \"It leads down inside the middle pier. For a share, the old toll keeper let smugglers use the room at the bottom. They came and went by a ledge under the arch. They hid their goods behind what looked like a wall.\"",
+                    "fired": "",
+                    "offer": "",
+                    "progress": "",
+                    "completion": "",
+                    "failure": "",
+                    "journal": "",
+                    "guidance": "",
+                    "speaker": ""
+                  }
+                }
+              }
+            ],
+            "referee_notes": "The wool merchants of the staple run Staddon. They want the bridge open as badly as Wethercote does, but they have offered no reward for it.\n\nNobody here heals, and nobody buys gems or jewellery. The nearest shrine and the nearest buyer are in Wethercote.\n\nJennet Crake drove the Kingsway for forty years. She describes the smugglers' route and hiding place to anyone who asks.",
+            "retainers": {
+              "applicants_dice": "1d4-1",
+              "search_fee_gp": 1,
+              "candidates": []
+            }
+          }
+        }
+      ],
+      "monsters": [
+        {
+          "id": "fell_sheep",
+          "name": "Fell sheep",
+          "display_name": "fell sheep",
+          "display_name_plural": "fell sheep",
+          "family_id": "small_herd_animal",
+          "page": "",
+          "intro": "Shaggy grey sheep roam the hill with a heavy-horned ram among them.",
+          "ac": 7,
+          "ac_ascending": 12,
+          "ac_alternates": [],
+          "attack_roll_required": true,
+          "hit_dice": {
+            "count": 1,
+            "die": 8,
+            "modifier": 0,
+            "asterisks": 0,
+            "average_hp": 4,
+            "fixed_hp": null
+          },
+          "attacks": [
+            {
+              "attacks": [
+                {
+                  "count": 1,
+                  "name": "butt",
+                  "damage": "1d4",
+                  "fixed_damage": null,
+                  "fixed_damage_options": [],
+                  "by_weapon": false,
+                  "by_weapon_modifier": 0,
+                  "effects": []
+                }
+              ],
+              "use": "primary"
+            }
+          ],
+          "thac0": 19,
+          "attack_bonus": 0,
+          "movement": [
+            {
+              "rate_feet": 240,
+              "encounter_rate_feet": 80,
+              "descriptor": null
+            }
+          ],
+          "saves": {
+            "values": {
+              "death": 12,
+              "wands": 13,
+              "paralysis": 14,
+              "breath": 15,
+              "spells": 16
+            },
+            "save_as": "1"
+          },
+          "morale": 5,
+          "morale_alternates": [],
+          "alignment": {
+            "options": [
+              "neutral"
+            ],
+            "usual": null
+          },
+          "xp": 10,
+          "xp_notes": [],
+          "number_appearing": {
+            "dungeon": {
+              "dice": null,
+              "fixed": 0,
+              "see_below": false
+            },
+            "lair": {
+              "dice": "3d10",
+              "fixed": null,
+              "see_below": false
+            }
+          },
+          "treasure": {
+            "letters": [],
+            "parenthetical": [],
+            "extra_gp": 0,
+            "multiplier": 1,
+            "special": [],
+            "see_below": false
+          },
+          "abilities": [
+            {
+              "tag": "stampede",
+              "name": "Stampede",
+              "prose": "Herds of 20 or more can trample those in their path. 3-in-4 chance each round. +4 to hit human-sized or smaller creatures. 1d20 damage.",
+              "manual": true,
+              "params": {}
+            },
+            {
+              "tag": "males",
+              "name": "Males",
+              "prose": "In groups of 3 or more, only 1-in-4 are males. These have 1d4 extra hit points and protect the herd.",
+              "manual": true,
+              "params": {}
+            },
+            {
+              "tag": "females_and_young",
+              "name": "Females and young",
+              "prose": "Flee from danger. Females do not have a butt attack. Young have half normal hit points.",
+              "manual": true,
+              "params": {}
+            }
+          ],
+          "defenses": {
+            "harmed_only_by": [],
+            "reductions": [],
+            "energy": {},
+            "condition_immunities": []
+          },
+          "categories": [],
+          "overrides_applied": [],
+          "player_intro": "Shaggy grey sheep roam the hill with a heavy-horned ram among them."
+        },
+        {
+          "id": "fell_shepherd",
+          "name": "Shepherd",
+          "display_name": "shepherd",
+          "display_name_plural": "shepherds",
+          "family_id": "normal_human",
+          "page": "",
+          "intro": "Fell shepherds in sheepskins and nailed boots carry long crooks.",
+          "ac": 9,
+          "ac_ascending": 10,
+          "ac_alternates": [],
+          "attack_roll_required": true,
+          "hit_dice": {
+            "count": 1,
+            "die": 4,
+            "modifier": 0,
+            "asterisks": 0,
+            "average_hp": 2,
+            "fixed_hp": null
+          },
+          "attacks": [
+            {
+              "attacks": [
+                {
+                  "count": 1,
+                  "name": "weapon",
+                  "damage": "1d6",
+                  "fixed_damage": null,
+                  "fixed_damage_options": [],
+                  "by_weapon": true,
+                  "by_weapon_modifier": 0,
+                  "effects": []
+                }
+              ],
+              "use": "primary"
+            }
+          ],
+          "thac0": 20,
+          "attack_bonus": -1,
+          "movement": [
+            {
+              "rate_feet": 120,
+              "encounter_rate_feet": 40,
+              "descriptor": null
+            }
+          ],
+          "saves": {
+            "values": {
+              "death": 14,
+              "wands": 15,
+              "paralysis": 16,
+              "breath": 17,
+              "spells": 18
+            },
+            "save_as": "NH"
+          },
+          "morale": 6,
+          "morale_alternates": [],
+          "alignment": {
+            "options": [
+              "lawful",
+              "neutral",
+              "chaotic"
+            ],
+            "usual": "lawful"
+          },
+          "xp": 5,
+          "xp_notes": [],
+          "number_appearing": {
+            "dungeon": {
+              "dice": "1d4",
+              "fixed": null,
+              "see_below": false
+            },
+            "lair": {
+              "dice": "1d20",
+              "fixed": null,
+              "see_below": false
+            }
+          },
+          "treasure": {
+            "letters": [
+              "U"
+            ],
+            "parenthetical": [],
+            "extra_gp": 0,
+            "multiplier": 1,
+            "special": [],
+            "see_below": false
+          },
+          "abilities": [
+            {
+              "tag": "gaining_xp",
+              "name": "Gaining XP",
+              "prose": "Must select a character class after gaining XP on an adventure.",
+              "manual": true,
+              "params": {}
+            }
+          ],
+          "defenses": {
+            "harmed_only_by": [],
+            "reductions": [],
+            "energy": {},
+            "condition_immunities": []
+          },
+          "categories": [
+            "person"
+          ],
+          "overrides_applied": [],
+          "player_intro": "Fell shepherds in sheepskins and nailed boots carry long crooks."
+        },
+        {
+          "id": "pedlar",
+          "name": "Pedlar",
+          "display_name": "pedlar",
+          "display_name_plural": "pedlars",
+          "family_id": "trader",
+          "page": "",
+          "intro": "Pedlars in thick furs stoop under their packs, hand axes tucked in their belts.",
+          "ac": 6,
+          "ac_ascending": 13,
+          "ac_alternates": [],
+          "attack_roll_required": true,
+          "hit_dice": {
+            "count": 1,
+            "die": 8,
+            "modifier": 0,
+            "asterisks": 0,
+            "average_hp": 4,
+            "fixed_hp": null
+          },
+          "attacks": [
+            {
+              "attacks": [
+                {
+                  "count": 1,
+                  "name": "weapon",
+                  "damage": "1d6",
+                  "fixed_damage": null,
+                  "fixed_damage_options": [],
+                  "by_weapon": true,
+                  "by_weapon_modifier": 0,
+                  "effects": []
+                }
+              ],
+              "use": "primary"
+            }
+          ],
+          "thac0": 19,
+          "attack_bonus": 0,
+          "movement": [
+            {
+              "rate_feet": 120,
+              "encounter_rate_feet": 40,
+              "descriptor": null
+            }
+          ],
+          "saves": {
+            "values": {
+              "death": 12,
+              "wands": 13,
+              "paralysis": 14,
+              "breath": 15,
+              "spells": 16
+            },
+            "save_as": "1"
+          },
+          "morale": 7,
+          "morale_alternates": [],
+          "alignment": {
+            "options": [
+              "lawful",
+              "neutral",
+              "chaotic"
+            ],
+            "usual": null
+          },
+          "xp": 10,
+          "xp_notes": [],
+          "number_appearing": {
+            "dungeon": {
+              "dice": "1d8",
+              "fixed": null,
+              "see_below": false
+            },
+            "lair": {
+              "dice": "3d6",
+              "fixed": null,
+              "see_below": false
+            }
+          },
+          "treasure": {
+            "letters": [
+              "U",
+              "V"
+            ],
+            "parenthetical": [],
+            "extra_gp": 0,
+            "multiplier": 1,
+            "special": [],
+            "see_below": false
+          },
+          "abilities": [
+            {
+              "tag": "arms",
+              "name": "Arms",
+              "prose": "Usually carry: hand-axe, sword, shield, furs (equivalent to leather armour).",
+              "manual": true,
+              "params": {}
+            },
+            {
+              "tag": "mules",
+              "name": "Mules",
+              "prose": "In the wilderness, have 1d4 mules loaded with trade goods (e.g. carved wooden items, furs, spices).",
+              "manual": true,
+              "params": {}
+            }
+          ],
+          "defenses": {
+            "harmed_only_by": [],
+            "reductions": [],
+            "energy": {},
+            "condition_immunities": []
+          },
+          "categories": [
+            "person"
+          ],
+          "overrides_applied": [],
+          "player_intro": "Pedlars in thick furs stoop under their packs, hand axes tucked in their belts."
+        }
+      ],
+      "dawn_hour": 7,
+      "dusk_hour": 16
+    },
+    "placement": {
+      "town": "staddon",
+      "dungeons": {
+        "wool_house": {
+          "at": "0404",
+          "charted": false
+        }
+      },
+      "flags": {
+        "bridge.captain": "bridge.captain",
+        "ram.marks": "ram.marks"
+      },
+      "guided_when": [
+        {
+          "condition_type": "flag_equals",
+          "key": "ram.marks",
+          "value": "copied"
+        }
+      ]
+    },
+    "dungeons": [
+      {
+        "id": "wool_house",
+        "name": "The wool house",
+        "description": "The ruts in the wood run up to a pair of doors set in the hillside. Both stand open. There is a smell of wet wool.",
+        "referee_notes": "Miller Aske cut these rooms for flour. The packers added the press over a flooded shaft at the east end.",
+        "levels": [
+          {
+            "number": 1,
+            "name": "The wool stores",
+            "description": "Oil burns in shallow iron pans on long chains. Red wool marks a trail along the beams.",
+            "referee_notes": "Lamps burn at all hours. The walls and ceilings are chalk. The doors are oak apart from the iron press door. The red wool marks the way to the gong.\n\nCheck for wandering monsters every two turns. On a 1 on 1d6, roll 1d6 for the group. After the press sinks, nobody comes on a roll of 4 or 5.",
+            "width": 12,
+            "height": 10,
+            "edges": {
+              "4,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,0:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,1:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "5,1:west": {
+                "kind": "open",
+                "door": null
+              },
+              "6,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "6,1:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,1:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,1:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,1:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,2:north": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null
+                }
+              },
+              "4,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,2:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "5,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "6,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "1,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "6,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,4:north": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null
+                }
+              },
+              "7,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "10,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "11,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "0,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "2,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "5,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "6,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "9,5:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "ram.door",
+                      "value": "free"
+                    },
+                    "narrative": {
+                      "refusal": "An iron bar runs through the door. A chain leads back to the office south of the wool hall.",
+                      "success": "The iron bar hangs clear of the door.",
+                      "fired": "",
+                      "offer": "",
+                      "progress": "",
+                      "completion": "",
+                      "failure": "",
+                      "journal": "",
+                      "guidance": "The chain runs overhead all the way to the office.",
+                      "speaker": ""
+                    }
+                  }
+                }
+              },
+              "10,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "10,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "11,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "11,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "10,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "10,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "11,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "11,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "5,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "10,7:north": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null
+                }
+              },
+              "10,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "11,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "4,8:north": {
+                "kind": "door",
+                "door": {
+                  "kind": "secret",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null
+                }
+              },
+              "4,8:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,8:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,8:north": {
+                "kind": "open",
+                "door": null
+              },
+              "10,8:north": {
+                "kind": "open",
+                "door": null
+              },
+              "10,8:west": {
+                "kind": "open",
+                "door": null
+              },
+              "11,8:north": {
+                "kind": "open",
+                "door": null
+              },
+              "11,8:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,9:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,9:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,9:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,9:north": {
+                "kind": "open",
+                "door": null
+              },
+              "5,9:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "areas": [
+              {
+                "id": "loading_bay",
+                "name": "Loading bay",
+                "description": "Two cart ruts run in under the hill. Scraps of wool cling to the holly on either side. Over the arch to the east someone has nailed a lead seal as big as a penny. The ram on it has two whole horns.",
+                "referee_notes": "The cart track ends here. The thieves roll the packs east to the wool hall. A strip of white fleece caught high up in the arch marks the height of an ogre's shoulder.",
+                "cells": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    1,
+                    4
+                  ],
+                  [
+                    2,
+                    4
+                  ],
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    1,
+                    5
+                  ],
+                  [
+                    2,
+                    5
+                  ]
+                ],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "wool_hall",
+                "name": "Wool hall",
+                "description": "A row of fleeces hangs from the rafters. A chain runs from the office to the south, across the hall and east to an iron door beyond the scales. A strip of red wool hangs in the north arch.",
+                "referee_notes": "The red wool marks the way to the gong. The party can reach it through the watch room or the cellar. Neither lies on the way to the press.",
+                "cells": [
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    4,
+                    4
+                  ],
+                  [
+                    5,
+                    4
+                  ],
+                  [
+                    3,
+                    5
+                  ],
+                  [
+                    4,
+                    5
+                  ],
+                  [
+                    5,
+                    5
+                  ]
+                ],
+                "encounter": null,
+                "features": [
+                  {
+                    "id": "orders",
+                    "kind": "custom",
+                    "description": "A scrap of hide hangs on a hook among the fleeces. Someone has written on it in tar.",
+                    "referee_notes": "The pay chest stands beside the press. All three ogres come when the gong sounds unless Mag Corrie has lost the bridge.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "use": {
+                      "id": "read",
+                      "label": "Read the orders",
+                      "turns": 0,
+                      "shown_when": [
+                        {
+                          "condition_type": "flag_equals",
+                          "key": "ram.orders",
+                          "value": "read",
+                          "negate": true
+                        }
+                      ],
+                      "narrative": {
+                        "refusal": "",
+                        "success": "",
+                        "fired": "",
+                        "offer": "",
+                        "progress": "",
+                        "completion": "",
+                        "failure": "",
+                        "journal": "",
+                        "guidance": "",
+                        "speaker": ""
+                      }
+                    }
+                  }
+                ],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "office",
+                "name": "Packer's office",
+                "description": "A slate desk stands under a row of hooks. Each hook has a carter's name above it and a twist of wool below. A draught stirs the wool on the south wall.",
+                "referee_notes": "A secret door behind the south hooks opens into the sample room. The marks on the board show how the thieves find their way off the road, even in a fog.",
+                "cells": [
+                  [
+                    3,
+                    6
+                  ],
+                  [
+                    4,
+                    6
+                  ],
+                  [
+                    5,
+                    6
+                  ],
+                  [
+                    3,
+                    7
+                  ],
+                  [
+                    4,
+                    7
+                  ],
+                  [
+                    5,
+                    7
+                  ]
+                ],
+                "encounter": null,
+                "features": [
+                  {
+                    "id": "chain",
+                    "kind": "custom",
+                    "description": "The chain from the press door ends here in a loop with a long handle through it.",
+                    "referee_notes": "One pull lifts the bar on the door east of the scales. The handle locks in place.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "use": {
+                      "id": "lift",
+                      "label": "Lift the bar",
+                      "turns": 1,
+                      "shown_when": [
+                        {
+                          "condition_type": "flag_equals",
+                          "key": "ram.door",
+                          "value": "free",
+                          "negate": true
+                        }
+                      ],
+                      "narrative": {
+                        "refusal": "",
+                        "success": "",
+                        "fired": "",
+                        "offer": "",
+                        "progress": "",
+                        "completion": "",
+                        "failure": "",
+                        "journal": "",
+                        "guidance": "",
+                        "speaker": ""
+                      }
+                    },
+                    "description_when": [
+                      {
+                        "condition": {
+                          "condition_type": "flag_equals",
+                          "key": "ram.door",
+                          "value": "free"
+                        },
+                        "text": "The handle sits fast in its notch. The chain is taut."
+                      }
+                    ]
+                  },
+                  {
+                    "id": "board",
+                    "kind": "custom",
+                    "description": "A board shows the roads and sheep tracks of the Kingsway. Beside each fork is a drawing of a cut in a tree or a pile of stones.",
+                    "referee_notes": "Once the party copies the marks it can travel off the road in either adventure without losing its way.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "use": {
+                      "id": "copy",
+                      "label": "Copy the marks",
+                      "turns": 1,
+                      "shown_when": [
+                        {
+                          "condition_type": "flag_equals",
+                          "key": "ram.marks",
+                          "value": "copied",
+                          "negate": true
+                        }
+                      ],
+                      "narrative": {
+                        "refusal": "",
+                        "success": "",
+                        "fired": "",
+                        "offer": "",
+                        "progress": "",
+                        "completion": "",
+                        "failure": "",
+                        "journal": "",
+                        "guidance": "",
+                        "speaker": ""
+                      }
+                    }
+                  }
+                ],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "samples",
+                "name": "Sample room",
+                "description": "Locks of wool hang in bunches from the ceiling, black at one end of the room and white at the other. A tally stick under the finest white wool bears the name of Miller Aske.",
+                "referee_notes": "Aske lets the thieves store wool here. He still thinks the packs belong to the merchants of Staddon.",
+                "cells": [
+                  [
+                    3,
+                    8
+                  ],
+                  [
+                    4,
+                    8
+                  ],
+                  [
+                    5,
+                    8
+                  ],
+                  [
+                    3,
+                    9
+                  ],
+                  [
+                    4,
+                    9
+                  ],
+                  [
+                    5,
+                    9
+                  ]
+                ],
+                "encounter": null,
+                "features": [
+                  {
+                    "id": "rent",
+                    "kind": "treasure_cache",
+                    "description": "A leather purse hangs by its strings from a peg marked RENT.",
+                    "referee_notes": "The packer has put aside 60 gp for the miller.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 60,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "description_emptied": "An empty purse hangs from the rent peg."
+                  }
+                ],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "scales",
+                "name": "Wool scales",
+                "description": "A sling for a whole sack of wool hangs from one arm of a balance. The iron door to the east bears the mark of a ram. Giant rats have gnawed a hole in the foot of the north door. The paw prints in the flour there are as big as a cat's.",
+                "referee_notes": "The north door opens into the cellar. It is the shorter way to the gong. The press stands beyond the east door.",
+                "cells": [
+                  [
+                    6,
+                    4
+                  ],
+                  [
+                    7,
+                    4
+                  ],
+                  [
+                    8,
+                    4
+                  ],
+                  [
+                    6,
+                    5
+                  ],
+                  [
+                    7,
+                    5
+                  ],
+                  [
+                    8,
+                    5
+                  ]
+                ],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "wool_house",
+                      "level_number": 1,
+                      "area_id": "cellar",
+                      "state": "gone"
+                    },
+                    "text": "A sling for a sack of wool hangs from the balance. The iron door to the east bears the mark of a ram. The north door has a ragged hole at the foot."
+                  }
+                ]
+              },
+              {
+                "id": "benches",
+                "name": "Sorting benches",
+                "description": "Three clubs the size of fence posts lie on a splintered bench. A piece of red wool hangs from the latch of the north door. Through a split board the party can see men in leather armour, swords across their knees.",
+                "referee_notes": "The watch room is north. The men guard the way to the gong. The party can back out south to the hall.",
+                "cells": [
+                  [
+                    3,
+                    2
+                  ],
+                  [
+                    4,
+                    2
+                  ],
+                  [
+                    5,
+                    2
+                  ],
+                  [
+                    3,
+                    3
+                  ],
+                  [
+                    4,
+                    3
+                  ],
+                  [
+                    5,
+                    3
+                  ]
+                ],
+                "encounter": null,
+                "features": [
+                  {
+                    "id": "basket",
+                    "kind": "treasure_cache",
+                    "description": "A wicker basket under the bench smells of vinegar. A blue glass stopper sticks out of the wool.",
+                    "referee_notes": "The sorters have a potion of healing for cuts that go to the bone.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [
+                      "potion_of_healing"
+                    ],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "description_emptied": "Loose wool spills over the rim of the basket."
+                  }
+                ],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "wool_house",
+                      "level_number": 1,
+                      "area_id": "watch",
+                      "state": "gone"
+                    },
+                    "text": "The pine benches are dented and split. A piece of red wool hangs from the latch of the north door."
+                  }
+                ]
+              },
+              {
+                "id": "watch",
+                "name": "Watch room",
+                "description": "Two bandits sit across a trestle table from one another. Both have swords. A red cord runs along the east wall and through the arch.",
+                "referee_notes": "Two bandits watch the sorters through the split door. The arch opens into the gong room.",
+                "cells": [
+                  [
+                    3,
+                    0
+                  ],
+                  [
+                    4,
+                    0
+                  ],
+                  [
+                    5,
+                    0
+                  ],
+                  [
+                    3,
+                    1
+                  ],
+                  [
+                    4,
+                    1
+                  ],
+                  [
+                    5,
+                    1
+                  ]
+                ],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "bandit",
+                      "count_dice": null,
+                      "count_fixed": 2
+                    }
+                  ],
+                  "alignment": null,
+                  "aware": true,
+                  "stance": null,
+                  "hoard": false,
+                  "party_aware": true
+                },
+                "features": [
+                  {
+                    "id": "stakes",
+                    "kind": "treasure_cache",
+                    "description": "Two clay pots stand on the table beside a pair of dice.",
+                    "referee_notes": "The two bandits play for their wages, 200 sp between them.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 200,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "description_emptied": "Both pots lie on their sides among the dice."
+                  }
+                ],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "wool_house",
+                      "level_number": 1,
+                      "area_id": "watch",
+                      "state": "gone"
+                    },
+                    "text": "Two stools stand at a trestle table. A red cord runs through the east arch."
+                  }
+                ]
+              },
+              {
+                "id": "cellar",
+                "name": "Flour cellar",
+                "description": "Three giant rats feed on the flour spilling from a split sack. A red cord runs up the wall and through the north arch.",
+                "referee_notes": "Aske's old flour store opens north into the gong room. The rats feed on the last of the flour.",
+                "cells": [
+                  [
+                    6,
+                    2
+                  ],
+                  [
+                    7,
+                    2
+                  ],
+                  [
+                    8,
+                    2
+                  ],
+                  [
+                    6,
+                    3
+                  ],
+                  [
+                    7,
+                    3
+                  ],
+                  [
+                    8,
+                    3
+                  ]
+                ],
+                "encounter": {
+                  "monsters": [
+                    {
+                      "template_id": "giant_rat",
+                      "count_dice": null,
+                      "count_fixed": 3
+                    }
+                  ],
+                  "alignment": null,
+                  "aware": false,
+                  "stance": null,
+                  "hoard": false,
+                  "party_aware": true
+                },
+                "features": [],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "keyed_group",
+                      "dungeon_id": "wool_house",
+                      "level_number": 1,
+                      "area_id": "cellar",
+                      "state": "gone"
+                    },
+                    "text": "Flour spills from a split sack. A red cord runs through the north arch."
+                  }
+                ]
+              },
+              {
+                "id": "gong_room",
+                "name": "Gong room",
+                "description": "A red cord runs over a pulley in the roof. Sword cuts scar the west arch to the watch room. A broken shield hangs there. Rat tracks as big as a cat's run south through spilled flour to a gnawed sack.",
+                "referee_notes": "The red cord runs to the lid of the pay chest. The ogres sleep in a hollow outside the vent above the gong.",
+                "cells": [
+                  [
+                    6,
+                    0
+                  ],
+                  [
+                    7,
+                    0
+                  ],
+                  [
+                    8,
+                    0
+                  ],
+                  [
+                    6,
+                    1
+                  ],
+                  [
+                    7,
+                    1
+                  ],
+                  [
+                    8,
+                    1
+                  ]
+                ],
+                "encounter": null,
+                "features": [
+                  {
+                    "id": "gong",
+                    "kind": "custom",
+                    "description": "A wooden hammer hangs by the cord against a bronze gong. A pad of wool lies on the floor beneath it. Tufts of the same wool stick to the hammer.",
+                    "referee_notes": "With the pad in place the hammer makes no sound when the party opens the chest.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "use": {
+                      "id": "pad",
+                      "label": "Muffle the gong",
+                      "turns": 1,
+                      "shown_when": [
+                        {
+                          "condition_type": "flag_equals",
+                          "key": "ram.gong",
+                          "value": "muffled",
+                          "negate": true
+                        },
+                        {
+                          "condition_type": "flag_equals",
+                          "key": "ram.chest",
+                          "value": "empty",
+                          "negate": true
+                        },
+                        {
+                          "condition_type": "flag_equals",
+                          "key": "ram.press",
+                          "value": "sunk",
+                          "negate": true
+                        }
+                      ],
+                      "narrative": {
+                        "refusal": "",
+                        "success": "",
+                        "fired": "",
+                        "offer": "",
+                        "progress": "",
+                        "completion": "",
+                        "failure": "",
+                        "journal": "",
+                        "guidance": "",
+                        "speaker": ""
+                      }
+                    },
+                    "description_when": [
+                      {
+                        "condition": {
+                          "condition_type": "flag_equals",
+                          "key": "ram.gong",
+                          "value": "muffled"
+                        },
+                        "text": "The hammer rests against a thick pad of wool."
+                      }
+                    ]
+                  }
+                ],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "press_room",
+                "name": "Press room",
+                "description": "An oak press stands over black water. A brass ram with two horns sits in its jaws. Huge footprints lead to a cleft in the wall.",
+                "referee_notes": "The chest and the press stand on the same shelf. The pin releases the shelf. A cord on the lid pulls the hammer against the gong. The party can leave by the west door without touching either.",
+                "cells": [
+                  [
+                    9,
+                    4
+                  ],
+                  [
+                    10,
+                    4
+                  ],
+                  [
+                    11,
+                    4
+                  ],
+                  [
+                    9,
+                    5
+                  ],
+                  [
+                    10,
+                    5
+                  ],
+                  [
+                    11,
+                    5
+                  ],
+                  [
+                    9,
+                    6
+                  ],
+                  [
+                    10,
+                    6
+                  ],
+                  [
+                    11,
+                    6
+                  ]
+                ],
+                "encounter": null,
+                "features": [
+                  {
+                    "id": "pay",
+                    "kind": "custom",
+                    "description": "Opening the chest calls three ogres unless the gong is muffled.",
+                    "referee_notes": "The packers pay the ogres from this chest. It holds 160 gp and a collar of linked gold rams worth 600 gp.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "use": {
+                      "id": "take",
+                      "label": "Empty the chest",
+                      "turns": 0,
+                      "shown_when": [
+                        {
+                          "condition_type": "flag_equals",
+                          "key": "ram.chest",
+                          "value": "empty",
+                          "negate": true
+                        }
+                      ],
+                      "narrative": {
+                        "refusal": "",
+                        "success": "",
+                        "fired": "",
+                        "offer": "",
+                        "progress": "",
+                        "completion": "",
+                        "failure": "",
+                        "journal": "",
+                        "guidance": "",
+                        "speaker": ""
+                      }
+                    },
+                    "shown_when": [
+                      {
+                        "condition_type": "flag_equals",
+                        "key": "ram.press",
+                        "value": "sunk",
+                        "negate": true
+                      }
+                    ],
+                    "description_when": [
+                      {
+                        "condition": {
+                          "condition_type": "flag_equals",
+                          "key": "ram.chest",
+                          "value": "empty"
+                        },
+                        "text": "The pay chest stands open and empty."
+                      },
+                      {
+                        "condition": {
+                          "condition_type": "flag_equals",
+                          "key": "bridge.captain",
+                          "value": "beaten"
+                        },
+                        "text": "A note on the chest reads \"Mag Corrie is beaten. The ogres have left.\""
+                      },
+                      {
+                        "condition": {
+                          "condition_type": "flag_equals",
+                          "key": "ram.gong",
+                          "value": "muffled"
+                        },
+                        "text": "The gong is muffled. The chest opens quietly."
+                      }
+                    ]
+                  },
+                  {
+                    "id": "pin",
+                    "kind": "custom",
+                    "description": "Pulling the pin sinks the press and chest for good.",
+                    "referee_notes": "The shaft reaches an underground stream. Anything that goes down it is lost.",
+                    "cell": null,
+                    "item_ids": [],
+                    "magic_item_ids": [],
+                    "coins": {
+                      "pp": 0,
+                      "gp": 0,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "trap": null,
+                    "use": {
+                      "id": "pull",
+                      "label": "Pull the pin",
+                      "turns": 1,
+                      "narrative": {
+                        "refusal": "",
+                        "success": "",
+                        "fired": "",
+                        "offer": "",
+                        "progress": "",
+                        "completion": "",
+                        "failure": "",
+                        "journal": "",
+                        "guidance": "",
+                        "speaker": ""
+                      }
+                    },
+                    "shown_when": [
+                      {
+                        "condition_type": "flag_equals",
+                        "key": "ram.press",
+                        "value": "sunk",
+                        "negate": true
+                      }
+                    ],
+                    "description_when": [
+                      {
+                        "condition": {
+                          "condition_type": "flag_equals",
+                          "key": "ram.chest",
+                          "value": "empty"
+                        },
+                        "text": "The pin holds up the press and the empty chest."
+                      }
+                    ]
+                  }
+                ],
+                "trap": null,
+                "treasure": null,
+                "description_when": [
+                  {
+                    "condition": {
+                      "condition_type": "flag_equals",
+                      "key": "ram.press",
+                      "value": "sunk"
+                    },
+                    "text": "The broken ends of the planks jut out over black water. A few shreds of fleece float on the surface."
+                  }
+                ]
+              },
+              {
+                "id": "wash_house",
+                "name": "Wash house",
+                "description": "A skin of yellow grease covers the water in the tubs. A strip of sacking hangs on a drying frame. In tar on the back someone has drawn a box with a mill wheel on the lid, an arrow pointing up a ladder and the words CAPTAIN'S LOFT.",
+                "referee_notes": "The thieves wash the old marks out of the wool wrappers here. A bandit showed the others where Mag put Miller Aske's strongbox at Crookback Bridge.",
+                "cells": [
+                  [
+                    9,
+                    7
+                  ],
+                  [
+                    10,
+                    7
+                  ],
+                  [
+                    11,
+                    7
+                  ],
+                  [
+                    9,
+                    8
+                  ],
+                  [
+                    10,
+                    8
+                  ],
+                  [
+                    11,
+                    8
+                  ]
+                ],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null
+              }
+            ],
+            "features": [],
+            "transitions": [],
+            "wandering": {
+              "chance_in_six": 1,
+              "interval_turns": 2,
+              "table": {
+                "id": "wool_house",
+                "label": "The wool stores",
+                "min_level": 1,
+                "max_level": 1,
+                "dice": "1d6",
+                "rows": [
+                  {
+                    "roll": 1,
+                    "roll_max": 3,
+                    "name": "Giant rats in the sacking",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "giant_rat"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d3",
+                    "count_fixed": null
+                  },
+                  {
+                    "roll": 4,
+                    "roll_max": 5,
+                    "name": "Bandits rolling a sack",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "bandit"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": "1d2",
+                    "count_fixed": null,
+                    "requires": {
+                      "condition_type": "flag_equals",
+                      "key": "ram.press",
+                      "value": "sunk",
+                      "negate": true
+                    }
+                  },
+                  {
+                    "roll": 6,
+                    "roll_max": null,
+                    "name": "A wolf following the smell of sheep",
+                    "entry": {
+                      "kind": "monster",
+                      "monster_ids": [
+                        "normal_wolf"
+                      ],
+                      "variant_dice": null
+                    },
+                    "count_dice": null,
+                    "count_fixed": 1
+                  }
+                ],
+                "overrides_applied": []
+              }
+            },
+            "entrance": [
+              1,
+              5
+            ],
+            "guidance": "The smell of wet fleece reaches every room. The red cord runs through the roof above the scales.",
+            "light": "daylight"
+          }
+        ]
+      }
+    ],
+    "characters": [],
+    "monsters": [],
+    "items": [],
+    "spells": [],
+    "triggers": [
+      {
+        "id": "orders_read",
+        "name": "The packers' orders",
+        "when": {
+          "pattern_type": "feature_used",
+          "dungeon_id": "wool_house",
+          "level_number": 1,
+          "feature_id": "orders"
+        },
+        "conditions": [],
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "key": "ram.orders",
+            "value": "read"
+          }
+        ],
+        "repeatable": false,
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "The party reads the orders in the wool hall.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "\"Lift the bar in the office. Weigh every sack. Stamp the lead while it is warm. Follow the red wool north and stuff the gong before opening the pay chest. Last pay day all three ogres came in swinging their clubs.\"",
+          "guidance": "The packer wrote this for the men on watch.",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "bar_up",
+        "name": "The bar rises",
+        "when": {
+          "pattern_type": "feature_used",
+          "dungeon_id": "wool_house",
+          "level_number": 1,
+          "feature_id": "chain"
+        },
+        "conditions": [],
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "key": "ram.door",
+            "value": "free"
+          }
+        ],
+        "repeatable": false,
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "The bar lifts clear of the press door.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "The handle slips into a notch. Beyond the scales, iron scrapes on iron. The east door is free.",
+          "guidance": "The last link catches in the notch.",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "marks_copied",
+        "name": "The carters' marks",
+        "when": {
+          "pattern_type": "feature_used",
+          "dungeon_id": "wool_house",
+          "level_number": 1,
+          "feature_id": "board"
+        },
+        "conditions": [],
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "key": "ram.marks",
+            "value": "copied"
+          }
+        ],
+        "repeatable": false,
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "The party knows the waymarks on both sides of the bridge.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "Two cuts for a ford, a ring of stones for a path through the heather. With a copy of the marks the party can walk off the road anywhere on the Kingsway without losing its way.",
+          "guidance": "These are marks a carter can see from the box of a cart.",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "pad_in_place",
+        "name": "Wool on the gong",
+        "when": {
+          "pattern_type": "feature_used",
+          "dungeon_id": "wool_house",
+          "level_number": 1,
+          "feature_id": "gong"
+        },
+        "conditions": [],
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "key": "ram.gong",
+            "value": "muffled"
+          }
+        ],
+        "repeatable": false,
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "The gong makes no sound.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "The hammer sinks into the pad of wool without a sound. The party can open the pay chest in the press room in safety.",
+          "guidance": "The cord still moves.",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "chest_open",
+        "name": "The pay chest opens",
+        "when": {
+          "pattern_type": "feature_used",
+          "dungeon_id": "wool_house",
+          "level_number": 1,
+          "feature_id": "pay"
+        },
+        "conditions": [],
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "key": "ram.chest",
+            "value": "empty"
+          },
+          {
+            "command_type": "grant_coins",
+            "character_id": "@first",
+            "coins": {
+              "pp": 0,
+              "gp": 160,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            }
+          },
+          {
+            "command_type": "grant_valuable",
+            "character_id": "@first",
+            "kind": "jewellery",
+            "name": "Gold collar",
+            "value_gp": 600,
+            "weight_coins": 30,
+            "phrase": "a collar of little gold rams linked horn to horn"
+          }
+        ],
+        "repeatable": false,
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "The party empties the pay chest.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "A strip of lead lies under the last coin. The ram has both horns.",
+          "guidance": "The strip is a trial piece.",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "ogres",
+        "name": "The ogres hear the gong",
+        "when": {
+          "pattern_type": "feature_used",
+          "dungeon_id": "wool_house",
+          "level_number": 1,
+          "feature_id": "pay"
+        },
+        "conditions": [
+          {
+            "condition_type": "flag_equals",
+            "key": "ram.gong",
+            "value": "muffled",
+            "negate": true
+          },
+          {
+            "condition_type": "flag_equals",
+            "key": "bridge.captain",
+            "value": "beaten",
+            "negate": true
+          }
+        ],
+        "consequences": [
+          {
+            "command_type": "spawn_monsters",
+            "template_id": "ogre",
+            "count_fixed": 3,
+            "hit_points": [
+              24,
+              21,
+              25
+            ],
+            "stance": "hostile",
+            "stance_fixed": true,
+            "aware": true,
+            "party_aware": true,
+            "distance_feet": 30
+          }
+        ],
+        "repeatable": false,
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "Three ogres come for the pay chest.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "The cord jerks tight. At the stroke of the gong three ogres drop through the cleft, clubs in hand.",
+          "guidance": "Each ogre can swing a club in one hand.",
+          "speaker": ""
+        }
+      },
+      {
+        "id": "press_falls",
+        "name": "The false stamp sinks",
+        "when": {
+          "pattern_type": "feature_used",
+          "dungeon_id": "wool_house",
+          "level_number": 1,
+          "feature_id": "pin"
+        },
+        "conditions": [],
+        "consequences": [
+          {
+            "command_type": "set_flag",
+            "key": "ram.press",
+            "value": "sunk"
+          }
+        ],
+        "repeatable": false,
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "The press and chest fall into the shaft.",
+          "offer": "",
+          "progress": "",
+          "completion": "",
+          "failure": "",
+          "journal": "The pin slides out. The planks tip and the press goes down with the chest. The brass horns catch the lamplight once under the water.",
+          "guidance": "The shaft is too deep to see the bottom.",
+          "speaker": ""
+        }
+      }
+    ],
+    "quests": [
+      {
+        "id": "false_stamp",
+        "name": "Sink the press",
+        "activation": null,
+        "objectives": [
+          {
+            "id": "lift_bar",
+            "name": "Lift the bar",
+            "when": {
+              "pattern": {
+                "pattern_type": "feature_used",
+                "dungeon_id": "wool_house",
+                "level_number": 1,
+                "feature_id": "chain"
+              },
+              "conditions": []
+            },
+            "hidden": false,
+            "reveal_when": null,
+            "narrative": {
+              "refusal": "",
+              "success": "",
+              "fired": "",
+              "offer": "The chain in the office lifts the bar on the press door.",
+              "progress": "The way to the press is open.",
+              "completion": "",
+              "failure": "",
+              "journal": "",
+              "guidance": "The chain runs east from the office.",
+              "speaker": ""
+            }
+          },
+          {
+            "id": "sink_press",
+            "name": "Pull the pin",
+            "when": {
+              "pattern": {
+                "pattern_type": "feature_used",
+                "dungeon_id": "wool_house",
+                "level_number": 1,
+                "feature_id": "pin"
+              },
+              "conditions": []
+            },
+            "hidden": false,
+            "reveal_when": null,
+            "narrative": {
+              "refusal": "",
+              "success": "",
+              "fired": "",
+              "offer": "Pull the pin in the press room.",
+              "progress": "The false stamp lies under water. Bess Rudd waits in Staddon.",
+              "completion": "",
+              "failure": "",
+              "journal": "",
+              "guidance": "The stamp falls with the press.",
+              "speaker": ""
+            }
+          },
+          {
+            "id": "tell_bess",
+            "name": "Return to Staddon",
+            "when": {
+              "pattern": {
+                "pattern_type": "town_entered"
+              },
+              "conditions": [
+                {
+                  "condition_type": "flag_equals",
+                  "key": "ram.press",
+                  "value": "sunk"
+                }
+              ]
+            },
+            "hidden": false,
+            "reveal_when": null,
+            "narrative": {
+              "refusal": "",
+              "success": "",
+              "fired": "",
+              "offer": "Bring word to Bess Rudd in Staddon.",
+              "progress": "Bess takes the six seals from her neck.",
+              "completion": "",
+              "failure": "",
+              "journal": "",
+              "guidance": "The weigher pays the party at the scales.",
+              "speaker": ""
+            }
+          }
+        ],
+        "rewards": [
+          {
+            "command_type": "grant_coins",
+            "character_id": "@party",
+            "coins": {
+              "pp": 0,
+              "gp": 25,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            }
+          },
+          {
+            "command_type": "award_xp",
+            "character_id": "@party",
+            "amount": 150
+          }
+        ],
+        "completion": "all",
+        "concludes_adventure": true,
+        "wins_on": "completion",
+        "narrative": {
+          "refusal": "",
+          "success": "",
+          "fired": "",
+          "offer": "Bess Rudd pays 25 gp a head to sink the press that stamps stolen wool in Aske's Wood. From Staddon go southwest twice. From the Gibbet go south. Lift the bar in the office and pull the pin at the press. Bring word back to Staddon. Take food and a waterskin.",
+          "progress": "",
+          "completion": "Bess counts out the gold. She melts the six false seals in a ladle, pours the lead round the cord of a fresh sack and stamps it with the one-horned ram. The merchants start bidding.",
+          "failure": "",
+          "journal": "",
+          "guidance": "The carters crowd round the scales.",
+          "speaker": ""
+        }
+      }
+    ]
+  }
+}

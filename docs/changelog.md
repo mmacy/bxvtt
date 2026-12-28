@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **[The Second Ram](playing/included-adventures.md) (adventures).** A party of 4 to 6 characters of levels 1 to 2 sets out from Staddon to find a false wool stamp in Aske's Wood. The adventure shares the Kingsway with The Toll at Crookback Bridge. You can play either one without a referee.
 - **Campaigns (`@bxvtt/server`).** Database layout 27 adds the records for campaigns. Layout 28 records the party and its seats between adventures. The campaign routes stay off.
 - **The name of a map (`@bxvtt/server`, `@bxvtt/shared`).** `AdventureListing.map_name` and `PlayableAdventure.map_name` name an adventure's map. They're `null` for an adventure with no map.
 - **Rules of the wilderness (`@bxvtt/server`, `@bxvtt/shared`).** `GET /api/rules/wilderness` returns the rules of each terrain. `GET /api/rules/wilderness/march` returns the time to leave a hex, and `GET /api/rules/wilderness/evasion` returns the chance to escape outdoors. A referee can run the generators `wilderness-roll`, `wandering-encounter`, and `high-level-party`.
