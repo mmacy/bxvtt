@@ -8,6 +8,7 @@ import { openGame, startGameWithNoReferee } from './support/game';
 import { partyActions } from './support/map';
 import { HAS_BUILD, NO_BUILD } from './support/own-server';
 import { serverEnv, spawnServer, stopProcess } from './support/server';
+import { ADVENTURES } from './support/table';
 
 test.skip(!HAS_BUILD, NO_BUILD);
 const port = Number(process.env.E2E_HOST_KEY_PORT ?? 8685);
@@ -205,4 +206,35 @@ test('two friends leave the barrow, return to the Bell and carry on with a survi
   await expect(page).not.toHaveURL(origin + '/tables/' + tableId);
   await expect(partyActions(page).getByRole('button', { name: 'Set out' })).toBeVisible();
   expect((await client.getGame(tableId)).session_id).toBe(restored.session_id);
+});
+
+test('Start again names the adventure where the party fell for both friends', async ({ crew }) => {
+  const cy = await crew.person('Cy', { origin });
+  const ben = await crew.person('Ben', { origin });
+  const { page } = cy;
+  const { tableId } = await startGameWithNoReferee({
+    starter: cy,
+    friends: [ben],
+    adventure: ADVENTURES.barrow,
+    grid: 'default',
+  });
+  for (const actor of [cy, ben]) await openGame(actor.page, tableId);
+  await page.getByRole('button', { name: 'Game menu' }).click();
+  await page.getByRole('menuitem', { name: 'Leave adventure' }).click();
+  await page.getByRole('button', { name: 'Begin The Drowned Bell' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Go on' }).click();
+  await ben.page
+    .getByRole('group', { name: /Asked by Cy/ })
+    .getByRole('button', { name: 'Go on' })
+    .click();
+  await expect(page.getByRole('heading', { name: /The Drowned Bell/ })).toBeVisible();
+  await partyActions(page).getByRole('button', { name: 'Set out' }).click();
+  await dialog.getByRole('button', { name: 'Set out' }).click();
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'The party' })).toBeVisible();
+  const next = new URL(page.url()).pathname;
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Continue The Drowned Bell' })).toHaveAttribute('href', next);
+  await expect(ben.page.getByText('Cy starts The Drowned Bell again.')).toBeVisible();
 });
