@@ -79,11 +79,17 @@ export const AuthMessage = z.strictObject({
  * back. Send it as soon as the person does something after the page heard of the absence, and in each heartbeat after that
  * until the presence no longer lists the absence. An input from before the page heard of it may be older than the absence,
  * so leave the name out.
+ *
+ * `page` is an ID that the open page makes for itself. It keeps the ID when it connects again, and passes it on to the page
+ * that replaces it in a reload. When a page loses its connection, the server waits up to 30 seconds for the page's next
+ * report before it counts the person as idle, because they may have used the page unheard. The ID tells the server that
+ * the page is back.
  */
 export const ClientHeartbeatMessage = z.strictObject({
   type: z.literal('heartbeat'),
   idle_ms: z.number().int().min(0).nullable().optional(),
   ends_absence: z.string().min(1).max(64).optional(),
+  page: z.string().min(1).max(64).optional(),
 });
 
 /** A map ping, which the server sends on to every member of the table. */

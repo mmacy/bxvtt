@@ -349,6 +349,59 @@ for (const width of [1440, 390])
     expect(await revision()).toBe(before);
   });
 
+for (const width of [1440, 390])
+  test(`at ${width} px a player whose page loses its connection for 15 seconds keeps their turn, with a second page open`, async ({
+    crew,
+  }) => {
+    test.slow();
+    const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
+    const { ana, ben, cy, people, tableId, bens, revision } = await gridBattleOnBensTurn(
+      crew,
+      width === 390 ? phone : {},
+    );
+    const before = await revision();
+    let online = true;
+    let cut = async () => {};
+    await ben.page.routeWebSocket(/\/ws$/, (socket) => {
+      if (!online) {
+        void socket.close();
+        return;
+      }
+      const upstream = socket.connectToServer();
+      cut = async () => {
+        await upstream.close();
+        await socket.close();
+      };
+    });
+    await ben.page.reload();
+    await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+    await server.pass(10 * SECOND, people, [ana, cy]);
+    const second = await ben.page.context().newPage();
+    await second.clock.install();
+    await openGame(second, tableId);
+    await ben.page.bringToFront();
+    const everyPage = [...people, { ...ben, page: second }];
+    await server.pass(45 * SECOND, everyPage, [ana, cy]);
+
+    await ben.page.keyboard.press('Shift');
+    online = false;
+    await cut();
+    const isStillBens = async () => {
+      await expect(button(ana.page, /^(Give orders|Take over)$/)).toHaveCount(0);
+      await expect(bar(ana.page).getByText(`Waiting for Ben (${bens.name}).`)).toBeVisible();
+      await expect(story(ana).getByText(/^Ben is (away|back)/)).toHaveCount(0);
+    };
+    // The second page reports in the last of these steps, 65 seconds into the turn, that nobody has used it.
+    for (let step = 0; step < 3; step += 1) await server.pass(5 * SECOND, everyPage, [ana, cy]);
+    await isStillBens();
+    online = true;
+    await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
+    await server.pass(20 * SECOND, everyPage, [ana, cy]);
+    await isStillBens();
+    await expect(end(ben.page, bens)).toBeEnabled();
+    expect(await revision()).toBe(before);
+  });
+
 for (const [wrong, by] of [
   ['ahead', 60 * MINUTE],
   ['behind', -60 * MINUTE],

@@ -326,9 +326,12 @@ describe('a person is away', () => {
     expect((await lines(id)).map((line) => line.code)).toEqual(['member_away', 'member_back']);
   });
 
-  describe('but not when they did something just before their page went', () => {
-    /** Bob does nothing on his turn for 50 seconds, and then something that no heartbeat has told. */
-    const lastSecond = async () => {
+  describe.each([
+    ['their only page', false],
+    ['one of their two pages', true],
+  ])('but not when they did something just before %s went', (_, quietPage) => {
+    /** Bob does nothing on his turn for 50 seconds. */
+    const quiet = async () => {
       const game = await fight('tactical', true);
       await alice.client.openTacticalRound(game.id);
       const acting = async () => (await alice.client.getGame(game.id)).view.encounter?.tactical?.acting ?? [];
@@ -339,9 +342,23 @@ describe('a person is away', () => {
       // The server's next look at the game starts the wait for Bob.
       clock.move(SECOND);
       clock.run();
-      await pass(50 * SECOND);
+      await pass(5 * SECOND);
+      if (quietPage) await Tab.open(server, bob, game.id, false);
+      await pass(45 * SECOND);
+      return game;
+    };
+    /** The same, and then something that no heartbeat has told. */
+    const lastSecond = async () => {
+      const game = await quiet();
       game.tabs.bob.noteInput();
       return game;
+    };
+    /** Nobody has read that Bob was away, not even for a moment, and nobody else may give his orders. */
+    const isHere = async (id: string, { alice: page }: { alice: Tab }) => {
+      expect(awayIds(page)).toEqual([]);
+      expect(await lines(id)).toEqual([]);
+      const order = { command_type: 'end_tactical_turn', character_id: ODO } as const;
+      await expect(alice.client.sendCommand(id, order)).rejects.toMatchObject({ problem: { status: 403 } });
     };
 
     it('and loaded it again', async () => {
@@ -349,10 +366,10 @@ describe('a person is away', () => {
       const inputAt = clock.now();
       await open.bob.close(server, bob, id);
       clock.move(2 * SECOND);
-      // The new page has the time of the last input from the old one.
-      await Tab.open(server, bob, id, false, { inputAt });
+      // The new page has the ID and the time of the last input from the old one.
+      await Tab.open(server, bob, id, false, { page: open.bob.page, inputAt });
       await pass(50 * SECOND);
-      expect(awayIds(open.alice)).toEqual([]);
+      await isHere(id, open);
       await pass(20 * SECOND);
       expect(awayIds(open.alice)).toEqual([bob.id]);
     });
@@ -360,13 +377,33 @@ describe('a person is away', () => {
     it('and connected again 15 seconds later', async () => {
       const { id, tabs: open } = await lastSecond();
       await open.bob.close(server, bob, id);
-      clock.move(15 * SECOND);
-      clock.run();
+      await pass(15 * SECOND);
+      await isHere(id, open);
       await open.bob.reconnected(server, bob, id);
-      await pass(30 * SECOND);
-      expect(awayIds(open.alice)).toEqual([]);
-      // Nobody read that Bob was away, not even for a moment.
-      expect(await lines(id)).toEqual([]);
+      await pass(40 * SECOND);
+      await isHere(id, open);
+      // The time counts from the input.
+      await pass(10 * SECOND);
+      expect(awayIds(open.alice)).toEqual([bob.id]);
+    });
+
+    it('for 30 seconds at most, when the page doesn’t come back', async () => {
+      const { id, tabs: open } = await lastSecond();
+      await open.bob.close(server, bob, id);
+      await pass(29 * SECOND);
+      await isHere(id, open);
+      await pass(SECOND);
+      expect(awayIds(open.alice)).toEqual([bob.id]);
+    });
+
+    it('and no longer than usual when they had done nothing on the page that loads again', async () => {
+      const { id, tabs: open } = await quiet();
+      await open.bob.close(server, bob, id);
+      await Tab.open(server, bob, id, false, { page: open.bob.page, inputAt: null });
+      await pass(8 * SECOND);
+      await isHere(id, open);
+      await pass(4 * SECOND);
+      expect(awayIds(open.alice)).toEqual([bob.id]);
     });
   });
 
@@ -671,7 +708,7 @@ describe('a person is away', () => {
     tabs.delete(open.bob);
     for (let left = 2 * MINUTE + 10 * SECOND; left > 0; left -= 10 * SECOND) {
       // The network still answers the server's pings.
-      server.server.ctx.away.heard(id, bob.id);
+      server.server.ctx.away.heard(id, bob.id, {} as never);
       await pass(10 * SECOND);
     }
     expect(awayIds(open.alice)).toEqual([bob.id]);

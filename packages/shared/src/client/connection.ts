@@ -28,6 +28,11 @@ export interface TableConnectionOptions {
    * a restore of a save never runs in the restored game.
    */
   client?: Pick<BxvttClient, 'noteGame'>;
+  /**
+   * The ID that the open page made with {@link newPageId}, or the ID of the page that it replaces in a reload. The server
+   * then knows that the page is back. Omit it to use a new one.
+   */
+  pageId?: string;
   /** A WebSocket implementation. Defaults to the global `WebSocket`. */
   WebSocket?: WebSocketConstructor;
   /** How often to send a heartbeat, in milliseconds. Default 20,000. */
@@ -43,6 +48,12 @@ export interface TableConnectionOptions {
 type Handler<T extends ServerMessage['type']> = (message: ServerMessageOf<T>) => void;
 type AnyHandler = (message: ServerMessage) => void;
 type StatusHandler = (status: ConnectionStatus, reason?: CloseReason) => void;
+
+/** A new page's ID. A page that comes over plain HTTP has no `crypto.randomUUID`. */
+export function newPageId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 /**
  * A live connection to one table over the bxvtt WebSocket. It authenticates with the first message, delivers
@@ -93,6 +104,7 @@ export class TableConnection {
       token: options.token,
       tableId: options.tableId,
       client: options.client ?? null,
+      pageId: options.pageId ?? newPageId(),
       WebSocket: WebSocketImpl,
       heartbeatMs: options.heartbeatMs ?? 20_000,
       idleTimeoutMs: options.idleTimeoutMs ?? 45_000,
@@ -366,6 +378,7 @@ export class TableConnection {
     this.awaitingAnswer = true;
     this.send({
       type: 'heartbeat',
+      page: this.options.pageId,
       ...(this.tracksInput ? { idle_ms: this.idleMs() } : {}),
       ...(this.absence !== null && this.absenceEnded ? { ends_absence: this.absence } : {}),
     });

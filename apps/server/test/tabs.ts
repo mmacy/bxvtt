@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type {
   ClientMessage,
   GameState,
@@ -44,8 +45,10 @@ export const clock = new HandClock();
 /** Every open tab, which answers the server while time moves. */
 export const tabs = new Set<Tab>();
 
-/** What a page knows of its person's input, which it keeps when it connects again. */
+/** What a page keeps when it connects again, and passes on when it loads again. */
 interface PageInput {
+  /** The page's ID. */
+  page?: string;
   /** When the person last did something on the page, or `null` when they haven't. */
   inputAt: number | null;
   /** The name of the absence that an input ended, after the page heard of the absence. */
@@ -63,7 +66,9 @@ export class Tab {
     /** Whether the person keeps moving the pointer. */
     public busy: boolean,
     private input: PageInput,
-  ) {}
+  ) {
+    this.input = { page: randomUUID(), ...input };
+  }
 
   /**
    * Opens a tab, which tells the server at once of its page's last input.
@@ -123,10 +128,19 @@ export class Tab {
     return Tab.open(server, user, tableId, this.busy, this.input);
   }
 
+  /** The page's ID. */
+  get page(): string | undefined {
+    return this.input.page;
+  }
+
   /** The person does something, which the tab tells the server with its next heartbeat. */
   noteInput(): void {
     const absence = this.absence;
-    this.input = { inputAt: clock.now(), ...(absence === undefined ? {} : { endsAbsence: absence }) };
+    this.input = {
+      page: this.input.page,
+      inputAt: clock.now(),
+      ...(absence === undefined ? {} : { endsAbsence: absence }),
+    };
   }
 
   /** The name of the person's absence, as far as the page has heard. */
@@ -146,11 +160,11 @@ export class Tab {
 
   private async report(late: number): Promise<void> {
     const before = this.count('heartbeat');
-    const { inputAt, endsAbsence } = this.input;
+    const { page, inputAt, endsAbsence } = this.input;
     const idle_ms = inputAt === null ? null : clock.now() - inputAt;
     const ends = endsAbsence !== undefined && endsAbsence === this.absence;
     clock.move(late);
-    this.say({ type: 'heartbeat', idle_ms, ...(ends ? { ends_absence: endsAbsence } : {}) });
+    this.say({ type: 'heartbeat', page, idle_ms, ...(ends ? { ends_absence: endsAbsence } : {}) });
     await this.arrives('heartbeat', before);
   }
 

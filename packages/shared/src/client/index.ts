@@ -6,7 +6,7 @@ export { BxvttClient, BxvttProblemError, isProblem } from './http';
 export type { BxvttClientOptions } from './http';
 export { readPastedLink, returnLink } from './links';
 export type { PastedLink } from './links';
-export { TableConnection } from './connection';
+export { newPageId, TableConnection } from './connection';
 export type {
   CloseReason,
   ConnectionStatus,

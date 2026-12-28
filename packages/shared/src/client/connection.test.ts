@@ -25,8 +25,18 @@ class FakeSocket extends EventTarget {
     this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
   }
 
-  get heartbeats(): ClientMessage[] {
-    return this.sent.filter((message) => message.type === 'heartbeat');
+  /** The heartbeats without the ID of the page. */
+  get heartbeats(): object[] {
+    return this.sent.flatMap((message) => {
+      if (message.type !== 'heartbeat') return [];
+      const { page: _, ...rest } = message;
+      return [rest];
+    });
+  }
+
+  /** The IDs of the page in the heartbeats. */
+  get pages(): unknown[] {
+    return this.sent.flatMap((message) => (message.type === 'heartbeat' ? [message.page] : []));
   }
 }
 
@@ -134,6 +144,15 @@ describe('the heartbeat of TableConnection', () => {
     connection.trackInput(Date.now() - 7000);
     connection.report();
     expect(FakeSocket.last.heartbeats.at(-1)).toEqual({ type: 'heartbeat', idle_ms: 7000 });
+  });
+
+  it('keeps the page’s ID after a reconnect', () => {
+    connection.trackInput();
+    connection.report();
+    const [page] = FakeSocket.last.pages;
+    expect(page).toMatch(/^[0-9a-f]{32}$/);
+    reconnect();
+    expect(FakeSocket.last.pages).toEqual([page]);
   });
 
   it('forgets an input that a correction of the clock puts in the future', () => {

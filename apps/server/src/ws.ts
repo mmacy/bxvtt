@@ -156,7 +156,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
     let connection: Connection | null = null;
     socket.on('pong', () => {
       alive.set(socket, true);
-      if (connection !== null) ctx.away.heard(connection.tableId, connection.userId);
+      if (connection !== null) ctx.away.heard(connection.tableId, connection.userId, socket);
     });
     let user: User | null = null;
     let forgetConnection: (() => void) | null = null;
@@ -322,7 +322,14 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           return;
         case 'heartbeat':
           if (signInId !== null) ctx.signIns.used(signInId);
-          ctx.away.reported(current.tableId, current.userId, socket, message.idle_ms, message.ends_absence);
+          ctx.away.reported(
+            current.tableId,
+            current.userId,
+            socket,
+            message.idle_ms,
+            message.ends_absence,
+            message.page,
+          );
           send({ type: 'heartbeat', server_time: now() });
           return;
         case 'resync': {

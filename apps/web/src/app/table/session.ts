@@ -5,7 +5,7 @@
  * Components don't call this module. `TablePage` opens the session with `useTableSession`, and features read the
  * store through the hooks in `app/table/hooks.ts`.
  */
-import { TableConnection } from '@bxvtt/shared/client';
+import { newPageId, TableConnection } from '@bxvtt/shared/client';
 import { useEffect, useSyncExternalStore } from 'react';
 import { isPageCovered, toast } from '@/ui';
 import { useActionLine } from '../actionLine';
@@ -122,8 +122,13 @@ export function announceNotice(
 /** The events that show that a person is using the page. A screen reader can send a click and nothing before it. */
 const INPUT_EVENTS = ['pointermove', 'pointerdown', 'click', 'keydown', 'wheel', 'touchstart'] as const;
 
-/** Where a page leaves the time of its last input for the page that replaces it in the tab. */
+/** Where a page leaves the time of its last input, and its ID, for the page that replaces it in the tab. */
 const inputStore = scopedStorage('input', 'session');
+const storedPage = inputStore.read('page');
+/** This page's ID, which the page before it in the tab had too. */
+const pageId = typeof storedPage === 'string' && /^[0-9a-f]{32}$/.test(storedPage) ? storedPage : newPageId();
+// A copy of the tab copies the store, and it is another page.
+inputStore.remove('page');
 const storedInput = inputStore.read('at');
 /** When the person last did something in this tab, on any screen, or `null` when they haven't. */
 let lastInputAt = typeof storedInput === 'number' ? storedInput : null;
@@ -147,11 +152,16 @@ if (typeof window !== 'undefined') {
     if (document.visibilityState !== 'hidden') return;
     for (const { session } of sessions.values()) session.connection.report();
   });
-  window.addEventListener('pagehide', () => inputStore.write('at', knownInputAt()));
+  window.addEventListener('pagehide', () => {
+    inputStore.write('at', knownInputAt());
+    inputStore.write('page', pageId);
+  });
+  // The browser shows a page again that it had kept, so no other page takes its place.
+  window.addEventListener('pageshow', () => inputStore.remove('page'));
 }
 
 function openSession(tableId: string, token: string): Entry {
-  const connection = new TableConnection({ token, tableId, client: getApi() });
+  const connection = new TableConnection({ token, tableId, client: getApi(), pageId });
   let lastResync = 0;
   const store = createTableStore(tableId, {
     transport: {

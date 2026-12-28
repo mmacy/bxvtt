@@ -382,7 +382,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Direction | `type` | Payload fields |
 | --- | --- | --- |
 | Client to server | `auth` | `token`, `table_id`, optional `feed_after` (`seq` cursor). |
-| Client to server | `heartbeat` | Keepalive frame (sent every 20 seconds by `TableConnection`), with the optional `idle_ms`, the milliseconds since the last input in the tab, or `null` when it has had none, and the optional `ends_absence`, the name of the absence that an input ended. |
+| Client to server | `heartbeat` | Keepalive frame (sent every 20 seconds by `TableConnection`), with the optional `idle_ms`, the milliseconds since the last input in the tab, or `null` when it has had none, the optional `ends_absence`, the name of the absence that an input ended, and the optional `page`, an ID that the page keeps when it reconnects. |
 | Client to server | `ping` | `dungeon_id`, `level_number`, `x`, `y` cell coordinates. |
 | Client to server | `resync` | Optional `feed_after`; requests a fresh `snapshot`. |
 | Client to server | `activity` | Set `activity` to the place you have open in town, the orders you take, or `null` to end a visit or walk. Include the current holder's user ID in `take_over_from` when you take over. See [What people see of each other](#what-people-see-of-each-other). |
@@ -607,7 +607,7 @@ In a game with no referee, `Presence` states who is away and whose orders anyone
 
 A refereed table's `Presence` has neither field.
 
-Call `trackInput()` on `TableConnection` when the page opens, and `noteInput()` each time the person moves the pointer, presses a key, clicks, or touches the page. Its heartbeats then have `idle_ms`, and it sends the first one when the snapshot arrives. When a page replaces another in a reload, pass `trackInput()` the time of the last input on the old one, which the server may not have heard of. Call `report()` when the browser hides the page. A tab that never reports `idle_ms` counts as one in use.
+Call `trackInput()` on `TableConnection` when the page opens, and `noteInput()` each time the person moves the pointer, presses a key, clicks, or touches the page. Its heartbeats then have `idle_ms`, and it sends the first one when the snapshot arrives. When a page replaces another in a reload, pass `trackInput()` the time of the last input on the old one, which the server may not have heard of. Pass the old page's ID too, as `pageId` in the options of `TableConnection`. Make the ID with `newPageId()`. After a page loses its connection, the server waits up to 30 seconds for a report with the same `page` before it counts the person as idle. Call `report()` when the browser hides the page. A tab that never reports `idle_ms` counts as one in use.
 
 When the presence lists the person with an `absence`, the next `noteInput()` sends a heartbeat at once with that name in `ends_absence`, which ends the absence. The connection repeats the name in its later heartbeats until the presence no longer lists it. If you write your own client, send `ends_absence` only for an input that came after the client received the name. An order doesn't end an `absence`.
 
