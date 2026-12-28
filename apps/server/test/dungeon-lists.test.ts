@@ -344,11 +344,12 @@ describe("the dungeon list of a table's game", () => {
       const document = old.replaceAll('"shrine"', '"@mines/shrine"');
       expect(document).not.toBe(old);
       const tableId = await restoreImported(document);
-      await referee.client.sendCommand(tableId, {
-        command_type: 'place_party',
-        location: { kind: 'town' },
-        ends_expedition: true,
-      });
+      const { revision } = await referee.client.getGame(tableId);
+      await referee.client.sendCommand(
+        tableId,
+        { command_type: 'place_party', location: { kind: 'town' }, ends_expedition: true },
+        revision,
+      );
       const save = await referee.client.createSave(tableId);
       await referee.client.endGame(tableId);
       await playAnother(tableId);
