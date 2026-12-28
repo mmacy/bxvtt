@@ -9,6 +9,9 @@ delete payload.setting;
 delete payload.placement;
 // Without a map there are no hexes to enter.
 payload.triggers = payload.triggers.filter(({ when }) => when.pattern_type !== 'hex_entered');
+// The tests that play this copy end at the bridge, so the second deed wins and nobody has to go home.
+const quest = payload.quests.find(({ id }) => id === 'open_the_kingsway');
+quest.objectives = quest.objectives.filter(({ id }) => id !== 'bring_word_home');
 
 export const file = '../apps/server/test/fixtures/toll-without-map.adventure.json';
 export { document };

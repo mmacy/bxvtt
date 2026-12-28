@@ -3493,41 +3493,6 @@
               "guidance": "",
               "speaker": ""
             }
-          },
-          {
-            "id": "bring_word_home",
-            "name": "Bring word to Wethercote",
-            "when": {
-              "pattern": {
-                "pattern_type": "town_entered"
-              },
-              "conditions": [
-                {
-                  "condition_type": "flag_equals",
-                  "key": "bridge.captain",
-                  "value": "beaten"
-                },
-                {
-                  "condition_type": "flag_equals",
-                  "key": "bridge.portcullis",
-                  "value": "raised"
-                }
-              ]
-            },
-            "hidden": false,
-            "reveal_when": null,
-            "narrative": {
-              "refusal": "",
-              "success": "",
-              "fired": "",
-              "offer": "",
-              "progress": "The news is round the market before you have your packs off.",
-              "completion": "",
-              "failure": "",
-              "journal": "",
-              "guidance": "",
-              "speaker": ""
-            }
           }
         ],
         "rewards": [

@@ -22,8 +22,10 @@ const bridgeOpen = {
 const ASKES_STORY =
   '"One gold a head, to cross a bridge I have crossed all my life. I said no," says the miller. "They put my cart in the river and carried my strongbox up into the tower. A little man with inky fingers wrote it all in a book, as if it were honest trade.';
 
-// The Toll writes this town a second time, in `payload.town`, because bxapi requires one there. On a map the party
-// reads the setting's.
+// The Toll writes this town a second time, in `payload.town`, because bxapi requires one there. On the map the party
+// reads the name, the description, and the services from the setting's copy. Miller Aske and the named people for hire
+// come from `payload.town`, whose features and candidates take the place of those with the same IDs. So write both
+// copies from this one.
 export const WETHERCOTE = {
   name: 'Wethercote',
   description:
