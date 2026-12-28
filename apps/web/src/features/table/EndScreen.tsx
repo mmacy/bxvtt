@@ -33,6 +33,7 @@ import {
   useTableUser,
 } from '@/app';
 import { Badge, Banner, Button, ConfirmDialog, HpBar, SectionLabel, Skeleton } from '@/ui';
+import { CarryOn } from '@/features/campaign/CarryOn';
 import { GoingOnQuestion } from '@/features/campaign/Question';
 import { adventuresPath, useCampaign, useDeparture } from '@/features/campaign/useCampaign';
 import { pendingReason } from '@/features/campaign/choices';
@@ -334,6 +335,8 @@ function LossChoices() {
   const me = useTableUser()?.id ?? null;
   const navigate = useNavigate();
   const { withHostKey, hostKeyDialog } = useHostKey();
+  const lookup = useCampaign()?.carry_on;
+  const secondary = lookup?.status === 'ready' || lookup?.looking;
   const [starting, setStarting] = useState(false);
   if (table === null) return null;
   const next = table.next_game ?? null;
@@ -355,24 +358,25 @@ function LossChoices() {
 
   return (
     <>
+      {lookup && <CarryOn />}
       {joinable && (
         <Banner
           tone="info"
           icon="users"
           announce="status"
           actions={
-            <Button asChild size="sm" variant="primary">
+            <Button asChild size="sm" variant={secondary ? 'secondary' : 'primary'}>
               <RouterLink to={`/tables/${next.table_id}`}>Join</RouterLink>
             </Button>
           }
         >
-          {`${personAt(table, next.user_id)} started ${table.name} again.`}
+          {`${personAt(table, next.user_id)} ${lookup ? 'starts' : 'started'} ${table.name} again.`}
         </Banner>
       )}
-      <div className={styles.endActions}>
+      <div className={secondary ? [styles.endActions, campaignStyles.victory].join(' ') : styles.endActions}>
         {!joinable && (
           <Button
-            variant="primary"
+            variant={secondary ? 'secondary' : 'primary'}
             size="lg"
             icon="refresh"
             loading={starting}
@@ -472,13 +476,15 @@ export function EndScreen() {
       <div className={styles.endCard}>
         <p className={styles.endKicker}>{game.adventure_name}</p>
         <h2 ref={title} tabIndex={-1} data-end-title="" className={styles.endTitle}>
-          {victory
-            ? 'Victory'
-            : game.mode === 'left'
-              ? 'The party has left the adventure'
-              : fell || game.view.party_fallen
-                ? 'The party has fallen'
-                : 'Game over'}
+          {noReferee && table?.campaign && game.view.party_fallen
+            ? 'The party has fallen'
+            : victory
+              ? 'Victory'
+              : game.mode === 'left'
+                ? 'The party has left the adventure'
+                : fell || game.view.party_fallen
+                  ? 'The party has fallen'
+                  : 'Game over'}
         </h2>
         {victory && closing !== null && <p className={styles.endClosing}>{closing}</p>}
 
