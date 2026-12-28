@@ -29,7 +29,7 @@ import { usePlayPane } from './pane';
 import type { BookChrome } from './Running';
 import { buildBook, findPage, qualifiedLevelLabel, type Book, type BookPage } from './model';
 import { adventureHasBook, text } from './offered';
-import { readPlace, writePlace, type StoredPlace } from './place';
+import { placeKey, readPlace, writePlace, type StoredPlace } from './place';
 
 const GROUP = 'Adventure module';
 
@@ -141,7 +141,7 @@ export default function PlayBook() {
   const { retry, error: loadError } = useAdventureDocument({ retryControl: true });
   const tableId = useTableId();
   const userId = useCurrentUser()?.id ?? null;
-  const adventureKey = useTableStore((s) => s.game?.adventure_id ?? s.game?.adventure_name ?? null);
+  const adventureKey = useTableStore((s) => placeKey(s.game));
   const gameName = useTableStore((s) => s.game?.adventure_name ?? '');
   const open = useAdventureBook((s) => s.open && s.screen === 'play');
   const place = useAdventureBook((s) => s.place);
