@@ -119,14 +119,20 @@ export function announceNotice(
   if (text !== undefined) toast.info(text, { id });
 }
 
-/** The events that show that a person is using the page. */
-const INPUT_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+/** The events that show that a person is using the page. A screen reader can send a click and nothing before it. */
+const INPUT_EVENTS = ['pointermove', 'pointerdown', 'click', 'keydown', 'wheel', 'touchstart'] as const;
 
 /** Where a page leaves the time of its last input for the page that replaces it in the tab. */
 const inputStore = scopedStorage('input', 'session');
 const storedInput = inputStore.read('at');
 /** When the person last did something in this tab, on any screen, or `null` when they haven't. */
 let lastInputAt = typeof storedInput === 'number' ? storedInput : null;
+
+/** `lastInputAt`, unless it is in the future because someone set the computer's clock back since. */
+function knownInputAt(): number | null {
+  if (lastInputAt !== null && lastInputAt > Date.now()) lastInputAt = null;
+  return lastInputAt;
+}
 
 // A game with no referee tells who is away by how long ago each person did something.
 if (typeof window !== 'undefined') {
@@ -141,7 +147,7 @@ if (typeof window !== 'undefined') {
     if (document.visibilityState !== 'hidden') return;
     for (const { session } of sessions.values()) session.connection.report();
   });
-  window.addEventListener('pagehide', () => inputStore.write('at', lastInputAt));
+  window.addEventListener('pagehide', () => inputStore.write('at', knownInputAt()));
 }
 
 function openSession(tableId: string, token: string): Entry {
@@ -215,7 +221,7 @@ function openSession(tableId: string, token: string): Entry {
       }
     }
   });
-  connection.trackInput(lastInputAt);
+  connection.trackInput(knownInputAt());
   connection.connect();
 
   const session: TableSession = { tableId, store, connection };

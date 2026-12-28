@@ -65,63 +65,8 @@ describe('the heartbeat of TableConnection', () => {
     stepped_away,
   });
 
-  it('says how long ago the person did something, once anyone notes their input', () => {
-    vi.advanceTimersByTime(20_000);
-    connection.noteInput();
-    vi.advanceTimersByTime(20_000);
-    expect(FakeSocket.last.heartbeats).toEqual([
-      { type: 'heartbeat' },
-      { type: 'heartbeat', idle_ms: 20_000, input: { page: expect.any(String), count: 1 } },
-    ]);
-  });
-
-  it('goes at once on the first input of a person who is away, unless they stepped away', () => {
-    connection.noteInput();
-    away(person('usr_other', false));
-    connection.noteInput();
-    away(person('usr_me', true));
-    connection.noteInput();
-    expect(FakeSocket.last.heartbeats).toEqual([]);
-    away(person('usr_me', false));
-    connection.noteInput();
-    connection.noteInput();
-    expect(FakeSocket.last.heartbeats).toMatchObject([{ type: 'heartbeat', idle_ms: 0 }]);
-  });
-
-  it('says as soon as it opens that the page has had no input, and has one more for each input', () => {
-    connection.close();
-    connection = new TableConnection({
-      url: 'ws://127.0.0.1:1/ws',
-      token: 'token',
-      tableId: 'tbl_1',
-      WebSocket: FakeSocket as unknown as typeof WebSocket,
-    });
-    connection.trackInput();
-    connection.connect();
-    FakeSocket.last.dispatchEvent(new Event('open'));
-    const snapshot = {
-      type: 'snapshot',
-      user: { id: 'usr_me' },
-      presence: { online: ['usr_me'], away: [person('usr_me', false)] },
-      feed: { entries: [] },
-    };
-    FakeSocket.last.receive(snapshot);
-    // A second snapshot on the same connection says nothing new.
-    FakeSocket.last.receive(snapshot);
-    connection.noteInput();
-    expect(FakeSocket.last.heartbeats).toMatchObject([{ input: { count: 0 } }, { input: { count: 1 } }]);
-  });
-
-  it('starts with the input that the page before a reload had', () => {
-    connection.trackInput(Date.now() - 7000);
-    connection.report();
-    expect(FakeSocket.last.heartbeats).toMatchObject([{ idle_ms: 7000, input: { count: 1 } }]);
-  });
-
-  it('names the same input again after the page reconnects', () => {
-    connection.noteInput();
-    vi.advanceTimersByTime(20_000);
-    const [before] = FakeSocket.last.heartbeats;
+  /** The connection drops, and the page connects again to a server that says who is away. */
+  const reconnect = (...people: AwayPerson[]) => {
     const old = FakeSocket.last;
     old.dispatchEvent(new CloseEvent('close', { code: 1006 }));
     vi.advanceTimersByTime(1000);
@@ -130,11 +75,77 @@ describe('the heartbeat of TableConnection', () => {
     FakeSocket.last.receive({
       type: 'snapshot',
       user: { id: 'usr_me' },
-      presence: { online: ['usr_me'], away: [] },
+      presence: { online: ['usr_me'], away: people },
       feed: { entries: [] },
     });
-    const [after] = FakeSocket.last.heartbeats;
-    expect(after).toEqual({ ...before, idle_ms: 21_000 });
+  };
+
+  it('says how long ago the person did something, once anyone notes their input', () => {
+    vi.advanceTimersByTime(20_000);
+    connection.noteInput();
+    vi.advanceTimersByTime(20_000);
+    expect(FakeSocket.last.heartbeats).toEqual([
+      { type: 'heartbeat' },
+      { type: 'heartbeat', idle_ms: 20_000 },
+    ]);
+  });
+
+  it('names the absence of an idle person at once with their first input after the page heard of it', () => {
+    connection.noteInput();
+    away({ ...person('usr_other', false), absence: 'abs_other' });
+    connection.noteInput();
+    // Neither an absence that they chose nor one of a browser that was gone ends with an input.
+    away(person('usr_me', true));
+    connection.noteInput();
+    away(person('usr_me', false));
+    connection.noteInput();
+    expect(FakeSocket.last.heartbeats).toEqual([]);
+
+    away({ ...person('usr_me', false), absence: 'abs_1' });
+    connection.report();
+    connection.noteInput();
+    connection.noteInput();
+    expect(FakeSocket.last.heartbeats).toEqual([
+      { type: 'heartbeat', idle_ms: 0 },
+      { type: 'heartbeat', idle_ms: 0, ends_absence: 'abs_1' },
+    ]);
+    // The next absence needs an input of its own.
+    away({ ...person('usr_me', false), absence: 'abs_2' });
+    connection.report();
+    expect(FakeSocket.last.heartbeats.at(-1)).toEqual({ type: 'heartbeat', idle_ms: 0 });
+  });
+
+  it('names the absence again after a reconnect while the server still lists it', () => {
+    const idle = { ...person('usr_me', false), absence: 'abs_1' };
+    away(idle);
+    reconnect(idle);
+    connection.noteInput();
+    reconnect(idle);
+    expect(FakeSocket.last.heartbeats).toMatchObject([{ ends_absence: 'abs_1' }]);
+    away();
+    connection.report();
+    expect(FakeSocket.last.heartbeats.at(-1)).not.toHaveProperty('ends_absence');
+  });
+
+  it('says as soon as it opens whether the person did something on the page, or on the one before a reload', () => {
+    connection.trackInput();
+    reconnect();
+    expect(FakeSocket.last.heartbeats).toEqual([{ type: 'heartbeat', idle_ms: null }]);
+    connection.trackInput(Date.now() - 7000);
+    connection.report();
+    expect(FakeSocket.last.heartbeats.at(-1)).toEqual({ type: 'heartbeat', idle_ms: 7000 });
+  });
+
+  it('forgets an input that a correction of the clock puts in the future', () => {
+    connection.noteInput();
+    vi.setSystemTime(Date.now() - 3_600_000);
+    connection.report();
+    // The clock passes the time of the input again.
+    vi.setSystemTime(Date.now() + 3_600_000);
+    connection.report();
+    connection.noteInput();
+    connection.report();
+    expect(FakeSocket.last.heartbeats).toMatchObject([{ idle_ms: null }, { idle_ms: null }, { idle_ms: 0 }]);
   });
 
   it('keeps the connection of a background tab, whose timers run once a minute, while the server answers', () => {

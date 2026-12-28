@@ -59,8 +59,8 @@ it('says that an act came too late also right after an act that went through', (
   }
 });
 
-it('tells the server of the last input before a reload, from the page that comes after it', async () => {
-  const sent: { type: string; idle_ms?: number; input?: { count: number } }[] = [];
+it('tells the server of the last input before a reload, unless the clock was set back since', async () => {
+  const sent: { type: string; idle_ms?: number | null }[] = [];
   class FakeSocket extends EventTarget {
     static last: FakeSocket;
     constructor() {
@@ -91,14 +91,25 @@ it('tells the server of the last input before a reload, from the page that comes
   try {
     now.mockReturnValue(1_000_000);
     const first = await loadPage();
-    expect(heartbeats()).toMatchObject([{ idle_ms: 0, input: { count: 0 } }]);
+    expect(heartbeats()).toEqual([{ type: 'heartbeat', idle_ms: null }]);
     window.dispatchEvent(new Event('pointermove'));
     window.dispatchEvent(new Event('pagehide'));
     first.close();
     now.mockReturnValue(1_002_000);
     const second = await loadPage();
-    expect(heartbeats().at(-1)).toMatchObject({ idle_ms: 2000, input: { count: 1 } });
+    expect(heartbeats().at(-1)).toEqual({ type: 'heartbeat', idle_ms: 2000 });
+    window.dispatchEvent(new Event('pagehide'));
     second.close();
+    now.mockReturnValue(400_000);
+    const third = await loadPage();
+    expect(heartbeats().at(-1)).toEqual({ type: 'heartbeat', idle_ms: null });
+    window.dispatchEvent(new Event('pagehide'));
+    third.close();
+    // The time is gone for good, also once the clock has passed it.
+    now.mockReturnValue(1_003_000);
+    const fourth = await loadPage();
+    expect(heartbeats().at(-1)).toEqual({ type: 'heartbeat', idle_ms: null });
+    fourth.close();
   } finally {
     now.mockRestore();
     vi.unstubAllGlobals();

@@ -384,9 +384,9 @@ describe('a player whose friend has the orders', () => {
     await idleBob();
     const background = await Tab.open(server, bob, id, false, undefined, 3500);
     expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
-    // A page that the server doesn't know may have had inputs long ago.
-    const input = { page: 'an-older-page', count: 1 };
-    await Tab.open(server, bob, id, false, { input, inputAt: clock.now() - 80_000 }, 3500);
+    // A page that the server doesn't know may have had inputs, long ago or just before the server marked Bob away.
+    for (const ago of [80_000, 1500])
+      await Tab.open(server, bob, id, false, { inputAt: clock.now() - ago }, 3500);
     await open.bob.close(server, bob, id);
     open.bob = await Tab.open(server, bob, id, false, undefined, 3500);
     expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
@@ -410,6 +410,44 @@ describe('a player whose friend has the orders', () => {
     await other.touch();
     clock.move(1000);
     clock.run();
+    expect(await orders()).toEqual({});
+  });
+
+  it('doesn’t have them because of a key pressed a moment before the absence, whose report takes seconds', async () => {
+    const other = await Tab.open(server, bob, id, false);
+    tabs.delete(other);
+    await alice.client.openTacticalRound(id);
+    const waited = await toTurnOf([ODO, PIP]);
+    open.bob.busy = false;
+    clock.move(1000);
+    clock.run();
+    await pass(59_000);
+    expect(open.alice.presence?.away).toEqual([]);
+    other.noteInput();
+    clock.move(1500);
+    await open.bob.beat();
+    clock.run();
+    await open.alice.beat();
+    expect(open.alice.presence?.away?.map((person) => person.user_id)).toEqual([bob.id]);
+    ask(open.alice, [waited]);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    const story = await alice.client.getFeed(id);
+    await other.beat(3500);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    // The story doesn't say that Bob is back.
+    expect(await alice.client.getFeed(id)).toEqual(story);
+    await other.touch();
+    expect(await orders()).toEqual({});
+  });
+
+  it('doesn’t have them because an order or Take over was on its way when they became away', async () => {
+    const waited = await idleBob();
+    // It was for a member who has acted since.
+    const order = { command_type: 'end_tactical_turn', character_id: WREN } as const;
+    await expect(bob.client.sendCommand(id, order)).rejects.toThrow();
+    ask(open.bob, [waited], alice.id);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    await open.bob.touch();
     expect(await orders()).toEqual({});
   });
 

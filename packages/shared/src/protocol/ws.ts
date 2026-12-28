@@ -72,23 +72,19 @@ export const AuthMessage = z.strictObject({
  * A keepalive. The server answers with its own `heartbeat`. Send one every 20 seconds.
  *
  * `idle_ms` is the time in milliseconds since the person last moved the pointer, pressed a key, or touched the page in
- * this tab. A game with no referee uses it to tell who is away. A tab that leaves it out counts as one in use. When the
- * presence lists the person as away, send a heartbeat as soon as they do something.
+ * this tab, or `null` when nobody has done so. A game with no referee uses it to tell whether a person who is here has
+ * become idle. A tab that leaves it out counts as one in use.
  *
- * `input` tells one input from another, which `idle_ms` can't, because a heartbeat can take seconds to arrive. `page` is
- * an ID that the open page makes for itself and keeps when it reconnects, and `count` is how many inputs the page has had,
- * which is 0 when it opens. A page's first heartbeat tells
- * the server where its count stands, and never brings a person back who is away because they did nothing. After that, only
- * a higher count does, for an input since the absence began. So send the first one when the snapshot arrives,
- * before any input.
+ * `ends_absence` is the {@link AwayPerson} `absence` that an input ended. Nothing else in a heartbeat brings an idle person
+ * back. Send it as soon as the person does something after the page heard of the absence, and in each heartbeat after that
+ * until the presence no longer lists the absence. An input from before the page heard of it may be older than the absence,
+ * so leave the name out.
  */
 export const ClientHeartbeatMessage = z.strictObject({
   type: z.literal('heartbeat'),
-  idle_ms: z.number().int().min(0).optional(),
-  input: z.strictObject({ page: z.string().min(1).max(64), count: z.number().int().min(0) }).optional(),
+  idle_ms: z.number().int().min(0).nullable().optional(),
+  ends_absence: z.string().min(1).max(64).optional(),
 });
-/** What a heartbeat says of the last input in its page. */
-export type PageInput = NonNullable<z.infer<typeof ClientHeartbeatMessage>['input']>;
 
 /** A map ping, which the server sends on to every member of the table. */
 export const ClientPingMessage = MapPing.extend({
@@ -119,10 +115,15 @@ export const AwayPerson = z.object({
   /** When the person became away. */
   since: Timestamp,
   /**
-   * Whether the person chose to step away. Only `PUT /api/tables/{table_id}/away` ends that. Otherwise the person's next
-   * input ends the absence, or their browser's return.
+   * Whether the person chose to step away. That ends with `PUT /api/tables/{table_id}/away`, or when they take the orders
+   * of their own members back.
    */
   stepped_away: z.boolean(),
+  /**
+   * The name of this absence, when it began because the person did nothing. It ends when a heartbeat of theirs has the name
+   * in `ends_absence`. An absence without a name ends with the return of the person's browser, or as `stepped_away` says.
+   */
+  absence: z.string().optional(),
 });
 /** A member of a game with no referee who is away. */
 export type AwayPerson = z.infer<typeof AwayPerson>;

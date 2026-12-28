@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import { z } from 'zod';
-import type { PageInput, Presence, Seat } from '@bxvtt/shared/protocol';
+import type { Presence, Seat } from '@bxvtt/shared/protocol';
 import {
   asPhase,
   membersDue,
@@ -17,6 +17,7 @@ import { str } from './db';
 import { notFound, parseBody } from './errors';
 import { readSeats } from './game/seats';
 import type { LiveGame } from './game/service';
+import { newId } from './ids';
 
 /** How long a person may have no connection before they are away. */
 export const GONE_MS = 30_000;
@@ -33,13 +34,6 @@ export const LONG_WAIT_MS = 5 * 60_000;
 export const LINE_GAP_MS = 2 * 60_000;
 /** How often the server looks for people who have become away. */
 const SWEEP_MS = 1000;
-/**
- * Two reports of the same input differ by the time each took to arrive. When a client doesn't say which input its report is
- * about, the input counts as a new one only when it is this much later than the last. A browser always says so, unless it
- * loaded the page from a server older than the field `input`.
- */
-const SAME_INPUT_MS = 2000;
-
 /** What the server knows of one member of a game, in memory. */
 interface Person {
   /** When the server last heard from any of the person's browsers. */
@@ -48,12 +42,14 @@ interface Person {
   inputAt: number;
   /** When each open tab last reported the person's input, or when it connected, while it hasn't `said` anything. */
   tabs: Map<WebSocket, { at: number; said: boolean }>;
-  /** How many inputs each page had at its last report, by the page's ID. A page keeps its ID when it reconnects. */
-  pages: Map<string, number>;
   /** When the person chose to step away, or `null`. */
   steppedAt: number | null;
-  /** When the person became away because the game waited and they did nothing, or `null`. Only new input ends it. */
-  idleAt: number | null;
+  /**
+   * The absence that began because the game waited and the person did nothing, or `null`. Their pages learn its `name` from
+   * the presence, and a page that names it says that the person did something after that. The server never works that out
+   * from times, because a report can arrive long after the input.
+   */
+  idle: { at: number; name: string } | null;
   /** When the person became away, for any reason, or `null` while they are here. */
   awaySince: number | null;
   /** Whether the feed last said that the person is away. */
@@ -61,6 +57,9 @@ interface Person {
   /** When the feed last said that the person is away, and that they are back. */
   lineAt: { member_away: number; member_back: number };
 }
+
+/** An absence that begins now. The name is random, so a page never names one from before the server started. */
+const idleSince = (at: number): Person['idle'] => ({ at, name: newId('abs') });
 
 /** A member whom the round waits for, and whose player is here. */
 interface Wait {
@@ -183,7 +182,7 @@ export class AwayService {
     const person = this.person(tableId, userId);
     if (person === null) return;
     const now = this.now();
-    if (this.gone(person) && person.idleAt === null) person.inputAt = now;
+    if (this.gone(person) && person.idle === null) person.inputAt = now;
     person.heardAt = now;
     person.tabs.set(socket, { at: now, said: false });
   }
@@ -220,32 +219,37 @@ export class AwayService {
    * @param tableId - The table.
    * @param userId - The person.
    * @param socket - The tab's connection.
-   * @param idleMs - The time since the last input in the tab. A browser that doesn't say counts as one in use.
-   * @param input - Which input that was. Only a count above the one that the page last reported ends an absence. A page's
-   * first report never does, because it can be of a page that opened in the background or that arrives late. Neither does
-   * an input from before the absence began.
+   * @param idleMs - The time since the last input in the tab, or `null` when it has had none. A browser that doesn't say
+   *   counts as one in use. It decides only whether a person who is here has become idle.
+   * @param endsAbsence - The name of the absence that an input in the tab ended. An idle person is back when it names the
+   *   absence they have now, and with nothing else that a heartbeat says.
    */
-  reported(tableId: string, userId: string, socket: WebSocket, idleMs = 0, input?: PageInput): void {
+  reported(
+    tableId: string,
+    userId: string,
+    socket: WebSocket,
+    idleMs: number | null = 0,
+    endsAbsence?: string,
+  ): void {
     const person = this.person(tableId, userId);
     if (person === null) return;
     const now = this.now();
     person.heardAt = now;
     person.tabs.set(socket, { at: now, said: true });
-    // A page can report an input late, after another page reported a later one or after the absence began.
-    const inputAt = now - idleMs;
-    const isLater = inputAt > person.inputAt + (input === undefined ? SAME_INPUT_MS : 0);
-    const isSinceAbsence = person.idleAt === null || inputAt >= person.idleAt;
-    if (isLater && isSinceAbsence && this.isNewInput(person, input)) {
-      person.inputAt = inputAt;
-      person.idleAt = null;
+    if (person.idle !== null && person.idle.name === endsAbsence) {
+      person.idle = null;
+      person.inputAt = now;
     }
-    if (input !== undefined) this.remember(person, input);
+    // A page can report an input after another page reported a later one.
+    if (idleMs !== null) person.inputAt = Math.max(person.inputAt, now - idleMs);
     this.update(tableId);
   }
 
   /**
-   * Notes that a person sent an order, which shows that they are here. It runs before the order waits for the table's
-   * lock, so a person who returns wins over an order that someone else sent for their character and that still waits.
+   * Notes that a person sent an order, so the time in which they do nothing starts again. It runs before the order waits
+   * for the table's lock, so a person whose browser returns wins over an order that someone else sent for their character
+   * and that still waits. It doesn't end the absence of an idle person, because the order can be from before it. The click
+   * or the key that sends an order after it has ended it already, as {@link reported} says.
    *
    * @param tableId - The table.
    * @param userId - The person.
@@ -254,7 +258,6 @@ export class AwayService {
     const person = this.person(tableId, userId);
     if (person === null) return;
     person.heardAt = person.inputAt = this.now();
-    person.idleAt = null;
   }
 
   /**
@@ -273,7 +276,7 @@ export class AwayService {
   }
 
   /**
-   * Marks a person as having stepped away, or as back.
+   * Marks a person as having stepped away, or as back, as they asked. Either ends the absence of an idle person.
    *
    * @param tableId - The game.
    * @param userId - The person.
@@ -284,12 +287,13 @@ export class AwayService {
     const person = this.person(tableId, userId);
     if (person === null) return;
     person.steppedAt = away ? (person.steppedAt ?? this.now()) : null;
+    person.idle = null;
     this.update(tableId);
   }
 
   /**
-   * Notes that a player took the orders of their own members back from a friend. They are here, also when they had stepped
-   * away, and the round's long wait for each of the members starts again.
+   * Notes that a player took the orders of their own members back from a friend. A player who had stepped away is back,
+   * and the round's long wait for each of the members starts again. An idle player stays away, as after {@link ordered}.
    *
    * @param tableId - The game.
    * @param userId - The player.
@@ -298,7 +302,10 @@ export class AwayService {
   tookBack(tableId: string, userId: string, memberIds: readonly string[]): void {
     const waits = this.games.get(tableId)?.waits;
     for (const id of memberIds) waits?.delete(id);
-    this.step(tableId, userId, false);
+    this.ordered(tableId, userId);
+    const person = this.person(tableId, userId);
+    if (person !== null) person.steppedAt = null;
+    this.update(tableId);
   }
 
   /**
@@ -444,9 +451,8 @@ export class AwayService {
       heardAt: now,
       inputAt: now,
       tabs: new Map(),
-      pages: new Map(),
       steppedAt: null,
-      idleAt: null,
+      idle: null,
     });
   }
 
@@ -503,35 +509,14 @@ export class AwayService {
       heardAt: from,
       inputAt: from,
       tabs: new Map(),
-      pages: new Map(),
       steppedAt: null,
-      idleAt: null,
+      idle: null,
       awaySince: null,
       toldAway: false,
       lineAt: { member_away: -Infinity, member_back: -Infinity },
     };
     this.game(tableId).people.set(member.id, person);
     return person;
-  }
-
-  /** Whether a report is of an input that the server hasn't heard of. */
-  private isNewInput(person: Person, input: PageInput | undefined): boolean {
-    if (input === undefined) return true;
-    const known = person.pages.get(input.page);
-    if (known !== undefined) return input.count > known;
-    // Someone who is here may have done something before a new page connected, such as on the page that it replaced in a
-    // reload. That starts their idle time again.
-    return input.count > 0 && person.idleAt === null;
-  }
-
-  /** Remembers how many inputs a page has had. The pages that a person can have open are always among those it keeps. */
-  private remember(person: Person, { page, count }: PageInput): void {
-    const known = person.pages.get(page) ?? 0;
-    person.pages.delete(page);
-    person.pages.set(page, Math.max(count, known));
-    const oldest = person.pages.keys().next().value;
-    if (person.pages.size > 2 * this.ctx.config.quotas.connectionsPerUser && oldest !== undefined)
-      person.pages.delete(oldest);
   }
 
   private gone(person: Person): boolean {
@@ -565,20 +550,20 @@ export class AwayService {
     );
     game.people = people;
     if (people.size < 2) {
-      for (const person of people.values()) person.steppedAt = person.idleAt = null;
+      for (const person of people.values()) person.steppedAt = person.idle = null;
       game.waits.clear();
       game.turns.clear();
       game.partyWait = null;
     } else {
       const here = new Set<string>();
       for (const [id, person] of people)
-        if (person.steppedAt === null && person.idleAt === null && !this.gone(person)) here.add(id);
+        if (person.steppedAt === null && person.idle === null && !this.gone(person)) here.add(id);
       this.computeWaits(tableId, game, here, now);
     }
     for (const person of people.values()) {
       const since = [
         ...(person.steppedAt === null ? [] : [person.steppedAt]),
-        ...(person.idleAt === null ? [] : [person.idleAt]),
+        ...(person.idle === null ? [] : [person.idle.at]),
         ...(people.size > 1 && this.gone(person) ? [person.heardAt + GONE_MS] : []),
       ];
       person.awaySince = since.length === 0 ? null : (person.awaySince ?? Math.min(...since));
@@ -633,7 +618,7 @@ export class AwayService {
     for (const [id, since] of waits) {
       const person = game.people.get(id);
       if (person === undefined || !here.has(id) || !this.idle(person, since)) continue;
-      person.idleAt = now;
+      person.idle = idleSince(now);
       here.delete(id);
     }
   }
@@ -669,7 +654,7 @@ export class AwayService {
     const idleActors = idle.filter(({ id, person }) => actors.has(id) && this.idle(person, since));
     const first = idleActors[0];
     if (first === undefined || idleActors.length < actors.size) return;
-    first.person.idleAt = now;
+    first.person.idle = idleSince(now);
     here.delete(first.id);
   }
 
@@ -716,7 +701,7 @@ export class AwayService {
       );
     for (const { id, person } of idle) {
       if (!needed.has(id) || !someoneWaits(id) || !this.idle(person, waitedSince(id), round.idleMs)) continue;
-      person.idleAt = now;
+      person.idle = idleSince(now);
       here.delete(id);
     }
     game.turns = new Map(
@@ -766,6 +751,7 @@ export class AwayService {
                 user_id: id,
                 since: new Date(person.awaySince).toISOString(),
                 stepped_away: person.steppedAt !== null,
+                ...(person.idle === null ? {} : { absence: person.idle.name }),
               },
             ],
       ),

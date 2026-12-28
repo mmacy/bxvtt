@@ -1,8 +1,6 @@
-import { randomUUID } from 'node:crypto';
 import type {
   ClientMessage,
   GameState,
-  PageInput,
   PersonActivity,
   Presence,
   ServerMessage,
@@ -46,6 +44,14 @@ export const clock = new HandClock();
 /** Every open tab, which answers the server while time moves. */
 export const tabs = new Set<Tab>();
 
+/** What a page knows of its person's input, which it keeps when it connects again. */
+interface PageInput {
+  /** When the person last did something on the page, or `null` when they haven't. */
+  inputAt: number | null;
+  /** The name of the absence that an input ended, after the page heard of the absence. */
+  endsAbsence?: string;
+}
+
 /** A person's browser tab, whose input the test decides. */
 export class Tab {
   readonly messages: ServerMessage[] = [];
@@ -53,17 +59,16 @@ export class Tab {
   private readonly checks = new Set<() => void>();
   private constructor(
     private readonly socket: WebSocket,
+    private readonly userId: string,
     /** Whether the person keeps moving the pointer. */
     public busy: boolean,
-    /** The page's name for its last input, which a new connection of the same page keeps. */
     private input: PageInput,
-    private inputAt: number,
   ) {}
 
   /**
-   * Opens a tab, which tells the server at once how many inputs its page has had.
+   * Opens a tab, which tells the server at once of its page's last input.
    *
-   * @param page - The page, when it isn't a new one: its last input, and when that was.
+   * @param page - What the page knows of its person's input, when it isn't a new one.
    * @param late - How long the first heartbeat takes to arrive.
    */
   static async open(
@@ -71,14 +76,11 @@ export class Tab {
     user: TestUser,
     tableId: string,
     busy = true,
-    page: { input: PageInput; inputAt: number } = {
-      input: { page: randomUUID(), count: 0 },
-      inputAt: clock.now(),
-    },
+    page: PageInput = { inputAt: null },
     late = 0,
   ): Promise<Tab> {
     const socket = new WebSocket(server.wsUrl);
-    const tab = new Tab(socket, busy, page.input, page.inputAt);
+    const tab = new Tab(socket, user.id, busy, page);
     socket.addEventListener('message', (event) => {
       tab.messages.push(JSON.parse(String(event.data)) as ServerMessage);
       for (const check of tab.checks) check();
@@ -118,13 +120,18 @@ export class Tab {
 
   /** The same page on a new connection, after the old one dropped. It remembers when its person last did something. */
   async reconnected(server: TestServer, user: TestUser, tableId: string): Promise<Tab> {
-    return Tab.open(server, user, tableId, this.busy, { input: this.input, inputAt: this.inputAt });
+    return Tab.open(server, user, tableId, this.busy, this.input);
   }
 
   /** The person does something, which the tab tells the server with its next heartbeat. */
   noteInput(): void {
-    this.inputAt = clock.now();
-    this.input = { ...this.input, count: this.input.count + 1 };
+    const absence = this.absence;
+    this.input = { inputAt: clock.now(), ...(absence === undefined ? {} : { endsAbsence: absence }) };
+  }
+
+  /** The name of the person's absence, as far as the page has heard. */
+  private get absence(): string | undefined {
+    return this.presence?.away?.find((person) => person.user_id === this.userId)?.absence;
   }
 
   /**
@@ -139,16 +146,19 @@ export class Tab {
 
   private async report(late: number): Promise<void> {
     const before = this.count('heartbeat');
-    const idle_ms = clock.now() - this.inputAt;
+    const { inputAt, endsAbsence } = this.input;
+    const idle_ms = inputAt === null ? null : clock.now() - inputAt;
+    const ends = endsAbsence !== undefined && endsAbsence === this.absence;
     clock.move(late);
-    this.socket.send(JSON.stringify({ type: 'heartbeat', idle_ms, input: this.input }));
+    this.say({ type: 'heartbeat', idle_ms, ...(ends ? { ends_absence: endsAbsence } : {}) });
     await this.arrives('heartbeat', before);
   }
 
-  /** The person moves the pointer, and the tab tells the server at once. */
+  /** The person moves the pointer once the page shows all that the server has said, and the tab tells the server at once. */
   async touch(): Promise<void> {
+    await this.report(0);
     this.noteInput();
-    await this.beat();
+    await this.report(0);
   }
 
   /** Sends a message. The answer to the next {@link beat} shows that the server has read it. */

@@ -350,7 +350,7 @@ describe('a person is away', () => {
       await open.bob.close(server, bob, id);
       clock.move(2 * SECOND);
       // The new page has the time of the last input from the old one.
-      await Tab.open(server, bob, id, false, { input: { page: 'reloaded', count: 1 }, inputAt });
+      await Tab.open(server, bob, id, false, { inputAt });
       await pass(50 * SECOND);
       expect(awayIds(open.alice)).toEqual([]);
       await pass(20 * SECOND);
@@ -417,8 +417,11 @@ describe('a person is away', () => {
     expect(awayIds(open.alice)).toEqual([]);
     await pass(10 * SECOND);
     expect(awayIds(open.alice)).toEqual([bob.id]);
-    // An order is input too, whichever browser sent it.
+    // An order can be from before the absence, so it counts, and Bob is back with an input after it.
     await bob.client.declare(id, ODO, hold);
+    await open.alice.beat();
+    expect(awayIds(open.alice)).toEqual([bob.id]);
+    await second.touch();
     await waitFor(() => awayIds(open.alice).length === 0);
   });
 

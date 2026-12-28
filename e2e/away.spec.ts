@@ -208,7 +208,8 @@ test("only the friend who has an idle player's orders has the choices, and the p
     await expect(end(cy.page, bens)).toBeEnabled();
     await expect(moves(cy.page, bens)).toBeVisible();
     for (const other of [ana, ben]) {
-      await expect(bar(other.page).getByText(`Waiting for Cy (${bens.name}).`)).toBeVisible();
+      const line = other === ben ? `Cy gives ${bens.name}'s orders.` : `Waiting for Cy (${bens.name}).`;
+      await expect(bar(other.page).getByText(line)).toBeVisible();
       await expect(end(other.page, bens)).toHaveCount(0);
       await expect(moves(other.page, bens)).toHaveCount(0);
     }
@@ -314,7 +315,7 @@ test("an idle player's second tab in the background and a reload leave the order
     Promise.all([bar(ben.page), ben.page.getByRole('banner')].map((part) => part.ariaSnapshot()));
   const beforeReload = await shown();
   await ben.page.reload();
-  await expect(bar(ben.page).getByText(`Waiting for Ana (${bens.name}).`)).toBeVisible();
+  await expect(bar(ben.page).getByText(`Ana gives ${bens.name}'s orders.`)).toBeVisible();
   await expect.poll(shown).toEqual(beforeReload);
   await stillAnas();
 
@@ -345,6 +346,38 @@ for (const width of [1440, 390])
     await expect(button(ana.page, 'Give orders')).toHaveCount(0);
     await expect(story(ana).getByText(/^Ben is (away|back)/)).toHaveCount(0);
     await expect(end(ben.page, bens)).toBeEnabled();
+    expect(await revision()).toBe(before);
+  });
+
+for (const [wrong, by] of [
+  ['ahead', 60 * MINUTE],
+  ['behind', -60 * MINUTE],
+] as const)
+  test(`a player whose clock was an hour ${wrong} is away on time after it is corrected, however often the page loads`, async ({
+    crew,
+  }) => {
+    test.slow();
+    const { ana, ben, cy, people, bens, revision } = await gridBattleOnBensTurn(crew);
+    const { page } = ben;
+    const before = await revision();
+    const time = () => page.evaluate(() => Date.now());
+    const right = await time();
+    await page.clock.setSystemTime(right + by);
+    await page.keyboard.press('Shift');
+    await page.clock.setSystemTime(right);
+    for (let load = 0; load < 3; load += 1) {
+      await expect(button(ana.page, 'Give orders')).toHaveCount(0);
+      await server.pass(25 * SECOND, people, [ana, cy]);
+      await page.reload();
+      await expect(bar(page)).toBeVisible({ timeout: 30_000 });
+    }
+    expect(Math.abs((await time()) - right)).toBeLessThan(5 * MINUTE);
+    await expect(button(ana.page, 'Give orders')).toBeVisible();
+    await button(ana.page, 'Give orders').click();
+    await expect(bar(page).getByText(`Ana gives ${bens.name}'s orders.`)).toBeVisible();
+    // An input on the page that loaded after the absence began brings Ben back.
+    await page.keyboard.press('Shift');
+    await expect(end(page, bens)).toBeEnabled();
     expect(await revision()).toBe(before);
   });
 
@@ -411,7 +444,7 @@ for (const sheet of ['folded', 'unfolded'] as const)
         await expect(end(ana.page, bens)).toBeEnabled();
         await expect(end(page, bens)).toHaveCount(0);
         // The folded sheet has the line, and otherwise the action bar.
-        await expect(panel.or(bar(page)).getByText(`Waiting for Ana (${bens.name}).`)).toBeInViewport({
+        await expect(panel.or(bar(page)).getByText(`Ana gives ${bens.name}'s orders.`)).toBeInViewport({
           ratio: 1,
         });
         await screenshot(page, `idle-player-390-${sheet}`);

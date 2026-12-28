@@ -382,7 +382,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Direction | `type` | Payload fields |
 | --- | --- | --- |
 | Client to server | `auth` | `token`, `table_id`, optional `feed_after` (`seq` cursor). |
-| Client to server | `heartbeat` | Keepalive frame (sent every 20 seconds by `TableConnection`), with the optional `idle_ms`, the milliseconds since the last input in the tab, and the optional `input`, `{ page, count }`: an ID that the page keeps when it reconnects, and how many inputs it has had, from 0 when it opens. |
+| Client to server | `heartbeat` | Keepalive frame (sent every 20 seconds by `TableConnection`), with the optional `idle_ms`, the milliseconds since the last input in the tab, or `null` when it has had none, and the optional `ends_absence`, the name of the absence that an input ended. |
 | Client to server | `ping` | `dungeon_id`, `level_number`, `x`, `y` cell coordinates. |
 | Client to server | `resync` | Optional `feed_after`; requests a fresh `snapshot`. |
 | Client to server | `activity` | Set `activity` to the place you have open in town, the orders you take, or `null` to end a visit or walk. Include the current holder's user ID in `take_over_from` when you take over. See [What people see of each other](#what-people-see-of-each-other). |
@@ -602,12 +602,14 @@ A full party gives `422 party_invalid` for `offer_retainer` and `join_party`, as
 
 In a game with no referee, `Presence` states who is away and whose orders anyone may give. [People who are away](../architecture.md#people-who-are-away) in the architecture document states the rules. Every member receives a new `presence` frame when one of these lists changes, and the `snapshot` has the same object:
 
-- **`away`** lists `{ user_id, since, stepped_away }` for each absent player. `since` records when the absence began. If you step away, `stepped_away` stays `true` until you take back your characters' orders or send `PUT /api/tables/{t}/away` with `{ "away": false }`. You can appear in both `online` and `away` or in neither.
+- **`away`** lists `{ user_id, since, stepped_away, absence }` for each absent player. `since` records when the absence began. `absence` is the name of an absence that began because the player gave no input, and other absences don't have it. If you step away, `stepped_away` stays `true` until you take back your characters' orders or send `PUT /api/tables/{t}/away` with `{ "away": false }`. You can appear in both `online` and `away` or in neither.
 - **`long_waits`** lists member IDs. The server adds a member's ID when the round waits five minutes for that member to act or declare. Anyone present can then give that member's orders for the rest of the round. On a grid, you can end that permission for all your characters by taking back their orders.
 
 A refereed table's `Presence` has neither field.
 
-Call `trackInput()` on `TableConnection` when the page opens, and `noteInput()` each time the person moves the pointer, presses a key, or touches the page. Its heartbeats then have `idle_ms` and `input`, and it sends the first one when the snapshot arrives. The server compares `input.count` with the page's last heartbeat, so one that arrives late never counts as a new input. A page's first heartbeat only sets the count to compare with. To open or reload a page doesn't end the absence of a person who did nothing, and neither does an input from before the absence. When a page replaces another in a reload, pass `trackInput()` the time of the last input on the old one, which the server may not have heard of. Call `report()` when the browser hides the page. When the server lists the person as away because their browser was gone or they did nothing, the next `noteInput()` sends a heartbeat at once, which ends the absence. A tab that never reports `idle_ms` counts as one in use.
+Call `trackInput()` on `TableConnection` when the page opens, and `noteInput()` each time the person moves the pointer, presses a key, clicks, or touches the page. Its heartbeats then have `idle_ms`, and it sends the first one when the snapshot arrives. When a page replaces another in a reload, pass `trackInput()` the time of the last input on the old one, which the server may not have heard of. Call `report()` when the browser hides the page. A tab that never reports `idle_ms` counts as one in use.
+
+When the presence lists the person with an `absence`, the next `noteInput()` sends a heartbeat at once with that name in `ends_absence`, which ends the absence. The connection repeats the name in its later heartbeats until the presence no longer lists it. If you write your own client, send `ends_absence` only for an input that came after the client received the name. An order doesn't end an `absence`.
 
 An order for a member whose player is present gets `403 forbidden` with a sentence such as "Bob plays Odo." Orders in place of a player add these fields, and each one is absent when nobody stood in:
 

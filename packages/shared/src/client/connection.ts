@@ -44,12 +44,6 @@ type Handler<T extends ServerMessage['type']> = (message: ServerMessageOf<T>) =>
 type AnyHandler = (message: ServerMessage) => void;
 type StatusHandler = (status: ConnectionStatus, reason?: CloseReason) => void;
 
-/** A new page's ID. A page that comes over plain HTTP has no `crypto.randomUUID`. */
-function pageId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
 /**
  * A live connection to one table over the bxvtt WebSocket. It authenticates with the first message, delivers
  * typed server messages to handlers, sends heartbeats, and reconnects with exponential backoff after a drop. On
@@ -79,15 +73,14 @@ export class TableConnection {
   private stopped = false;
   private lastFeedSeqValue: number | null = null;
   private userId: string | null = null;
-  /**
-   * When the person last did something in this tab, or opened it, or `null` when nobody calls {@link trackInput} or
-   * {@link noteInput}.
-   */
+  /** Whether the heartbeats say how long ago the person did something. */
+  private tracksInput = false;
+  /** When the person last did something in this tab, or `null` when they haven't. */
   private lastInputAt: number | null = null;
-  /** How many inputs the page has had. The server knows the page by this ID, also after it reconnects. */
-  private readonly input = { page: pageId(), count: 0 };
-  /** Whether the server counts the person as away until they do something. */
-  private awayUntilInput = false;
+  /** The name of the absence that lasts until the person does something, or `null` while there is none. */
+  private absence: string | null = null;
+  /** Whether the person has done something since the page heard of `absence`. */
+  private absenceEnded = false;
 
   /**
    * @param options - The server URL, the token, the table, and timing options.
@@ -246,25 +239,25 @@ export class TableConnection {
    *   1970, such as on the page that this one replaced in a reload. The old page may not have told the server.
    */
   trackInput(lastInputAt: number | null = null): void {
-    this.lastInputAt = lastInputAt ?? Date.now();
-    if (lastInputAt !== null) this.input.count += 1;
+    this.tracksInput = true;
+    this.lastInputAt = lastInputAt;
   }
 
   /**
-   * Notes that the person moved the pointer, pressed a key, or touched the page. When the server counts the person as away,
-   * the connection tells it at once.
+   * Notes that the person moved the pointer, pressed a key, or touched the page. When the server has said that the person is
+   * away because they did nothing, the connection tells it at once that the absence is over.
    */
   noteInput(): void {
+    this.tracksInput = true;
     this.lastInputAt = Date.now();
-    this.input.count += 1;
-    if (!this.awayUntilInput) return;
-    this.awayUntilInput = false;
+    if (this.absence === null || this.absenceEnded) return;
+    this.absenceEnded = true;
     this.sendHeartbeat();
   }
 
   /** Tells the server now what the next heartbeat would, such as before the browser hides or unloads the page. */
   report(): void {
-    if (this.lastInputAt !== null) this.sendHeartbeat();
+    if (this.tracksInput) this.sendHeartbeat();
   }
 
   /** Asks the server for a new snapshot. */
@@ -344,9 +337,11 @@ export class TableConnection {
       this.options.client?.noteGame(message.game);
     if (message.type === 'snapshot') this.userId = message.user.id;
     if (message.type === 'snapshot' || message.type === 'presence') {
-      this.awayUntilInput = (message.presence.away ?? []).some(
-        (person) => person.user_id === this.userId && !person.stepped_away,
-      );
+      const me = (message.presence.away ?? []).find((person) => person.user_id === this.userId);
+      const absence = me?.absence ?? null;
+      // The input that ended an absence still counts after a reconnect, when the server may not have heard of it.
+      if (absence !== this.absence) this.absenceEnded = false;
+      this.absence = absence;
     }
     if (message.type === 'snapshot') {
       this.attempt = 0;
@@ -358,7 +353,6 @@ export class TableConnection {
       if (this.lastFeedSeqValue !== null && message.entry.seq <= this.lastFeedSeqValue) return;
       this.lastFeedSeqValue = message.entry.seq;
     }
-    // The server learns where the page's count stands before any input that comes after.
     if (opens) this.report();
     for (const handler of this.handlers.get(message.type) ?? []) handler(message);
     for (const handler of this.anyHandlers) handler(message);
@@ -372,10 +366,18 @@ export class TableConnection {
     this.awaitingAnswer = true;
     this.send({
       type: 'heartbeat',
-      ...(this.lastInputAt === null
-        ? {}
-        : { idle_ms: Math.max(0, Date.now() - this.lastInputAt), input: { ...this.input } }),
+      ...(this.tracksInput ? { idle_ms: this.idleMs() } : {}),
+      ...(this.absence !== null && this.absenceEnded ? { ends_absence: this.absence } : {}),
     });
+  }
+
+  /** How long ago the person last did something, or `null` when they haven't or nobody can tell. */
+  private idleMs(): number | null {
+    if (this.lastInputAt === null) return null;
+    const idle = Date.now() - this.lastInputAt;
+    // Someone set the computer's clock back since. The server keeps what it knew before.
+    if (idle < 0) this.lastInputAt = null;
+    return idle < 0 ? null : idle;
   }
 
   private startHeartbeat(): void {
