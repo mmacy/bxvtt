@@ -60,8 +60,8 @@ export function modeBadge(mode: string | null): { label: string; tone: BadgeTone
     : { label: sessionModeLabel(mode), tone: 'accent' };
 }
 
-/** How a finished game ended, in one word. */
-const RESULTS: Record<GameResult, string> = { won: 'Won', lost: 'Lost', left: 'Departed' };
+/** How a finished game ended. */
+const RESULTS: Record<GameResult, string> = { won: 'Won', lost: 'Lost', left: 'Left adventure' };
 
 /** The badge that says where a game stands: what the party is doing, how it ended, or that it hasn't begun. */
 export function gameBadge(game: Game): { label: string; tone: BadgeTone } {

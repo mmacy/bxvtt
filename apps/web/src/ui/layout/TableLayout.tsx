@@ -442,9 +442,9 @@ const modeInfo: Record<
   tactical: { label: 'Battle', icon: 'battle', tone: 'danger' },
   game_over: { label: 'Game over', icon: 'skull', tone: 'neutral' },
   victory: { label: 'Victory', icon: 'victory', tone: 'gold' },
-  traveling: { label: 'On the road', icon: 'footprints', tone: 'neutral' },
-  returning: { label: 'Returning', icon: 'footprints', tone: 'neutral' },
-  left: { label: 'Departed', icon: 'footprints', tone: 'neutral' },
+  traveling: { label: 'Wilderness', icon: 'footprints', tone: 'neutral' },
+  returning: { label: 'Resuming', icon: 'footprints', tone: 'neutral' },
+  left: { label: 'Left adventure', icon: 'footprints', tone: 'neutral' },
 };
 
 /** The session mode as a badge, with the label B/X players expect. */

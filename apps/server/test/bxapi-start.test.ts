@@ -310,7 +310,7 @@ describe.skipIf(BXAPI_BIN === '' || BXAPI_PREVIOUS_BIN === '')('the start of the
     expect(backup(data)).toEqual([OLD, LEGACY]);
     expect(backup(data, [LEGACY])).toEqual([OLD, LEGACY]);
     expect(status).toBe(1);
-    expect(stdout).toContain('played on in bxapi.db');
+    expect(stdout).toContain('bxapi.db has new game data since conversion');
     expect(stdout).toContain('Run bxvtt 0.28.0 once with bxapi 0.25.1');
     expect(contents()).toEqual(before);
     expect(readdirSync(data).some((name) => name.startsWith(NEW))).toBe(false);

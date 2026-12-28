@@ -459,7 +459,7 @@ export function consequenceText(
       const location = (c.location ?? {}) as Record<string, unknown>;
       if (location.kind === 'town')
         return c.ends_expedition === true
-          ? 'Move the party to town, and end the trip.'
+          ? 'Move the party to town and end the expedition.'
           : 'Move the party to town.';
       if (location.kind === 'wilderness') return `Move the party to hex ${String(c.hex)}.`;
       return `Move the party to level ${String(location.level_number)} of ${dungeonInSentence(String(location.dungeon_id), ctx)}.`;

@@ -76,15 +76,15 @@ def check_layout(path: Path, old: Path) -> bool:
         layout = database.execute("PRAGMA user_version").fetchone()[0]
     if layout == 5:
         say(
-            f"{path} has layout 5. Stop both containers. Copy this file and its SQLite logs "
-            f"to an empty data directory under the name {OLD_NAME}. "
+            f"{path} has layout 5. Stop both containers. Copy the database and its SQLite logs "
+            f"to an empty data directory. Name the copy {OLD_NAME} and rename its logs to match. "
             f"Mount that directory at /data and set BXAPI_DATABASE=/data/{NEW_NAME}."
         )
         return False
     if layout == 4:
         say(
-            f"{path} has layout 4. Run bxvtt 0.28.0 once with bxapi 0.25.1 and BXAPI_DATABASE={old}. "
-            f"Use {LEGACY_NAME} for the layout 4 file and rename its logs to match."
+            f"{path} has layout 4. Name the database {LEGACY_NAME} and rename its logs to match. "
+            f"Run bxvtt 0.28.0 once with bxapi 0.25.1 and BXAPI_DATABASE={old}."
         )
         return False
     # An interrupted first start can leave an empty file. Let bxapi initialize it unless an older game exists.
@@ -93,7 +93,10 @@ def check_layout(path: Path, old: Path) -> bool:
     if layout != 6:
         raise sqlite3.DatabaseError(f"{path} has layout {layout}. Check the database path before restarting.")
     if path.name == LEGACY_NAME:
-        say(f"{path} has layout 6. Copy it and its logs to an empty data directory as {NEW_NAME}.")
+        say(
+            f"{path} has layout 6. Copy the database and its logs to an empty data directory. "
+            f"Name the copy {NEW_NAME} and rename its logs to match."
+        )
         return False
     return True
 
@@ -113,7 +116,7 @@ def check_paths(old: Path, new: Path) -> bool:
 
     record = read_record(old) if old.exists() else None
     if record is None:
-        say(f"no conversion record for {old.name}. Check {legacy.name} for later play.")
+        say(f"no readable conversion record for {old.name}. Check {legacy.name} for later play.")
         return True
     try:
         if not has_new_play(record, legacy, stopped=True):
@@ -122,7 +125,7 @@ def check_paths(old: Path, new: Path) -> bool:
         say(f"can't check {legacy.name} for later play: {error}")
         return True
     say(
-        f"somebody played on in {legacy.name} after its conversion. "
+        f"{legacy.name} has new game data since conversion. "
         f"Run bxvtt 0.28.0 once with bxapi 0.25.1 and BXAPI_DATABASE={old}, then retry the update."
     )
     return False
@@ -161,7 +164,7 @@ def prepare(old: Path, new: Path) -> int:
         for leftover in new.parent.glob(".bxapi-convert-*.tmp*"):
             if leftover.name.endswith((".tmp", ".tmp-journal", ".tmp-wal", ".tmp-shm")):
                 leftover.unlink(missing_ok=True)
-        say(f"converting {old} to {new}. This can take a minute or more.")
+        say(f"converting {old} to {new}.")
         write_record(old, new)
         result = subprocess.run(["bxapi", "convert-database", str(old), str(new)], check=False)
         if result.returncode:
@@ -184,7 +187,7 @@ def main() -> int:
     except (OSError, sqlite3.Error) as error:
         say(f"{error}")
         if old.exists():
-            conversion_failed(old)
+            say("bxapi can't start. Fix the error above and restart the container.")
         return 1
     if status != 0:
         return status if status > 0 else 1

@@ -177,7 +177,7 @@ function memberAdded(event: EventOf<'member_added'>, ctx: TextContext): Parts {
   const { name, level } = event;
   const base = { category: 'system', tone: 'good', icon: 'party', ids: [event.character_id] } as const;
   // Someone who waited in town is nobody new.
-  if (event.returned === true) return { ...base, text: `${name} rejoins the party.` };
+  if (event.returned === true) return { ...base, text: `${name} returns to the party.` };
   if (event.kind !== 'companion') {
     const className = memberClass(event.character_id, ctx) ?? classWords(event.class_id);
     return {
@@ -525,8 +525,8 @@ export function describePeople(event: PeopleEvent, entry: Entry, ctx: TextContex
     case 'command_held': {
       const text =
         event.command_type === 'place_party'
-          ? 'The party will go to town when the encounter ends.'
-          : `${capitalizeFirst(event.character_ref == null ? 'a companion' : castName(event.character_ref, ctx))} will ${event.command_type === 'leave_party' ? 'leave' : 'join'} the party when the encounter ends.`;
+          ? 'The party is due back in town after the encounter.'
+          : `${capitalizeFirst(event.character_ref == null ? 'a companion' : castName(event.character_ref, ctx))} is due to ${event.command_type === 'leave_party' ? 'leave' : 'join'} the party after the encounter.`;
       return {
         text,
         category: 'referee',

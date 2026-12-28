@@ -34,9 +34,9 @@ const SESSION_MODES: Record<string, ModeInfo> = {
   tactical: { label: 'Battle' },
   game_over: { label: 'Game over' },
   victory: { label: 'Victory' },
-  returning: { label: 'Returning' },
-  traveling: { label: 'On the road' },
-  left: { label: 'Departed' },
+  returning: { label: 'Resuming' },
+  traveling: { label: 'Wilderness' },
+  left: { label: 'Left adventure' },
 };
 
 export const SESSION_MODE_VALUES = Object.keys(SESSION_MODES);
@@ -75,8 +75,8 @@ const MODE_PHRASES: Record<string, ModePhrases> = {
   tactical: { when: 'during a battle on the grid', now: 'is in a battle on the grid' },
   game_over: { when: 'after the party has fallen', now: 'has fallen' },
   victory: { when: 'after the party has won the adventure', now: 'has won the adventure' },
-  returning: { when: 'on the return to an adventure', now: 'is returning to the adventure' },
-  traveling: { when: 'on the road', now: 'is on the road' },
+  returning: { when: 'on a return visit', now: 'is returning to the adventure' },
+  traveling: { when: 'in the wilderness', now: 'is in the wilderness' },
   left: { when: 'after the party has left the adventure', now: 'has left the adventure' },
 };
 

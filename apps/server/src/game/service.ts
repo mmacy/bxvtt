@@ -229,9 +229,10 @@ const ENROL_RECRUIT = 'enrol_recruit';
  * @param commandType - The refused command.
  */
 function tooManyPeople(commandType: string): ApiError {
+  if (commandType === 'carry_on') return new ApiError('party_invalid', 'You chose too many characters.');
   return new ApiError(
     'party_invalid',
-    commandType === 'leave_behind' ? 'No more characters can wait in town.' : 'The party is full.',
+    commandType === 'leave_behind' ? 'No one else can stay in town.' : 'The party is full.',
   );
 }
 

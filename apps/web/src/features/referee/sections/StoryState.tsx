@@ -389,6 +389,7 @@ function QuestBody({
   adventure: Adventure;
   sheets: readonly CharacterSheet[];
 }) {
+  const winningTown = useGame()?.ruleset?.winning_town;
   const state = states[quest.id];
   const status = state?.status ?? 'inactive';
   const { run, busy, outcome, clear } = useRefereeCommand();
@@ -441,8 +442,10 @@ function QuestBody({
             : 'Completes when every objective is done.'}
           {quest.concludes_adventure
             ? quest.wins_on === 'completion'
-              ? ' Completing it ends the adventure.'
-              : ' The party wins when it is back in town.'
+              ? ' Completing this quest can win the adventure.'
+              : winningTown === 'home'
+                ? ' To win, the party must also be in its home town with no expedition under way.'
+                : ' To win, the party must also be in town with no expedition under way.'
             : ''}
         </p>
       )}
@@ -472,9 +475,7 @@ function QuestBody({
       )}
       {ready && (
         <p className={styles.readyLine}>
-          {quest.completion === 'any' ? 'An objective is done.' : 'Every objective is done.'} Complete the
-          quest
-          {quest.concludes_adventure && quest.wins_on === 'completion' ? ' to end the adventure' : ''}.
+          {quest.completion === 'any' ? 'An objective is done.' : 'Every objective is done.'}
         </p>
       )}
       <div className={styles.rowActions}>
