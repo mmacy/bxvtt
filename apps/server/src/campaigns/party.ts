@@ -89,7 +89,7 @@ export function partyEntry(ctx: Context, reading: Reading): Entry {
 }
 export function between(ctx: Context, id: string) {
   const reading = cached(ctx, id);
-  if (!reading) return { unavailable: true };
+  if (!reading) return { unavailable: true, lost: !exists(ctx, id) };
   const { view, info } = reading;
   const { party, chart, at, town_id } = view;
   const owners = new Map(seats(ctx, id).map((s) => [s.member_id, s]));

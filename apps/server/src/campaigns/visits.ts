@@ -2,7 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import type { CampaignInfo, CommandOutcome, OpenedRun, SaveInfo, SessionInfo } from '@bxvtt/shared/bxapi';
 import type { Context } from '../context';
 import type { GameRecord } from '../tables';
-import { BxapiProblem, campaignReason } from '../bxapi';
+import { BxapiProblem, BxapiUnreachable, campaignReason } from '../bxapi';
 import { ApiError } from '../errors';
 import { BUSY, inGame } from '../game-words';
 import { json, str, type Row } from '../db';
@@ -116,8 +116,11 @@ async function closeVisit(act: Visit, closing: Call, retry: boolean) {
   try {
     info = await act.run<CampaignInfo>(closing);
   } catch (e) {
-    if (e instanceof BxapiProblem && e.body.reason === 'state_invalid')
+    if (e instanceof BxapiProblem && e.body.reason === 'state_invalid') {
       db.run('UPDATE campaign_visits SET stuck=1 WHERE campaign_id=? AND run=?', campaign, row.run ?? null);
+      if (!ctx.tables.isRefereed(table))
+        throw new ApiError('campaign_refused', "The game can't record the result of this visit.");
+    }
     if (e instanceof BxapiProblem && e.body.reason === 'run_not_open') {
       closing.result = 'sent';
       act.write(act.step);
@@ -507,7 +510,7 @@ async function execute(act: Visit, retry: boolean, live: LiveGame | null) {
           'UPDATE acts SET status=?,attempt=attempt+?,cause=?,calls_json=? WHERE id=?',
           retry ? 'failed' : 'pending',
           retry ? 1 : 0,
-          problem.code,
+          e instanceof BxapiUnreachable && !e.maybeApplied ? 'no_reply' : problem.code,
           JSON.stringify(act.calls),
           act.id,
         );
