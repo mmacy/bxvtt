@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { setPageCollapsed, useShortcut, useShownGame, useShownMode } from '@/app';
+import { setPageCollapsed, useShortcut, useShownMode } from '@/app';
+import { useHexDescription } from '@/features/referee/wilderness/RefereeMap';
 import { FOLDED_LINES, useColumnFit } from '@/features/explore/columnFit';
 import { RoomShortcut, useFocusOnAsk } from '@/features/explore/RoomBlock';
 import { thingsHere } from '@/features/explore/ScenePanel';
@@ -16,7 +17,7 @@ import styles from './travel.module.css';
  * encounter the acts are off. While a round plays, the block stays as it was before that round.
  */
 export function HexBlock() {
-  const { view } = useShownGame();
+  const view = useHexDescription();
   const mode = useShownMode();
   const place = hexPlace(view);
   const titleId = useId();
@@ -101,7 +102,7 @@ export function HexBlock() {
  * how many things are here, and it opens the block with the acts.
  */
 export function HexPlaceBar() {
-  const { view } = useShownGame();
+  const view = useHexDescription();
   const mode = useShownMode();
   const place = hexPlace(view);
   const id = useId();

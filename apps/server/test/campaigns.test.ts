@@ -39,7 +39,7 @@ function gate<T>() {
   });
   return { promise, resolve };
 }
-const toll = await readFile(new URL('../../../adventures/the-toll-bridge.json', import.meta.url), 'utf8');
+const toll = await readFile(new URL('./fixtures/toll-without-map.adventure.json', import.meta.url), 'utf8');
 const bell = await readFile(new URL('../../../adventures/the-drowned-bell.json', import.meta.url), 'utf8');
 const marsh = (await readFile(new URL('./fixtures/marsh.adventure.json', import.meta.url), 'utf8')).replace(
   'The Grey Marsh',

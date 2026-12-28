@@ -7,7 +7,14 @@ import type { Page } from '@playwright/test';
 import { describeViolations, liveTexts, seriousViolations } from './support/a11y';
 import { SCREENS_DIR } from './support/env';
 import { expect, test } from './support/fixtures';
-import { force, gameOnTheRoad, openGame, startGameWithNoReferee, tollRoad } from './support/game';
+import {
+  force,
+  gameOnTheRoad,
+  openGame,
+  startGameWithNoReferee,
+  tollRoad,
+  tollWithoutMap,
+} from './support/game';
 import { dungeonMap, expectPartyAt, openScene, scenePanel } from './support/map';
 import { ADVENTURES, enterDungeon, openTable, placeParty, send, setupTable } from './support/table';
 
@@ -159,7 +166,7 @@ async function expectMoreReveals(page: Page): Promise<void> {
 const CALM_ROOMS = [
   {
     room: 'the counting room',
-    adventure: ADVENTURES.toll,
+    adventure: tollWithoutMap(),
     spot: { dungeon: 'bridge', level: 1, x: 12, y: 5 },
     groups: ['Ink-stained clerk', 'Bandit'],
     thing: 'A ledger lies open',
@@ -250,7 +257,7 @@ for (const { room, adventure, spot, groups, thing } of CALM_ROOMS)
 test('Show more under the things opens the whole list, by keyboard, and on a phone too', async ({ crew }) => {
   const wren = await crew.person('Wren', { viewport: { width: 1280, height: 600 } });
   const { page, client } = wren;
-  const started = await startGameWithNoReferee({ starter: wren, adventure: ADVENTURES.toll });
+  const started = await startGameWithNoReferee({ starter: wren, adventure: tollWithoutMap() });
   const { tableId } = started;
   await enterDungeon(client, tableId, 'bridge');
   await force(wren, started, [

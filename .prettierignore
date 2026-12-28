@@ -5,6 +5,7 @@ package-lock.json
 packages/shared/src/bxapi/openapi.json
 packages/shared/src/bxapi/schema.d.ts
 adventures/*.json
+apps/server/test/fixtures/toll-without-map.adventure.json
 playwright-report
 test-results
 *.md

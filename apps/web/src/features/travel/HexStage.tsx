@@ -1,3 +1,4 @@
+import { CountryMap } from '@/features/referee/wilderness/RefereeMap';
 import { useEffect, useRef, useState } from 'react';
 import {
   somethingInFront,
@@ -12,7 +13,6 @@ import {
   type ActionDefinition,
 } from '@/app';
 import {
-  HexMap,
   hexDirectionLabel,
   type CursorAct,
   type HexMapControls,
@@ -112,7 +112,8 @@ export function HexStage({ inset, cover = null }: { inset?: MapInset; cover?: Ma
   const enter = cursor.act === null ? null : actLabel(cursor.act);
   return (
     <>
-      <HexMap
+      <CountryMap
+        stage
         // A restored save is another game, whose map opens anew.
         key={session}
         chart={travel.chart}

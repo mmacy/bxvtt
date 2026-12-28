@@ -2278,6 +2278,25 @@ describe('ExploreActions', () => {
     );
   });
 
+  it('says why Shift+R cannot reach an exit across an unmapped gap', async () => {
+    const { snapshot, game } = exploring();
+    game.view.can_travel_to_town = false;
+    const { level, position } = partyCell(snapshot);
+    level.entrance = [position[0] + 10, position[1]];
+    level.cells.push(level.entrance);
+    const api = createFakeApi();
+    const { user } = renderWithTable(
+      <>
+        <ShortcutLayer />
+        <Bar />
+      </>,
+      { snapshot, api },
+    );
+    await user.keyboard('{Shift>}R{/Shift}');
+    expect(useMapFeedback.getState().message?.text).toBe("The party doesn't know the way out of this level.");
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
   it('returns to town with Shift+R where the player view says the party can travel', async () => {
     const { snapshot } = exploring();
     if (snapshot.game) snapshot.game.view.can_travel_to_town = true;

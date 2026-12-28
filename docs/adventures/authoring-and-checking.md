@@ -13,9 +13,9 @@ For advice on rooms, people, and choices that work without a referee, see [Desig
 
 ## Build adventures from scripts
 
-The bundled modules in `adventures/` are generated from ES modules in `adventures/src/*.mjs` (`the-drowned-bell.mjs` and `the-toll-bridge.mjs`) using helpers in `adventures/tools/lib.mjs`. `adventures/tools/build.mjs` scans `adventures/src/*.mjs` automatically and writes `adventures/<file>` for every module exporting `file` and `document` (modules without a `document` export, such as `named-monsters.mjs`, act as shared helpers).
+Edit the samples in `adventures/src/the-drowned-bell.mjs` and `adventures/src/the-toll-bridge.mjs`. Don't edit the JSON files in `adventures/`. The build script writes a file for each module in `adventures/src/` that exports `file` and `document`. It skips shared modules such as `kingsway.mjs` and `named-monsters.mjs`. The helper functions are in `adventures/tools/lib.mjs`.
 
-Edit source scripts rather than editing `adventures/*.json` by hand, then regenerate the JSON files from the repository root. The build reads the `osrlib` version from `GET /v1/meta` on a running `bxapi` and writes it into each document's `engine_version`, so start `bxapi` first (`npm run dev:bxapi`, port 8651) or point the build at another one:
+The build reads the `osrlib` version from `GET /v1/meta` and writes it into each document's `engine_version`. Start `bxapi` with `npm run dev:bxapi` on port 8651 or use `--url` to specify another server. Run `node adventures/tools/build.mjs` from the repository root:
 
 ```sh
 node adventures/tools/build.mjs                                  # writes adventures/*.json
@@ -83,7 +83,7 @@ node adventures/tools/check.mjs adventures/my-crypt.json
 
 Include the map in the adventure file you add to bxvtt. Put the hex map and its towns in `payload.setting`. If you have a separate setting document, copy its `payload` there. Use `payload.placement` to choose the home town and put the dungeon entrances on the map. Give the checker the whole adventure file.
 
-For example, add these two fields to **The Old Crypt** above. The party starts in Oakhaven and knows the road. It finds the entrance when it reaches the third hex.
+In **The Old Crypt** above, remove `travel_turns` from `town` and add these fields beside `town` and `dungeons`. The party starts in Oakhaven and knows Mill Road. It discovers the entrance when it reaches hex `0301`.
 
 ```json
 {
@@ -107,11 +107,13 @@ For example, add these two fields to **The Old Crypt** above. The party starts i
 }
 ```
 
-- Each character in `region.rows` stands for one hex. The first two digits of an address give the column and the last two give the row. Both start at 01. Add named places under `places` and wandering encounters under `zones`. Give a place a `description` for the players if you write `referee_notes`.
+- Each character in `region.rows` stands for one hex. The first two digits of an address give the column and the last two give the row. Both start at 01. Add named places under `region.places` and wandering encounters under `region.zones`. Give a place a `description` for the players if you write `referee_notes`.
 - Set `placement.town` to the ID of the home town. Put the town's name, description, services, prices and hiring rules in its `setting.towns` entry. Supply `payload.town` too. bxapi adds its features and named candidates for hire to the home town. The party marches on the map, so omit `travel_turns`.
 - Use dungeon IDs as keys in `placement.dungeons`. You can omit a dungeon that the party reaches only through another dungeon. A wilderness adventure can also have no dungeons.
 - `region.charted` lists the hexes the party knows at the start. Each site's `charted` controls its entrance separately and defaults to `true`. Set it to `false` for discovery on arrival. Use `shown_when` to hide the entrance until a condition holds.
 - A trigger or quest can match arrival on a hex with `{ "pattern_type": "hex_entered", "at": "0201" }`. Setting out from town on that hex doesn't count as an arrival.
+
+For a working example, see `adventures/src/kingsway.mjs` for the country, towns and wandering monsters. In `adventures/src/the-toll-bridge.mjs`, look for `placement` and the `gibbet_watch` trigger. The same file shows [how to make the trip home an objective](#win-the-adventure). [Check the march out and home](#check-the-march-out-and-home) before you offer the adventure to players.
 
 ### How `LevelBuilder` maps work
 
@@ -387,7 +389,7 @@ Set `concludes_adventure: true` on the last quest. Choose when the party wins wi
 
 Schemas 6 and 7 default to `"return"`. For schema 5 and earlier, bxapi uses `"completion"` even if you write `"return"`. Set the ending explicitly when you upgrade an older file.
 
-If you want the party to collect its reward in town, make the homecoming an objective. Give it a `name` and a `when.pattern` of `{ "pattern_type": "town_entered" }`. Omit `town_id` for home. In `when.conditions`, require the flags or items the party earns on the way. An early visit then leaves the objective open. With this objective, even `"completion"` waits for the party to come home.
+If you want the party to collect its reward in town, make the homecoming an objective. Give it a `name` and a `when.pattern` of `{ "pattern_type": "town_entered" }`. Omit `town_id` for home. In `when.conditions`, require the flags or items the party earns on the way. An early visit then leaves the objective open. In [The Toll at Crookback Bridge](included-adventures.md#the-toll-at-crookback-bridge), `bring_word_home` checks both the captain and the portcullis. The quest uses `wins_on: "completion"` because entering Wethercote completes the last objective. Staddon can end an expedition without completing that objective.
 
 ## Who sees what
 
@@ -485,7 +487,7 @@ A trigger that fires on `area_entered` runs after the engine has opened the area
 
 These cases send a player's browser text that an author might expect to stay private. The interface doesn't print them, except where the entry says it does.
 
-- **The name and dungeon names of the adventure being played:** `GET /api/tables/{table_id}/adventures` answers a player with no adventure before a game starts, and during a game with the adventure being played, reduced to its `name` and each dungeon's `id` and `name`. The description, hooks, recommended party, and town fields are empty. On a wilderness map the list leaves out entrances that the party has to find. The server tells referees alone when a referee uploads an adventure, so a player never reads the name of one the table hasn't played.
+- **The name and dungeon names of the adventure being played:** `GET /api/tables/{table_id}/adventures` answers a player with no adventure before a game starts, and during a game with the adventure being played, with its `name`, `map_name` and each listed dungeon's `id` and `name`. The description, hooks, recommended party, and town fields are empty. On a wilderness map the list leaves out entrances that the party has to find. The server tells referees alone when a referee uploads an adventure, so a player never reads the name of one the table hasn't played.
 - **Authored area IDs:** A player view lists each entered area with its `id`, and events name areas by ID (`location_entered`). A trap's `trap` event and a search's `search_completed` event carry no authored ID in a player's copy: the server removes `trap_ref` and `found`, and names a room trap's area by its `area_handle`, which matches the `handle` that the view lists for each area the party has entered. bxapi's English line for each event also reaches the browser in the entry's `messages`, and those lines contain IDs, such as "The party enters area shrine" and "A trap springs (crypt:1:shrine)". The story shows the text layer's wording instead, which names the area by its `name` ([#100](https://github.com/mmacy/bxvtt/issues/100)).
 - **Quest and objective IDs, and custom item IDs:** The player view and the quest events name them.
 - **A custom monster's family and categories:** Each group in the player view has `family_id` and `categories`, such as `undead`, that come from the template, even when `display_name` disguises the monster.
@@ -609,7 +611,7 @@ An upload with `POST /v1/adventures` returns the same two fields, and `bxapi` do
 
 When you add an adventure for play with no referee, bxapi checks the map and placement along with the rest of the file. An entrance on water prevents the upload. For a file named `marsh.json` with that problem alone, you see “marsh.json has a problem.”
 
-For a valid file, bxvtt uses the review counts to choose a [badge](../playing/play-with-no-referee.md#what-the-badges-mean). The players can start a game with any verdict. Only the adventure's page shows **Some gaps**. To see each finding, run the review on your file.
+For a valid file, bxvtt uses the review counts to choose a [badge](../playing/play-with-no-referee.md#what-the-badges-mean). Players can start a game with any verdict. If a count is missing, the upload succeeds without a verdict. The server requests another review when someone reads the listing. Only the adventure's page shows **Some gaps**. To see each finding, run the review on your file.
 
 ```sh
 curl -sS -X POST "http://127.0.0.1:8651/v1/adventures/validate?referee=absent&combat_mode=tactical" -H "Content-Type: application/json" --data-binary @path/to/my-crypt.json | jq '.review.findings[] | {code: .finding.code, severity: .finding.severity, location: .finding.location, params: .finding.params, message}'

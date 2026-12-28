@@ -41,7 +41,7 @@ import styles from './sections.module.css';
 type Treasure = TreasureResponse['treasure'];
 
 /** Runs one generator and keeps the last result with its request, for rolling again. */
-function useGenerator<T extends { seed: number }>(kind: GeneratorKind) {
+export function useGenerator<T extends { seed: number }>(kind: GeneratorKind) {
   const tableId = useTableId();
   const { run, pending } = useApiAction();
   const [result, setResult] = useState<{ value: T; body: Record<string, unknown>; id: number } | null>(null);
@@ -51,12 +51,21 @@ function useGenerator<T extends { seed: number }>(kind: GeneratorKind) {
     if (outcome.ok) {
       setError(null);
       setResult({ value: outcome.value, body, id: Date.now() });
-    } else setError(`${outcome.problem.title}. ${outcome.problem.detail}`);
+    } else setError(outcome.problem.engineDetail ?? `${outcome.problem.title}. ${outcome.problem.detail}`);
   };
-  return { generate, pending, result, error };
+  return {
+    generate,
+    pending,
+    result,
+    error,
+    clear: () => {
+      setResult(null);
+      setError(null);
+    },
+  };
 }
 
-function ResultHeader({
+export function ResultHeader({
   title,
   seed,
   onAgain,
@@ -141,7 +150,7 @@ function capital(text: string): string {
 export function TreasureView({ treasure, actions = true }: { treasure: Treasure; actions?: boolean }) {
   const hasCoins = Object.values(treasure.coins).some((n) => n > 0);
   const empty = !hasCoins && treasure.valuables.length === 0 && treasure.magic_items.length === 0;
-  if (empty) return <p className={styles.secondaryLine}>No treasure.</p>;
+  if (empty) return <p className={styles.secondaryLine}>No treasure</p>;
   return (
     <div className={styles.form}>
       {hasCoins && (
@@ -430,6 +439,35 @@ function RoomGenerator({ data }: { data: RefereeData }) {
   );
 }
 
+export function PartyList({ party }: { party: NpcPartyResponse['party'] }) {
+  return (
+    <>
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Class</th>
+            <th scope="col">Hit points</th>
+          </tr>
+        </thead>
+        <tbody>
+          {party.members.map((m) => (
+            <tr key={m.id ?? m.name}>
+              <td>{m.name}</td>
+              <td>
+                {classLabel(m.class_id)} {m.level}
+              </td>
+              <td className={styles.num}>{m.max_hp}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h5 className={styles.minorHead}>Their treasure</h5>
+      <TreasureView treasure={party.treasure} actions={false} />
+    </>
+  );
+}
+
 function NpcPartyGenerator() {
   const [kind, setKind] = useState('basic');
   const [count, setCount] = useState<number | null>(4);
@@ -473,28 +511,7 @@ function NpcPartyGenerator() {
             onAgain={() => generate(result.body)}
             onRepeat={() => generate({ ...result.body, seed: result.value.seed })}
           />
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Class</th>
-                <th scope="col">Hit points</th>
-              </tr>
-            </thead>
-            <tbody>
-              {party.members.map((m) => (
-                <tr key={m.id ?? m.name}>
-                  <td>{m.name}</td>
-                  <td>
-                    {classLabel(m.class_id)} {m.level}
-                  </td>
-                  <td className={styles.num}>{m.max_hp}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <h5 className={styles.minorHead}>Their treasure</h5>
-          <TreasureView treasure={party.treasure} actions={false} />
+          <PartyList party={party} />
           <div className={styles.rowActions}>
             <Button
               size="sm"
@@ -534,10 +551,11 @@ const GENERATORS: ReadonlyArray<{ value: Kind; label: string; icon: IconName }> 
 ];
 
 /** The four generators behind one switch. */
-export function Generators({ data }: { data: RefereeData }) {
+export function Generators({ data, children }: { data: RefereeData; children?: ReactNode }) {
   const [kind, setKind] = useState<Kind>('treasure');
   return (
     <div className={styles.section}>
+      {children}
       <div className={styles.generatorSwitch} role="group" aria-label="Generator">
         {GENERATORS.map((g) => (
           <Button
