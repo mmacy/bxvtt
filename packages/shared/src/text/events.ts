@@ -887,6 +887,16 @@ function spoken(
   return `${text} From ${who}: ${narrative}`;
 }
 
+/** The same with the speaker on a line of their own, above the words. The screens that show it keep the line breaks. */
+function spokenBelow(
+  text: string,
+  speaker: string | null | undefined,
+  narrative: string | null | undefined,
+): string {
+  const who = speaker?.trim();
+  return who && narrative ? `${text}\nFrom ${who}\n${narrative}` : withNarrative(text, narrative);
+}
+
 /**
  * A hidden cache or transition that a referee revealed or hid, for the referee's line: `the hidden treasure in the
  * crypt`, `the hidden stairs down at cell 4, 2`. The context's `hidden` names its kind and its area from the
@@ -2956,8 +2966,8 @@ function describeKnown(
       const share = `${formatInteger(event.share)} XP`;
       const award =
         event.survivors.length === 1
-          ? `The base award for the only survivor is ${share}.`
-          : `Divided among ${count(event.survivors.length, 'survivor')}, the base award is ${share}.`;
+          ? `The base award is ${share}.`
+          : `Each of the ${count(event.survivors.length, 'survivor')} has a base award of ${share}.`;
       return {
         text: `The party earns ${formatInteger(event.monster_xp)} XP from monsters and ${formatInteger(event.treasure_xp)} XP from treasure. ${award}`,
         category: 'xp',
@@ -3077,7 +3087,7 @@ function describeKnown(
     }
     case 'leveled_up': {
       const who = memberName(event.character_id, ctx);
-      const title = event.title ? ` ${who}'s title is now ${event.title}.` : '';
+      const title = event.title ? ` ${who} earns the title ${event.title}.` : '';
       const detailParts: string[] = [];
       if (event.hp_roll !== null && event.hp_roll !== undefined)
         detailParts.push(
@@ -3171,7 +3181,7 @@ function describeKnown(
     }
     case 'quest_completed':
       return {
-        text: spoken(`Quest complete: ${event.name}.`, event.speaker, event.narrative),
+        text: spokenBelow(`${event.name} is complete.`, event.speaker, event.narrative),
         category: 'quest',
         tone: 'good',
         icon: 'quest',
@@ -3183,15 +3193,14 @@ function describeKnown(
         tone: 'danger',
         icon: 'quest',
       };
-    case 'adventure_completed': {
-      const name = event.name || prettifyId(event.quest_id);
+    case 'adventure_completed':
+      // The quest's own line and the closing words came with `quest_completed`, perhaps many commands ago.
       return {
-        text: spoken(`${name} is complete. The party wins the adventure.`, event.speaker, event.narrative),
+        text: 'The party wins the adventure.',
         category: 'quest',
         tone: 'good',
         icon: 'star',
       };
-    }
     // New in osrlib 2.18.0: a mirror image, a parley in a fixed stance, and three referee events.
     case 'mirror_image_destroyed': {
       const target = entityName(event.target_id, ctx);
@@ -3641,7 +3650,7 @@ function describeKnown(
       if (event.code === 'travel.course.kept')
         return { ...base, text: 'The party stays on course.', tone: 'info' };
       const side = event.veer < 0 ? 'left' : 'right';
-      return { ...base, text: `The course roll calls for a turn to the ${side}.`, tone: 'bad' };
+      return { ...base, text: `The party veers ${side} if it can.`, tone: 'bad' };
     }
     case 'encounter_check': {
       const rolled =
@@ -4065,6 +4074,49 @@ export interface DescribeEventsOptions {
    * no turn has a line.
    */
   confusedTurns?: readonly string[];
+  /**
+   * For a list that runs over several commands, such as the referee's log, what the table recorded with each event, one
+   * per event of the unfiltered list in order. `undefined` is an event that no record is known for. Without the option,
+   * the list is one command.
+   */
+  recorded?: ReadonlyArray<RecordedEvent | undefined>;
+}
+
+/** What the table recorded with one event of a list that runs over several commands. */
+export interface RecordedEvent {
+  /** Tells one command from another: the same for every event of a command. */
+  command: number;
+  /** The entry's `waits_in_town`. */
+  waitsInTown?: boolean;
+  /** The entry's `returned_from_kind`. */
+  returnedFromKind?: string;
+}
+
+/**
+ * The events as they read beside the end screen, which has the adventure's closing words. A quest that won the
+ * adventure with the same words in the same command loses them here. A quest that completed in an earlier command keeps
+ * its words, and so does another quest with the same words.
+ */
+function withoutClosingWords(
+  events: ReadonlyArray<GameEvent | LooseEvent>,
+  options: DescribeEventsOptions,
+): ReadonlyArray<GameEvent | LooseEvent> {
+  const { recorded, entry } = options;
+  return events.map((event, index) => {
+    if (event.event_type !== 'quest_completed' || typeof event.narrative !== 'string') return event;
+    const command = recorded?.[index]?.command;
+    const inCommand =
+      recorded === undefined
+        ? (entry ?? events)
+        : events.filter((_, other) => command !== undefined && recorded[other]?.command === command);
+    const won = inCommand.some(
+      (other) =>
+        other.event_type === 'adventure_completed' &&
+        other.quest_id === event.quest_id &&
+        other.narrative === event.narrative,
+    );
+    return won ? { ...event, narrative: null } : event;
+  });
 }
 
 /** The line for a turn that the session played for a confused member, before the lines of what they did in it. */
@@ -4247,10 +4299,11 @@ function searchesFirst(events: ReadonlyArray<GameEvent | LooseEvent>, indexes: r
  * `Brenna hits a goblin for 5 damage.`, and drops a `dead` condition that a death event repeats.
  */
 export function describeEvents(
-  events: ReadonlyArray<GameEvent | LooseEvent>,
+  told: ReadonlyArray<GameEvent | LooseEvent>,
   ctx: TextContext,
   options: DescribeEventsOptions = {},
 ): EventLine[] {
+  const events = withoutClosingWords(told, options);
   const merge = options.mergeAttacks ?? true;
   const dropRedundant = options.dropRedundant ?? true;
   const collapse = options.collapseChecks ?? true;
@@ -4282,7 +4335,17 @@ export function describeEvents(
     return message === undefined ? {} : { message };
   };
   const base = extendContextWithEvents(ctx, list as readonly LearnableEvent[]);
-  const contextAt = groupCountContexts(base, list, options.groupCounts);
+  const counted = groupCountContexts(base, list, options.groupCounts);
+  const contextAt = (index: number): TextContext => {
+    const record = options.recorded?.[kept[index] ?? -1];
+    if (record === undefined) return counted(index);
+    const { waitsInTown, returnedFromKind } = record;
+    return {
+      ...counted(index),
+      ...(waitsInTown === undefined ? {} : { waitsInTown }),
+      ...(returnedFromKind === undefined ? {} : { returnedFromKind }),
+    };
+  };
   const lines: EventLine[] = [];
   const confused = confusedTurns(list as readonly LooseEvent[], options.confusedTurns);
   // The last hit point report for each creature, so a report that repeats it can be dropped.
@@ -4861,6 +4924,10 @@ export interface GameEntryLike {
   rest_in_town?: boolean;
   /** The members who were dead when the command changed the marching order. */
   dead_members?: readonly string[];
+  /** Whether the character whom the party left behind waits in town. */
+  waits_in_town?: boolean;
+  /** What a character who comes back was when they left. */
+  returned_from_kind?: string;
 }
 
 /**
@@ -4892,6 +4959,8 @@ export function describeGameEntry(
     ...(stance === undefined ? {} : { stance }),
     restInTown: entry.rest_in_town === true,
     deadMembers: entry.dead_members ?? [],
+    ...(entry.waits_in_town === undefined ? {} : { waitsInTown: entry.waits_in_town }),
+    ...(entry.returned_from_kind === undefined ? {} : { returnedFromKind: entry.returned_from_kind }),
     command: entry.command_type ?? null,
   };
   const counts = options.groupCounts ?? entryGroupCounts(entry.names);
@@ -4906,6 +4975,13 @@ export function describeGameEntry(
   const lines =
     entry.command_type === 'wait' ? told.filter((line) => line.eventType !== 'encounter_round_passed') : told;
   if (lines.length === 0 && entry.command_type === 'wait') return [waitLine(entry, context)];
+  // An expedition that gained nothing ends with no event, and the others still learn that it's over.
+  if (lines.length === 0 && entry.command_type === 'end_expedition') return [EXPEDITION_ENDED];
+  // Only a fallen party can leave its adventure, and what ends the game is that nobody goes on with the rescue.
+  if (entry.command_type === 'leave_adventure')
+    return lines.map((line) =>
+      line.eventType === 'game_over' ? { ...line, text: 'The party gives up the rescue.' } : line,
+    );
   if (entry.command_type !== 'parley' || !entry.actor_id) return lines;
   // An answered parley's line names the speaker and the answer (osrlib 2.29.0), and an unanswered parley's line
   // says who called out, so neither needs a lead.
@@ -4925,6 +5001,18 @@ export function describeGameEntry(
   };
   return [line, ...lines];
 }
+
+/** The line for an expedition that ended with nothing to tell of it. */
+const EXPEDITION_ENDED: EventLine = {
+  text: 'The party ends its expedition.',
+  category: 'town',
+  tone: 'info',
+  icon: 'town',
+  actorIds: [],
+  code: 'bxvtt.expedition.ended',
+  eventType: 'end_expedition',
+  visibility: 'player',
+};
 
 /** Why a member gained less than the award, as bxapi's `clamped` field defines it. */
 const LEVEL_LIMIT = 'One award can raise a character only one level.';

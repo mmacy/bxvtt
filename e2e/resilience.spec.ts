@@ -238,6 +238,39 @@ test.describe('resilience', () => {
     await expect(pat.page.getByRole('tab', { name: 'Referee', exact: true })).toHaveCount(0);
   });
 
+  test('a referee on the page of a lost game goes to the one that another referee restored, and never ends it', async ({
+    crew,
+  }) => {
+    const { ruth, sam, path, tableId, game } = await bellParty(crew);
+    if (game === null) throw new Error('The game did not start.');
+    await ruth.client.setMemberRole(tableId, sam.id, 'referee');
+    const save = await ruth.client.createSave(tableId, 'In town');
+    await openTable(ruth.page, path);
+    // Ruth's page asks which game was lost, and the answer waits until Sam has restored the save.
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await ruth.page.route(`**/api/tables/${tableId}`, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const asked = ruth.page.waitForRequest((request) => request.url().endsWith(`/api/tables/${tableId}`));
+    const deleted = await fetch(`${BXAPI_URL}/v1/sessions/${encodeURIComponent(game.session_id)}`, {
+      method: 'DELETE',
+    });
+    expect(deleted.status).toBe(204);
+    const lost = await ruth.client.sendCommand(tableId, { command_type: 'rest', kind: 'turn' }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(isProblem(lost, 'game_missing')).toBe(true);
+    await asked;
+    const restored = await sam.client.restoreSave(tableId, save.id);
+    release();
+    await expect(modeBadge(ruth.page, 'In town')).toBeVisible();
+    await expect(ruth.page.getByRole('button', { name: 'Return to lobby' })).toHaveCount(0);
+    expect((await ruth.client.getGame(tableId)).session_id).toBe(restored.session_id);
+  });
+
   test('a game the game service lost shows why, a player can leave, and a referee can return to the lobby and delete the table (#24)', async ({
     crew,
   }) => {

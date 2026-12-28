@@ -62,12 +62,12 @@ export interface TableTransport {
   /** Tells the others which place in town the person has open, or that they have none. */
   sendActivity?: (activity: ReportedActivity | null, takeOverFrom?: string) => void;
   /** Stops the walk that a friend is taking the party on. */
-  stopWalk?: (userId: string) => void;
+  stopWalk?: (userId: string, walkId: string) => void;
   resync: () => void;
   /** Opens the connection again after it stopped because the game couldn't be loaded. */
   reconnect?: () => void;
   /** Tells the friends in the game that this person's walk is over. */
-  walkOver?: () => void;
+  walkOver?: (walkId: string) => void;
 }
 
 export interface TableData {
@@ -104,6 +104,11 @@ export interface TableData {
   orderQuestions: readonly OrderQuestion[];
   /** The game for this user's role, or `null` in the lobby. */
   game: GameState | null;
+  /**
+   * The highest `game_number` that this client has heard of, from the table or a game, or `null` before it has heard one. In
+   * the lobby it's the lobby's own.
+   */
+  gameNumber: number | null;
   declarations: DeclarationsState | null;
   /** The tactical battle's state, or `null` outside a tactical battle. */
   tactical: TacticalState | null;
@@ -172,8 +177,8 @@ export interface TableActions {
    * they give. `takeOverFrom` is the person whom the orders come from.
    */
   sendActivity: (activity: ReportedActivity | null, takeOverFrom?: string) => void;
-  /** Stops the walk that a friend is taking the party on. */
-  stopWalk: (userId: string) => void;
+  /** Stops the walk that a friend is taking the party on, and no other walk of theirs. */
+  stopWalk: (userId: string, walkId: string) => void;
   /** Asks the server for a new snapshot. */
   resync: () => void;
   /** Begins a walk. The steps come from the feature that has the map. */
@@ -212,6 +217,7 @@ export function initialTableData(tableId: string): TableData {
     restoreQuestion: null,
     orderQuestions: [],
     game: null,
+    gameNumber: null,
     declarations: null,
     tactical: null,
     feed: [],
@@ -234,13 +240,21 @@ export function initialTableData(tableId: string): TableData {
 
 /**
  * Picks the game state to keep: the incoming one, unless it is an older revision of the same session, or a late answer
- * from the game before a restore. A seat or caller change arrives at the same revision, so an equal revision replaces the
- * game.
+ * from a game that has ended or given way to another. A seat or caller change arrives at the same revision, so an equal
+ * revision replaces the game.
+ *
+ * @param current - The game on the screen, or `null` in the lobby.
+ * @param incoming - The game that arrived.
+ * @param known - The highest number that this client has heard of, such as the lobby's.
  */
-export function newerGame(current: GameState | null, incoming: GameState | null): GameState | null {
-  if (incoming === null || current === null) return incoming;
-  if (incoming.session_id !== current.session_id)
-    return (incoming.game_number ?? 0) < (current.game_number ?? 0) ? current : incoming;
+export function newerGame(
+  current: GameState | null,
+  incoming: GameState | null,
+  known: number | null = null,
+): GameState | null {
+  if (incoming === null) return incoming;
+  if (incoming.session_id !== current?.session_id)
+    return (incoming.game_number ?? 0) < Math.max(current?.game_number ?? 0, known ?? 0) ? current : incoming;
   return incoming.revision >= current.revision ? incoming : current;
 }
 
@@ -262,6 +276,24 @@ export function buildBaseTextContext(previous: TextContext, game: GameState | nu
  */
 function contextForTable(previous: TextContext, table: TableDetail): TextContext {
   return table.kind === 'no_referee' ? { ...previous, noReferee: true } : previous;
+}
+
+/** The highest of the numbers that the client knew and has just heard of. */
+function highest(known: number | null, heard: number | undefined): number | null {
+  return heard === undefined ? known : Math.max(known ?? heard, heard);
+}
+
+/** The change that a new game state makes, or nothing when the client keeps the one it has. */
+function withGame(state: TableData, incoming: GameState | null): Partial<TableData> {
+  const game = newerGame(state.game, incoming, state.gameNumber);
+  if (game === state.game) return {};
+  return {
+    game,
+    gameNumber: highest(state.gameNumber, game?.game_number),
+    modeStartSeq: modeStartSeq(state, game, state.feed),
+    baseTextContext: buildBaseTextContext(state.baseTextContext, game),
+    annotations: pruneAnnotations(state.annotations, state.game, game),
+  };
 }
 
 function exploredKeys(game: GameState | null): Set<string> {
@@ -361,6 +393,7 @@ export function reduceServerMessage(
         restoreQuestion: message.restore_question ?? null,
         orderQuestions: message.order_questions ?? [],
         game,
+        gameNumber: message.table.game_number ?? game?.game_number ?? null,
         declarations: message.declarations,
         tactical: message.tactical ?? null,
         feed,
@@ -381,19 +414,12 @@ export function reduceServerMessage(
     case 'table':
       return {
         table: message.table,
+        gameNumber: highest(state.gameNumber, message.table.game_number),
         role: roleFromTable(message.table, state.user?.id, state.role),
         user: userFromTable(message.table, state.user),
       };
-    case 'game': {
-      const game = newerGame(state.game, message.game);
-      if (game === state.game) return {};
-      return {
-        game,
-        modeStartSeq: modeStartSeq(state, game, state.feed),
-        baseTextContext: buildBaseTextContext(state.baseTextContext, game),
-        annotations: pruneAnnotations(state.annotations, state.game, game),
-      };
-    }
+    case 'game':
+      return withGame(state, message.game);
     case 'feed': {
       const last = state.feed.at(-1);
       if (last !== undefined && message.entry.seq <= last.seq) {
@@ -472,21 +498,12 @@ export function createTableStore(
 
     receive: (message) => set(reduceServerMessage(get(), message)),
 
-    receiveGame: (incoming) => {
-      const state = get();
-      const game = newerGame(state.game, incoming);
-      if (game === state.game) return;
-      set({
-        game,
-        modeStartSeq: modeStartSeq(state, game, state.feed),
-        baseTextContext: buildBaseTextContext(state.baseTextContext, game),
-        annotations: pruneAnnotations(state.annotations, state.game, game),
-      });
-    },
+    receiveGame: (incoming) => set((state) => withGame(state, incoming)),
 
     receiveTable: (table) =>
       set((state) => ({
         table,
+        gameNumber: highest(state.gameNumber, table.game_number),
         role: roleFromTable(table, state.user?.id, state.role),
         user: userFromTable(table, state.user),
       })),
@@ -521,16 +538,17 @@ export function createTableStore(
 
     sendActivity: (activity, takeOverFrom) => transport.sendActivity?.(activity, takeOverFrom),
 
-    stopWalk: (userId) => transport.stopWalk?.(userId),
+    stopWalk: (userId, walkId) => transport.stopWalk?.(userId, walkId),
 
     resync: () => transport.resync(),
 
     beginWalk: (walk) => set({ walk }),
 
     endWalk: () => {
-      if (get().walk === null) return;
+      const { walk } = get();
+      if (walk === null) return;
       set({ walk: null });
-      transport.walkOver?.();
+      transport.walkOver?.(walk.id);
     },
 
     reconnect: () => transport.reconnect?.(),

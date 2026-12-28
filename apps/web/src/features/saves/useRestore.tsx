@@ -7,7 +7,9 @@ import {
   personAt,
   useApiAction,
   useAway,
+  useForgetWithGame,
   useGame,
+  useGiveOrder,
   useMembers,
   useNoReferee,
   useRestoreQuestion,
@@ -53,9 +55,15 @@ export function useRestore({ nameOf = saveTitle, onDone, onProblem }: RestoreOpt
   const me = useTableUser()?.id ?? null;
   const question = useRestoreQuestion();
   const { run } = useApiAction();
+  const order = useGiveOrder();
   const [chosen, setChosen] = useState<SaveEntry | null>(null);
   const [saveFirst, setSaveFirst] = useState(true);
   const [sending, setSending] = useState<string | null>(null);
+  // Which save to restore, and whether to save this game before it, are choices about this game alone.
+  useForgetWithGame(() => {
+    setChosen(null);
+    setSaveFirst(true);
+  });
 
   const finished = table?.phase === 'finished';
   const friendsHere = members.some((member) => member.user_id !== me && !away.has(member.user_id));
@@ -71,7 +79,10 @@ export function useRestore({ nameOf = saveTitle, onDone, onProblem }: RestoreOpt
     }
     setSending(save.id);
     const result = await run<unknown>(
-      () => (noReferee ? getApi().askToRestore(tableId, save.id) : getApi().restoreSave(tableId, save.id)),
+      () =>
+        order<unknown>((api) =>
+          noReferee ? api.askToRestore(tableId, save.id) : api.restoreSave(tableId, save.id),
+        ),
       { display: 'inline' },
     );
     setSending(null);

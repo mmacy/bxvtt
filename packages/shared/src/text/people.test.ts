@@ -680,10 +680,10 @@ describe('a class for a normal human', () => {
         survivors,
       });
     expect(texts([trip([HILD, BRENNA], 716)])).toEqual([
-      'The party earns 0 XP from monsters and 1,433 XP from treasure. Divided among 2 survivors, the base award is 716 XP.',
+      'The party earns 0 XP from monsters and 1,433 XP from treasure. Each of the 2 survivors has a base award of 716 XP.',
     ]);
     expect(texts([trip([HILD], 1433)])).toEqual([
-      'The party earns 0 XP from monsters and 1,433 XP from treasure. The base award for the only survivor is 1,433 XP.',
+      'The party earns 0 XP from monsters and 1,433 XP from treasure. The base award is 1,433 XP.',
     ]);
   });
 

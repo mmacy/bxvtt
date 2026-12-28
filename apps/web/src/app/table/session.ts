@@ -5,11 +5,11 @@
  * Components don't call this module. `TablePage` opens the session with `useTableSession`, and features read the
  * store through the hooks in `app/table/hooks.ts`.
  */
-import { TableConnection } from '@bxvtt/shared/client';
+import { BxvttProblemError, TableConnection } from '@bxvtt/shared/client';
 import { useEffect, useSyncExternalStore } from 'react';
 import { isPageCovered, toast } from '@/ui';
 import { useActionLine } from '../actionLine';
-import { getApi } from '../api';
+import { getApi, reportError } from '../api';
 import { orderEndNotice } from '../orderEnd';
 import { restoreEndNotice } from './restoring';
 import { walkStoppedText } from '../walk';
@@ -128,7 +128,7 @@ function openSession(tableId: string, token: string): Entry {
     transport: {
       sendPing: (ping) => connection.sendPing(ping),
       sendActivity: (activity, takeOverFrom) => connection.sendActivity(activity, takeOverFrom),
-      stopWalk: (userId) => connection.stopWalk(userId),
+      stopWalk: (userId, walkId) => connection.stopWalk(userId, walkId),
       resync: () => {
         const now = Date.now();
         if (now - lastResync < RESYNC_INTERVAL_MS) return;
@@ -136,7 +136,7 @@ function openSession(tableId: string, token: string): Entry {
         connection.resync();
       },
       reconnect: () => connection.connect(),
-      walkOver: () => connection.sendActivity(null),
+      walkOver: (walkId) => connection.endWalk(walkId),
     },
   });
   const pingTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -164,6 +164,11 @@ function openSession(tableId: string, token: string): Entry {
         .getState()
         .setNotice(`You're acting too quickly. Wait ${seconds === 1 ? '1 second' : `${seconds} seconds`}.`);
     }
+    // The server refused an order, because this page is from before an upgrade.
+    if (message.type === 'error' && message.code === 'bad_request')
+      reportError(
+        new BxvttProblemError({ ...message, type: 'about:blank', title: 'Bad Request', status: 400 }),
+      );
     if (message.type === 'notice') {
       const { table } = store.getState();
       const noReferee = table?.kind === 'no_referee';

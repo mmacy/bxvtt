@@ -16,6 +16,7 @@ import {
   received,
   startServer,
   waitFor,
+  hearing,
 } from './helpers';
 
 /**
@@ -202,7 +203,7 @@ describe('persistence', () => {
 
       const second = await startServer({ dataDir });
       try {
-        const client = new BxvttClient({ baseUrl: second.url, token: alice.token });
+        const client = hearing(second, new BxvttClient({ baseUrl: second.url, token: alice.token }));
         const table = await client.getTable(tableId);
         expect(table.phase).toBe('playing');
         const state = await client.getGame(tableId);

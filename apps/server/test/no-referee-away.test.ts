@@ -12,6 +12,8 @@ import {
   startServer,
   viewHere,
   waitFor,
+  commandFor,
+  hearing,
 } from './helpers';
 import { markedAdventure } from './no-referee-adventure';
 import { clock, pass, Tab, tabs } from './tabs';
@@ -93,7 +95,13 @@ const must = async (user: TestUser, id: string, command: Record<string, unknown>
 /** Does what only the engine's referee commands do, which no person in the game can. */
 const force = async (id: string, command: Command): Promise<void> => {
   const user = await alice.client.me();
-  const result = await server.server.ctx.game.command(id, user, 'referee', { command }, 'req_force');
+  const result = await server.server.ctx.game.command(
+    id,
+    user,
+    'referee',
+    commandFor(server, id, command),
+    'req_force',
+  );
   expect(result.rejections).toEqual([]);
 };
 
@@ -693,7 +701,7 @@ describe('standing in for a person who is away', () => {
     await bob.client.leaveTable(id);
     await cass.client.setAway(id, true);
     expect(await refusal(send(cass, id, unequip(ODO)))).toBe(STEPPED);
-    expect(await refusal(send(cass, id, REST))).toBe(STEPPED);
+    expect(await refusal(send(cass, id, REST))).toBe('You stepped away.');
     await alice.client.setAway(id, true);
     expect(await refusal(send(alice, id, unequip(ODO)))).toBe(STEPPED);
     await must(alice, id, unequip(WREN));
@@ -1020,7 +1028,10 @@ describe.each(['battle', 'tactical'] as const)('a battle (%s) ends', (mode) => {
     if (mode === 'tactical') await alice.client.openTacticalRound(id);
     for (const tab of tabs) tab.drop();
     const again = await startServer({ clock, dataDir: server.config.dataDir }, {});
-    const returned = { ...alice, client: new BxvttClient({ baseUrl: again.url, token: alice.token }) };
+    const returned = {
+      ...alice,
+      client: hearing(again, new BxvttClient({ baseUrl: again.url, token: alice.token })),
+    };
     try {
       const tab = await Tab.open(again, alice, id);
       await pass(30 * SECOND);

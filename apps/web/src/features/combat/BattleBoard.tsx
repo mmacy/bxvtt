@@ -1308,7 +1308,7 @@ function MemberRow({
               aria-expanded={composing}
               aria-describedby={showReason && declaration ? reasonId : undefined}
               disabled={lensOff}
-              disabledReason={lensOff ? `Turn on the referee lens to declare for ${member.name}.` : undefined}
+              disabledReason={lensOff ? 'The referee lens is off.' : undefined}
               onClick={() => onCompose(!composing)}
             >
               {declaration && !compact

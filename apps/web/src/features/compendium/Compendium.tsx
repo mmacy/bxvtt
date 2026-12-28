@@ -73,6 +73,7 @@ export function Compendium({ open, onOpenChange, entry }: CompendiumProps) {
     <>
       {idle && <Prefetch />}
       <Drawer
+        stays
         open={open}
         onOpenChange={onOpenChange}
         title="Rules reference"

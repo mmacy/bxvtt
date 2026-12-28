@@ -363,3 +363,40 @@ export function allowRetainers(snapshot: Snapshot): GameState {
   });
   return game;
 }
+
+/** The commands of an expedition's end, whom each is for, and the class that the server gives them at both tables. */
+const EXPEDITION_COMMANDS = {
+  end_expedition: ['play', 'party'],
+  rejoin: ['play', 'party'],
+  leave_adventure: ['play', 'party'],
+  leave_behind: ['play', 'member'],
+} as const;
+
+/**
+ * Lists the commands that end an expedition, leave someone in town, bring them back, and end the game of a fallen party, as
+ * the server does. With a referee the last three are the referee's.
+ */
+export function offerExpeditionCommands(snapshot: Snapshot): GameState {
+  const { game } = snapshot;
+  if (game === null) throw new Error('No game.');
+  const noReferee = snapshot.table.kind === 'no_referee';
+  const listed = Object.entries(EXPEDITION_COMMANDS).map(([command_type, [kind, order]]) => ({
+    command_type,
+    kind,
+    class: noReferee || command_type === 'end_expedition' ? order : 'referee',
+    member_field: order === 'member' ? 'character_id' : null,
+  }));
+  game.commands = [...game.commands, ...listed] as GameState['commands'];
+  return game;
+}
+
+/** The snapshot's table as a game with no referee, where everyone here is a player. */
+export function withNoReferee(snapshot: Snapshot): Snapshot {
+  snapshot.table = {
+    ...snapshot.table,
+    kind: 'no_referee',
+    members: snapshot.table.members.map((member) => ({ ...member, role: 'player' as const })),
+    settings: { ...snapshot.table.settings, party_control: 'anyone', caller_user_id: null },
+  };
+  return snapshot;
+}

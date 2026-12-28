@@ -81,17 +81,21 @@ export interface ChecklistSupplies {
  * @param party - The party in marching order.
  * @param spellsAdvice - What to say about casters with spells to prepare, or nothing when there are none.
  * @param food - The player view's supplies and the game's hunger rule.
+ * @param told - The IDs of the dead whom something else on the page names, so the health line leaves them out.
  */
 export function readinessChecklist(
   party: readonly MemberView[],
   spellsAdvice?: { detail: string; status: string },
   food: ChecklistSupplies = { supplies: null, hunger: false },
+  told: readonly string[] = [],
 ): Suggestion[] {
   const light = carriers(party, LIGHT_IDS);
   const tinder = carriers(party, ['tinder_box']);
   const rations = carriers(party, RATION_IDS);
   const rope = carriers(party, ['rope']);
-  const health = healthLines(party).join(' ');
+  const health = healthLines(
+    party.filter((member) => !(told.includes(member.id) && member.conditions.includes('dead'))),
+  ).join(' ');
   const spells: Suggestion[] =
     spellsAdvice === undefined
       ? []

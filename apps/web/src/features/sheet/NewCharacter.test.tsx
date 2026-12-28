@@ -5,10 +5,10 @@ import type { AdjustmentLimits, CommandResult, FeedEntry, GameState } from '@bxv
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useCompany, useTableUi } from '@/app';
-import { fixtureSnapshot } from '@/app/testing/fixtures';
+import { fixtureSnapshot, restored } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
 import limits from '../wizard/__fixtures__/adjustment-limits.json';
-import { gameEntry } from '../town/testKit';
+import { gameEntry, offerExpeditionCommands } from '../town/testKit';
 import { NewCharacter, NewCharacterOverlay } from './NewCharacter';
 import { PersonActions } from './PersonActions';
 
@@ -17,7 +17,8 @@ const REQUIREMENTS: Rejection = {
   code: 'creation.class.requirements_not_met',
   params: { class: 'dwarf', ability: 'con', minimum: 9, score: 7 },
 } as unknown as Rejection;
-const FULL = { code: 'town.recruit.party_full', params: {} } as unknown as Rejection;
+const FULL = { code: 'town.recruit.party_full', params: { limit: 8 } } as unknown as Rejection;
+const NO_ROOM = 'This adventure allows at most 8 living player characters.';
 
 /** A fighter who can trade scores, a magic-user who chooses a spell, and a dwarf whom the scores don't allow. */
 function recruit(str = SCORES.str): RecruitView {
@@ -55,6 +56,12 @@ const rolled = (seq: number, { ability_rolls }: RecruitView, user_id: string): F
     ] as never),
     user_id,
   }) as FeedEntry;
+
+/** Gives the party as many members as the game allows. */
+function fill(game: GameState): void {
+  game.view.marching_order = game.view.party.map((member) => member.id);
+  game.max_party_size = game.view.party.length;
+}
 
 /** The town of a game with no referee. */
 function town(view: Partial<GameState['view']> = {}) {
@@ -294,7 +301,7 @@ describe('Add a character', () => {
     expect(screen.getByRole('radio', { name: 'Fighter' })).not.toHaveAccessibleDescription();
     for (const name of ['Add to party', 'Roll again']) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
-      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription(/The party is full\./);
+      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription(new RegExp(NO_ROOM));
     }
   });
 
@@ -303,7 +310,28 @@ describe('Add a character', () => {
     renderWithTable(<Town />, { snapshot });
     const add = screen.getByRole('button', { name: 'Add a character' });
     expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(add).toHaveAccessibleDescription(NO_ROOM);
+  });
+
+  it('is off while the party has as many members as the game allows, before the roll and with scores', async () => {
+    const before = town();
+    fill(before.game);
+    const first = renderWithTable(<Town />, { snapshot: before.snapshot });
+    const add = screen.getByRole('button', { name: 'Add a character' });
+    expect(add).toHaveAttribute('aria-disabled', 'true');
     expect(add).toHaveAccessibleDescription('The party is full.');
+    first.unmount();
+    const { snapshot, game } = town({ town_recruit: recruit() });
+    const { store, user } = renderWithTable(<Town />, { snapshot });
+    await user.click(screen.getByRole('button', { name: 'Add a character' }));
+    // A friend's character takes the last place while the dialog is open.
+    const full = { ...game, revision: game.revision + 1, view: { ...game.view } };
+    fill(full);
+    act(() => store.getState().receiveGame(full));
+    for (const name of ['Add to party', 'Roll again']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription(/The party is full\./);
+    }
   });
 
   it("says why the game refused, under the act's title", async () => {
@@ -312,8 +340,14 @@ describe('Add a character', () => {
     await user.click(screen.getByRole('button', { name: 'Add a character' }));
     api.sendCommand.mockResolvedValueOnce({ ...accepted(game), accepted: false, rejections: [FULL] });
     await user.click(screen.getByRole('button', { name: 'Roll ability scores' }));
+    // That there is no room says it all.
+    expect(await screen.findByText(NO_ROOM)).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't roll ability scores")).not.toBeInTheDocument();
+    const none = { code: 'town.recruit.none_held', params: {} } as unknown as Rejection;
+    api.sendCommand.mockResolvedValueOnce({ ...accepted(game), accepted: false, rejections: [none] });
+    await user.click(screen.getByRole('button', { name: 'Roll ability scores' }));
     expect(await screen.findByText("Couldn't roll ability scores")).toBeInTheDocument();
-    expect(screen.getByText('The party is full.')).toBeInTheDocument();
+    expect(screen.getByText('No recruit is waiting.')).toBeInTheDocument();
   });
 
   it('says that the game changed when a friend acted before the new character joined', async () => {
@@ -362,7 +396,7 @@ describe('Leave in town', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Leave in town' }));
     const dialog = await screen.findByRole('alertdialog', { name: `Leave ${seat.name} in Hollin?` });
     expect(dialog).toHaveAccessibleDescription(
-      `${seat.name} leaves the game with everything they carry, except what the party still needs.`,
+      `${seat.name} keeps everything except items the adventure still needs.`,
     );
     api.sendCommand.mockResolvedValueOnce(accepted(game));
     await user.click(within(dialog).getByRole('button', { name: 'Leave in town' }));
@@ -371,6 +405,96 @@ describe('Leave in town', () => {
       character_id: seat.member_id,
     });
   });
+
+  it('says what a character loses while an expedition is open, and that a fallen party loses them for good', async () => {
+    const ask = async (view: Partial<GameState['view']>) => {
+      const { snapshot, game } = town();
+      const seat = mine(snapshot);
+      game.ruleset = { xp_award_timing: 'on_return' } as typeof game.ruleset;
+      game.view = { ...game.view, ...view, town_leave_behind_rejections: { [seat.member_id]: [] } };
+      const { user, unmount } = renderWithTable(<Actions id={seat.member_id} />, { snapshot });
+      await user.click(screen.getByRole('button', { name: `More actions for ${seat.name}` }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Leave in town' }));
+      const text = document.getElementById(
+        (await screen.findByRole('alertdialog')).getAttribute('aria-describedby') ?? '',
+      )?.textContent;
+      unmount();
+      return text?.replaceAll(seat.name, 'Una');
+    };
+    expect(await ask({ expedition_open: true })).toBe(
+      'Una keeps everything except items the adventure still needs. If the expedition ends before Una returns, they get no XP from it and their treasure earns none.',
+    );
+    expect(await ask({ expedition_open: true, party_fallen: true })).toBe('Una leaves the party for good.');
+  });
+
+  it("is in the sheet's header for a referee, for a retainer turned to stone too, and never for a player there", async () => {
+    const at = (role: 'referee' | 'player', refereeLens = true) => {
+      const snapshot = fixtureSnapshot('town', role);
+      const game = offerExpeditionCommands(snapshot);
+      const [person] = game.view.party;
+      if (person === undefined) throw new Error('The fixture has no party.');
+      Object.assign(person, { kind: 'retainer', conditions: ['petrified'] });
+      game.view.town_leave_behind_rejections = { [person.id]: [] };
+      const rendered = renderWithTable(<Actions id={person.id} />, {
+        snapshot,
+        preferences: { refereeLens },
+      });
+      return { ...rendered, person, game };
+    };
+    const { api, user, unmount, person, game } = at('referee');
+    await user.click(screen.getByRole('button', { name: 'Leave in town' }));
+    api.sendCommand.mockResolvedValueOnce(accepted(game));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave in town' }),
+    );
+    expect(api.sendCommand.mock.calls[0]?.[1]).toEqual({
+      command_type: 'leave_behind',
+      character_id: person.id,
+    });
+    unmount();
+    const off = at('referee', false);
+    expect(screen.getByRole('button', { name: 'Leave in town' })).toHaveAttribute('aria-disabled', 'true');
+    off.unmount();
+    at('player');
+    expect(screen.queryByRole('button', { name: 'Leave in town' })).toBeNull();
+  });
+
+  it.each(['player', 'referee'] as const)(
+    'closes the question of a %s when a save is restored, so its answer never reaches the other game',
+    async (role) => {
+      const player = town();
+      const snapshot = role === 'player' ? player.snapshot : fixtureSnapshot('town', 'referee');
+      const game = role === 'player' ? player.game : offerExpeditionCommands(snapshot);
+      const person = game.view.party.find(
+        (each) => role === 'referee' || each.id === mine(snapshot).member_id,
+      );
+      if (person === undefined) throw new Error('The fixture has no party.');
+      game.view = { ...game.view, town_leave_behind_rejections: { [person.id]: [] } };
+      const { api, user, store } = renderWithTable(<Actions id={person.id} />, { snapshot });
+      const ask = async () => {
+        if (role === 'player')
+          await user.click(screen.getByRole('button', { name: `More actions for ${person.name}` }));
+        await user.click(
+          await screen.findByRole(role === 'player' ? 'menuitem' : 'button', { name: 'Leave in town' }),
+        );
+        return within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave in town' });
+      };
+      const old = await ask();
+      const next = restored({ ...game, view: { ...game.view, party_fallen: true } });
+      act(() => store.setState({ game: next }));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      act(() => old.click());
+      expect(api.sendCommand).not.toHaveBeenCalled();
+      // The person asks again, and reads what the restored game takes.
+      api.sendCommand.mockResolvedValueOnce(accepted(next));
+      const again = await ask();
+      expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+        `${person.name} leaves the party for good.`,
+      );
+      await user.click(again);
+      expect(api.sendCommand).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('is off with the reason of the game', async () => {
     const { snapshot, game } = town();

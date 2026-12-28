@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PROTOCOL_VERSION } from '../protocol';
 import { BxvttClient, BxvttProblemError, isProblem } from './http';
 
 /** A client whose `fetch` answers every request with one response. */
@@ -127,5 +128,95 @@ describe('the game that an order names', () => {
       { user_id: null, game_number: 5 },
     ]);
     expect(sent[4]?.url).toMatch(/character-0001\?game_number=4$/);
+  });
+
+  it('is the one that the person chose in, when the caller says so, for that order alone', async () => {
+    const { client, sent } = recording(null, null);
+    client.noteGame(state(4));
+    await client.orderIn(3, () => client.sendCommand('tbl_1', rest));
+    await client.sendCommand('tbl_1', rest);
+    expect(sent.map(({ body }) => body)).toEqual([
+      { command: rest, game_number: 3 },
+      { command: rest, game_number: 4 },
+    ]);
+  });
+
+  it('is on a request that ends, restores, or starts a game', async () => {
+    const { client, sent } = recording(null, null, null, null, null);
+    client.noteGame(state(4));
+    await client.restoreSave('tbl_1', 'sav_1');
+    await client.askToRestore('tbl_1', 'sav_1');
+    await client.endGame('tbl_1');
+    // Until the client hears of the lobby it names the game that is over, and a start names the lobby that the caller says.
+    await client.restoreSave('tbl_1', 'sav_1');
+    await client.orderIn(5, () => client.startGame('tbl_1', { adventure_id: 'adv_1' }));
+    expect(sent.map(({ url }) => url.replace(/^.*tbl_1/, ''))).toEqual([
+      '/saves/sav_1/restore?game_number=4',
+      '/saves/sav_1/restore?game_number=4',
+      '/game?game_number=4',
+      '/saves/sav_1/restore?game_number=4',
+      '/game',
+    ]);
+    expect(sent[4]?.body).toEqual({ adventure_id: 'adv_1', game_number: 5 });
+  });
+
+  it('is the one of the newest table too, which has a number in its lobby', async () => {
+    const lobby = { id: 'tbl_1', phase: 'lobby', game_number: 5 };
+    const { client, sent } = recording(null, lobby, null, null);
+    client.noteGame(state(4));
+    client.noteTable({ id: 'tbl_1', game_number: 3 });
+    await client.sendCommand('tbl_1', rest);
+    await client.getTable('tbl_1');
+    await client.restoreSave('tbl_1', 'sav_1');
+    await client.startGame('tbl_1', { adventure_id: 'adv_1' });
+    expect(sent[0]?.body).toEqual({ command: rest, game_number: 4 });
+    expect(sent[2]?.url).toMatch(/restore\?game_number=5$/);
+    expect(sent[3]?.body).toEqual({ adventure_id: 'adv_1', game_number: 5 });
+  });
+
+  it('stays the lobby that the WebSocket told of before the request to end the game was answered', async () => {
+    const { client, sent } = recording(null, null);
+    client.noteGame(state(4));
+    const ending = client.endGame('tbl_1');
+    client.noteTable({ id: 'tbl_1', game_number: 5 });
+    await ending;
+    await client.startGame('tbl_1', { adventure_id: 'adv_1' });
+    expect(sent[1]?.body).toEqual({ adventure_id: 'adv_1', game_number: 5 });
+  });
+
+  it('never goes down for a table, whichever way an older one arrives', async () => {
+    const { client, sent } = recording(state(5), null);
+    await client.getGame('tbl_1');
+    client.noteGame(state(4));
+    client.noteTable({ id: 'tbl_1', game_number: 4 });
+    await client.sendCommand('tbl_1', rest);
+    expect(sent[1]?.body).toEqual({ command: rest, game_number: 5 });
+  });
+
+  it('goes with the version of the protocol', async () => {
+    const headers: unknown[] = [];
+    const client = new BxvttClient({
+      baseUrl: 'http://127.0.0.1:1',
+      fetch: async (_url, init) => {
+        headers.push(init?.headers);
+        return new Response('null', { status: 200 });
+      },
+    });
+    await client.sendCommand('tbl_1', rest);
+    expect(headers).toMatchObject([{ 'x-bxvtt-protocol': String(PROTOCOL_VERSION) }]);
+  });
+
+  it('is on a change of the table only when it turns automatic rounds on', async () => {
+    const table = { id: 'tbl_1', game_number: 4 };
+    const { client, sent } = recording(table, table, table);
+    client.noteGame(state(4));
+    await client.updateTable('tbl_1', { settings: { auto_resolve: true } });
+    await client.updateTable('tbl_1', { settings: { auto_resolve: false } });
+    await client.updateTable('tbl_1', { name: 'Bell night' });
+    expect(sent.map(({ body }) => body)).toEqual([
+      { settings: { auto_resolve: true }, game_number: 4 },
+      { settings: { auto_resolve: false } },
+      { name: 'Bell night' },
+    ]);
   });
 });

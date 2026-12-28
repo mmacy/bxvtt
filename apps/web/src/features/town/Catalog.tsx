@@ -155,7 +155,7 @@ export function Catalog({
       numeric: true,
       sortValue: (item) => item.summary.cost_gp,
       cell: (item) => formatGold(item.summary.cost_gp),
-      width: '84px',
+      width: 'var(--catalog-price)',
     },
     {
       key: 'weight',
@@ -173,13 +173,13 @@ export function Catalog({
           `${weight}`
         );
       },
-      width: '128px',
+      width: 'var(--catalog-weight)',
     },
     {
       key: 'cart',
       header: 'Cart',
       align: 'end',
-      width: '132px',
+      width: 'var(--catalog-cart)',
       cell: (item) => {
         const lots = cart[item.summary.id] ?? 0;
         return <CartCell item={item} lots={lots} onLots={(next) => onLots(item.summary.id, next)} />;
@@ -222,6 +222,7 @@ export function Catalog({
       ) : (
         <DataTable
           caption="Equipment for sale"
+          className={styles.goods}
           hideCaption
           density="comfortable"
           rows={rows}

@@ -4,6 +4,7 @@ import {
   useApiAction,
   battleRound,
   useCombatStage,
+  useGiveOrder,
   useIsReferee,
   useLensSwitch,
   useShownMode,
@@ -65,6 +66,7 @@ export function ShellTopBar() {
   const lens = useLensSwitch();
   const setPreference = usePreferences((s) => s.set);
   const { run } = useApiAction();
+  const order = useGiveOrder();
   const [confirm, setConfirm] = useState<'end' | null>(null);
   const tableId = table?.id ?? null;
   const menu = useTableMenu('play', {
@@ -80,7 +82,7 @@ export function ShellTopBar() {
   if (table === null) return null;
 
   const end = async () => {
-    await run(() => getApi().endGame(table.id), {
+    await run(() => order((api) => api.endGame(table.id)), {
       errorTitle: "Couldn't end the game",
     });
   };

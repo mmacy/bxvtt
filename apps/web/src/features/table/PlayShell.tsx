@@ -35,7 +35,7 @@ import { JournalPanel, PartyQuests, useUnreadJournal } from '@/features/journal'
 import { TableSettingsDialog } from '@/features/lobby';
 import { SavesDialog } from '@/features/referee';
 import { BookSlot, PlayAdventureBook, usePlayPane } from '@/features/referee/book';
-import { CharacterSheet, NewCharacterOverlay, PartyPanel } from '@/features/sheet';
+import { CharacterSheet, NewCharacterOverlay, PartyPanel, focusWhenSettled } from '@/features/sheet';
 import { LoadingScreen } from './LoadingScreen';
 import { FriendTools, MapToolRail } from './MapToolRail';
 import { SeatsDialog } from './SeatsDialog';
@@ -324,6 +324,12 @@ interface PlayLayoutProps {
   onDockDrawerOpenChange: (open: boolean) => void;
 }
 
+/** Whether focus is in a field that has the person's words. */
+function isWriting(): boolean {
+  const field = document.activeElement;
+  return (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) && field.value !== '';
+}
+
 function PlayLayout({
   mode,
   tab,
@@ -332,6 +338,8 @@ function PlayLayout({
   dockDrawerOpen,
   onDockDrawerOpenChange: setDockDrawerOpen,
 }: PlayLayoutProps) {
+  // A restored save is another session, and no choice of a round is for a battle of another one.
+  const session = useTableStore((s) => s.game?.session_id);
   const location = usePartyLocation();
   const lens = useRefereeLens();
   const dockWidth = usePreferences((s) => s.dockWidth);
@@ -366,6 +374,15 @@ function PlayLayout({
     }
     wasTactical.current = tactical;
   }, [tactical, setPreference]);
+  // The end of the game shows on the stage, so the drawer over it closes, unless the person is writing in it.
+  const wasEnded = useRef(ended);
+  useEffect(() => {
+    const over = ended && !wasEnded.current;
+    wasEnded.current = ended;
+    if (!over || !compact || !dockDrawerOpen || isWriting()) return;
+    setDockDrawerOpen(false);
+    focusWhenSettled(() => document.querySelector<HTMLElement>('[data-end-title]'));
+  }, [ended, compact, dockDrawerOpen, setDockDrawerOpen]);
   // A request to open a retainer or a companion in the referee panel shows the panel, which answers it.
   const personRequest = useRefereePerson((s) => s.request);
   const seenPersonRequest = useRef(personRequest);
@@ -422,7 +439,7 @@ function PlayLayout({
                 value: 'party',
                 label: 'Battle',
                 icon: 'battle' as const,
-                content: panel('The battle', <BattleTab />),
+                content: panel('The battle', <BattleTab key={session} />),
               }
             : {
                 value: 'party',

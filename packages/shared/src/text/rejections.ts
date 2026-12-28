@@ -1016,8 +1016,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'town.retainers.retainer_deserting': '{character|member} is deserting.',
   'town.retainers.retainer_petrified': '{character|member} is turned to stone.',
   'town.retainers.unsettled': "The party hasn't settled up with {retainers|members}.",
-  'town.recruit.none_held': 'No new character is waiting in town.',
-  'town.recruit.party_full': 'The party is full.',
+  'town.recruit.none_held': 'No recruit is waiting.',
+  'town.recruit.party_full': [
+    { is: { limit: '1' }, text: 'This adventure allows only one living player character.' },
+    { text: 'This adventure allows at most {limit} living player characters.' },
+  ],
   'town.sell.no_fixed_value': 'Merchants in town buy only gems and jewellery.',
   'town.sell.still_needed': 'The party still needs {item|item}.',
   'town.service.not_offered': [

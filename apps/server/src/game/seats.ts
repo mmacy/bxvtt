@@ -11,11 +11,24 @@ import { newId, now } from '../ids';
  * Only a player character has a seat. `player_character` is `false` in the record of a stored character whom a referee
  * made a retainer. The table doesn't see that record. It keeps the stored character in the game, and `user_id` keeps
  * the person who played them, who gets the seat back if the member becomes a player character again.
+ *
+ * `waits` is `true` in the record of a character who waits in town, outside the party. That record isn't a seat either: it
+ * keeps the player and the stored character until the character rejoins the party. A record in a save from before the server
+ * recorded it has none.
+ *
+ * A retainer or a companion has a record with neither a player nor a stored character only in a game from a save that this
+ * server has no seats for. The member may be a stored character whom a referee made a retainer, and the record keeps the
+ * server from adding that character a second time (see {@link whereabouts}).
  */
-export type SeatRecord = Seat & { character_id: string | null; player_character: boolean };
+export type SeatRecord = Seat & {
+  character_id: string | null;
+  player_character: boolean;
+  waits?: boolean;
+};
 
 /**
- * Reads the seats of a session in marching order, with the stored character behind each.
+ * Reads the seats of a session in marching order, with the stored character behind each, and then the records of the
+ * characters who wait in town.
  *
  * @param db - The database.
  * @param tableId - The table ID.
@@ -34,13 +47,15 @@ export function readSeatRecords(db: Database, tableId: string, sessionId: string
       user_id: strOrNull(row, 'user_id'),
       character_id: strOrNull(row, 'character_id'),
       player_character: num(row, 'player_character') === 1,
+      waits: num(row, 'waits') === 1,
     }));
 }
 
 /**
  * Reads the seats of a session in marching order, one for each player character. A retainer or a companion has none,
- * because their orders come from a player character's seat or from the referee (see `orderSeat`). A seat doesn't name
- * its stored character, which only the server uses.
+ * because their orders come from a player character's seat or from the referee (see `orderSeat`). A character who waits in
+ * town has none until they rejoin the party (see {@link readWaiting}). A seat doesn't name its stored character, which only
+ * the server uses.
  *
  * @param db - The database.
  * @param tableId - The table ID.
@@ -48,43 +63,47 @@ export function readSeatRecords(db: Database, tableId: string, sessionId: string
  */
 export function readSeats(db: Database, tableId: string, sessionId: string): Seat[] {
   return readSeatRecords(db, tableId, sessionId)
-    .filter((seat) => seat.player_character)
+    .filter((seat) => seat.player_character && seat.waits !== true)
     .map(({ member_id, name, user_id }) => ({ member_id, name, user_id }));
 }
 
 /**
- * The stored characters that are in the session now: one for each seat record that has a character, dead members
- * included, because a dead member stays in the party until someone removes them, and a character whom a referee made
- * a retainer included.
+ * Reads who plays each player character who waits in town, in the order in which they left.
  *
  * @param db - The database.
  * @param tableId - The table ID.
  * @param sessionId - The session ID.
  */
-export function seatedCharacterIds(db: Database, tableId: string, sessionId: string): Set<string> {
-  const ids = new Set<string>();
-  for (const seat of readSeatRecords(db, tableId, sessionId)) {
-    if (seat.character_id !== null) ids.add(seat.character_id);
-  }
-  return ids;
+export function readWaiting(db: Database, tableId: string, sessionId: string): Seat[] {
+  return readSeatRecords(db, tableId, sessionId)
+    .filter((seat) => seat.player_character && seat.waits === true)
+    .map(({ member_id, name, user_id }) => ({ member_id, name, user_id }));
 }
 
 /**
- * The names of the members in the session that no stored character stands behind, such as a member a referee made
- * from a character's document with the `add_member` command, or a seat of a game that started before the server
- * recorded characters. A roster character with one of these names may be the same character, so the server doesn't
- * add it again.
+ * Where a stored character is in the session now: in the `party`, `waiting` in town, or `null` for neither. A dead member
+ * is in the party until someone removes them, and so is a character whom a referee made a retainer.
+ *
+ * A record that no stored character stands behind may be the same character when it has the same name, so it counts, and the
+ * server doesn't add the character again. A referee can make such a member from a character's document with the `add_member`
+ * command, and a game that started before the server recorded characters has only such seats.
  *
  * @param db - The database.
  * @param tableId - The table ID.
  * @param sessionId - The session ID.
+ * @param character - The stored character.
  */
-export function unmatchedSeatNames(db: Database, tableId: string, sessionId: string): Set<string> {
-  return new Set(
-    readSeatRecords(db, tableId, sessionId)
-      .filter((seat) => seat.character_id === null)
-      .map((seat) => seat.name),
+export function whereabouts(
+  db: Database,
+  tableId: string,
+  sessionId: string,
+  character: { id: string; name: string },
+): 'party' | 'waiting' | null {
+  const found = readSeatRecords(db, tableId, sessionId).filter((seat) =>
+    seat.character_id === null ? seat.name === character.name : seat.character_id === character.id,
   );
+  if (found.length === 0) return null;
+  return found.every((seat) => seat.waits === true) ? 'waiting' : 'party';
 }
 
 /**
@@ -100,7 +119,7 @@ export function writeSeats(db: Database, tableId: string, sessionId: string, sea
     db.run('DELETE FROM seats WHERE table_id = ? AND session_id = ?', tableId, sessionId);
     seats.forEach((seat, position) => {
       db.run(
-        'INSERT INTO seats (table_id, session_id, member_id, user_id, name, position, character_id, player_character) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO seats (table_id, session_id, member_id, user_id, name, position, character_id, player_character, waits) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         tableId,
         sessionId,
         seat.member_id,
@@ -109,48 +128,70 @@ export function writeSeats(db: Database, tableId: string, sessionId: string, sea
         position,
         seat.character_id,
         seat.player_character ? 1 : 0,
+        seat.waits === true ? 1 : 0,
       );
     });
   });
 }
 
 /**
- * Builds the seat records of the party in a player view from the ones on record.
+ * Builds the seat records of the party in a player view, and of the characters who wait in town, from the ones on record.
  *
  * - A player character keeps their seat. One with no record gets an empty seat, or the seat of the person that
  *   `heirOf` names.
  * - A retainer or a companion gets no record, except a stored character whom a referee made a retainer, whose record
- *   stays without a seat.
+ *   stays without a seat, and except in a game whose members the server doesn't know (`unknown`).
+ * - A character who waits in town keeps their record, which is a seat again once they rejoin the party. A retainer who comes
+ *   back as a player character gets a seat that nobody is in.
  *
  * @param view - The player view.
  * @param records - The seat records on record, by member ID.
  * @param heirOf - Who gets the seat of a member who has just become a player character, such as a promoted retainer.
+ * @param unknown - Whether the game comes from a save that the server has no seats for, so that any member may be a stored
+ *   character.
  */
 function seatRecords(
   view: PlayerView,
   records: ReadonlyMap<string, SeatRecord>,
   heirOf: (memberId: string) => string | null = () => null,
+  unknown = false,
 ): SeatRecord[] {
-  return view.party.flatMap((member) => {
-    const record = records.get(member.id);
-    const playerCharacter = member.kind === 'player_character';
-    if (!playerCharacter && (record === undefined || record.character_id === null)) return [];
-    return [
-      {
-        member_id: member.id,
-        name: member.name,
-        user_id: record === undefined ? heirOf(member.id) : record.user_id,
-        character_id: record?.character_id ?? null,
-        player_character: playerCharacter,
-      },
-    ];
-  });
+  const recordsOf = (
+    members: readonly Pick<PlayerView['away'][number], 'id' | 'name' | 'kind'>[],
+    waits: boolean,
+  ): SeatRecord[] =>
+    members.flatMap((member) => {
+      const record = records.get(member.id);
+      const playerCharacter = member.kind === 'player_character';
+      const known = record !== undefined && (record.character_id !== null || !record.player_character);
+      if (!playerCharacter && !known && !unknown) return [];
+      // A retainer who became a player character while in the party goes back to who played them, or to the employer's
+      // player. One who waited and lost the employer comes back with nobody in the seat.
+      const becomes = playerCharacter && record?.player_character === false;
+      const player = (): string | null => {
+        if (record === undefined) return heirOf(member.id);
+        if (becomes && record.waits === true) return null;
+        return becomes && record.character_id === null ? heirOf(member.id) : record.user_id;
+      };
+      return [
+        {
+          member_id: member.id,
+          name: member.name,
+          user_id: player(),
+          character_id: record?.character_id ?? null,
+          player_character: playerCharacter,
+          waits,
+        },
+      ];
+    });
+  return [...recordsOf(view.party, false), ...recordsOf(view.away, true)];
 }
 
 /**
  * Makes the seats match the party in a player view: a new player character gets a seat, a member who left the party
  * loses theirs, and each seat takes the member's current name and place in the marching order. A hired retainer or a
- * companion gets no seat.
+ * companion gets no seat. The server still knows who played a character who waits in town, and their stored character stays
+ * in the game.
  *
  * A retainer or a companion who becomes a player character, by a promotion or a referee's ruling, gets a seat that
  * belongs to the person who gave their orders, as the player view before the change states: for a promoted retainer,
@@ -186,11 +227,12 @@ export function reconcileSeats(
         seat.member_id === current[index]?.member_id &&
         seat.name === current[index]?.name &&
         seat.user_id === current[index]?.user_id &&
-        seat.player_character === current[index]?.player_character,
+        seat.player_character === current[index]?.player_character &&
+        seat.waits === current[index]?.waits,
     );
   if (same) return false;
   writeSeats(db, tableId, sessionId, next);
-  // A character whose member the referee took out of the party has left the game.
+  // A character who left the party and doesn't wait in town has left the game.
   const staying = new Set(next.map((seat) => seat.character_id));
   for (const seat of current) {
     if (seat.character_id !== null && !staying.has(seat.character_id)) {
@@ -231,6 +273,7 @@ export function clearLeftGame(db: Database, tableId: string): void {
 
 /** The seats of a game and the characters that had left it, as a save records them. */
 export interface SeatSnapshot {
+  /** The records of the party, and of the characters who waited in town. */
   seats: SeatRecord[];
   /** The stored characters whose members a referee had removed from the game. */
   left: string[];
@@ -332,7 +375,8 @@ export interface PlayedCharacter {
 }
 
 /**
- * The characters a person plays in a game: those in their seats, and those that the roster lists under them.
+ * The characters a person plays in a game: those in their seats, those who wait in town, and those that the roster lists
+ * under them.
  *
  * @param db - The database.
  * @param tableId - The game's table ID.
@@ -348,8 +392,8 @@ export function playedBy(
   const records = sessionId === null ? [] : readSeatRecords(db, tableId, sessionId);
   const seated = records.filter((seat) => seat.user_id === userId);
   const inGame = new Set(records.map((seat) => seat.character_id));
-  // The seat says who plays a character in the party, so an entry counts only for a character that isn't in it.
-  const waiting = db
+  // The record says who plays a character in the game, so an entry counts only for a character that isn't in it.
+  const listed = db
     .all(
       `SELECT r.character_id, c.name FROM roster r JOIN characters c ON c.id = r.character_id
         WHERE r.table_id = ? AND r.owner_user_id = ?`,
@@ -359,7 +403,7 @@ export function playedBy(
     .filter((row) => !inGame.has(str(row, 'character_id')));
   return [
     ...seated.map(({ member_id, character_id, name }) => ({ member_id, character_id, name })),
-    ...waiting.map((row) => ({
+    ...listed.map((row) => ({
       member_id: null,
       character_id: str(row, 'character_id'),
       name: str(row, 'name'),
@@ -492,14 +536,15 @@ export function seatsFromRoster(
  * no seat.
  *
  * A seat keeps its owner only while the owner is still at the table. A character that the referee had removed when
- * the save was made counts as having left the game, and one in the restored party is in it.
+ * the save was made counts as having left the game, and one in the restored party is in it. A character who waited in town
+ * then waits there again, with the same player.
  *
  * @param db - The database.
  * @param tableId - The table ID.
  * @param save - The save's session, and its record of the seats (`saves.seats_json`).
  * @param toSessionId - The new session.
  * @param view - The new session's player view.
- * @returns The new session's seat records.
+ * @returns The new session's seat records, the characters who wait in town included.
  */
 export function copySeats(
   db: Database,
@@ -518,17 +563,17 @@ export function copySeats(
       { ...seat, user_id: seat.user_id !== null && members.has(seat.user_id) ? seat.user_id : null },
     ]),
   );
-  const seats = seatRecords(view, before);
+  const seats = seatRecords(view, before, undefined, snapshot === null && before.size === 0);
   writeSeats(db, tableId, toSessionId, seats);
-  const inParty = seats.flatMap((seat) => (seat.character_id === null ? [] : [seat.character_id]));
+  const inGame = seats.flatMap((seat) => (seat.character_id === null ? [] : [seat.character_id]));
   if (snapshot === null) {
-    setLeftGame(db, tableId, inParty, false);
+    setLeftGame(db, tableId, inGame, false);
   } else {
     clearLeftGame(db, tableId);
     setLeftGame(
       db,
       tableId,
-      snapshot.left.filter((id) => !inParty.includes(id)),
+      snapshot.left.filter((id) => !inGame.includes(id)),
       true,
     );
   }
@@ -547,10 +592,10 @@ const MAKER = `coalesce(
  * Makes the roster of a game with no referee agree with the seats of a restored session. Call it after
  * {@link copySeats}, which marks the characters that had left the game.
  *
- * - The person in a character's seat is its player on the roster too. A character whose seat is empty goes back to the
+ * - The person in a character's seat is its player on the roster too, and so is the player of one who waits in town. A character whose seat is empty goes back to the
  *   person who made it, or who has their place in the game now, so that the roster doesn't name someone who took it after the
  *   save.
- * - A character in the party that lost its roster entry after the save gets one again, while the server still has it.
+ * - A character in the game that lost its roster entry after the save gets one again, while the server still has it.
  * - A ready-made character that joined after the save never did in the restored game, so it leaves the roster.
  * - A person's own character that joined after the save waits on the roster again. It goes back to the person who made
  *   it, or who has their place in the game now, and who alone can bring it into the party.

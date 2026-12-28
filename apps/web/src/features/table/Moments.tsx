@@ -23,8 +23,10 @@ import { Button, Card, IconButton, StageLiveRegion, TokenPortrait, cx, useScroll
 import { useSound, useStory } from '@/features/feed';
 import { JournalHandout } from '@/features/journal';
 import { LevelGainRows, useRecordPartyLevels, type LevelGain } from '@/features/sheet';
-import { isFromEntry, useMoments, type JournalMoment, type PersonMoment } from './momentsStore';
+import { useMoments, type JournalMoment, type PersonMoment } from './momentsStore';
 import styles from './moments.module.css';
+
+const NO_LEVELS: readonly string[] = [];
 
 /** The modes of a fight, which closes the level card and the party card as it starts. */
 const FIGHT_MODES: ReadonlySet<string> = new Set(['encounter', 'battle', 'tactical']);
@@ -153,12 +155,12 @@ function focusStage(from: HTMLElement | null): void {
 /**
  * The level card: every character who gained a level since it opened, until the viewer closes it or a fight starts.
  *
- * @param except - The `seq` of a feed entry whose levels another card shows.
+ * @param except - The keys of the levels that another card shows.
  */
-function LevelCard({ except }: { except: number | null }) {
+function LevelCard({ except }: { except: readonly string[] }) {
   const gained = useMoments((s) => s.levels);
   const levels = useMemo(
-    () => (except === null ? gained : gained.filter((gain) => !isFromEntry(gain, except))),
+    () => (except.length === 0 ? gained : gained.filter((gain) => !except.includes(gain.key))),
     [gained, except],
   );
   const closeLevels = useMoments((s) => s.closeLevels);
@@ -390,16 +392,16 @@ export function MomentsNews({ holdJournal = false }: { holdJournal?: boolean }) 
  *   of a town page, where they push the page down and cover nothing.
  * @param holdJournal - Whether the journal note waits, because it would cover a battle or the summary after one. It
  *   shows, with every entry added meanwhile, once this is `false`.
- * @param levelsExcept - The `seq` of a feed entry whose levels another card shows, so the level card leaves them out.
+ * @param levelsExcept - The keys of the levels that another card shows, so the level card leaves them out.
  */
 export function Moments({
   place,
   holdJournal = false,
-  levelsExcept = null,
+  levelsExcept = NO_LEVELS,
 }: {
   place: 'map' | 'page';
   holdJournal?: boolean;
-  levelsExcept?: number | null;
+  levelsExcept?: readonly string[];
 }) {
   return (
     <div className={cx(styles.moments, place === 'map' ? styles.clearParty : styles.inPage)}>
