@@ -359,14 +359,15 @@
 .edge button {
   pointer-events: auto;
 }
-.edge[data-side='west'],
-.edge[data-side='east'] {
-  top: 50%;
-  transform: translateY(-50%);
+
+/* Leave the centre clear for the selected figure, and the lower right for the camera controls. */
+.edge[data-side='west'] {
+  bottom: var(--space-24);
 }
 
 .edge[data-side='east'] {
-  right: var(--space-2);
+  bottom: var(--space-12);
+  right: var(--space-16);
   align-items: flex-end;
 }
 .edge[data-side='north'],

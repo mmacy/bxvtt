@@ -140,6 +140,10 @@ for (const narrow of [false, true]) {
     } else {
       const show = page.getByRole('button', { name: /Show .*skeletons.*of the view/i });
       await expect(show).toBeVisible();
+      const button = await show.boundingBox();
+      const canvas = await boardOf(page).boundingBox();
+      if (!button || !canvas) throw new Error('Missing board or group button');
+      expect(button.y).toBeGreaterThan(canvas.y + canvas.height / 2);
       await show.press('Enter');
       await expect(show).toHaveCount(0);
       await page.keyboard.press('c');
@@ -156,6 +160,17 @@ for (const narrow of [false, true]) {
         expect(
           game.view.encounter?.tactical?.combatants.filter((c) => c.group_id === group?.id),
         ).toHaveLength(2);
+        const { entries } = await sam.client.getFeed(id, { limit: 10 });
+        const columns = entries.flatMap((entry) =>
+          entry.kind === 'game' && entry.session_id === game.session_id && entry.revision === game.revision
+            ? entry.events.flatMap((event) =>
+                event.event_type === 'combatant_placed' && event.group_id === group?.id
+                  ? [event.square[0]]
+                  : [],
+              )
+            : [],
+        );
+        expect(columns).toEqual([36, 36]);
         break;
       }
       if (!narrow && feet === 280) {

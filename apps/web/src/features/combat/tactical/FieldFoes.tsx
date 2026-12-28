@@ -30,6 +30,7 @@ export function otherFoes(view: TacticalView, groups: readonly EncounterGroupVie
 }
 
 type Side = 'west' | 'east' | 'north' | 'south';
+const arrows = { east: 'arrow-right', north: 'arrow-up', south: 'arrow-down' } as const;
 
 /** Use screen coordinates only to find the nearest figure outside the view. The group gives its distance in feet. */
 export function beyondView(board: Board, squares: readonly Square[]) {
@@ -133,7 +134,9 @@ export function FieldFoes({
                 <Button
                   key={edge.id}
                   variant="secondary"
-                  size="sm"
+                  size="md"
+                  icon={side === 'west' ? 'arrow-left' : undefined}
+                  iconEnd={side === 'west' ? undefined : arrows[side]}
                   aria-label={edge.name}
                   onClick={() => {
                     board?.canvas.focus({ preventScroll: true });
