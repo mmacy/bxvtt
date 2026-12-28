@@ -554,6 +554,8 @@ export class PersonalAdventures {
             infoToStore(merged, mapName, true),
             id,
           );
+          // The list of the server's own adventures has the sample as it was.
+          if (table === 'samples') this.includedList = null;
         } catch (error) {
           // The cleanup comes back every hour. An adventure that bxapi has lost gives the same answer each time.
           const answered = error instanceof BxapiProblem;

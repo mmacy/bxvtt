@@ -4,11 +4,8 @@ import { Timestamp, UserId, displayString } from './common';
 
 export type { AdventureInfo, UnknownField };
 
-/**
- * The most characters of a map's name. bxapi counts up to 200, and a character outside the basic plane, such as an emoji,
- * counts twice here.
- */
-export const MAP_NAME_MAX = 400;
+/** The most characters of a map's name in bxapi. An emoji counts once here, as it does there. */
+export const MAP_NAME_MAX = 200;
 
 /**
  * The name of the map of the wilderness that a party crosses in an adventure, which can be empty, or `null` for an

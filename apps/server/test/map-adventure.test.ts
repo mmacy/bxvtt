@@ -4,7 +4,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Command, FeedEntry, GameEntry, GameEvent } from '@bxvtt/shared/protocol';
+import type { Command, FeedEntry, GameEntry, GameEvent, GameState } from '@bxvtt/shared/protocol';
 import { AdventureDocument } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, describeEvent, extendContextWithEvents } from '@bxvtt/shared/text';
 import { BxapiUnreachable } from '../src/bxapi';
@@ -85,7 +85,18 @@ describe('the name of the map in a list of adventures', () => {
     });
     for (const id of [adventure.id, 'sample:marsh'])
       expect(await alice.client.getPlayableAdventure(id)).toMatchObject({ map_name: NAME });
-    expect(alice.received.join()).not.toMatch(
+    // An ID and a time can have any digits, so only the other fields have to be free of the map.
+    const said = (value: unknown): unknown[] =>
+      Array.isArray(value)
+        ? value.flatMap(said)
+        : value !== null && typeof value === 'object'
+          ? Object.entries(value).flatMap(([key, field]) =>
+              key === 'id' || key.endsWith('_at') ? [key] : [key, ...said(field)],
+            )
+          : [value];
+    const listed = said(alice.received.map((text) => JSON.parse(text) as unknown));
+    expect(listed).toContain(NAME);
+    expect(listed.join('\n')).not.toMatch(
       /dungeon|Long Hall|Sunken Vault|Crypt of Names|Heron Stone|region|placement|swamp|0\d0\d/,
     );
   });
@@ -114,14 +125,93 @@ describe('the name of the map in a list of adventures', () => {
     } finally {
       refresh.mockRestore();
     }
+    // The server stores a sample's info once a game plays it.
+    const { id: playedId } = await createTable(referee, [alice]);
+    const wren = await createCharacter(alice, 'Wren', 'fighter', 11, playedId);
+    await alice.client.addToRoster(playedId, wren.id);
+    await referee.client.startGame(playedId, { adventure_id: 'sample:marsh', seed: 11 });
+    // A page of a sample keeps the list of the server's own adventures in memory for a few seconds.
+    const { client } = alice;
+    const sample = async () => (await client.getPlayableAdventure('sample:marsh')).map_name;
+    db.run(
+      "UPDATE samples SET info_json = json_remove(info_json, '$.map_name') WHERE file_name = 'marsh.json'",
+    );
+    personalAdventures['includedList'] = null;
+    expect(await sample()).toBeNull();
     await personalAdventures.refreshInfo({ again: true });
     expect(await own()).toBe(NAME);
+    expect(await sample()).toBe(NAME);
     expect(await listing()).toMatchObject({ map_name: NAME });
     // An adventure with no map isn't read again and again.
     const asked = vi.spyOn(server.server.ctx.bxapi, 'get');
     await personalAdventures.refreshInfo({ again: true });
     expect(asked).not.toHaveBeenCalled();
     asked.mockRestore();
+  });
+});
+
+describe("a list of adventures while bxapi can't give one built-in's document", () => {
+  const BARROW = 'builtin-barrow';
+  /** A server that has read nothing, whose requests for the barrow's document go through `answer`. */
+  const start = async (answer: (read: () => Promise<unknown>) => Promise<unknown>) => {
+    const server = await startServer({}, { 'marsh.json': await marshText() });
+    const { bxapi } = server.server.ctx;
+    const get = bxapi.get.bind(bxapi);
+    let reads = 0;
+    vi.spyOn(bxapi, 'get').mockImplementation(((path: string, ...rest: []) => {
+      if (path !== `/v1/adventures/${BARROW}/parsed`) return get(path, ...rest);
+      reads += 1;
+      return answer(() => get(path, ...rest));
+    }) as typeof bxapi.get);
+    const referee = await createUser(server, 'Rhea');
+    const tableId = (await createTable(referee, [])).id;
+    const lists = async () => ({
+      table: (await referee.client.listAdventures(tableId)).items,
+      own: (await referee.client.listPlayableAdventures()).items,
+    });
+    return { server, lists, reads: () => reads };
+  };
+  const names = (items: ReadonlyArray<{ id: string; map_name: string | null }>) =>
+    Object.fromEntries(items.map((item) => [item.id, item.map_name]));
+  const ALL = { [BARROW]: null, 'sample:marsh': 'The Grey Marsh' };
+
+  it('has every adventure when the document fails, and asks once a minute', async () => {
+    const { server, lists, reads } = await start(() =>
+      Promise.reject(new BxapiUnreachable('No answer.', false)),
+    );
+    try {
+      const { table, own } = await lists();
+      expect(names(table)).toEqual(ALL);
+      expect(names(own)).toEqual(ALL);
+      expect(table.find(({ id }) => id === BARROW)).not.toHaveProperty('referee_text');
+      expect(table.find(({ id }) => id === 'sample:marsh')).toHaveProperty('referee_text');
+      expect(reads()).toBe(1);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('has every adventure when the document is slow, and reads it once for the map and the counts', async () => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { server, lists, reads } = await start((read) => released.then(read));
+    try {
+      const started = Date.now();
+      const { table } = await lists();
+      // Each list waits for the document for two seconds.
+      expect(Date.now() - started).toBeLessThan(6_000);
+      expect(names(table)).toEqual(ALL);
+      release();
+      await expect
+        .poll(async () => (await lists()).table.find(({ id }) => id === BARROW))
+        .toHaveProperty('referee_text');
+      expect(reads()).toBe(1);
+    } finally {
+      release();
+      await server.close();
+    }
   });
 });
 
@@ -155,7 +245,7 @@ describe('a party that lost its way, at a table with a referee', () => {
       return result;
     };
     await send(alice, { command_type: 'set_out' });
-    await send(alice, { command_type: 'travel', direction: 'north', forced: false });
+    const marched = await send(alice, { command_type: 'travel', direction: 'north', forced: false });
     const lost = (await referee.client.getGame(tableId)).referee?.journey;
     expect(lost?.reckoned).toBe('0403');
     expect(lost?.at).not.toBe('0403');
@@ -176,6 +266,24 @@ describe('a party that lost its way, at a table with a referee', () => {
     const isCorrection = ({ entry }: { entry: FeedEntry }) =>
       entry.kind === 'game' && entry.events.some(({ event_type }) => event_type === 'bearings_found');
     for (const socket of [players, referees, again]) await received(socket, 'feed', isCorrection);
+    // The server sends the game after the entry, and its revision is the last thing that each socket hears of.
+    const { revision } = corrected.game;
+    for (const socket of [players, referees, again])
+      await received(socket, 'game', ({ game }) => game?.revision === revision);
+
+    // Each role heard of the march with the position that it may know.
+    const onMarch = ({ game }: { game: GameState | null }) => game?.revision === marched.game.revision;
+    const seen = {
+      players: await received(players, 'game', onMarch),
+      referees: await received(referees, 'game', onMarch),
+      again: await received(again, 'snapshot', onMarch),
+    };
+    expect(seen.referees.game?.referee?.journey).toMatchObject({ at: lost?.at, reckoned: '0403' });
+    expect(seen.referees.game?.view.travel?.at).toBe('0403');
+    for (const game of [seen.players.game, seen.again.game]) {
+      expect(game?.view.travel?.at).toBe('0403');
+      expect(game?.referee).toBeNull();
+    }
 
     // The referee's own messages have what the players' never do, so the check below looks for the right words.
     const secret = findRefereeData(referees.messages.map((message) => JSON.stringify(message))).join();
