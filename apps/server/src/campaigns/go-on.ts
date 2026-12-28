@@ -49,6 +49,15 @@ const conflictText = new Map([
   ['other_map', 'This adventure is on another map.'],
 ]);
 
+export async function verify<T>(read: Promise<T>): Promise<T> {
+  try {
+    return await read;
+  } catch (error) {
+    if (error instanceof BxapiUnreachable) throw error;
+    throw new ApiError('campaign_busy', BUSY.campaign);
+  }
+}
+
 function refusal(error: unknown, adventure: string, reason?: string) {
   if (error instanceof BxapiUnreachable && error.maybeApplied)
     return new ApiError('bxapi_unavailable', 'The result is unknown.');
@@ -281,7 +290,7 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
     open.path = root + '/runs';
     let campaignMap = destination.map;
     if (keep === 'adventure') {
-      const doc = await ctx.bxapi.get<{ payload: Pick<Adventure, 'setting'> }>(root + '/document');
+      const doc = await verify(ctx.bxapi.get<{ payload: Pick<Adventure, 'setting'> }>(root + '/document'));
       campaignMap = mapHash(doc.payload);
       if (campaignMap !== game.map)
         ctx.log.error({ table, act: id, campaign: campaign.id }, 'campaign map differs from the game');
@@ -294,6 +303,15 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
         write(6, add, added);
         break;
       } catch (e) {
+        if (
+          e instanceof BxapiProblem &&
+          e.status === 404 &&
+          e.body.resource === 'adventure' &&
+          destination.bxapiId
+        ) {
+          ctx.campaigns?.maps.forget(destination.bxapiId);
+          throw changed();
+        }
         if (!(e instanceof BxapiProblem && e.code === 'campaign_conflict' && e.body.reason === 'key_taken'))
           throw e;
         nextNumber++;
@@ -302,7 +320,7 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
         write(5);
       }
     }
-    const current = await ctx.bxapi.get<CampaignInfo>(root);
+    const current = await verify(ctx.bxapi.get<CampaignInfo>(root));
     open.body = { key: key(), expected_revision: current.revision };
     write(6);
     const opened = await run<OpenedRun>(open);

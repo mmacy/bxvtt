@@ -56,6 +56,8 @@ function campaignError(error: unknown) {
   return problem;
 }
 function readError(error: unknown) {
+  if (error instanceof ApiError && (error.code === 'bxapi_storage_full' || error.code === 'content_invalid'))
+    return new ApiError(error.code, error.message);
   if (
     error instanceof BxapiUnreachable ||
     (error instanceof ApiError && error.cause instanceof BxapiUnreachable)

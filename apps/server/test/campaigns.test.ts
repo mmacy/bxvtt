@@ -144,6 +144,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const t of tabs.splice(0)) t.close();
   vi.restoreAllMocks();
+  await sweep();
   await server.close();
   await rm(dir, { recursive: true, force: true });
 });
@@ -1672,23 +1673,37 @@ it('34. a mapless game offers the final lines before the first press', async () 
   expect((await campaign()).question).toMatchObject({ version: vale?.version, losses: vale?.losses });
 });
 
-it('35. the act records the campaign before a failed read of its document', async () => {
-  await play([ben], next);
-  const old = await ben.client.getGame(id);
-  const raw = bx().raw.bind(bx());
-  let made = '';
-  vi.spyOn(bx(), 'raw').mockImplementation(async (m, p, o) => {
-    if (p.endsWith('/document')) {
-      made = json<{ campaign: string }>(row(), 'made_json').campaign;
-      return problem(503, 'database_busy');
-    }
-    return raw(m, p, o);
-  });
-  await ask(ben, barrow, 503);
-  expect(made).toBeTruthy();
-  expect(json(row(), 'made_json')).toMatchObject({ campaign: made });
-  expect(await ben.client.getGame(id)).toEqual(old);
-  await cleaned();
+it.each([
+  [503, 'database_busy'],
+  [409, 'session_busy'],
+  [500, 'internal_error'],
+] as const)('35. both verification reads give the busy reason for %i', async (status, code) => {
+  for (const suffix of ['/document', '']) {
+    await play([ben], next);
+    const old = await ben.client.getGame(id);
+    const raw = bx().raw.bind(bx());
+    let made = '';
+    vi.spyOn(bx(), 'raw').mockImplementation(async (m, p, o) => {
+      if (
+        m === 'GET' &&
+        /^\/v1\/campaigns\/[^/]+$/.test(p.slice(0, p.length - suffix.length)) &&
+        p.endsWith(suffix)
+      ) {
+        made = json<{ campaign: string }>(row(), 'made_json').campaign;
+        return problem(status, code);
+      }
+      return raw(m, p, o);
+    });
+    expect((await ask(ben, barrow, 409)).json()).toMatchObject({
+      code: 'campaign_busy',
+      detail: 'The game is busy with another action.',
+    });
+    vi.restoreAllMocks();
+    expect(made).toBeTruthy();
+    expect(json(row(), 'made_json')).toMatchObject({ campaign: made });
+    expect(await ben.client.getGame(id)).toEqual(old);
+    await cleaned();
+  }
 });
 
 it.each(['in_progress', 'last_429', 'only_429'])(
@@ -1976,5 +1991,36 @@ it('28. exploration blocks even a destination on the same map', async () => {
   ).toBe(true);
   expect((await campaign()).going_on?.leave).toEqual(['The party is exploring a dungeon.']);
   expect((await ask(ben, barrow, 409)).json()).toMatchObject({ detail: 'The party is exploring a dungeon.' });
+  expect(row()).toEqual({});
+});
+
+it('12. the add forgets a missing destination on the same map', async () => {
+  await play([ben, cy]);
+  const file = await cy.client.rollPlayableAdventure({ town: 'Hidden hamlet' });
+  await ask(cy, file.id);
+  await bx().request('DELETE', '/v1/adventures/' + file.id);
+  expect((await answer(ben, 'agree', 409)).json()).toMatchObject({ code: 'revision_conflict' });
+  expect(choiceOf(await campaign(cy), file.id)).toBeUndefined();
+  await cleaned();
+});
+it.each([
+  [507, 'storage_full', 'bxapi_storage_full'],
+  [422, 'content_invalid', 'content_invalid'],
+] as const)('10. a stale request gets the sample upload refusal for %i', async (status, code, expected) => {
+  await play();
+  const state = await campaign();
+  await writeFile(join(dir, 'adventures', 'retry.json'), vale(true) + '   ');
+  const raw = bx().raw.bind(bx());
+  vi.spyOn(bx(), 'raw').mockImplementation(async (m, p, o) =>
+    m === 'POST' && p === '/v1/adventures' ? problem(status, code) : raw(m, p, o),
+  );
+  const reply = await post(
+    ben,
+    'campaign/go-on',
+    { game_number: state.game_number, adventure: 'sample:retry', version: 'old' },
+    status,
+  );
+  expect(reply.json()).toMatchObject({ code: expected });
+  expect(reply.body).not.toContain('private reason');
   expect(row()).toEqual({});
 });
