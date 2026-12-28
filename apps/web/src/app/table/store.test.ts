@@ -120,6 +120,7 @@ describe('reduceServerMessage', () => {
     expect(state.tactical).toBeNull();
     const tactical = {
       active: true,
+      session_id: snapshot.game?.session_id ?? '',
       revision: 7,
       round: 1,
       round_open: false,

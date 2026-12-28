@@ -32,6 +32,7 @@ import type {
 } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, emptyContext, type TextContext } from '@bxvtt/shared/text';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import type { ModeLeft } from '../fightMove';
 import type { OwnWalk } from '../walk';
 
 /** Why the server removed this user from the table. */
@@ -116,6 +117,11 @@ export interface TableData {
    * later than the snapshot because its code is still loading.
    */
   modeStartSeq: number;
+  /**
+   * The game as this client had it before its mode last changed, or `null` when it didn't see the change, as after a
+   * reload or a restored save.
+   */
+  modeLeft: ModeLeft | null;
   /** Whether older feed entries exist on the server than the first one here. */
   feedHasOlder: boolean;
   /** Annotations by level key (`dungeon_id:level_number`). */
@@ -216,6 +222,7 @@ export function initialTableData(tableId: string): TableData {
     tactical: null,
     feed: [],
     modeStartSeq: 0,
+    modeLeft: null,
     feedHasOlder: false,
     annotations: {},
     notes: { party: null, referee: null },
@@ -328,6 +335,31 @@ function modeStartSeq(
   return feed.at(-1)?.seq ?? 0;
 }
 
+/** The `modeLeft` after a new game state. */
+function modeLeft(state: Pick<TableData, 'game' | 'modeLeft'>, game: GameState | null): ModeLeft | null {
+  const was = state.game;
+  if (was === null || was.session_id !== game?.session_id) return null;
+  if (was.mode === game.mode) return state.modeLeft;
+  return { mode: was.mode, session_id: was.session_id, revision: was.revision };
+}
+
+/** What a new game state changes. The orders of another session's game go with that game. */
+function gameChange(state: TableData, game: GameState | null): Partial<TableData> {
+  return {
+    game,
+    modeStartSeq: modeStartSeq(state, game, state.feed),
+    modeLeft: modeLeft(state, game),
+    ...(state.game?.session_id === game?.session_id ? {} : { declarations: null, tactical: null }),
+    baseTextContext: buildBaseTextContext(state.baseTextContext, game),
+    annotations: pruneAnnotations(state.annotations, state.game, game),
+  };
+}
+
+/** Whether a tactical state is of another game than the one on screen, as a late answer from before a restore is. */
+function isOtherGames(state: Pick<TableData, 'game'>, tactical: TacticalState | null): boolean {
+  return tactical !== null && state.game !== null && tactical.session_id !== state.game.session_id;
+}
+
 /**
  * Computes the change one server message makes to the table state. It never mutates `state`.
  *
@@ -365,6 +397,7 @@ export function reduceServerMessage(
         tactical: message.tactical ?? null,
         feed,
         modeStartSeq: modeStartSeq(state, game, feed),
+        modeLeft: modeLeft(state, game),
         feedHasOlder: catchingUp ? state.feedHasOlder : message.feed.has_more,
         annotations,
         notes: { party: message.notes.party, referee: message.notes.referee },
@@ -386,13 +419,7 @@ export function reduceServerMessage(
       };
     case 'game': {
       const game = newerGame(state.game, message.game);
-      if (game === state.game) return {};
-      return {
-        game,
-        modeStartSeq: modeStartSeq(state, game, state.feed),
-        baseTextContext: buildBaseTextContext(state.baseTextContext, game),
-        annotations: pruneAnnotations(state.annotations, state.game, game),
-      };
+      return game === state.game ? {} : gameChange(state, game);
     }
     case 'feed': {
       const last = state.feed.at(-1);
@@ -404,7 +431,7 @@ export function reduceServerMessage(
     case 'declarations':
       return { declarations: message.declarations };
     case 'tactical':
-      return { tactical: message.tactical };
+      return isOtherGames(state, message.tactical) ? {} : { tactical: message.tactical };
     case 'annotations':
       return {
         annotations: { ...state.annotations, [levelKey(message.annotations)]: message.annotations },
@@ -475,13 +502,7 @@ export function createTableStore(
     receiveGame: (incoming) => {
       const state = get();
       const game = newerGame(state.game, incoming);
-      if (game === state.game) return;
-      set({
-        game,
-        modeStartSeq: modeStartSeq(state, game, state.feed),
-        baseTextContext: buildBaseTextContext(state.baseTextContext, game),
-        annotations: pruneAnnotations(state.annotations, state.game, game),
-      });
+      if (game !== state.game) set(gameChange(state, game));
     },
 
     receiveTable: (table) =>
@@ -493,7 +514,9 @@ export function createTableStore(
 
     receiveDeclarations: (declarations) => set({ declarations }),
 
-    receiveTactical: (tactical) => set({ tactical }),
+    receiveTactical: (tactical) => {
+      if (!isOtherGames(get(), tactical)) set({ tactical });
+    },
 
     receiveNotes: (notes) => set((state) => ({ notes: { ...state.notes, [notes.kind]: notes } })),
 

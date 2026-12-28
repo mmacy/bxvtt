@@ -369,7 +369,7 @@ test.describe('town', () => {
     const lines = (await readFeedLines(alice.page)).join('\n');
     expect(lines).toContain('The party eats and drinks.');
     expect(lines).not.toContain('regains no hit points');
-    expect(lines).not.toContain("eats the day's food");
+    expect(lines).not.toMatch(/(?<!The party) eats\b/);
   });
 
   test('a party too loaded to move lightens its purses, and the notice goes as each member can move', async ({

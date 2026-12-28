@@ -33,9 +33,9 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
       group_id: 'group-0001',
       distance_feet: 30,
     };
-    expect(line(moved)).toBe('The goblins are now 30 feet away.');
+    expect(line(moved)).toBe('The goblins are 30 feet away.');
     expect(line({ ...moved, label: 'hobgoblin', label_plural: 'hobgoblins', count: 1 })).toBe(
-      'The hobgoblin is now 30 feet away.',
+      'The hobgoblin is 30 feet away.',
     );
     expect(
       line({

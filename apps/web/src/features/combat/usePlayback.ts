@@ -15,6 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { MemberView } from '@bxvtt/shared/bxapi';
 import {
   isChaseEntry,
+  moveToGrid,
   useCombatStage,
   useEncounter,
   useFeed,
@@ -202,6 +203,8 @@ export interface PlaybackItem {
   chase: boolean;
   /** Whether the entry opens a battle whose board plays the rest of it. */
   opensBattle: boolean;
+  /** Whether the entry moves the fight to the grid, whose board shows the rest of it. */
+  movesToGrid: boolean;
   /** The game clock, in rounds, before the entry's command ran, when the feed recorded it. */
   clockBefore: number | null;
 }
@@ -315,6 +318,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
         const named = {
           ...extendContextWithEntryNames(ctx, original.names),
           command: original.command_type,
+          ...(original.mode_change === undefined ? {} : { modeChange: original.mode_change }),
         };
         // A referee with the lens off reads a roll of a monster, or of a companion the referee controls, as a player
         // does: the outcome, without the numbers.
@@ -327,7 +331,10 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
               ...original,
               ...redactForPlayers(original.events, original.messages, isMember, isHidden),
             };
-        const events = entry.events as AnyEvent[];
+        // The range board plays a fight that moves to the grid up to the battlefield.
+        const whole = entry.events as AnyEvent[];
+        const movesAt = moveToGrid(entry);
+        const events = movesAt === null ? whole : whole.slice(0, movesAt);
         const snapshot = snapshotBefore(entry.session_id, entry.revision);
         const before = snapshot && { ...snapshot, referee: lens ? snapshot.referee : null };
         const groups = before?.encounter?.groups ?? [];
@@ -343,21 +350,22 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
         };
         // A parley, and an entry whose events say nothing (a wait while the monsters hold back), are narrated as
         // a whole by the text layer, so the panel and the feed say the same sentence.
-        const whole = () => linesToBeats(describeGameEntry(entry, ctx, lens ? {} : { only: 'player' }));
+        const asOne = () => linesToBeats(describeGameEntry(entry, ctx, lens ? {} : { only: 'player' }));
         const built =
           // A player's copy of what the referee does with a companion has no command type, so the events say it too.
           entry.command_type === 'parley' ||
           events.some(
             ({ event_type }) => event_type === 'parley_answered' || event_type === 'parley_unanswered',
           )
-            ? whole()
+            ? asOne()
             : buildBeats(events, named, {
                 includeReferee: lens,
+                whole,
                 messages: entry.messages,
                 lookup: local,
                 groupCounts: entryGroupCounts(entry.names),
               });
-        const told = built.length > 0 ? built : whole();
+        const told = built.length > 0 || movesAt !== null ? built : asOne();
         const first = before ? trackFromView(before.encounter, before.party, before) : null;
         // What led to a battle, such as the party walking into the room, is over before its board opens. The board
         // starts at the battle, and the story has those lines at the board's first beat.
@@ -378,7 +386,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
           storyCuts: storyCuts(
             told,
             events,
-            eventPlaces(original.events, events.length, isMember, isHidden),
+            eventPlaces(original.events, whole.length, isMember, isHidden),
             original.events.length,
           ).slice(from, to),
           start,
@@ -398,6 +406,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
           digest: digestRound(events, local),
           chase: isChaseEntry(original),
           opensBattle,
+          movesToGrid: movesAt !== null,
           clockBefore:
             feed
               .filter((e): e is GameEntry => e.kind === 'game' && e.seq < entry.seq)
@@ -488,7 +497,7 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
 /**
  * Holds each entry out of the story until the board plays it, and lets the story grow with each beat. A step back
  * takes nothing back out of the story, and a replay changes nothing. An entry that opens a battle stays out of the story
- * from the battle on, until the battle's board takes over.
+ * from the battle on, until the battle's board takes over, and so does an entry that moves the fight to the grid.
  *
  * @param playback - The playback.
  * @param plays - Whether the board plays an entry, whether or not everything it needs has arrived. Pass a stable
@@ -496,7 +505,8 @@ export function usePlayback(options: PlaybackOptions): PlaybackView {
  */
 export function usePlaybackStory(playback: PlaybackView, plays: (entry: GameEntry) => boolean): void {
   const { current, beatIndex, done, fresh, last } = playback;
-  const opening = current === null && last?.opensBattle === true && last.seq === done ? last : null;
+  const handsOver = last?.opensBattle === true || last?.movesToGrid === true;
+  const opening = current === null && handsOver && last.seq === done ? last : null;
   const markSpoken = useStoryHold((s) => s.markSpoken);
   const seq = fresh && current !== null && current.seq > done ? current.seq : null;
   const now = seq === null ? 0 : (current?.storyCuts[beatIndex] ?? 0);

@@ -90,7 +90,7 @@ test.describe('alone', () => {
     const before = (await wren.client.getGame(tableId)).revision;
     await encounterChoices(wren.page).getByRole('button', { name: 'Wait', exact: true }).click();
     await waitForGame(wren.client, tableId, (game) => game.revision > before, 'the wait to apply');
-    await expect(encounterPanel(wren.page).getByText(/^The party waits\. The goblins/)).toBeVisible();
+    await expect(encounterPanel(wren.page).getByText(/^The party waits a round\./)).toBeVisible();
     await expect(encounterPanel(wren.page).getByRole('heading', { name: 'The party meets' })).toBeVisible();
   });
 

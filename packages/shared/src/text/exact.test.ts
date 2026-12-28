@@ -160,11 +160,7 @@ describe('rejections', () => {
       { spell: 'magic_missile', distance_feet: 180, range_feet: 150 },
       'The target is 180 feet away, but Magic Missile reaches only 150 feet.',
     ],
-    [
-      'combat.attack.out_of_reach',
-      { distance_feet: 20 },
-      'The target is 20 feet away, too far to attack in melee.',
-    ],
+    ['combat.attack.out_of_reach', { distance_feet: 20 }, 'The target would be 20 feet away, beyond reach.'],
     [
       'combat.attack.attacker_incapacitated',
       { attacker: 'character-0001', condition: 'paralysed' },
@@ -257,7 +253,7 @@ describe('rejections', () => {
         ],
         ctx,
       ),
-    ).toEqual(['The target is 20 feet away, too far to attack in melee.']);
+    ).toEqual(['The target would be 20 feet away, beyond reach.']);
   });
 
   it("words the temple's refusal by its reason, and falls back without a reason it knows", () => {
@@ -286,12 +282,8 @@ describe('rejections', () => {
     expect(rej('encounter.evade.cannot_move', { character: 'character-0003', reason: 'overloaded' })).toBe(
       'Wren is carrying too much to run.',
     );
-    expect(rej('encounter.evade.nothing_to_drop', { drop: 'treasure' })).toBe(
-      'No living party member has any coins.',
-    );
-    expect(rej('encounter.evade.nothing_to_drop', { drop: 'food' })).toBe(
-      'No living party member carries food.',
-    );
+    expect(rej('encounter.evade.nothing_to_drop', { drop: 'treasure' })).toBe('No coins to scatter.');
+    expect(rej('encounter.evade.nothing_to_drop', { drop: 'food' })).toBe('No rations to drop.');
   });
 });
 
@@ -1931,7 +1923,7 @@ describe('expeditions and return visits', () => {
     expect(ending('party_fallen', 'The party has fallen.')).toBe('The party has fallen.');
   });
 
-  it("shows a flight's roll, and leaves the direction to the event that states it", () => {
+  it("shows where a flight's roll points, by the die", () => {
     const rolled = {
       event_type: 'flight_rolled',
       code: 'encounter.flight.rolled',
@@ -1939,10 +1931,14 @@ describe('expeditions and return visits', () => {
       heading: 4,
       catch_up: null,
     };
-    expect(describeEvent(rolled as never, refCtx).text).toBe('Rolled 4 for flight direction.');
-    const chased = describeEvent({ ...rolled, catch_up: 2 } as never, refCtx);
-    expect(chased.text).toBe('Rolled 4 for direction and 2 for pursuit.');
-    expect(chased.detail).toBeUndefined();
+    expect(describeEvent(rolled as never, refCtx)).toMatchObject({
+      text: 'The flight roll points south.',
+      detail: 'Direction roll · 4',
+    });
+    expect(describeEvent({ ...rolled, heading: 1, catch_up: 2 } as never, refCtx)).toMatchObject({
+      text: 'The flight roll points north.',
+      detail: 'Direction roll · 1. Pursuit roll · 2.',
+    });
   });
 
   it('reports an automatic escape without claiming anyone rolled', () => {
@@ -1956,7 +1952,7 @@ describe('expeditions and return visits', () => {
     };
     expect(describeEvent(escape, refCtx)).toMatchObject({
       text: 'The party evades pursuit.',
-      detail: 'No dice rolled. The chance was 100%.',
+      detail: 'No roll.',
     });
   });
 });

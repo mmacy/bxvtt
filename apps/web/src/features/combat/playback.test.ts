@@ -192,8 +192,8 @@ describe('buildBeats', () => {
     });
     const lines = beats.flatMap((beat) => beat.lines.map((line) => line.text));
     expect(lines.filter((text) => text.includes('feet away'))).toEqual([
-      'The goblins are now 10 feet away.',
-      'The goblin is now 5 feet away.',
+      'The goblins are 10 feet away.',
+      'The goblin is 5 feet away.',
     ]);
   });
 });
@@ -548,7 +548,7 @@ describe('the melee on the track during playback', () => {
     const { beats } = blowOnTheRun('combat.attack.hit');
     expect(beats.map((beat) => beat.lines.map((line) => line.text))).toEqual([
       ["The goblins' morale breaks."],
-      ['The goblins are now 90 feet away.'],
+      ['The goblins are 90 feet away.'],
       ['Brenna hits Goblin 2 from behind with a dagger for 4 damage.'],
     ]);
     expect(beats[2]?.lines[0]?.detail).toBe('Rolled 16 +2 = 18. Damage dice: 4.');

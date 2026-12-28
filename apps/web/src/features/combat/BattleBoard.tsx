@@ -315,9 +315,9 @@ export function useDeclareAll(): {
  */
 export const DECLARATIONS_WAIT_MS = 2000;
 
-/** The encounter while it is a battle, which is all the board remembers. */
-function battleOnly(encounter: EncounterView | null): EncounterView | null {
-  return encounter?.in_battle ? encounter : null;
+/** The encounter while it is a battle by range, which is all the board shows and remembers. */
+export function battleOnly(encounter: EncounterView | null): EncounterView | null {
+  return encounter?.in_battle && encounter.tactical == null ? encounter : null;
 }
 
 /**
@@ -326,15 +326,16 @@ function battleOnly(encounter: EncounterView | null): EncounterView | null {
  */
 export function BattleBoard() {
   const viewEncounter = useEncounter();
-  // The battle, while one runs. A pursuit after the party flees is an encounter, not a battle.
-  const liveEncounter = viewEncounter?.in_battle ? viewEncounter : null;
+  // The battle, while one runs. A pursuit after the party flees is an encounter, not a battle, and a fight that has moved
+  // to the grid is another board's.
+  const liveEncounter = battleOnly(viewEncounter);
   const sessionId = useMemorySession();
   // When the round that ends the battle resolves, the view has no battle any more, but the shell keeps the board
   // on screen while that round plays back. The board then shows the battle as it last stood.
   const lastBattle = useCombatMemory(
     (s) =>
       s.snapshots
-        .filter((snap) => snap.sessionId === sessionId && snap.encounter?.in_battle === true)
+        .filter((snap) => snap.sessionId === sessionId && battleOnly(snap.encounter) !== null)
         .at(-1) ?? null,
   );
   const encounter = liveEncounter ?? lastBattle?.encounter ?? null;
@@ -371,6 +372,12 @@ export function BattleBoard() {
     }
     if (composing !== before.composing) opened.current = { composing, round: declaringRound };
   }, [composing, declaringRound, setComposing]);
+
+  // No order for the range track is open once the fight is on the grid.
+  const onGrid = viewEncounter?.tactical != null;
+  useEffect(() => {
+    if (onGrid) setComposing(null);
+  }, [onGrid, setComposing]);
 
   useRecordSnapshots(battleOnly);
 
@@ -414,7 +421,8 @@ export function BattleBoard() {
     const timer = setTimeout(() => setDeclaredHigh(revision), DECLARATIONS_WAIT_MS);
     return () => clearTimeout(timer);
   }, [declaredAt, declaredHigh, revision]);
-  const waitForDeclarations = declaredAt !== null;
+  // A battle that is over, or that has moved to the grid, has no next round to wait for.
+  const waitForDeclarations = declaredAt !== null && liveEncounter !== null;
   const accept = useCallback(
     (entry: GameEntry) =>
       isRound(entry) &&
@@ -539,8 +547,8 @@ export function BattleBoard() {
     [encounter, party, view, refereeState],
   );
   const refusals = useMemo(
-    () => refusalTexts(declarations?.refusals ?? [], ctx, declarations?.declarations, encounter),
-    [declarations, ctx, encounter],
+    () => refusalTexts(declarations?.refusals ?? [], ctx, declarations?.declarations),
+    [declarations, ctx],
   );
   // The board asks for the next round's quick actions while a round plays back, so they are ready when it ends. The
   // rows show them only once the playback ends, since until then they show the beat on screen.

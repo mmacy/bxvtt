@@ -114,8 +114,8 @@ export interface TacticalSlice {
   /** The server's tactical state, or `null` outside a battle on the grid. */
   state: TacticalState | null;
   /**
-   * Whether the state is at least as new as the game state the screen shows. The screen offers no command from a
-   * state that is older, and its controls wait. It's false while the state is `held`.
+   * Whether the state is for the game's session and exact revision. The screen offers no command from any other state,
+   * and its controls wait. It's false while the state is `held`.
    */
   fresh: boolean;
   /**
@@ -134,7 +134,7 @@ export function deserterTurn(preview: TacticalTurnPreview): TacticalTurnPreview 
   return { ...preview, attacks: [], body_attacks: [], doors: [], magic: [], can_hide: false };
 }
 
-/** The server's tactical state, and whether it is as new as the game state. A deserter's turn has only their moves. */
+/** The server's tactical state, and whether it's for the game as it is now. A deserter's turn has only their moves. */
 export function useTacticalSlice(): TacticalSlice {
   const held = useHeldGame();
   const live = useTableStore((s) => s.tactical);
@@ -151,15 +151,17 @@ export function useTacticalSlice(): TacticalSlice {
       : { ...latest, turns: { ...latest.turns, ...Object.fromEntries(turns) } };
   }, [latest, party]);
   const revision = useTableStore((s) => s.game?.revision ?? null);
+  const sessionId = useTableStore((s) => s.game?.session_id ?? null);
   const connected = useConnectionStatus() === 'open';
   const waits = useInputBringsBack() || held !== null || !connected;
   return useMemo(
     () => ({
       state: state?.active ? state : null,
-      fresh: !waits && state?.active === true && revision !== null && state.revision >= revision,
+      fresh:
+        !waits && state?.active === true && state.session_id === sessionId && state.revision === revision,
       held: waits,
     }),
-    [state, revision, waits],
+    [state, sessionId, revision, waits],
   );
 }
 

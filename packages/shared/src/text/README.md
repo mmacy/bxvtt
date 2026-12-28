@@ -44,9 +44,13 @@ for (const line of describeEvents(outcome.events, ctx, { messages: outcome.messa
 
 In a battle on a grid, the session plays the turn of a confused member who doesn't make the round's saving throw. The events of that turn don't say so. A feed entry lists the members in `confused_turns`, and `describeGameEntry` opens each of their turns with a line: "Wren acts in confusion." or "Wren is confused and does nothing." When you call `describeEvents` yourself, pass `confusedTurns(events, entry.confused_turns)` as the option `confusedTurns`. Without it, the turns have no line of their own.
 
-### A rest in town
+### A fight that moves to the battlefield
 
-The events of a rest are the same in town and in a dungeon. A feed entry has `rest_in_town` when the rest began in town, and `describeGameEntry` then counts no rations: "The party eats and drinks for 28 days." When you call `describeEvents` yourself, set `restInTown` in the context.
+A fight on a hex of the wilderness starts by range and moves to a grid. The `battlefield_set` event is the same when a referee lays out the battlefield again. A feed entry has the game's mode before and after the command in `mode_change`, and `describeGameEntry` then says "The fight continues on open ground." When you call `describeEvents` yourself, set `modeChange` in the context.
+
+### Towns on the map
+
+A `hex_entered` event states the hex that the party reached and not the town on it. A feed entry has the names of the towns where the party stood before and after the command in `names.towns`, by the address of the hex. `extendContextWithEntryNames` puts them in `hexTowns`.
 
 ### Refused dice
 

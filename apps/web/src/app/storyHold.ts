@@ -6,6 +6,9 @@
  * beat, then grows with each beat, and is whole once the board has played it or the viewer has skipped it. A game entry
  * after a held one waits with it, so the story keeps its order. What people write shows at once.
  *
+ * The part of an entry that moves a fight to the grid ends where the battlefield opens. The rest is the grid's to show,
+ * so the story has it once the grid's board takes over, even when the viewer skips the round.
+ *
  * The hold names the entries by a test, not by a list, so an entry that arrives is held in the same render that brings
  * it.
  */
@@ -13,6 +16,7 @@ import type { FeedEntry, GameEntry, GameState } from '@bxvtt/shared/protocol';
 import { useLayoutEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import { playedOpening } from './battleOpening';
+import { moveToGrid } from './fightMove';
 import { useFeed, useGame } from './table/hooks';
 
 export interface StoryHold {
@@ -96,7 +100,7 @@ export function storyFeed(feed: readonly FeedEntry[], hold: StoryHold | null): S
     }
     if (heldFrom === null && hold.partial?.seq === entry.seq) {
       partial = entry.seq;
-      entries.push(firstEvents(entry, hold.partial.events));
+      entries.push(firstEvents(entry, Math.min(hold.partial.events, moveToGrid(entry) ?? Infinity)));
     }
     heldFrom ??= entry.seq;
   }

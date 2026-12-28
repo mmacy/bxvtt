@@ -168,13 +168,15 @@ export type TacticalActionBody = z.infer<typeof TacticalActionBody>;
  * Once the round opens, bxapi's player view shows everyone's declaration in `encounter.tactical.declarations`, the
  * companion's included.
  *
- * A client offers no command from a state whose `revision` is older than the revision of the game state it
+ * A client offers no command from a state whose `session_id` and `revision` aren't those of the game state it
  * shows. The state of a table that stores declarations changes without the game's revision changing, so a client
  * replaces the whole object each time one arrives.
  */
 export const TacticalState = z.object({
   /** Whether the table is in a tactical battle, so the other fields apply. */
   active: z.boolean(),
+  /** The session of the game that the state is for. A restored save has another one, and its revisions can repeat. */
+  session_id: z.string(),
   /** The game revision the server built this state at. */
   revision: z.number().int(),
   /**

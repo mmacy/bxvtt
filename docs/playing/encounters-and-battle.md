@@ -30,7 +30,7 @@ Choose how the party responds. At a table with a referee, the caller chooses. In
 - **Turn undead**: Present a holy symbol to the undead. The button appears when the party faces undead and has a character who can turn them, such as a cleric. You can use it if you control any character whom the game lets turn undead now. If you control more than one, choose who turns.
 - **Part ways**: Leave calm monsters where they are. The button appears when their mood is **Indifferent** or **Friendly** and nobody is chasing the party. The encounter ends, and a group that belongs in the room stays there. See [Go back to a calm group](#go-back-to-a-calm-group).
 
-A button that the game would refuse is unavailable, and it gives the game's reason. **Flee** is unavailable only when no way to flee works, and inside its menu each refused way shows its own reason, such as "No living party member carries food."
+A button that the game would refuse is unavailable, and it gives the game's reason. **Flee** is unavailable only when no way to flee works, and inside its menu each refused way shows its own reason, such as "No rations to drop."
 
 Beside calm monsters, you can still [use the things in the room](dungeon-exploration.md#use-a-lever-a-shrine-or-a-ferryman). When the encounter is a panel over the map, a button in its heading, such as **2 things here**, opens a menu of them.
 
@@ -73,7 +73,7 @@ The line under the list shows how long readying takes.
 
 ### After an encounter with no battle
 
-When an encounter ends with no battle, such as after a parley, an escape, or the monsters leaving, it closes. Only the rounds of a chase play back. A battle that the referee ends before any round resolves closes the same way. The story says how the encounter ended, such as "The party and the goblins come to terms.", "The party gets away from the goblins.", or "The undead are driven off.", and a screen reader hears the same sentence once. If focus was in the encounter, it moves to the room's name, or to the stage in town. The room lists anything the party can take.
+When an encounter ends with no battle, such as after a parley, an escape, or the monsters leaving, it closes. Only the rounds of a chase play back. A battle that the referee ends before any round resolves closes the same way. The story says how the encounter ended, such as "The party and the goblins come to terms.", "The party gets away from the goblins.", or "The party drives off the undead.", and a screen reader hears the same sentence once. If focus was in the encounter, it moves to the room's name, or to the stage in town. The room lists anything the party can take.
 
 ## Fight a battle on a grid
 
