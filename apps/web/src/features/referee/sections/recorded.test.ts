@@ -38,6 +38,16 @@ describe('recordedEvents', () => {
     ]);
   });
 
+  it('has the town that the entry was written about', () => {
+    const names = (town: string) => ({ waits_in_town: true, names: { town } });
+    const found = recordedEvents(
+      [left(), day(1), left()],
+      [entry(1, [left()], names('Alder')), entry(2, [day(1)]), entry(3, [left()], names('Rushford'))],
+      GAME,
+    );
+    expect(found.map((record) => record?.townName)).toEqual(['Alder', undefined, 'Rushford']);
+  });
+
   it('leaves an event with no entry alone', () => {
     const found = recordedEvents(
       [left(), day(1), left()],

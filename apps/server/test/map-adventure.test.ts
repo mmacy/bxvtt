@@ -6,7 +6,13 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Command, FeedEntry, GameEntry, GameEvent, GameState } from '@bxvtt/shared/protocol';
 import { AdventureDocument } from '@bxvtt/shared/protocol';
-import { contextFromPlayerView, describeEvent, extendContextWithEvents } from '@bxvtt/shared/text';
+import {
+  contextFromPlayerView,
+  describeEvent,
+  describeGameEntry,
+  extendContextWithEvents,
+  extendContextWithReferee,
+} from '@bxvtt/shared/text';
 import { BxapiUnreachable } from '../src/bxapi';
 import type { TestServer, TestUser } from './helpers';
 import {
@@ -441,6 +447,79 @@ describe('a game on a map', () => {
       });
     const game = await alice.client.getGame(tableId);
     expect(game).toMatchObject({ mode: 'town', ended: false, view: { expedition_open: false } });
+  });
+});
+
+describe('a character who waits in one of two towns', () => {
+  let server: TestServer;
+
+  beforeAll(async () => {
+    const marsh = AdventureDocument.parse(JSON.parse(await marshText()));
+    const { setting } = marsh.payload as {
+      setting: { towns: { id: string; at: string; town: { name: string } }[] };
+    };
+    const [alder] = setting.towns;
+    if (alder === undefined) throw new Error('The marsh has no town.');
+    setting.towns = [
+      { ...alder, id: 'alder', town: { ...alder.town, name: 'Alder' } },
+      { ...alder, id: 'tarn', at: '0202', town: { ...alder.town, name: 'Tarn' } },
+    ];
+    server = await startServer({}, { 'marsh.json': JSON.stringify(marsh) });
+  });
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  it('waits there in the story of both roles after the party moves, a save is restored, and the page reloads', async () => {
+    const referee = await createUser(server, 'Rhea');
+    const alice = await createUser(server, 'Alice');
+    const tableId = (await createTable(referee, [alice])).id;
+    for (const [name, seed] of [
+      ['Wren', 21],
+      ['Osric', 24],
+    ] as const) {
+      const { id } = await createCharacter(alice, name, 'fighter', seed, tableId);
+      await alice.client.addToRoster(tableId, id);
+    }
+    const { view } = await referee.client.startGame(tableId, { adventure_id: 'sample:marsh', seed: 11 });
+    const osric = view.party.find(({ name }) => name === 'Osric')?.id ?? '';
+    const send = async (command: Command) => {
+      const { rejections } = await referee.client.sendCommand(tableId, command);
+      expect(rejections).toEqual([]);
+    };
+    const goTo = (town_id: string) =>
+      send({ command_type: 'place_party', location: { kind: 'town', town_id } });
+    /** Every line of the story that names a town, as each role reads it now with nothing kept from before. */
+    const story = () =>
+      Promise.all(
+        [alice, referee].map(async ({ client }) => {
+          const game = await client.getGame(tableId);
+          const base = contextFromPlayerView(game.view);
+          const adventure = game.referee ? await client.getAdventureDocument(tableId) : undefined;
+          const ctx = adventure === undefined ? base : extendContextWithReferee(base, { adventure });
+          const { entries } = await client.getFeed(tableId, { limit: 100 });
+          const lines = entries
+            .filter((entry): entry is GameEntry => entry.kind === 'game')
+            .flatMap((entry) => describeGameEntry(entry, ctx, { only: 'player' }))
+            .map(({ text }) => text);
+          return { town: ctx.townName, lines: lines.filter((text) => /Alder|Tarn|Anytown/.test(text)) };
+        }),
+      );
+    const both = (town: string, ...lines: string[]) => [
+      { town, lines },
+      { town, lines },
+    ];
+
+    await send({ command_type: 'leave_behind', character_id: osric });
+    const waits = 'Osric waits in Alder.';
+    expect(await story()).toEqual(both('Alder', waits));
+    const { id: save } = await referee.client.createSave(tableId);
+    await goTo('tarn');
+    const arrives = 'The party arrives in Tarn.';
+    expect(await story()).toEqual(both('Tarn', waits, arrives));
+    await referee.client.restoreSave(tableId, save);
+    expect(await story()).toEqual(both('Alder', waits, arrives));
   });
 });
 

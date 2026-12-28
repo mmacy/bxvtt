@@ -79,6 +79,7 @@ import {
   placeInSentence,
   areaPlace,
   areaNameInSentence,
+  roomName,
   lowerFirst,
   pluralize,
   prettifyId,
@@ -4047,7 +4048,14 @@ function describeLocation(
       };
     }
     case 'area': {
-      const name = areaPlace(areaName(event.location_id, ctx, event.dungeon_id, level));
+      // The event names the room since osrlib 2.19.0. The view names only the rooms that the party has entered in the game
+      // that it plays now, and a restored save can be from before that.
+      const recorded = nonEmpty(event.area_name);
+      const name = areaPlace(
+        recorded === undefined
+          ? areaName(event.location_id, ctx, event.dungeon_id, level)
+          : roomName(recorded),
+      );
       return {
         text: withNarrative(`The party enters ${name}.`, event.narrative),
         detail: roomLevelDetail(event.dungeon_id, level, ctx),
@@ -4171,6 +4179,8 @@ export interface RecordedEvent {
   returnedFromKind?: string;
   /** The entry's `names.towns`. */
   hexTowns?: Record<string, string>;
+  /** The entry's `names.town`. */
+  townName?: string;
   /** The entry's `mode_change`. */
   modeChange?: ModeChangeLike;
 }
@@ -4416,10 +4426,11 @@ export function describeEvents(
   const contextAt = (index: number): TextContext => {
     const record = options.recorded?.[kept[index] ?? -1];
     if (record === undefined) return counted(index);
-    const { waitsInTown, returnedFromKind, hexTowns, modeChange } = record;
+    const { waitsInTown, returnedFromKind, hexTowns, townName, modeChange } = record;
     return {
       ...counted(index),
       ...(hexTowns === undefined ? {} : { hexTowns }),
+      ...(townName === undefined ? {} : { townName }),
       ...(modeChange === undefined ? {} : { modeChange }),
       ...(waitsInTown === undefined ? {} : { waitsInTown }),
       ...(returnedFromKind === undefined ? {} : { returnedFromKind }),
