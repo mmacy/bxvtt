@@ -156,7 +156,7 @@ export class BxapiJanitor {
   async sweep(): Promise<number> {
     await this.ctx.tables.removeUnused();
     let deleted = await this.ctx.personalAdventures.purge();
-    await this.ctx.personalAdventures.refreshInfo();
+    await this.ctx.personalAdventures.refreshInfo({ again: true });
     const stale = this.ctx.db.all(
       `SELECT DISTINCT ts.table_id FROM table_sessions ts JOIN tables t ON t.id = ts.table_id
        WHERE ts.unreadable = 0 AND (t.session_id IS NULL OR t.session_id <> ts.session_id)`,

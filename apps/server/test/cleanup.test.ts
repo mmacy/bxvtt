@@ -138,7 +138,7 @@ describe('what bxvtt deletes in bxapi', () => {
     expect((await referee.client.getGame(current.tableId)).session_id).toBe(current.sessionId);
   });
 
-  it("reads bxapi's info again for the adventures it stored before bxapi 0.25.0", async () => {
+  it("reads bxapi's info again for the adventures it stored from an older bxapi", async () => {
     const { db } = server.server.ctx;
     const tableId = (await createTable(referee, [])).id;
     const document = await sampleDocument(server, tableId, referee);
@@ -146,7 +146,10 @@ describe('what bxvtt deletes in bxapi', () => {
     expect(info.size).toEqual(expect.any(String));
     // bxapi sends its review with an upload. It names rooms, so the server keeps none of it.
     expect(info).not.toHaveProperty('review');
-    db.run("UPDATE adventures SET info_json = json_remove(info_json, '$.size', '$.author') WHERE id = ?", id);
+    db.run(
+      "UPDATE adventures SET info_json = json_remove(info_json, '$.size', '$.author', '$.info_version') WHERE id = ?",
+      id,
+    );
     // One that bxapi no longer has stays as it is, and stops nothing.
     db.run(
       `INSERT INTO adventures (id, table_id, info_json, uploaded_by, uploaded_at, source, unread)
@@ -160,7 +163,7 @@ describe('what bxvtt deletes in bxapi', () => {
         .all('SELECT id, info_json FROM adventures WHERE table_id = ?', tableId)
         .map((row) => [row.id, JSON.parse(String(row.info_json))]),
     );
-    expect(stored.get(id)).toEqual(info);
+    expect(stored.get(id)).toMatchObject(info);
     expect(stored.get('adv_gone')).not.toHaveProperty('size');
     // The cleanup comes back every hour, and the log names the adventure once.
     await server.server.ctx.janitor.sweep();

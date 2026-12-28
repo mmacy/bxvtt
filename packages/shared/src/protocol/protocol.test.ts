@@ -79,22 +79,20 @@ describe('request schemas', () => {
     expect(parsed).toEqual({ action: 'attack', target_group_id: 'group-0001' });
   });
 
-  it('accepts a spell ID of letters, digits, and punctuation, but not a dot segment', () => {
-    const brought = `@${'k'.repeat(40)}/${'x'.repeat(200)}`;
-    for (const id of ['magic_missile', 'ember_dart', 'light-c', 'v1.2', '...', '@mines/glow', brought]) {
+  it('accepts any spell ID that an author can write, but not a dot segment', () => {
+    const brought = `@${'k'.repeat(40)}/${'🔥'.repeat(200)}`;
+    for (const id of [
+      'magic_missile',
+      'v1.2',
+      '...',
+      'ember dart',
+      '@mines/@glow',
+      '@mines/glow:blue',
+      brought,
+    ]) {
       expect(SpellId.safeParse(id).success, id).toBe(true);
     }
-    for (const id of [
-      '.',
-      '..',
-      '',
-      'ember dart',
-      'a/b',
-      '@mines/',
-      '@mines/..',
-      '@mines/a/b',
-      'x'.repeat(201),
-    ]) {
+    for (const id of ['.', '..', '', 'x'.repeat(500)]) {
       expect(SpellId.safeParse(id).success, id).toBe(false);
     }
   });

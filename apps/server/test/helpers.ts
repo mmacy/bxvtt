@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
+import type { SaveInfo } from '@bxvtt/shared/bxapi';
 import { BxvttClient, TableConnection } from '@bxvtt/shared/client';
 import type {
   CharacterChoices,
@@ -757,4 +758,37 @@ export async function comparePlayerCopies(
     walkCopies(type, type, event, withoutHiddenInitiative(engine[index], hidden), mine, problems);
   });
   return { checked: referee.length, types: [...types].sort(), problems };
+}
+
+/**
+ * Stores a save document in bxapi and records it for a table, as the server records a save it makes. bxvtt has no route
+ * that imports a save (mmacy/bxvtt#122).
+ *
+ * @returns The save's ID.
+ */
+export async function importSave(
+  server: TestServer,
+  user: TestUser,
+  tableId: string,
+  document: string,
+): Promise<string> {
+  const response = await fetch(`${BXAPI_URL}/v1/saves/import`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: document,
+  });
+  expect(response.status).toBe(201);
+  const info = (await response.json()) as SaveInfo;
+  server.server.ctx.db.run(
+    `INSERT INTO saves (id, table_id, session_id, label, autosave, mode, clock_json, adventure_name, created_by,
+     created_at, seq) VALUES (?, ?, 'ses_elsewhere', 'An imported save', 0, ?, ?, ?, ?, ?, 1)`,
+    info.id,
+    tableId,
+    info.mode,
+    JSON.stringify(info.clock),
+    info.adventure_name,
+    user.id,
+    info.created_at,
+  );
+  return info.id;
 }

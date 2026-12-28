@@ -3,7 +3,7 @@
  * where it stands, and keeps the party's true position from the players.
  */
 import { readFile } from 'node:fs/promises';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Command, GameEntry, GameEvent } from '@bxvtt/shared/protocol';
 import { contextFromPlayerView, describeEvent, extendContextWithEvents } from '@bxvtt/shared/text';
 import type { TestServer, TestUser } from './helpers';
@@ -34,6 +34,28 @@ describe('a game on a map', () => {
 
   afterAll(async () => {
     await server.close();
+  });
+
+  it('names no dungeon that the party has to find, from a list that an older bxapi made', async () => {
+    const { db, bxapi, personalAdventures } = server.server.ctx;
+    const names = async () => {
+      const { items } = await alice.client.listAdventures(tableId);
+      return items.flatMap(({ info }) => info.dungeons.map((dungeon) => dungeon.name));
+    };
+    expect(await names()).toEqual(['The Long Hall']);
+    const all = ['The Long Hall', 'The Sunken Vault', 'The Crypt of Names'];
+    const listed = JSON.stringify(all.map((name, index) => ({ id: `dungeon-${index}`, name })));
+    // bxapi 0.25.1 listed every dungeon of an adventure with a map.
+    db.run(
+      `UPDATE samples SET info_json =
+         json_set(json_remove(info_json, '$.info_version'), '$.dungeons', json(?)) WHERE file_name = 'marsh.json'`,
+      listed,
+    );
+    const away = vi.spyOn(bxapi, 'get').mockRejectedValue(new TypeError('fetch failed'));
+    expect(await names()).toEqual([]);
+    away.mockRestore();
+    await personalAdventures.refreshInfo({ again: true });
+    expect(await names()).toEqual(['The Long Hall']);
   });
 
   it('goes by road from town, and says so to everyone', async () => {
@@ -75,14 +97,18 @@ describe('a game on a map', () => {
       expect(describeEvent(event, context)?.text, event.code).not.toMatch(/undefined|_/);
   });
 
-  it('ends a game that the party leaves, which is neither won nor lost', async () => {
+  it('keeps a party that stands in the adventure, back in town and with its expedition over', async () => {
     const town = { kind: 'town', town_id: 'alder' } as const;
     await referee.client.sendCommand(tableId, {
       command_type: 'place_party',
       location: town,
       ends_expedition: true,
     });
-    const { game } = await send({ command_type: 'leave_adventure' });
-    expect(game).toMatchObject({ mode: 'left', ended: true });
+    for (const { client } of [alice, referee])
+      await expect(client.sendCommand(tableId, { command_type: 'leave_adventure' })).rejects.toMatchObject({
+        problem: { code: 'forbidden' },
+      });
+    const game = await alice.client.getGame(tableId);
+    expect(game).toMatchObject({ mode: 'town', ended: false, view: { expedition_open: false } });
   });
 });

@@ -30,12 +30,17 @@ async function problemOf(call: Promise<unknown>): Promise<Problem> {
  *
  * @returns A function that stops the refusal.
  */
-function refuse(server: TestServer, path: RegExp, detail: string): () => void {
+function refuse(
+  server: TestServer,
+  path: RegExp,
+  detail: string,
+  more: Record<string, unknown> = {},
+): () => void {
   const bxapi = server.server.ctx.bxapi;
   const original = bxapi.request;
   bxapi.request = (async (method: string, requestPath: string, options?: Parameters<typeof original>[2]) => {
     if (method === 'POST' && path.test(requestPath)) {
-      throw new BxapiProblem(422, { code: 'content_invalid', detail, status: 422 }, null);
+      throw new BxapiProblem(422, { code: 'content_invalid', detail, status: 422, ...more }, null);
     }
     return original.call(bxapi, method, requestPath, options);
   }) as typeof bxapi.request;
@@ -95,7 +100,8 @@ describe('a document the game service refuses', () => {
       tableId,
       (await barrowDocument('An Uploaded Crypt')) as { kind: string },
     );
-    const stop = refuse(server, /^\/v1\/sessions$/, ENGINE_MESSAGE);
+    const rejections = [{ code: 'session.start.placement_invalid', params: {} }];
+    const stop = refuse(server, /^\/v1\/sessions$/, ENGINE_MESSAGE, { rejections });
     try {
       expect(await problemOf(referee.client.startGame(tableId, { adventure_id: listing.id }))).toMatchObject({
         status: 422,
@@ -110,6 +116,7 @@ describe('a document the game service refuses', () => {
           code: 'content_invalid',
           detail: REFUSED_DOCUMENT.serverAdventure,
           engine_detail: ENGINE_MESSAGE,
+          rejections,
         });
       }
     } finally {

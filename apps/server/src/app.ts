@@ -3,7 +3,7 @@ import type { FastifyError, FastifyInstance, FastifyReply } from 'fastify';
 import websocket from '@fastify/websocket';
 import { randomBytes } from 'node:crypto';
 import { ZodError } from 'zod';
-import { LIMITS } from '@bxvtt/shared/protocol';
+import { LIMITS, SPELL_ID_MAX } from '@bxvtt/shared/protocol';
 import { AdventureCatalog, registerAdventureRoutes } from './adventures';
 import { registerAnnotationRoutes } from './annotations';
 import { Auth } from './auth';
@@ -97,8 +97,8 @@ export async function createServer(config: Config): Promise<Server> {
     genReqId: () => `req_${randomBytes(16).toString('base64url')}`,
     return503OnClosing: true,
     forceCloseConnections: true,
-    // The longest ID in a path is a spell's from another adventure, which has its adventure's key in front.
-    routerOptions: { maxParamLength: 242 },
+    // The longest ID in a path is a spell's.
+    routerOptions: { maxParamLength: SPELL_ID_MAX },
     // A URL that can't be decoded gets a problem document like every other error.
     frameworkErrors: (_error, _request, reply) => {
       // The framework types the reply with the route's generics, which no route has here.
