@@ -465,3 +465,35 @@ export const companionWhoGoes = () =>
       trigger('tam_is_hired', { pattern_type: 'member_joined', character_ref: 'tam', kind: 'retainer' }),
     ],
   });
+
+// The party passes one town on the way to the crypt. Only the other town is home.
+export function mappedCrypt(winsOn, reportHome = false) {
+  const trip = quest('find_crypt', [objective('reach_hall', areaEntered('hall'))]);
+  trip.concludes_adventure = true;
+  trip.wins_on = winsOn;
+  const triggers = [
+    trigger(
+      'pass_mill',
+      { pattern_type: 'hex_entered', at: '0201' },
+      { consequences: [setFlag('passed', true)] },
+    ),
+    trigger('in_hall', areaEntered('hall'), { consequences: [setFlag('found', true)] }),
+  ];
+  if (reportHome) {
+    const last = objective('report_home', { pattern_type: 'town_entered' });
+    last.when.conditions = [flagEquals('passed', true), flagEquals('found', true)];
+    trip.objectives.push(last);
+  }
+  const file = adventure('The mill road', { triggers, quests: [trip] });
+  file.payload.setting = {
+    id: 'moor',
+    name: 'The Moor',
+    region: { rows: ['SSSSS'], legend: { S: 'settled' }, charted: ['0101', '0201'] },
+    towns: [
+      { id: 'mill', at: '0201', town: { name: 'Mill' } },
+      { id: 'oak', at: '0101', town: { name: 'Oakhaven' } },
+    ],
+  };
+  file.payload.placement = { town: 'oak', dungeons: { crypt: { at: '0501', charted: false } } };
+  return file;
+}

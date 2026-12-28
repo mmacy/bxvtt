@@ -367,3 +367,64 @@ describe('check.mjs on an adventure with text for the referee', () => {
     );
   });
 });
+
+describe('check.mjs on a map', () => {
+  it.each(['completion', 'return'])('wins on %s after finding the hall', async (ending) => {
+    const { failures, report } = await check('moor', fixtures.mappedCrypt(ending));
+    expect(failures, report).toBe(0);
+    expect(report).toContain('crypt at 0501: the party marched out and home');
+    expect(report).toContain('pass_mill: fires');
+    expect(report).toContain(`victory at ${ending === 'completion' ? 'crypt' : 'oak'}`);
+    expect(report).toContain('find_crypt: all 1 objectives complete, and the adventure ends in victory');
+    expect(report).not.toContain('by the referee');
+  });
+
+  it('brings word to the home town after both flags change', async () => {
+    const { failures, report } = await check('moor', fixtures.mappedCrypt('completion', true));
+    expect(failures, report).toBe(0);
+    expect(report).toContain('find_crypt: all 2 objectives complete, and the adventure ends in victory');
+    expect(report).not.toContain('by the referee');
+  });
+
+  it('leaves the homecoming open when a flag never changes', async () => {
+    const file = fixtures.mappedCrypt('completion', true);
+    file.payload.triggers.pop();
+    const { failures, report } = await check('missing flag', file);
+    expect(failures, report).toBe(1);
+    expect(report).toContain('objective report_home did not complete');
+  });
+
+  it('reports the refused directions when the party runs out of road', async () => {
+    const file = fixtures.mappedCrypt('completion');
+    file.payload.setting.region.rows = ['SSWSS'];
+    file.payload.setting.region.legend.W = 'water';
+    file.payload.quests = [];
+    file.payload.triggers = [];
+    const { failures, report } = await check('island', file);
+    expect(failures, report).toBe(1);
+    expect(report).toContain('review.dungeon.cut_off');
+    expect(report).toContain('travel.direction.water');
+  });
+
+  it('reports an unplaced dungeon without inventing a way in', async () => {
+    const file = fixtures.mappedCrypt('return');
+    delete file.payload.placement.dungeons;
+    const { failures, report } = await check('unplaced', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('review.dungeon.not_placed');
+    expect(report).toContain("find_crypt isn't checked");
+    expect(report).not.toContain('victory');
+  });
+
+  it('can finish on a hex with no dungeon in the adventure', async () => {
+    const file = fixtures.mappedCrypt('return');
+    delete file.payload.dungeons;
+    delete file.payload.town.travel_turns;
+    delete file.payload.placement.dungeons;
+    file.payload.triggers.pop();
+    file.payload.quests[0].objectives[0].when.pattern = { pattern_type: 'hex_entered', at: '0201' };
+    const { failures, report } = await check('mill', file);
+    expect(failures, report).toBe(0);
+    expect(report).toContain('the adventure ends in victory');
+  });
+});

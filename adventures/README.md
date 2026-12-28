@@ -1,6 +1,6 @@
 # Sample adventures (`adventures/`)
 
-Each `*.json` file in `adventures/` is an `osrlib` schema v5 adventure document offered automatically as a `Sample` module in every table's lobby. When a table starts a game with a sample file, the server validates and uploads it to `bxapi`, caching uploads by content hash so rebuilt files take effect on the next new game.
+Each `*.json` file in `adventures/` is an `osrlib` schema v7 adventure document offered automatically as a `Sample` module in every table's lobby. When a table starts a game with a sample file, the server validates and uploads it to `bxapi`, caching uploads by content hash so rebuilt files take effect on the next new game.
 
 | Title | File | Recommended party | Scope |
 | --- | --- | --- | --- |
@@ -32,6 +32,16 @@ node adventures/tools/check.mjs adventures/the-toll-bridge.json # check one file
 node adventures/tools/check.mjs --url http://127.0.0.1:8651 --no-maps
 ```
 
-`check.mjs` validates the JSON schema, prints the location and count of each unknown field (a field osrlib ignores, such as a misspelling) and fails on any, prints a count of the text for the referee, warns about a level named with its number and about a custom monster with an `intro` and no `player_intro`, checks entrance BFS reachability and transition landings, uploads the adventure, and drives a level-8 test party (600 hit points each, a magic sword for the fighter) through every transition, keyed encounter, trigger, and quest, fails each quest that has a `failure` clause, and adds every character who can join, before deleting all temporary sessions and uploads (`0` on success, `1` on failure). It sets a flag or grants an item itself, and prints a note, when nothing in the adventure can. `--party-hp` and `--minutes` change the party's hit points and set a time limit.
+The checker asks bxapi to validate each file. It fails on unknown fields and prints their locations. It counts the text for the referee and warns about numbered level names and monsters with an `intro` but no `player_intro`.
+
+For a wilderness adventure, put the map in `payload.setting`. Set `payload.placement.town` to the home town's ID and give each overland entrance an address in `payload.placement.dungeons`. Pass the whole adventure to the checker. The `--no-maps` option hides the drawings of dungeon levels. The party still marches.
+
+The checker reports bxapi's map findings and sends a party from the home town to each placed dungeon and back. It follows the moves on the players' chart and camps when the day runs out. A conditional entrance can stay hidden. Read the notes to see which entrances the party saw.
+
+The checker tests dungeon routes, transitions, encounters, characters, triggers and quests separately. Its five level 8 characters start with 600 hit points each. It gives them special weapons as needed and reports any flag or item the referee has to supply. It also tests each quest's failure clause.
+
+Set `wins_on` on the quest that concludes the adventure. With `"completion"`, the party wins when it completes the quest. With `"return"` (the default in schema 7), the party also has to end the expedition at home. The checker waits for bxapi to declare victory in both cases.
+
+Use `--party-hp` to change each character's hit points and `--minutes` to set a time limit. The checker deletes its games and uploads. It exits with status 0 on success, 1 on failure or 2 at the time limit.
 
 See [Included and custom adventures](../docs/adventures/included-adventures.md) and [Author and validate adventures](../docs/adventures/authoring-and-checking.md) for full details and `osrlib` format links.

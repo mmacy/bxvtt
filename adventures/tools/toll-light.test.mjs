@@ -1,8 +1,7 @@
-// A table that plays The Toll at Crookback Bridge meets a change of light within its first turns on the bridge,
-// whether the party sets out at once or rests a night and prepares spells first. This test plays both paths against
-// a real bxapi, with a seed, and counts the turns from the party's arrival on the bridge.
+// The road changes the hour of arrival. On a map, watch a whole day on the bridge.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { enterAtSite } from './travel.mjs';
 
 const baseUrl = process.env.BXAPI_URL ?? 'http://127.0.0.1:8651';
 const document = JSON.parse(readFileSync(new URL('../the-toll-bridge.json', import.meta.url), 'utf8'));
@@ -94,7 +93,11 @@ async function playToBridge({ restFirst }) {
         selections: [{ spell_id: 'sleep', reversed: false }],
       });
     }
-    await send({ command_type: 'enter_dungeon', dungeon_id: 'bridge' });
+    await enterAtSite(send, document.payload, 'bridge');
+    if (document.payload.setting) {
+      const { events } = await send({ command_type: 'advance_time', n: 1, unit: 'day' });
+      return events.map((event) => event.code);
+    }
     const turns = [];
     for (let turn = 1; turn <= 8; turn += 1) {
       const outcome = await send({ command_type: 'advance_time', n: 1, unit: 'turn' });
@@ -109,7 +112,15 @@ async function playToBridge({ restFirst }) {
   }
 }
 
-describe('the first change of light on The Toll at Crookback Bridge', () => {
+describe('the change of light on The Toll at Crookback Bridge', () => {
+  if (document.payload.setting) {
+    it('includes dawn and dusk over a day on the bridge', async () => {
+      const events = await playToBridge({ restFirst: false });
+      expect(events).toEqual(expect.arrayContaining(['exploration.light.dawn', 'exploration.light.dusk']));
+    });
+    return;
+  }
+
   it('is dawn, before the 6th turn on the bridge, for a party that sets out at once', async () => {
     const turns = await playToBridge({ restFirst: false });
     const first = turns.findIndex((codes) => codes.length > 0);

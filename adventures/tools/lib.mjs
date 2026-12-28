@@ -5,9 +5,7 @@
 // apart unless the level opens the edge or puts a door on it. Area symbols are declared with
 // `LevelBuilder.area`. Every other carved character is corridor.
 
-// The version that osrlib 2.35.0 writes. Version 5 changed nothing in an adventure, so bxapi reads the same document
-// under 4 too, but an osrlib that writes 4 doesn't know the fields for characters and retainers. The stamp makes that
-// osrlib refuse the document for its version, before it reads a field it can't name.
+// osrlib 4 writes schema 7. The schema determines the default ending of a concluding quest.
 export const SCHEMA_VERSION = 7;
 
 // The osrlib version that stamps a document's envelope. osrlib stamps its own documents with the version that wrote
