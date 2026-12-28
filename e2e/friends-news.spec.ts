@@ -4,7 +4,14 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
-import { force, gameInThePriory, meetTheGoblins, openGame, startGameWithNoReferee } from './support/game';
+import {
+  force,
+  gameInThePriory,
+  meetTheGoblins,
+  openGame,
+  startGameWithNoReferee,
+  takeCoins,
+} from './support/game';
 import { send } from './support/table';
 
 /** The line beside the party's actions. */
@@ -36,11 +43,7 @@ test('a friend at a place in town reads a rest, and what their own member paid',
   await ana.client.setSeat(tableId, payer.id, ben.id);
   // Only Ben's character has coins.
   await force(ana, started, [
-    ...[buyer, payer, ...(third === undefined ? [] : [third])].map(({ id, inventory }) => ({
-      command_type: 'remove_coins',
-      character_id: id,
-      coins: (inventory as { purse: object }).purse,
-    })),
+    ...takeCoins([buyer, payer, ...(third === undefined ? [] : [third])]),
     { command_type: 'grant_coins', character_id: payer.id, coins: { gp: 40 } },
   ]);
   for (const { page } of [ana, ben]) await openGame(page, tableId);
