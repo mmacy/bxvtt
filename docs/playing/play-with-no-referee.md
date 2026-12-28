@@ -90,6 +90,8 @@ If the town page says **Fallen**, a new recruit can't get you out of town. Until
 1. Open the invite link that your friend sent you. The page shows the adventure with its size and credit, who plays, and where the party is.
 2. Enter your name and select **Join**. If your browser already has your name, select **Join as** followed by your name.
 
+The invitation lists the adventure's rumours under **Why go**. If the adventure appears on your Home page, you can read them again during play. Open **Game menu** and select **Adventure page**.
+
 If the game has begun and you have no character in the party, select **Add a character** in the **Party** tab while the party is in town. See [Add a character in town](#add-a-character-in-town). While the party is away from town, a friend can still give you one of theirs.
 
 If you're already in the game and you lost your browser, a friend can let you back in:

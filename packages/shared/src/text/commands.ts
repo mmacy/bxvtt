@@ -1052,9 +1052,9 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
       'Drop behind the party',
       'Treasure tempts intelligent monsters, while food tempts animals. Dropped coins are lost.',
     ),
-    through: field('Through the door', 'The open door the party flees through.'),
-    spike: field('Wedge it shut', 'Wedge the door shut behind the party with an iron spike.'),
-    door_spell: field('Spell on the door', 'A spell that holds or locks the door behind the party.'),
+    through: field('Through the door', 'The open door the party tries to flee through.'),
+    spike: field('Wedge it shut', 'Try to wedge the door shut with an iron spike.'),
+    door_spell: field('Spell on the door', 'A spell that holds or locks the door.'),
     caster_id: field('Caster', 'The member who casts the spell on the door.'),
   },
   wake_member: {

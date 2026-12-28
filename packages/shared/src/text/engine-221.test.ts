@@ -154,9 +154,10 @@ describe('osrlib 2.19.0 to 2.21.0 feed lines', () => {
     expect(
       lines([
         { ...door, code: 'exploration.door.closed' },
-        { event_type: 'evasion', code: 'encounter.evade.succeeded' },
-      ])[0],
-    ).toBe('The party closes the door to the north behind it.');
+        { event_type: 'evasion', code: 'encounter.evasion.pursuit' },
+        { event_type: 'pursuit', code: 'encounter.pursuit.caught', round: 1, gap_feet: 0 },
+      ]),
+    ).toEqual(['The door to the north closes.', 'The goblins give chase.', 'The goblins catch the party.']);
     expect(
       lines([
         {

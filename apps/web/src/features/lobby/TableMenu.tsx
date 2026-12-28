@@ -2,6 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatShortcut, SiteInfo, useIsReferee, useNoReferee, useTableDetail, useTableUi } from '@/app';
 import { Dialog, type MenuEntry } from '@/ui';
+import { adventurePath } from '@/features/adventures/paths';
+import { useAdventure } from '@/features/party/useAdventure';
 import { SoundMotionDialog } from '@/features/home';
 import { copyInviteLink } from './InvitePanel';
 import { useTableExit } from './TableExit';
@@ -92,6 +94,7 @@ export interface GameMenuActions {
   openSaves: () => void;
   /** Opens the invite link. */
   invite: () => void;
+  openAdventure?: () => void;
   openGameRules: () => void;
   openRules: () => void;
   openShortcuts: () => void;
@@ -109,6 +112,9 @@ export function gameMenuItems(actions: GameMenuActions): MenuEntry[] {
     { label: 'Saves', icon: 'download', onSelect: actions.openSaves },
     { type: 'separator' },
     { label: 'Invite friends', icon: 'link', onSelect: actions.invite },
+    ...(actions.openAdventure
+      ? [{ label: 'Adventure page', icon: 'adventure' as const, onSelect: actions.openAdventure }]
+      : []),
     { label: 'Game rules', icon: 'settings', onSelect: actions.openGameRules },
     { type: 'separator' },
     { label: 'Rules reference', icon: 'book', shortcut: formatShortcut('b'), onSelect: actions.openRules },
@@ -144,6 +150,7 @@ export function useTableMenu(
   const navigate = useNavigate();
   const exit = useTableExit();
   const noReferee = useNoReferee();
+  const adventure = useAdventure(noReferee && table?.game ? (table.adventure_id ?? null) : null);
   const [soundOpen, setSoundOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const inviteCode = table?.invite_code;
@@ -154,6 +161,7 @@ export function useTableMenu(
           save,
           openSaves: () => ui.setSavesOpen(true),
           invite: () => ui.setInviteOpen(true),
+          openAdventure: adventure ? () => navigate(adventurePath(adventure.id)) : undefined,
           openGameRules: () => ui.setSettingsOpen(true),
           openRules: () => ui.openCompendium(),
           openShortcuts: () => ui.setShortcutsOpen(true),

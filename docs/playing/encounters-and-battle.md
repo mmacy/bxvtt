@@ -40,11 +40,13 @@ The party can walk through the room without starting an encounter. A walk stops 
 
 ### Flee through a door
 
-When an open door is on the party's square, **Flee** also lists each open door, under a heading such as **Through the north door**. Choose what to do with the door:
+**Flee** lists each open door on the party's square under a heading such as **Through the north door**. The party closes the door. It reaches the other side only if it gets away.
 
-- **Close it**: The party shuts the door behind it, and the story says "The party closes the door to the north behind it." The monsters can open a closed door.
-- **Wedge it shut**: A wedged door stops every pursuer.
-- A memorized *hold portal* or *wizard lock*: The row has the spell's name, with the caster in parentheses. A held or locked door stops every pursuer.
+- **Close it** lets the party run. Pursuers can open the door.
+- **Wedge it shut** takes a round at the door if monsters give chase. If they catch the party that round, the fight starts on the same square and the party uses no spike. Once the spike goes in, the door stops the pursuit.
+- A memorized *hold portal* or *wizard lock* also takes a round at the door during a chase. Some pursuers can break the hold or pass the lock.
+
+If nobody gives chase, the party gets away without using a spike or casting a spell.
 
 The rows for a door are never unavailable in advance. When the game refuses one, such as a wedge when no one has an iron spike, it gives the reason after you choose.
 
