@@ -346,9 +346,7 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
   // holds for the save of a person who left.
   const mayChange = ({ created_by: maker }: SaveEntry) =>
     referee || maker === me?.id || (noReferee && (maker === null || !names.has(maker)));
-  const shown = (saves ?? []).filter(
-    (s) => (noReferee || !lasting || !!game || s.current) && (filter === 'all' || !s.autosave),
-  );
+  const shown = (saves ?? []).filter((s) => filter === 'all' || !s.autosave);
   const autosaveCount = (saves ?? []).filter((s) => s.autosave).length;
 
   const create = async (event: FormEvent) => {
@@ -397,8 +395,7 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
           if (!next) setRestoreProblem(null);
           onOpenChange(next);
         }}
-        // Only a referee continues a game from a save, so a player's dialog is a list of saves.
-        title={game || !referee ? 'Saves' : 'Continue from a save'}
+        title={game || lasting || !referee ? 'Saves' : 'Continue from a save'}
         size="lg"
       >
         <div className={styles.dialog}>

@@ -184,7 +184,7 @@ export class SaveService {
         entry.lobby_return = row.lobby_return === 1;
         entry.last_for_visit =
           link === 'visit' &&
-          !t?.campaign_id &&
+          row.campaign_id !== t?.campaign_id &&
           !this.ctx.db.get(
             'SELECT 1 FROM saves WHERE campaign_id=? AND run=? AND id<>?',
             row.campaign_id ?? null,

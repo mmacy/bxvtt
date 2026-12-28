@@ -275,6 +275,62 @@ test('the referee starts again, then takes the winning party into the barrow', a
   await expect(row).toHaveCount(0);
 });
 
+test("the referee sees what deleting another party's last save costs", async ({ crew }) => {
+  const ref = await crew.person('Ana', { origin });
+  const { page } = ref;
+  const { path } = await setupTable({
+    referee: ref,
+    party: [{ owner: ref, name: 'Wren', classId: 'fighter' }],
+  });
+  await openTable(page, path);
+  await leave(page);
+  await begin(page, abbey);
+  await roster(page);
+  await begin(page, bell);
+  await leave(page);
+  await begin(page, barrow);
+
+  await menu(page, 'Saves');
+  const earlier = page.getByRole('list', { name: abbey + ', earlier' });
+  await earlier.getByRole('button', { name: 'More actions for Before returning to the lobby' }).click();
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Delete “Before returning to the lobby”?' });
+  await expect(dialog).toContainText(
+    'This is the last save that brings the party back. You lose the party and its progress in every adventure.',
+  );
+  await confirm(page, 'Cancel');
+  await expect(earlier).toBeVisible();
+});
+
+test('the referee and players see earlier saves between adventures', async ({ crew }) => {
+  const ref = await crew.person('Ana', { origin });
+  const ben = await crew.person('Ben', { origin });
+  const { path, table } = await setupTable({
+    referee: ref,
+    players: [ben],
+    party: [{ owner: ben, name: 'Wren', classId: 'fighter' }],
+  });
+  await ref.client.createSave(table.id, 'At the ferry');
+  await openTable(ref.page, path);
+  await leave(ref.page);
+  await begin(ref.page, abbey);
+  await ben.client.createSave(table.id, 'At the abbey');
+  await leave(ref.page);
+  await openTable(ben.page, path);
+
+  for (const { page } of [ref, ben]) {
+    await menu(page, 'Saves');
+    const dialog = page.getByRole('dialog', { name: 'Saves', exact: true });
+    await expect(dialog.getByText('2 saves')).toBeVisible();
+    await expect(dialog.getByRole('list', { name: bell + ', earlier' })).toContainText('At the ferry');
+    await expect(dialog.getByRole('list', { name: abbey + ', earlier' })).toContainText('At the abbey');
+    await expect(dialog.getByRole('button', { name: /^Restore/ })).toHaveCount(0);
+    await expect(dialog.getByText('You can restore these saves from the roster.')).toHaveCount(
+      page === ref.page ? 2 : 0,
+    );
+  }
+});
+
 test('the party keeps its place in the Vale, except in a separate game from an old save', async ({
   crew,
 }) => {
