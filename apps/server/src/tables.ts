@@ -774,6 +774,9 @@ export class TableStore {
         ...(this.ctx.campaigns
           ? {
               lasting: !!row.campaign_id,
+              ...(row.campaign_id && !row.session_id && !cached(this.ctx, str(row, 'campaign_id'))
+                ? { unavailable: true }
+                : {}),
               adventure_name: row.run ? (this.gameSummary(row)?.adventure_name ?? null) : null,
               carry_on: row.session_id
                 ? json<GameRecord>(row, 'game_json').carry_on?.answer.status

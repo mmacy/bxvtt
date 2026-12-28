@@ -80,3 +80,14 @@ describe('playedText', () => {
     expect(playedText(then.toISOString(), now)).toBe(line);
   });
 });
+
+it('keeps a party in Your games until a loss with nobody to carry on', () => {
+  const lost = { ...gameSummary({ phase: 'finished', result: 'lost' }), lasting: true };
+  const fallen = { ...lost, carry_on: 'ready' as const };
+  const won = { ...gameSummary({ phase: 'finished', result: 'won' }), lasting: true };
+  const between = { ...won, phase: 'between' as const, game: null };
+  const { games, finished } = sortTables([lost, fallen, won, between]);
+  expect(finished).toEqual([lost]);
+  expect(games.map((game) => gameBadge(game).label)).toEqual(['Fallen', 'Won', 'Between adventures']);
+  expect(gameBadge({ ...between, unavailable: true }).label).toBe("Can't load");
+});

@@ -129,6 +129,11 @@ function losses(
     if (destination) list.push({ code: 'place', next: !!file });
     if (source === destination) list.push(...waiting);
   }
+  return [...list, ...saveLosses(saves, adventure)];
+}
+
+function saveLosses(saves: boolean[], adventure: string) {
+  const list: CampaignLoss[] = [];
   if (saves.includes(false)) list.push({ code: 'saves', adventure });
   if (saves.includes(true)) list.push({ code: 'autosaves' });
   return list;
@@ -401,22 +406,26 @@ export class Offers {
       .filter((s) =>
         campaign ? s.campaign_id === campaign && s.run === row.run : sessions.includes(str(s, 'session_id')),
       );
+    const autosaves = saves.map((s) => s.autosave === 1);
     const waiting = live && !campaign && game.refused ? await waitingInTown(ctx, live) : [];
     const facts = (file?: FileChoice) => {
-      const lines = live
-        ? losses(
-            live,
-            game,
-            file,
-            !!campaign,
-            saves.map((s) => s.autosave === 1),
-            campaign && file?.owner ? file.listing.name : undefined,
-            waiting,
-            old?.map ?? null,
-          )
-        : file?.owner && campaign
-          ? [{ code: 'shares' as const, adventure: file.listing.name }]
-          : [];
+      const lines =
+        !live && campaign && row.run
+          ? saveLosses(autosaves, old?.listing.name ?? '')
+          : live
+            ? losses(
+                live,
+                game,
+                file,
+                !!campaign,
+                autosaves,
+                campaign && file?.owner ? file.listing.name : undefined,
+                waiting,
+                old?.map ?? null,
+              )
+            : file?.owner && campaign
+              ? [{ code: 'shares' as const, adventure: file.listing.name }]
+              : [];
       const version = digest([
         lines,
         live?.view.party.map((m) => m.id),
@@ -557,7 +566,8 @@ export class Offers {
           ? {
               can:
                 !this.apart &&
-                (this.ctx.tables.isRefereed(this.table) ||
+                (!!this.campaign ||
+                  this.ctx.tables.isRefereed(this.table) ||
                   adventures.some((a) => !a.current && a.fits !== false && !a.leave)),
               leave: this.reasons,
               ...this.noDestination,

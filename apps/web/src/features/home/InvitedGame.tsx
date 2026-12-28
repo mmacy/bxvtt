@@ -23,6 +23,7 @@ const AVATARS = 4;
 
 /** Where the game is. A finished game, and one that can't be loaded, has no badge. */
 function WhereBadge({ game }: { game: Invited }) {
+  if (game.phase === 'between') return <Badge>Between adventures</Badge>;
   if (game.phase !== 'lobby' && (game.phase === 'finished' || game.mode === null)) return null;
   const { label, tone } = modeBadge(game.phase === 'lobby' ? null : game.mode);
   return <Badge tone={tone}>{label}</Badge>;

@@ -123,6 +123,8 @@ export class TableQuestions {
     return {
       id: q.id,
       kind: q.kind,
+      ...(q.kind === 'go_on' && !q.body.adventure ? { departure_only: true as const } : {}),
+      ...(q.kind === 'visit' ? { resumes: !q.choice.starts_over && q.choice.status !== 'new' } : {}),
       ...(q.body.character_ids
         ? {
             character_ids: q.body.character_ids,
@@ -162,6 +164,7 @@ export class TableQuestions {
       ? {
           id: str(record, 'id'),
           kind: str(record, 'kind') as Action,
+          ...(record.kind === 'go_on' && !record.adventure_id ? { departure_only: true as const } : {}),
           attempt: num(record, 'attempt'),
           asker: personName(ctx, asker) ?? '',
           title:
@@ -177,7 +180,7 @@ export class TableQuestions {
     const offers = (this.offers.get(table) ?? new Offers(ctx, table, this.maps)).forUser(user, live);
     const question = this.card(table, user);
     // Only mark a listing the reader already has. Other voters never get a private file's ID.
-    if (question?.kind === 'go_on') {
+    if (question?.kind === 'go_on' || question?.kind === 'visit') {
       const id = this.open.get(table)?.body.adventure;
       offers.adventures = offers.adventures.map((a) => (a.listing.id === id ? { ...a, proposed: true } : a));
     }
@@ -220,7 +223,18 @@ export class TableQuestions {
   }
   private pending(user: string, asker: string, restore = false) {
     const who = user === asker ? 'You' : personName(this.ctx, asker);
-    const action = restore ? 'restore a save' : 'go on';
+    const q = this.open.get(table);
+    const action = restore
+      ? 'restore a save'
+      : q?.kind === 'visit'
+        ? q.choice.starts_over || q.choice.status === 'new'
+          ? 'begin an adventure'
+          : 'resume an adventure'
+        : q?.kind === 'undo'
+          ? 'undo this visit'
+          : q?.kind === 'carry_on'
+            ? 'carry on'
+            : 'go on';
     return new ApiError('question_pending', who ? `${who} already asked to ${action}.` : BUSY.campaign);
   }
   requireFree(table: string, user: string) {
@@ -390,7 +404,11 @@ export class TableQuestions {
     const { ctx } = this;
     const referee = ctx.tables.isRefereed(table);
     if (referee && ctx.tables.roleOf(table, user) !== 'referee') throw forbidden();
-    if (kind === 'go_on' && referee === !!body.adventure) throw forbidden();
+    if (
+      kind === 'go_on' &&
+      (referee ? !!body.adventure : !body.adventure && !ctx.tables.row(table)?.campaign_id)
+    )
+      throw forbidden();
     if (!referee && (body.name || (!ctx.config.allowGameSeeds && body.seed !== undefined))) throw forbidden();
     requireIdle(ctx, table);
     const prior = this.open.get(table);
