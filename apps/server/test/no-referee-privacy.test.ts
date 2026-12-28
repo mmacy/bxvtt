@@ -619,7 +619,7 @@ describe.each([
     expect(restored).toMatchObject({ mode: 'encounter', referee: null });
     expect(restored).not.toHaveProperty('started_unread');
     // Every state has the number of its game, and an order for the game before the restores is refused.
-    expect([started.game_number, restored?.game_number]).toEqual([0, 2]);
+    expect([started.game_number, restored?.game_number]).toEqual([1, 3]);
     const late = await request(alice, 'POST', `/api/tables/${tableId}/game/commands`, {
       command: { command_type: 'engage_battle' },
       game_number: started.game_number,

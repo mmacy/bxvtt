@@ -682,16 +682,21 @@ When a refusal changes the marks, every member receives a new `game` frame with 
 
 ### An order names its game
 
-A restore starts the revision at 0 again, at a table with a referee too, so an old `expected_revision` can match the restored game by accident. `GameState.game_number` tells the two games apart: each restore gives the table a higher number. An order can send the number back as `game_number`. When the table has moved to another number, the server does nothing and answers `409 revision_conflict` with the `revision` of the game that is on, and the user receives the new state.
+The revision starts at 0 in every game, at a table with a referee too, so an old `expected_revision` can match a restored or a new game by accident. `GameState.game_number` tells the games of a table apart. The table gets a higher number each time a game starts, ends, or gives way to a restored save, and never the same number twice. In the lobby, `TableDetail.game_number` has the lobby's own number.
+
+An order can send the number back as `game_number`. The server compares it with the table's number once no other work on the table runs. When they differ, the server does nothing and answers `409 revision_conflict` with the `revision` of the game that is on, and the user receives the new state. In the lobby, a restore or a start with an old number gets `409 revision_conflict` with no `revision`, and any other order gets `409 no_game`.
 
 | Orders | Where `game_number` goes |
 | --- | --- |
 | `POST …/game/commands`, `POST …/game/members`, `POST …/game/members/{member_id}/remove`, `PUT …/game/seats/{member_id}` | Body |
 | `PUT …/game/declarations/{member_id}`, `POST …/game/declarations/resolve`, `POST …/game/declarations/hold-for-away` | Body |
 | `PUT …/game/tactical/declarations/{member_id}`, `PUT …/game/tactical/guards/{member_id}`, `POST …/game/tactical/round` | Body |
+| `POST …/order-questions` | Body |
+| `POST …/game`, which starts a game, with the lobby's number | Body |
 | `DELETE …/game/declarations/{member_id}`, `DELETE …/game/tactical/declarations/{member_id}` | Query string |
+| `DELETE …/game`, which returns the table to its lobby, and `POST …/saves/{save_id}/restore`, with the number of the game or of the lobby | Query string |
 
-`game_number` is optional, and an order without it runs in the game that is on. `BxvttClient` adds it to every order by itself. It learns the number from each `GameState` in a response, and from the WebSocket when you pass it to the connection: `new TableConnection({ token, tableId, client })`. A client that reads the game only over HTTP isn't told about a restore, so its next order gets a `revision_conflict`. Call `getGame` again before you send another order. Until then, the client still sends the old number.
+`game_number` is optional, and an order without it runs in the game that is on. `BxvttClient` adds it to every order by itself, except `startGame`. To name the game or the lobby that a person acted in, wrap the call in `orderIn(gameNumber, () => ...)`. It learns the number from each `GameState` in a response, and from the WebSocket when you pass it to the connection: `new TableConnection({ token, tableId, client })`. A client that reads the game only over HTTP isn't told about a restore, so its next order gets a `revision_conflict`. Call `getGame` again before you send another order. Until then, the client still sends the old number. When `getTable` or the WebSocket shows that the table has moved on, the client forgets the old number, and its next order names no game.
 
 ### Asking a friend for an order
 

@@ -90,6 +90,20 @@ describe('a press that is held while the game changes', () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
+  it('ends between the lift of a finger and its click', () => {
+    const { button, change, onClick, onPointerCancel } = held();
+    fireEvent.pointerDown(button, { pointerId: 7, pointerType: 'touch' });
+    fireEvent.pointerUp(button, { pointerId: 7, pointerType: 'touch' });
+    change('game 2');
+    fireEvent.click(button, { detail: 1 });
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onPointerCancel).not.toHaveBeenCalled();
+    fireEvent.pointerDown(button, { pointerId: 8, pointerType: 'touch' });
+    fireEvent.pointerUp(button, { pointerId: 8, pointerType: 'touch' });
+    fireEvent.click(button, { detail: 1 });
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
   it('goes on while the game is the same', () => {
     const { button, change, lift, onClick } = held();
     fireEvent.pointerDown(button, { pointerId: 1 });

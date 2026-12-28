@@ -105,6 +105,11 @@ export interface TableData {
   orderQuestions: readonly OrderQuestion[];
   /** The game for this user's role, or `null` in the lobby. */
   game: GameState | null;
+  /**
+   * The highest `game_number` that this client has heard of, from the table or a game, or `null` before it has heard one. In
+   * the lobby it's the lobby's own.
+   */
+  gameNumber: number | null;
   declarations: DeclarationsState | null;
   /** The tactical battle's state, or `null` outside a tactical battle. */
   tactical: TacticalState | null;
@@ -218,6 +223,7 @@ export function initialTableData(tableId: string): TableData {
     restoreQuestion: null,
     orderQuestions: [],
     game: null,
+    gameNumber: null,
     declarations: null,
     tactical: null,
     feed: [],
@@ -241,13 +247,21 @@ export function initialTableData(tableId: string): TableData {
 
 /**
  * Picks the game state to keep: the incoming one, unless it is an older revision of the same session, or a late answer
- * from the game before a restore. A seat or caller change arrives at the same revision, so an equal revision replaces the
- * game.
+ * from a game that has ended or given way to another. A seat or caller change arrives at the same revision, so an equal
+ * revision replaces the game.
+ *
+ * @param current - The game on the screen, or `null` in the lobby.
+ * @param incoming - The game that arrived.
+ * @param known - The highest number that this client has heard of, such as the lobby's.
  */
-export function newerGame(current: GameState | null, incoming: GameState | null): GameState | null {
-  if (incoming === null || current === null) return incoming;
-  if (incoming.session_id !== current.session_id)
-    return (incoming.game_number ?? 0) < (current.game_number ?? 0) ? current : incoming;
+export function newerGame(
+  current: GameState | null,
+  incoming: GameState | null,
+  known: number | null = null,
+): GameState | null {
+  if (incoming === null) return incoming;
+  if (incoming.session_id !== current?.session_id)
+    return (incoming.game_number ?? 0) < Math.max(current?.game_number ?? 0, known ?? 0) ? current : incoming;
   return incoming.revision >= current.revision ? incoming : current;
 }
 
@@ -269,6 +283,29 @@ export function buildBaseTextContext(previous: TextContext, game: GameState | nu
  */
 function contextForTable(previous: TextContext, table: TableDetail): TextContext {
   return table.kind === 'no_referee' ? { ...previous, noReferee: true } : previous;
+}
+
+/** The highest of the numbers that the client knew and has just heard of. */
+function highest(known: number | null, heard: number | undefined): number | null {
+  return heard === undefined ? known : Math.max(known ?? heard, heard);
+}
+
+/**
+ * The change that a new game state makes, or nothing when the client keeps the one it has. The orders of another session's
+ * game go with that game.
+ */
+function withGame(state: TableData, incoming: GameState | null): Partial<TableData> {
+  const game = newerGame(state.game, incoming, state.gameNumber);
+  if (game === state.game) return {};
+  return {
+    game,
+    gameNumber: highest(state.gameNumber, game?.game_number),
+    modeStartSeq: modeStartSeq(state, game, state.feed),
+    modeLeft: modeLeft(state, game),
+    ...(state.game?.session_id === game?.session_id ? {} : { declarations: null, tactical: null }),
+    baseTextContext: buildBaseTextContext(state.baseTextContext, game),
+    annotations: pruneAnnotations(state.annotations, state.game, game),
+  };
 }
 
 function exploredKeys(game: GameState | null): Set<string> {
@@ -343,18 +380,6 @@ function modeLeft(state: Pick<TableData, 'game' | 'modeLeft'>, game: GameState |
   return { mode: was.mode, session_id: was.session_id, revision: was.revision };
 }
 
-/** What a new game state changes. The orders of another session's game go with that game. */
-function gameChange(state: TableData, game: GameState | null): Partial<TableData> {
-  return {
-    game,
-    modeStartSeq: modeStartSeq(state, game, state.feed),
-    modeLeft: modeLeft(state, game),
-    ...(state.game?.session_id === game?.session_id ? {} : { declarations: null, tactical: null }),
-    baseTextContext: buildBaseTextContext(state.baseTextContext, game),
-    annotations: pruneAnnotations(state.annotations, state.game, game),
-  };
-}
-
 /** Whether a tactical state is of another game than the one on screen, as a late answer from before a restore is. */
 function isOtherGames(state: Pick<TableData, 'game'>, tactical: TacticalState | null): boolean {
   return tactical !== null && state.game !== null && tactical.session_id !== state.game.session_id;
@@ -393,6 +418,7 @@ export function reduceServerMessage(
         restoreQuestion: message.restore_question ?? null,
         orderQuestions: message.order_questions ?? [],
         game,
+        gameNumber: message.table.game_number ?? game?.game_number ?? null,
         declarations: message.declarations,
         tactical: message.tactical ?? null,
         feed,
@@ -415,13 +441,12 @@ export function reduceServerMessage(
     case 'table':
       return {
         table: message.table,
+        gameNumber: highest(state.gameNumber, message.table.game_number),
         role: roleFromTable(message.table, state.user?.id, state.role),
         user: userFromTable(message.table, state.user),
       };
-    case 'game': {
-      const game = newerGame(state.game, message.game);
-      return game === state.game ? {} : gameChange(state, game);
-    }
+    case 'game':
+      return withGame(state, message.game);
     case 'feed': {
       const last = state.feed.at(-1);
       if (last !== undefined && message.entry.seq <= last.seq) {
@@ -500,15 +525,12 @@ export function createTableStore(
 
     receive: (message) => set(reduceServerMessage(get(), message)),
 
-    receiveGame: (incoming) => {
-      const state = get();
-      const game = newerGame(state.game, incoming);
-      if (game !== state.game) set(gameChange(state, game));
-    },
+    receiveGame: (incoming) => set((state) => withGame(state, incoming)),
 
     receiveTable: (table) =>
       set((state) => ({
         table,
+        gameNumber: highest(state.gameNumber, table.game_number),
         role: roleFromTable(table, state.user?.id, state.role),
         user: userFromTable(table, state.user),
       })),

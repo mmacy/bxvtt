@@ -220,9 +220,23 @@ describe('newerGame', () => {
     const restored = { ...withRevision(game, 0, 'ses_restored'), game_number: 4 };
     expect(newerGame(before, restored)).toBe(restored);
     expect(newerGame(restored, before)).toBe(restored);
-    // A game that starts from the lobby has the number of the one before it.
-    const next = { ...restored, session_id: 'ses_next' };
-    expect(newerGame(restored, next)).toBe(next);
+  });
+
+  it('keeps the lobby, and the next game, when a late answer brings the game that ended', () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    const first = { ...withRevision(snapshot.game as GameState, 3), game_number: 1 };
+    const store = createTableStore(snapshot.table.id, {
+      initial: dataFromSnapshot({ ...snapshot, table: { ...snapshot.table, game_number: 1 }, game: first }),
+    });
+    // The table reaches the browser before the game does, both as a game ends and as one starts.
+    store.getState().receive({ type: 'table', table: { ...snapshot.table, game_number: 2 } });
+    store.getState().receive({ type: 'game', game: null });
+    store.getState().receiveGame(withRevision(first, 4));
+    expect(store.getState()).toMatchObject({ game: null, gameNumber: 2 });
+    const next = { ...withRevision(first, 0, 'ses_next'), game_number: 3 };
+    store.getState().receiveGame(next);
+    store.getState().receiveGame(withRevision(first, 4));
+    expect(store.getState()).toMatchObject({ game: next, gameNumber: 3 });
   });
 });
 

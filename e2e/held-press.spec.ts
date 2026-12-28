@@ -1,6 +1,6 @@
 /**
  * A press that is held while a restored save puts another game in the place of the one on the screen. The person pressed
- * for the game that they saw, so letting go does nothing in the new one.
+ * for the game that they saw, so letting go does nothing in the new one. `press-across-restore.spec.ts` has the ordinary buttons.
  */
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Crew } from './support/fixtures';
@@ -81,17 +81,6 @@ test('starts no round on the grid of the restored game', async ({ crew }) => {
   // A press that is whole still works.
   await play.sam.page.getByRole('button', { name: /^Start round/ }).click();
   await waitForGame(play.ruth.client, play.tableId, ({ revision }) => revision > 0, 'the round to start');
-});
-
-test('takes the party nowhere in the restored game from a button beside the map', async ({ crew }) => {
-  const play = await table(crew);
-  const { page } = play.sam;
-  await openTable(page, play.path);
-  const home = page.getByRole('button', { name: 'Return to town' }).first();
-  await expect(home).toBeEnabled();
-  await pressAcrossARestore(play, page, await middle(home));
-  await home.click();
-  await waitForGame(play.ruth.client, play.tableId, ({ mode }) => mode === 'town', 'the party to go home');
 });
 
 test('walks nowhere in the restored game from a press on the map', async ({ crew }) => {

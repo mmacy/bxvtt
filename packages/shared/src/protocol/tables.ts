@@ -1,5 +1,15 @@
 import { z } from 'zod';
-import { CharacterId, LIMITS, Role, TableId, Timestamp, UserColor, UserId, displayString } from './common';
+import {
+  CharacterId,
+  GameNumber,
+  LIMITS,
+  Role,
+  TableId,
+  Timestamp,
+  UserColor,
+  UserId,
+  displayString,
+} from './common';
 import type { Ruleset } from './rulesets';
 import { AbilityScoreRerolls, CreationRules, RulesetPatch } from './rulesets';
 
@@ -298,6 +308,11 @@ export const TableDetail = z.object({
    */
   invite_code: z.string().optional(),
   phase: TablePhase,
+  /**
+   * The number of the game that the table plays, or of its lobby (see {@link GameNumber}). A restore and a start from the
+   * lobby send it. Optional in the type so that older fixtures still compile. This server always sends it.
+   */
+  game_number: GameNumber.optional(),
   settings: TableSettings,
   members: z.array(Member),
   /**

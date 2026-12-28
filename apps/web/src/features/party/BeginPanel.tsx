@@ -2,7 +2,7 @@ import type { TableDetail } from '@bxvtt/shared/protocol';
 import { useId, useState, type Ref } from 'react';
 import {
   describeProblem,
-  getApi,
+  useGiveOrder,
   usePresence,
   useTableStoreApi,
   useTableUi,
@@ -37,6 +37,7 @@ export function useBegin(table: TableDetail): Begin {
   const store = useTableStoreApi();
   const me = useTableUser()?.id ?? null;
   const here = usePresence();
+  const order = useGiveOrder();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<ProblemMessage | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -47,7 +48,9 @@ export function useBegin(table: TableDetail): Begin {
     setBusy(true);
     setProblem(null);
     try {
-      store.getState().receiveGame(await getApi().startGame(table.id, { adventure_id: adventureId }));
+      store
+        .getState()
+        .receiveGame(await order((api) => api.startGame(table.id, { adventure_id: adventureId })));
     } catch (error) {
       setProblem(refusalOf(describeProblem(error)));
       setBusy(false);
