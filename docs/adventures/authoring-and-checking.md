@@ -79,6 +79,40 @@ node adventures/tools/build.mjs --maps
 node adventures/tools/check.mjs adventures/my-crypt.json
 ```
 
+### Put an adventure on a wilderness map
+
+Add `setting` and `placement` to the adventure's `payload`. If you have a separate setting document, copy its `payload` into `setting`. Give the checker the adventure file.
+
+For example, add these two fields to **The Old Crypt** above. The party starts in Oakhaven and knows the road. It finds the entrance when it reaches the third hex.
+
+```json
+{
+  "setting": {
+    "id": "moor",
+    "name": "The Moor",
+    "region": {
+      "rows": ["SPP"],
+      "legend": { "S": "settled", "P": "clear" },
+      "routes": [{ "kind": "road", "name": "Mill Road", "path": ["0101", "0201", "0301"] }],
+      "charted": ["0101", "0201", "0301"]
+    },
+    "towns": [
+      { "id": "oak", "at": "0101", "town": { "name": "Oakhaven", "description": "A quiet crossroads village." } }
+    ]
+  },
+  "placement": {
+    "town": "oak",
+    "dungeons": { "crypt": { "at": "0301", "charted": false } }
+  }
+}
+```
+
+- Each character in `region.rows` stands for one hex. The first two digits of an address give the column and the last two give the row. Both start at 01. Add named places under `places` and wandering encounters under `zones`. Give a place a `description` for the players if you write `referee_notes`.
+- Set `placement.town` to the ID of the home town. Put the town's name, description, services, prices and hiring rules in its `setting.towns` entry. Supply `payload.town` too. bxapi adds its features and named candidates for hire to the home town. The party marches on the map, so omit `travel_turns`.
+- Use dungeon IDs as keys in `placement.dungeons`. You can omit a dungeon that the party reaches only through another dungeon. A wilderness adventure can also have no dungeons.
+- `region.charted` lists the hexes the party knows at the start. Each site's `charted` controls its entrance separately and defaults to `true`. Set it to `false` for discovery on arrival. Use `shown_when` to hide the entrance until a condition holds.
+- A trigger or quest can match arrival on a hex with `{ "pattern_type": "hex_entered", "at": "0201" }`. Setting out from town on that hex doesn't count as an arrival.
+
 ### How `LevelBuilder` maps work
 
 Each dungeon level starts as an ASCII grid where each character represents one 10-foot cell (`x` increases east from `0` at the left; `y` increases south from `0` at the top):
@@ -87,7 +121,7 @@ Each dungeon level starts as an ASCII grid where each character represents one 1
 - Adjacent cells with the **same** character connect via open edges, while adjacent cells with **different** characters are separated by walls.
 - Characters registered with `area()` become keyed dungeon rooms; any other non-rock character becomes an unkeyed corridor cell.
 - Helper methods (`open()`, `wall()`, `door()`, `join()`, `feature()`, and `transition()`) carve doors, secret passages, treasure caches, traps, stairs, trapdoors, and chutes by `(x, y)` coordinates and cardinal direction (`north`, `east`, `south`, `west`).
-- Document helpers (`coins`, `valuable`, `monsters`, `wanderingTable`, `trap`, `featureUse`, `gate`, `hasItem`, `flagEquals`, `keyedGroup`, `trapState`, `narrative`, `section`, `npc`, `faction`, `character`, `candidate`, `retainers`, `prose`, and `envelope`) assemble the complete `osrlib` schema v5 envelope.
+- Document helpers (`coins`, `valuable`, `monsters`, `wanderingTable`, `trap`, `featureUse`, `gate`, `hasItem`, `flagEquals`, `keyedGroup`, `trapState`, `narrative`, `section`, `npc`, `faction`, `character`, `candidate`, `retainers`, `prose`, and `envelope`) assemble the complete `osrlib` schema v7 envelope.
 
 ### Design tips for multiplayer fog of war
 
@@ -235,7 +269,7 @@ The player view contains each one once the party has entered the dungeon or reac
 
 ## Day, night, and open sky
 
-An adventure has a clock, and a level has a kind of light. Together they decide whether the party needs a torch, and they let an adventure change when the hour changes. The Toll at Crookback Bridge uses all of it: play starts before dawn, the bridge is open to the sky, and the pier under it is dark. Run `node adventures/tools/build.mjs --maps` and read `adventures/src/the-toll-bridge.mjs` for a working example.
+An adventure has a clock, and a level has a kind of light. Together they decide whether the party needs a torch, and they let an adventure change when the hour changes. At Crookback Bridge, the bridge is open to the sky and the pier under it is dark. Run `node adventures/tools/build.mjs --maps` and read `adventures/src/the-toll-bridge.mjs` for a working example.
 
 ### Set the hours
 
@@ -245,7 +279,7 @@ Three whole-number fields on the adventure set its hours:
 - **`dawn_hour`:** The hour day begins, from 0 to 23. The default is 6.
 - **`dusk_hour`:** The hour night begins, from 1 to 24. The default is 18.
 
-Day runs from `dawn_hour` up to `dusk_hour`, and night is the rest. The document is invalid when `dawn_hour` isn't earlier than `dusk_hour`. The Toll sets `start_hour` 6, `dawn_hour` 7, and `dusk_hour` 16, a short winter day in a deep gorge. A party that sets out at once reaches the bridge at 06:10 and meets dawn five turns later. A party that rests a night and prepares spells first reaches it at 15:10 and meets dusk five turns later.
+Day runs from `dawn_hour` up to `dusk_hour`, and night is the rest. The document is invalid when `dawn_hour` isn't earlier than `dusk_hour`. On a wilderness map, bxapi uses `setting.dawn_hour` and `setting.dusk_hour` in place of the adventure's hours. Set both on the map if you want to preserve a short winter day, for example. The hour when the party reaches a dungeon depends on the march.
 
 `start_hour` is also where a day boundary falls for food and a monster's daily uses: each falls 24 hours after play starts, not at midnight.
 
@@ -346,7 +380,14 @@ Players never see either field. They see the monsters stand and fight or turn an
 
 ## Win the adventure
 
-A quest with `concludes_adventure: true` wins the adventure. Set `wins_on` to `"completion"` to win when the quest completes, wherever the party stands. The default, `"return"`, wins when the quest is complete and the party is back in town. A document with a `schema_version` of 5 or lower and no `wins_on` wins on completion.
+Set `concludes_adventure: true` on the last quest. Choose when the party wins with `wins_on`.
+
+- `"completion"` ends the adventure when the party completes the quest, even underground.
+- `"return"` also requires the party to end its expedition in the home town. Entering another town ends the expedition there, but the party still has to go home.
+
+Schemas 6 and 7 default to `"return"`. For schema 5 and earlier, bxapi uses `"completion"` even if you write `"return"`. Set the ending explicitly when you upgrade an older file.
+
+If you want the party to collect its reward in town, make the homecoming an objective. Give it a `name` and a `when.pattern` of `{ "pattern_type": "town_entered" }`. Omit `town_id` for home. In `when.conditions`, require the flags or items the party earns on the way. An early visit then leaves the objective open. With this objective, even `"completion"` waits for the party to come home.
 
 ## Who sees what
 
@@ -366,7 +407,7 @@ Each part of an adventure document has a reader: the players, only the referee, 
 | `town.features` | Players in part | On the town screen, under **People and places**: the `description`, and each use's `label` and `price`. Players don't receive a feature or a use whose `shown_when` conditions aren't met, and `referee_notes` go to referees alone. |
 | `town.retainers` | Players in part | Players learn who is for hire when a search finds them: the name, the class and level, and what the person asks. The whole field is in the adventure module and on the Now tab for the referee. |
 | `characters` | Referee only | In the adventure module, on the Now tab, and under **Add a companion** on the Act tab. Once a companion joins, players see the name, the class in `appears_as`, and what the party can see the companion wear and hold. |
-| `dungeons[].name` | Players | In the town's list of destinations from the start of the game, in the story when the party enters the dungeon, and in the level switcher once the party has mapped a level in the dungeon. |
+| `dungeons[].name` | Players | Without a wilderness map, players see all destinations in town. On a map, the starting list includes only charted entrances without `shown_when`. The story names the dungeon on entry. |
 | `dungeons[].description` | Players | The story, under the line for the party's first arrival at the dungeon, and the journal's opening, once the party has entered the dungeon. |
 | Level `name` | Players | The story's lines for entering the dungeon and changing level, the detail of a room's line, the map's level selector, the room's title outside every room, and the journal's opening, once the party has reached the level. It also heads the level's description in the story. A level with no name reads as **Level** and its number. The referee's panel names the level from the start of the game: in the status strip, in the Key, in the Act tab's lists of areas, as a way out's destination, and as a gate's place on the Quests tab. |
 | Level `description` | Players | The story, under the line for the party's first arrival at the level, and the journal's opening, once the party has reached the level. |
@@ -442,7 +483,7 @@ A trigger that fires on `area_entered` runs after the engine has opened the area
 
 These cases send a player's browser text that an author might expect to stay private. The interface doesn't print them, except where the entry says it does.
 
-- **The name and dungeon names of the adventure being played:** `GET /api/tables/{table_id}/adventures` answers a player with no adventure before a game starts, and during a game with the adventure being played, reduced to its `name` and each dungeon's `id` and `name`. The description, hooks, recommended party, and town fields are empty. The town's list of destinations and the level switcher read the dungeon names, so a player knows each dungeon's name from the start of the game, before the party enters it. The server tells referees alone when a referee uploads an adventure, so a player never reads the name of one the table hasn't played.
+- **The name and dungeon names of the adventure being played:** `GET /api/tables/{table_id}/adventures` answers a player with no adventure before a game starts, and during a game with the adventure being played, reduced to its `name` and each dungeon's `id` and `name`. The description, hooks, recommended party, and town fields are empty. On a wilderness map the list leaves out entrances that the party has to find. The server tells referees alone when a referee uploads an adventure, so a player never reads the name of one the table hasn't played.
 - **Authored area IDs:** A player view lists each entered area with its `id`, and events name areas by ID (`location_entered`). A trap's `trap` event and a search's `search_completed` event carry no authored ID in a player's copy: the server removes `trap_ref` and `found`, and names a room trap's area by its `area_handle`, which matches the `handle` that the view lists for each area the party has entered. bxapi's English line for each event also reaches the browser in the entry's `messages`, and those lines contain IDs, such as "The party enters area shrine" and "A trap springs (crypt:1:shrine)". The story shows the text layer's wording instead, which names the area by its `name` ([#100](https://github.com/mmacy/bxvtt/issues/100)).
 - **Quest and objective IDs, and custom item IDs:** The player view and the quest events name them.
 - **A custom monster's family and categories:** Each group in the player view has `family_id` and `categories`, such as `undead`, that come from the template, even when `display_name` disguises the monster.
@@ -480,19 +521,47 @@ For each JSON file, the checker runs static graph analysis followed by automated
 2. **ASCII map rendering:** Prints each level (unless `--no-maps` is passed) using these symbols: `EN` (entrance), numbers (keyed areas listed in the legend below), `D` (normal door), `K` (stuck door), `L` (locked door), `S` (secret door), `G` (gated door), `O` (open door), `P` (walk-through passage), `up` / `dn` (stairs), `td` (trapdoor), and `ch` (chute).
 3. **Entrance reachability:** Walks a breadth-first search from each entrance across open edges, doors, passages, stairs, trapdoors, and trap chutes, failing if any keyed area is unreachable and noting isolated corridor cells.
 4. **Door and transition landings:** Verifies that every level transition and trap chute arrives on a carved floor cell within map bounds rather than solid rock, and notes one-way drops.
-5. **Live transitions:** Uploads the adventure, satisfies any item or flag gates, steps through every staircase, trapdoor, chute, and passage, and confirms the party arrives at `to_position`.
+5. **Live transitions:** Satisfies any item or flag gates, steps through each staircase, trapdoor and passage, and confirms the party arrives at `to_position`.
 6. **Live keyed encounters:** Walks into every room with keyed monsters and verifies that an encounter or battle starts for that area.
 7. **Live characters:** Adds each character in `characters` to a party once and verifies that the players see the class in `appears_as`, or the true class without one. It prints a `note` line for a character whom nothing in the adventure adds, because the referee has to add them.
-8. **Live triggers:** Opens an isolated session per trigger, satisfies its `when` event and `conditions` recursively, and verifies that the trigger appears in `fired_triggers`. It prints a `note` line instead of failing when a trigger waits for an event that depends on a roll the checker can't force.
-9. **Live quests:** Opens a session per quest, triggers activation, reveals hidden objectives, completes objectives in order until `bxapi` completes the quest, and confirms that any quest with `concludes_adventure: true` transitions the session to `victory`. When the quest wins on the party's return, the checker brings the party back to town first. The checker fails an adventure that has a map of the wilderness, because it can't travel on one. The report counts the objectives that were complete when the quest completed, so a quest with `completion: "any"` reads "complete after objective `reach_hall` (1 of 2)" and a quest with `completion: "all"` reads "all 3 objectives complete". For a quest with a `failure` clause, the checker opens a second session, makes the clause come true, and confirms that the quest fails.
+8. **Live triggers:** Opens an isolated session per trigger, satisfies its `when` event and `conditions` recursively, and verifies that the trigger appears in `fired_triggers`. If the checker can't bring about the event, it reports `Not checked` and gives the reason.
+9. **Live quests:** Opens a session per quest, triggers activation, reveals hidden objectives, completes objectives in order until `bxapi` completes the quest, and confirms that any quest with `concludes_adventure: true` transitions the session to `victory`. For a quest that wins on return, the checker takes the party home after the quest completes. The report counts the objectives that were complete when the quest completed, so a quest with `completion: "any"` reads "complete after objective `reach_hall` (1 of 2)" and a quest with `completion: "all"` reads "all 3 objectives complete". For a quest with a `failure` clause, the checker opens a second session, makes the clause come true, and confirms that the quest fails.
 
-To make a flag, an item, a monster defeat, or the use of a feature happen, the checker plays the way a party would and falls back to what the referee does when play can't do it. For a flag it tries each trigger that sets the value, the ones that don't wait on another flag first, and follows a ring of triggers (a visit counter that wraps from its last value to its first) once. A trigger that waits for a write of a flag gets one: when the flag already holds the value, the checker writes it again, because a write that came before the trigger's conditions held doesn't count. For an item it takes it from a cache, then from a trigger that grants it. For a monster defeat it fights the keyed encounter, or spawns the monster in a dungeon when no area keys it. For a `feature_used` trigger it walks the party into the feature's area, stands it on the feature's cell, meets the gate of the feature's `use` as it meets a door's gate, and sends `use_feature`. It leaves a gate with a negated condition alone, because such a gate holds until the party acts. For an entry into town it brings the party back from a dungeon, because a party that is already in town enters nothing: when making a trigger's conditions hold left the party in town, the checker goes to the first dungeon and comes back. For a member who joins, leaves, or dies, it uses the character that the trigger names, or else the first in `characters`, or else a member of the test party. To make someone leave for the trigger's `reason`, it takes them out, or hires them and then dismisses them or has them desert. For a retainer who joins, it hires one in town. A retainer who quits fails a loyalty roll, so the checker prints a `note` line for a trigger or quest that waits for `quit`, and for a hire when nobody in town takes an offer. A `member_joined` trigger with both a `character_ref` and a `kind` other than `companion` can never fire, and fails. The checker can't make an `encounter_ended`, `parley_answered`, or `time_elapsed` event happen, and it fails a trigger that waits for one. When nothing in the adventure can do it, such as a flag only the referee sets on the Quests tab, the checker sets the flag or grants the item with the referee's command and prints a `note` line that says so, once for each document.
+### Check the march out and home
 
-To walk the party into an area, the checker puts it on a cell beside the area and moves it in. Putting the party there fires the triggers of the area it lands in, as any placement does. When one of them opens an encounter, such as a monster that waits in the next room, the checker ends the encounter before it moves on. When one of them changes a flag that the trigger under test needs, such as a sentry next door who hears the party, the referee sets the flag back, and the checker prints a `note` line that names the flag and the place. The checker makes the same check before it takes stairs or a passage for a trigger, and before it leaves or enters town.
+The checker prints the `unfinishable` count from bxapi's review for tactical combat with no referee. Each such finding fails the check. A `not_checked` finding counts as an unchecked review even if the party later wins by range. The checker plays battles by range (`abstract`). It doesn't test combat on a grid.
+
+The report lists the party, hit points and starting seed. The checker tries one route per seed, starting at 7. The party fights a group that a trigger brings to the road when the quest calls for the defeat of that monster. It tries to evade other groups. If a road encounter or a door stops the party, the checker starts that trip again with the next seed. It stops at the first success or after four seeds and reports how many got through. A failure includes the seed, the last place or chart address and the cause. The verdict tests the route, triggers and ending. It doesn't predict how often a party survives.
+
+Each placed dungeon gets a separate trip from home with no referee. The checker chooses from `travel.moves` after each order and camps when the day ends. A lost party can mistake one hex for another. The checker looks for the entrance in `travel.entrances` and the town in `travel.town_id`. It stops a march after 200 orders. A note identifies an entrance that stayed hidden on the trip.
+
+For a `hex_entered` trigger, the party crosses the hex, finishes any fight and checks the journal entry if you wrote one. Unless victory ends the game, the party crosses a one-time trigger again and walks home. The checker counts how often the trigger fired.
+
+The checker plays each mapped quest with no referee. The party can reach a dungeon with no entrance on the map through another dungeon. The checker fails a quest when play shows that an objective doesn't complete or the expected victory doesn't happen. For a quest with a town objective, the checker also plays an early trip home and warns if that visit completes the town objective.
+
+When an objective, entrance, door, stair or passage needs a flag, the checker tries the triggers that set it. When the party needs an item, it buys it if the local outfitter sells it. Otherwise it looks for a cache or trigger that supplies it, then tries a shop in town. The party pays with its coins. A `note` names the item and town. If the party can't afford the item, the checker reports `Not checked`.
+
+The party prefers ordinary doors. It tries locks, secret doors and gates that need a reusable item before other gates. After each refusal, the checker reads the reason and each member's choices from bxapi. For example, if forcing a stuck door reveals a lock, the party tries to pick it. The party lights a torch when needed. It tries up to 12 orders per door in addition to asking bxapi to open it. A door that stops the party gets a line with its kind, place and the orders tried.
+
+The map check counts routes through traps. The checker reports `Not checked` when the only way to reach a destination in play is to fall through a trap. It also reports `Not checked` if a trap moves the party before the checker can verify where a stair or passage lands.
+
+### Check triggers and objectives
+
+The checker uses referee commands for isolated dungeon checks and games without a map. On a map, it uses `place_party` at the entrance for the isolated checks. The following shortcuts apply only when a referee takes part.
+
+The checker tries to meet each condition through play. It looks for items in caches and then tries triggers that grant them. For a flag it tries the triggers that set the value, starting with those that don't depend on another flag. It follows a ring of triggers once. It leaves negated conditions to bxapi. When a referee has to set a flag or grant an item, the checker prints a `note` once per document.
+
+A trigger that waits for a flag to change may miss a write that happens before its other conditions hold. A referee can write the flag again. A referee can also supply a monster when no area has one. To test `feature_used`, the checker enters the area, stands on the feature's cell, meets the conditions for its use and sends `use_feature`.
+
+To test a change in the party, the referee uses the character the trigger names, the first in `characters` or a member of the test party. The checker hires retainers in town. It reports `Not checked` when nobody takes an offer or a retainer must quit. A `member_joined` trigger with both a `character_ref` and a `kind` other than `companion` can never fire and fails the check.
+
+To walk the party into an area, the checker puts it on a cell beside the area and moves it in. Putting the party there fires the triggers of the area it lands in, as any placement does. When one of them opens an encounter, such as a monster that waits in the next room, the checker ends the encounter before it moves on. When one of them changes a flag that the trigger under test needs, such as a sentry next door who hears the party, the referee sets the flag back, and the checker prints a `note` line that names the flag and the place. The checker also checks flags before it takes stairs or a passage for a trigger. Without a wilderness map it checks them before it leaves or enters town too.
 
 #### Monsters that only some damage harms
 
-A monster template's `defenses.harmed_only_by` lists the kinds of damage that harm it, such as `["fire"]` for a black pudding or `["magic", "silver"]` for a werewolf. Before a fight, the checker reads the list of each monster it is about to meet and hands the party a source of each kind it lists, the way a referee hands over gear. The party carries none of it until a fight needs it, so the checker's gear doesn't change what an adventure's items, conditions, and quests see.
+Without a referee, the fighter starts with a sword +1 and the thief with a silver dagger, torches and a tinder box. The checker lists both weapons with the party. The party gets no other gear from the checker during play.
+
+A monster template's `defenses.harmed_only_by` lists the kinds of damage that harm it, such as `["fire"]` for a black pudding or `["magic", "silver"]` for a werewolf. In a game with a referee, the checker reads the list of each monster it is about to meet and hands the party a source of each kind it lists, the way a referee hands over gear. The party carries none of it until a fight needs it, so the checker's gear doesn't change what an adventure's items, conditions, and quests see.
 
 | Kind | What the party gets | Who uses it |
 | --- | --- | --- |
@@ -502,11 +571,21 @@ A monster template's `defenses.harmed_only_by` lists the kinds of damage that ha
 | `holy` | 10 `holy_water` | The cleric, against undead only, because holy water harms nothing else |
 | `fire` | 10 `oil_flask` each | Every member |
 
-In each round against such a monster, every member who carries a source that gets past its list uses it, and the others hold. `bxapi` decides what each source harms. When nothing the party carries harms the monster, the check fails at once with a line such as `nothing the test party carries harms warded_ogre, which only holy harms`. A monster that any attack harms gets the party's ordinary attacks.
+In each round against such a monster, every member who carries a source that gets past its list uses it, and the others hold. `bxapi` decides what each source harms. A monster that any attack harms gets the party's ordinary attacks.
 
-The checker leaves these decisions to `bxapi`: whether the document is valid, whether an encounter starts, whether a trigger fires, whether a quest completes, and whether a monster falls. It decides a few things itself. It reads the map to find reachable areas and the cell where each approach enters an area. It guesses that an adventure item reached the party when an inventory lists its ID, and it orders the triggers it tries by how many conditions they have. It also assumes the party can defeat a monster with the sources above and 600 hit points each, and when `bxapi` ends no battle in 80 rounds, or the party dies, the check fails with that reason. A monster that deals more damage than the party's `--party-hp` before it falls fails that check, as does one with more hit points than the party's sources can take, such as a wand that runs out of charges.
+### Read the results
 
-Every check prints `ok`, `note`, `warn`, or `FAIL`. In a `finally` block, the tool deletes every temporary session and uploaded adventure it created on `bxapi`, then exits with status `0` if all checks passed or `1` if any check failed.
+The last line counts the checks that passed, failed or remain unchecked. A warning or a note doesn't count as a check.
+
+- `ok` means the document or the play met the check.
+- `FAIL` identifies a problem in the adventure. Examples include an unknown field, a cut-off route and a missing quest item. A finding of `unfinishable` from bxapi fails the check even if the party wins.
+- `Not checked` gives the reason the checker couldn't finish. It counts as neither a pass nor a failure, even on the quest that ends the adventure.
+
+The checker can't arrange a treasure sale, the start or end of an encounter on demand, a parley answer, a change of stance, dawn, dusk or the passage of time for a trigger. It can try to meet item and flag conditions. Other conditions, including negated ones, have to hold when the party arrives. Without a referee the checker can't arrange for someone to join, leave or die, reveal a hidden cache or uncover a hidden transition. A check that depends on one of these events can also remain unchecked.
+
+The checker also reports when victory cuts a trip short, the test party falls, it lacks a weapon that can harm a monster or it runs out of attempts. The checker stops a battle after 80 rounds, a march after 200 orders and a dungeon walk after 200 steps. It tries up to 12 turns of rest when the party can't move and up to 100 repetitions of a trigger that raises a flag. If no seed gets the party past a door or a road encounter, the report includes the last seed and place.
+
+The checker deletes its temporary sessions and uploads. It exits with status `0` if no check fails, `1` if any check fails or `2` at the time limit. Read the counts even when the exit status is `0`.
 
 ### Validate schema only with curl
 
@@ -532,7 +611,16 @@ The home page and the adventure's page show a [badge](../playing/play-with-no-re
 curl -sS -X POST "http://127.0.0.1:8651/v1/adventures/validate?referee=absent&combat_mode=tactical" -H "Content-Type: application/json" --data-binary @path/to/my-crypt.json | jq '.review.findings[] | {severity: .finding.severity, location: .finding.location, message}'
 ```
 
-The command checks the adventure with battles on a grid, the default for new games. For battles without a map, use `combat_mode=abstract`. Findings with severity `never_happens` don't affect the badge.
+The command checks the adventure with battles on a grid, the default for new games. For battles without a map, use `combat_mode=abstract`. The checker warns about the dungeon findings and fails on an unfinishable quest.
+
+| Finding | What bxapi found | Effect on the adventure's page |
+| --- | --- | --- |
+| `review.dungeon.not_placed` | The dungeon has no entrance on the map. | None |
+| `review.dungeon.cut_off` | Water blocks every path on foot from home to the entrance. | None |
+| `review.dungeon.hard_to_find` | A lost party can miss the dungeon. | Counts as a gap |
+| `review.quest.no_way_home` | The party can't walk home after the quest. | Unfinishable |
+
+The page uses bxapi's review counts. A place with referee notes alone also counts as a gap. The review counts a missing or cut off entrance under `never_happens`, even when the last quest needs that dungeon. See [osrlib issue 1080](https://github.com/mmacy/osrlib-python/issues/1080). Check the march even when the page shows no warning. A site on water fails validation before play starts.
 
 ## Specification references
 

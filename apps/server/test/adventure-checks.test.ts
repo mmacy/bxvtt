@@ -65,6 +65,29 @@ function adventureFile(name: string, area: Record<string, unknown> = {}, pattern
   };
 }
 
+function onMap(name: string, row: string, dungeons: Record<string, { at: string }>) {
+  const file = adventureFile(name);
+  return {
+    ...file,
+    schema_version: 7,
+    engine_version: '4.0.0',
+    payload: {
+      ...file.payload,
+      setting: {
+        id: 'coast',
+        name: 'The White Coast',
+        region: {
+          rows: [row],
+          legend: { S: 'settled', W: 'water' },
+          places: [{ at: '0101', name: 'Beacon', referee_notes: '' }],
+        },
+        towns: [{ id: 'port', at: '0101', town: { name: 'Westport', description: 'White cliffs.' } }],
+      },
+      placement: { town: 'port', dungeons },
+    },
+  };
+}
+
 const manual = (text: string) => ({
   trap: { kind: 'room', trigger: 'enter', effect: { manual: text }, affects: 'triggerer' },
 });
@@ -127,6 +150,42 @@ describe('the check of an adventure', () => {
     }) as typeof bxapi.get);
     return asked;
   };
+
+  it('counts a place with only referee notes as a gap and leaves the notes out', async () => {
+    const file = onMap('Beacon', 'SS', { kiln: { at: '0201' } });
+    for (const place of file.payload.setting.region.places) place.referee_notes = 'Secret lantern';
+    const adventure = PlayableAdventure.parse(await add(file));
+    expect(adventure.town).toEqual({ name: 'Westport', description: 'White cliffs.' });
+    expect(await read(adventure.id)).toEqual({ verdict: 'some_gaps', needs_referee: 1 });
+    expect(JSON.stringify(adventure)).not.toMatch(/Secret lantern|The Hollow Kiln|findings/);
+  });
+
+  it('checks the length of the home town description on the map', async () => {
+    const file = onMap('Long', 'SS', { kiln: { at: '0201' } });
+    for (const { town } of file.payload.setting.towns) town.description = 'x'.repeat(10_001);
+    await expect(add(file)).rejects.toMatchObject({ problem: { reason: 'town_too_long' } });
+  });
+
+  // Until mmacy/osrlib-python#1080 the review counts both as never_happens, even for the last quest.
+  it.each([onMap('Unplaced', 'SS', {}), onMap('Cut off', 'SSWS', { kiln: { at: '0401' } })])(
+    'gives no verdict for $payload.name',
+    async (file) => {
+      const { id, check } = await add(file);
+      expect(stored(id)).toEqual({ ...NO_COUNTS, never_happens: 1 });
+      expect(check).toBeNull();
+      expect(await read(id)).toBeNull();
+    },
+  );
+
+  it('refuses a site on water and gives the referee the reason with the author’s dungeon ID', async () => {
+    const file = onMap('Drowned', 'SSW', { kiln: { at: '0301' } });
+    await expect(add(file)).rejects.toMatchObject({ problem: { code: 'content_invalid' } });
+    const table = await createTable(alice, []);
+    expect(await alice.client.validateAdventure(table.id, file)).toMatchObject({
+      valid: false,
+      engine_detail: expect.stringContaining("site of dungeon 'kiln': on water: 0301"),
+    });
+  });
 
   it('comes with the answer to an upload, with no request of its own', async () => {
     const asked = reviews();

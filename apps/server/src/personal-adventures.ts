@@ -151,6 +151,14 @@ function refusedText(reason: RefusedAdventureReason, cause: string, limit?: numb
   });
 }
 
+// Only the home town appears on the adventure's page. bxapi checks the placement itself.
+const MappedTown = z.object({
+  placement: z.object({ town: z.string() }),
+  setting: z.object({
+    towns: z.array(z.object({ id: z.string(), town: z.record(z.string(), z.unknown()) })),
+  }),
+});
+
 /**
  * Looks for a text of an adventure file that the server doesn't store: a name that is empty or longer than a table's name
  * may be, a description, a hook, or the town's name or description that is longer than {@link LIMITS.adventureText}, and
@@ -159,11 +167,14 @@ function refusedText(reason: RefusedAdventureReason, cause: string, limit?: numb
  * @param payload - The file's `payload`.
  * @returns The refusal for the first cause, in the order above, or `null` when every text fits.
  */
-function unfitText({ name, description, hooks, town }: Record<string, unknown>): ApiError | null {
+function unfitText(payload: Record<string, unknown>): ApiError | null {
+  const { name, description, hooks, town } = payload;
   const { adventureText: limit, adventureHooks, tableName } = LIMITS;
   const tooLong = (text: unknown) => typeof text === 'string' && text.length > limit;
   const lines = Array.isArray(hooks) ? (hooks as unknown[]) : [];
-  const place = typeof town === 'object' && town !== null ? (town as Record<string, unknown>) : {};
+  const mapped = MappedTown.safeParse(payload).data;
+  const home = mapped?.setting.towns.find(({ id }) => id === mapped.placement.town)?.town ?? town;
+  const place = typeof home === 'object' && home !== null ? (home as Record<string, unknown>) : {};
   if (typeof name === 'string' && name.trim() === '') return refusedText('name_empty', 'It has no name.');
   if (typeof name === 'string' && name.trim().length > tableName)
     return refusedText('name_too_long', `Its name is longer than ${tableName} characters.`, tableName);

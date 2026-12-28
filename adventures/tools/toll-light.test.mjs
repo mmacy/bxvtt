@@ -1,8 +1,7 @@
-// A table that plays The Toll at Crookback Bridge meets a change of light within its first turns on the bridge,
-// whether the party sets out at once or rests a night and prepares spells first. This test plays both paths against
-// a real bxapi, with a seed, and counts the turns from the party's arrival on the bridge.
+// Check the bridge clock separately from the time the party spends on the road.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { enterAtSite } from './travel.mjs';
 
 const baseUrl = process.env.BXAPI_URL ?? 'http://127.0.0.1:8651';
 const document = JSON.parse(readFileSync(new URL('../the-toll-bridge.json', import.meta.url), 'utf8'));
@@ -38,7 +37,7 @@ async function generate(name, class_id, purchases, equipped, seed, spells) {
 }
 
 /** Play from town, optionally after a night's rest and spell preparation, and return the light events by turn. */
-async function playToBridge({ restFirst }) {
+async function playToBridge({ restFirst, file = document }) {
   const meta = await call('GET', '/v1/meta', undefined, 200);
   const party = {
     kind: 'party',
@@ -71,7 +70,7 @@ async function playToBridge({ restFirst }) {
       ],
     },
   };
-  const uploaded = await call('POST', '/v1/adventures', document, 201);
+  const uploaded = await call('POST', '/v1/adventures', file, 201);
   const session = await call(
     'POST',
     '/v1/sessions',
@@ -94,7 +93,11 @@ async function playToBridge({ restFirst }) {
         selections: [{ spell_id: 'sleep', reversed: false }],
       });
     }
-    await send({ command_type: 'enter_dungeon', dungeon_id: 'bridge' });
+    const arrival = await enterAtSite(send, file.payload, 'bridge');
+    if (file.payload.setting) {
+      expect(arrival.view.hour).toBe(restFirst ? 15 : 6);
+      expect(arrival.view.daytime).toBe(restFirst);
+    }
     const turns = [];
     for (let turn = 1; turn <= 8; turn += 1) {
       const outcome = await send({ command_type: 'advance_time', n: 1, unit: 'turn' });
@@ -109,7 +112,31 @@ async function playToBridge({ restFirst }) {
   }
 }
 
-describe('the first change of light on The Toll at Crookback Bridge', () => {
+describe('the change of light on The Toll at Crookback Bridge', () => {
+  const mapped = structuredClone(document);
+  if (!mapped.payload.setting) {
+    const { dawn_hour, dusk_hour } = mapped.payload;
+    mapped.payload.setting = {
+      id: 'kingsway',
+      name: 'The Kingsway',
+      dawn_hour,
+      dusk_hour,
+      region: { rows: ['SSSSS'], legend: { S: 'settled' } },
+      towns: [{ id: 'wethercote', at: '0101', town: { name: 'Wethercote' } }],
+    };
+    mapped.payload.placement = { town: 'wethercote', dungeons: { bridge: { at: '0501' } } };
+  }
+
+  it.each([
+    [false, 'dawn'],
+    [true, 'dusk'],
+  ])('checks the winter hours on the map after rest = %s', async (restFirst, change) => {
+    const turns = await playToBridge({ restFirst, file: mapped });
+    expect(turns.findIndex((codes) => codes.length > 0) + 1).toBe(6);
+    expect(turns[5]).toEqual([`exploration.light.${change}`]);
+  });
+  if (document.payload.setting) return;
+
   it('is dawn, before the 6th turn on the bridge, for a party that sets out at once', async () => {
     const turns = await playToBridge({ restFirst: false });
     const first = turns.findIndex((codes) => codes.length > 0);
