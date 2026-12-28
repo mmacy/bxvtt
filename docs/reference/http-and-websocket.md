@@ -648,7 +648,7 @@ The server sends the same list of `{ user_id, activity }` entries in `snapshot` 
 
 The server includes every member the absent friend plays. It skips members you can't stand in for. To take over from another player, pass their `user_id` as the second argument to `sendActivity`.
 
-**To take back your characters' orders,** put one of their IDs in `character_ids`. Pass the `user_id` of the player who gives that character's orders as the second argument to `sendActivity`. The server marks you as present and returns all your characters' orders. It restarts each character's five-minute wait.
+**To take back your characters' orders** after you step away or the round waits five minutes, put one of their IDs in `character_ids`. Pass the `user_id` of the player who gives that character's orders as the second argument to `sendActivity`. The server returns all your characters' orders and restarts each character's five-minute wait. If you went idle, the request alone leaves you away. [Report the input that ends the absence](#people-who-are-away).
 
 **To renew the orders,** call `sendActivity` every 5 seconds. Send all the member IDs in your entry in the latest `activities` list. Use `game_number` and `revision` from the latest `GameState`. Omit `take_over_from`. The server sends an update only when the list changes. The orders expire 10 seconds after the last renewal. Calling `sendActivity(null)` ends only a visit.
 
