@@ -1,6 +1,6 @@
 # bxapi at the release in .bxapi-version, for bxvtt to call. The release workflow publishes this image as
 # ghcr.io/mmacy/bxvtt-bxapi, tagged with the bxapi version. It also holds bxvtt-backup, which copies bxvtt's and
-# bxapi's databases before a container starts, and bxvtt-bxapi-start, which converts the database of bxapi 0.24.0
+# bxapi's databases before a container starts, and bxvtt-bxapi-start, which converts the database of bxapi 0.25.1
 # before it starts bxapi. See docs/hosting/containers.md.
 #
 # Build it from the repository root:
@@ -14,7 +14,7 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/opt/bxapi
 WORKDIR /src
-RUN test -n "$BXAPI_REF" || { echo "Pass --build-arg BXAPI_REF, such as v0.25.1." >&2; exit 1; }
+RUN test -n "$BXAPI_REF" || { echo "Pass --build-arg BXAPI_REF, such as v0.27.0." >&2; exit 1; }
 RUN python -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/bxapi.tar.gz')" \
       "https://github.com/mmacy/bxapi/archive/refs/tags/${BXAPI_REF}.tar.gz" \
  && tar -xzf /tmp/bxapi.tar.gz --strip-components=1 -C /src \
@@ -39,7 +39,7 @@ COPY --chmod=644 deploy/bxapi_files.py /usr/local/bin/bxapi_files.py
 ENV PATH=/opt/bxapi/bin:$PATH \
     BXAPI_HOST=0.0.0.0 \
     BXAPI_PORT=8640 \
-    BXAPI_DATABASE=/data/bxapi-layout-5.db \
+    BXAPI_DATABASE=/data/bxapi-layout-6.db \
     BXAPI_RATE_LIMIT_PER_MINUTE=0
 WORKDIR /data
 USER bxapi

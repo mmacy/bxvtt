@@ -32,7 +32,8 @@ export function marchingMembers(view: MarchingView): MarchingMember[] {
 }
 
 /**
- * Whether the party has as many members as the game allows, so nobody else can join it.
+ * Whether the party has as many members as the game allows, so nobody else can join it. A companion who joins when the
+ * encounter ends counts already, as bxapi counts them, but the player view doesn't list one, so bxapi alone refuses then.
  *
  * @param game - The game state. Its `max_party_size` is `null` when the server hasn't read the limit from bxapi, and then
  *   the answer is `false`, and bxapi refuses a member too many.

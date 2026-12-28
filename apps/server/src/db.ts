@@ -106,6 +106,7 @@ const VERSION_8_RULESET = {
   referee: 'present',
   retainer_adventure_checks: true,
   forced_doors_stay_unstuck: false,
+  winning_town: 'home',
 };
 
 /**

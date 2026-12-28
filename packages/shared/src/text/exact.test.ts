@@ -739,7 +739,7 @@ describe('events', () => {
         event_type: 'game_over',
         code: 'session.game_over',
         visibility: 'player',
-        reason: 'the party has fallen',
+        cause: 'party_fallen',
       },
       'The party has fallen.',
       'danger',
@@ -1827,5 +1827,136 @@ describe('the refusals, commands, and events of osrlib 2.16.0 and 2.17.0', () =>
         ['party', 'monsters'],
       ).detail,
     ).toBe('Party rolled 3, then 5. The goblins rolled 3, then 2.');
+  });
+});
+
+describe('expeditions and return visits', () => {
+  it('leaves out an unknown name when the character no longer waits in town', () => {
+    const reason = { code: 'party.rejoin.not_away', params: { character: 'character-0003' } };
+    expect(describeRejection(reason, emptyContext())).toBe("That character isn't waiting in town.");
+    expect(describeRejection(reason, ctx)).toBe("Wren isn't waiting in town.");
+  });
+
+  it('names both characters when the employer is still in town', () => {
+    const waiting = contextFromPlayerView({
+      ...party,
+      away: [
+        { id: 'character-0005', name: 'Pim' },
+        { id: 'character-0006', name: 'Elska' },
+      ],
+    });
+    expect(
+      describeRejection(
+        {
+          code: 'party.rejoin.employer_away',
+          params: { character: 'character-0005', employer: 'character-0006' },
+        },
+        waiting,
+      ),
+    ).toBe("Pim's employer, Elska, is still in town.");
+  });
+
+  it('distinguishes an interrupted start from crossing a boundary after an earlier march', () => {
+    const march = { event_type: 'march_ended', direction: 'north', rounds: 0 };
+    expect(describeEvent({ ...march, code: 'travel.march.stopped' }, ctx).text).toBe(
+      'The march ends before the party moves.',
+    );
+    expect(describeEvent({ ...march, code: 'travel.march.arrived' }, ctx).text).toBe(
+      'The party crosses into the next hex.',
+    );
+  });
+
+  it("uses the party's estimate on its map and the true hex in the referee log", () => {
+    const arrival = {
+      event_type: 'hex_entered',
+      code: 'travel.hex.entered',
+      at: '0403',
+      terrain: 'swamp',
+      name: 'Alder',
+    };
+    expect(describeEvent(arrival, ctx)).toMatchObject({
+      text: 'The party reaches Alder.',
+      detail: "Hex 0403 on the party's map, a swamp.",
+    });
+    expect(
+      describeEvent(
+        {
+          event_type: 'hex_reached',
+          code: 'travel.hex.reached',
+          at: '0503',
+          reckoned: arrival.at,
+          visibility: 'referee',
+        },
+        refCtx,
+      ).text,
+    ).toBe("The party is in hex 0503 but thinks it's in hex 0403.");
+  });
+
+  it('distinguishes missed events even when both fall on the same turn', () => {
+    const mark = {
+      event_type: 'time_elapsed',
+      code: 'session.time.elapsed',
+      turns: 2,
+      occurrence: 1,
+      rounds_total: 120,
+      visibility: 'referee',
+    };
+    expect(describeEvent({ ...mark, missed_for: 'once' }, refCtx).detail).toBe(
+      'The party missed this one-time event.',
+    );
+    expect(describeEvent({ ...mark, missed_for: 'repeating' }, refCtx).detail).toBe(
+      'The party missed this repeating event.',
+    );
+  });
+
+  it('measures the approaching group from the spot where the party formed up', () => {
+    const group = {
+      event_type: 'group_approached',
+      code: 'tactical.group.approached',
+      group_id: 'group-0001',
+      distance_feet: 240,
+    };
+    expect(describeEvent(group, ctx).text).toContain('240 feet from where the party formed up.');
+  });
+
+  it("tells an older ending with no cause in the game's words, and says the party fell only when it did", () => {
+    const ending = (cause: string | null, message?: string) =>
+      describeEvents(
+        [{ event_type: 'game_over', code: 'session.game_over', visibility: 'player', cause } as never],
+        refCtx,
+        message === undefined ? {} : { messages: [message] },
+      )[0]?.text;
+    expect(ending(null, 'The tide takes the island.')).toBe('The tide takes the island.');
+    expect(ending(null)).toBe('The game is over.');
+    expect(ending('party_fallen', 'The party has fallen.')).toBe('The party has fallen.');
+  });
+
+  it("shows a flight's roll, and leaves the direction to the event that states it", () => {
+    const rolled = {
+      event_type: 'flight_rolled',
+      code: 'encounter.flight.rolled',
+      visibility: 'referee',
+      heading: 4,
+      catch_up: null,
+    };
+    expect(describeEvent(rolled as never, refCtx).text).toBe('Rolled 4 for flight direction.');
+    const chased = describeEvent({ ...rolled, catch_up: 2 } as never, refCtx);
+    expect(chased.text).toBe('Rolled 4 for direction and 2 for pursuit.');
+    expect(chased.detail).toBeUndefined();
+  });
+
+  it('reports an automatic escape without claiming anyone rolled', () => {
+    const escape = {
+      event_type: 'evasion_rolled',
+      code: 'encounter.evasion.rolled',
+      chance: 100,
+      roll: null,
+      escaped: true,
+      visibility: 'referee',
+    };
+    expect(describeEvent(escape, refCtx)).toMatchObject({
+      text: 'The party evades pursuit.',
+      detail: 'No dice rolled. The chance was 100%.',
+    });
   });
 });

@@ -71,7 +71,7 @@ All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` den
 
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
-| `GET /health` | `health()` | Public (`bxapi` details require a user token) | `Health`. Anyone gets `status`, `version`, `host_key_required`, `bxapi.reachable`, and `bxapi.outdated` (bxapi answers, but it is older than 0.25.0 or runs an `osrlib` older than 2.38.0, so no game runs). A user token adds `bxapi.meta` and the cause in `bxapi.error`. |
+| `GET /health` | `health()` | Public (`bxapi` details require a user token) | `Health`. Anyone gets `status`, `version`, `host_key_required`, `bxapi.reachable`, and `bxapi.outdated` (bxapi answers, but it is older than 0.27.0 or runs an `osrlib` older than 4.0.0, so no game runs). A user token adds `bxapi.meta` and the cause in `bxapi.error`. |
 | `POST /users` | `createUser(name?)` | Public (rate-limited) | `CreateUserResponse` (includes `token`). Without a `name`, the user's name is `""`. See [A person with no name](#a-person-with-no-name). |
 | `GET /users/me` | `me()` | User | `User` |
 | `PATCH /users/me` | `updateMe(body)` | User | `User` |
@@ -232,7 +232,7 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `GET /catalogs/{catalog}` | `fullCatalog(catalog)` | Public | `FullCatalog` (`classes`, `equipment`, `monsters`, `spells`, `magic-items`) |
 | `POST /dice/roll` | `rollDice(body)` | User | `bxapi` `DiceRollResponse` |
 | `POST /tables/{t}/generate/{kind}` | `generate(tableId, kind, body)` | Referee | `bxapi` generator output |
-| `GET /tables/{t}/adventures` | `listAdventures(tableId)` | Table member | `AdventureList`. A referee gets every adventure the table can play, with an empty `license_notice`, and each one that isn't rolled has `referee_text`, the counts of its referee text (see [Reading an adventure before a game](#reading-an-adventure-before-a-game)). A player gets no adventure before a game starts, and the adventure being played after, with only its name and each dungeon's `id` and `name`: the description, hooks, party, and town fields are empty. |
+| `GET /tables/{t}/adventures` | `listAdventures(tableId)` | Table member | `AdventureList`. A referee gets every adventure the table can play, with an empty `license_notice`, and each one that isn't rolled has `referee_text`, the counts of its referee text (see [Reading an adventure before a game](#reading-an-adventure-before-a-game)). A player gets no adventure before a game starts, and the adventure being played after, with only its name and each dungeon's `id` and `name`: the description, hooks, party, and town fields are empty. During a game, the listing whose `id` is the game's `adventure_id` has the dungeons of the game itself, and in a game on a map only the ones on the players' chart. Its `id` is empty when `adventure_id` is `null`. A player's copy has no `size`. Find it by `id`, because two adventures can share a title. |
 | `GET /adventures` | `listPlayableAdventures()` | Public, or User | `PlayableAdventureList`: the user's own adventures, newest first, and then the server's. Without a token, only the server's. See [A person's own adventures](#a-persons-own-adventures). |
 | `GET /adventures/{id}` | `getPlayableAdventure(id)` | Public for the server's adventures, or the adventure's owner | `PlayableAdventure` |
 | `POST /adventures` | `addPlayableAdventure(doc, hostKey?)` | User (`X-Host-Key` required when configured) | `AddedAdventure`: `201` for a new adventure, and `200` with `added: false` when the user already has one from the same file |
@@ -290,7 +290,7 @@ A user with an empty `name` can create a game with no referee and play it alone.
 
 Both routes answer a visitor with no token, so anyone can read the rules reference from the home page. They return the rulebook's text and tables, which are the same for everyone. A request with a token that the server doesn't know still gets `401 unauthorized`. One IP address can read 300 responses a minute without a token, not counting `license` and `tables/dungeon-design`, and gets `429 rate_limited` beyond that.
 
-`GET /api/tables/{t}/game/rules/spells/{spell_id}` proxies `bxapi`'s `GET /v1/sessions/{id}/rules/spells/{spell_id}` for the table's game, so it returns a spell that the adventure bundles, which `GET /api/rules/spells/{id}` doesn't have. Any member of the table, player or referee, may read it. It answers for a spell that the player view names in `spell_names`, and answers `404 not_found` for any other spell, for an ID that no catalog has, and for an ID outside letters, digits, `_`, `.`, and `-` (at most 100 characters). A non-member gets the same `404` as for a table that doesn't exist. The response has `Cache-Control: private, no-cache` and an `ETag`, and a matching `If-None-Match` gets `304`.
+`GET /api/tables/{t}/game/rules/spells/{spell_id}` proxies `bxapi`'s `GET /v1/sessions/{id}/rules/spells/{spell_id}` for the table's game, so it returns a spell that the adventure bundles, which `GET /api/rules/spells/{id}` doesn't have. Any member of the table, player or referee, may read it. It answers for a spell that the player view names in `spell_names`, and answers `404 not_found` for any other spell, and for an ID that no catalog has. An adventure's author chooses the IDs of its spells, so an ID can contain any characters. The ID of a spell that the party brought from another adventure has that adventure's key in front, such as `@mines/glow`. Encode the whole ID, so the slash is `%2F`. A non-member gets the same `404` as for a table that doesn't exist. The response has `Cache-Control: private, no-cache` and an `ETag`, and a matching `If-None-Match` gets `304`.
 
 ### Reading an adventure before a game
 
@@ -394,7 +394,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Server to client | `feed` | Single new `FeedEntry` visible to the recipient. |
 | Server to client | `declarations` | Complete `DeclarationsState`, or `null` outside battle. |
 | Server to client | `tactical` | Complete `TacticalState`, or `null` after a tactical battle. The server sends it after the `game` message of the same revision, and a table that has never fought on a grid receives none. |
-| Server to client | `annotations` | Full annotation list for one dungeon level visible to the recipient. |
+| Server to client | `annotations` | Full annotation list for one dungeon level visible to the recipient. A player gets it only for a level on the party's map. |
 | Server to client | `ping` | Map ping with `user_id` and `at` timestamp (delivered to players only on mapped levels). |
 | Server to client | `notes` | Updated `Notes` document (`party` or `referee`). |
 | Server to client | `rejoin_requests` | Pending rejoin requests for the table (referees, and every member of a game with no referee). |
@@ -437,7 +437,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **429:** `rate_limited` (includes `retry_after`, the seconds to wait, which the `Retry-After` header also has)
 - **500:** `internal_error`
 - **502:** `bxapi_error`, `game_unreadable` (`bxapi` has the game but can't read it, in a game with no referee; see [A game that can't be loaded](#a-game-that-cant-be-loaded)), `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)
-- **503:** `restore_not_saved` (the server couldn't save the current moment before a restore, so nothing changed), `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` is older than 0.25.0 or runs an `osrlib` older than 2.38.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
+- **503:** `restore_not_saved` (the server couldn't save the current moment before a restore, so nothing changed), `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` is older than 0.27.0 or runs an `osrlib` older than 4.0.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
 - **507:** `bxapi_storage_full` (includes `used_bytes` and `max_bytes`)
 
 ### Reasons and names in a refusal

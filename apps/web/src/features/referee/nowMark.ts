@@ -14,7 +14,7 @@ export function nowPlace(state: TableState): string | null {
   const game = state.game;
   if (!game) return null;
   const location = game.view.location;
-  if (location.kind !== 'dungeon') return 'town';
+  if (location.kind !== 'dungeon') return location.kind;
   const area = partyHere(game.view)?.area ?? null;
   return `${location.dungeon_id ?? ''}:${location.level_number ?? ''}:${area?.id ?? ''}`;
 }

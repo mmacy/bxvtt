@@ -2021,6 +2021,8 @@ const payload = {
       ],
       completion: 'all',
       concludes_adventure: true,
+      // The bell's silence is the ending, wherever the party stands.
+      wins_on: 'completion',
       narrative: narrative({
         offer:
           "Mother Aldis asks you to cross to the priory on Corvane's Holm, find the bell that tolls under the water, and bring back its tongue so the temple can melt it down.",

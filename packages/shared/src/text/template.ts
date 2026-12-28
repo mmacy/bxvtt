@@ -73,6 +73,7 @@ const COIN_IDS = new Set(['pp', 'gp', 'ep', 'sp', 'cp']);
 export const TEMPLATE_FORMATS = [
   'raw',
   'member',
+  'character',
   'possessive',
   'entity',
   'monster',
@@ -138,6 +139,9 @@ const MODE_PHRASES: Record<string, string> = {
   tactical: 'during a battle on the grid',
   game_over: 'after the game has ended',
   victory: 'after the adventure is complete',
+  returning: 'before the adventure resumes',
+  traveling: 'in the wilderness',
+  left: 'after the party has left the adventure',
 };
 
 const MOVE_REASONS: Record<string, string> = {
@@ -156,6 +160,8 @@ function formatValue(value: ParamValue | null | undefined, format: string, ctx: 
   switch (name) {
     case 'member':
       return memberName(text, ctx);
+    case 'character':
+      return (text && ctx.members[text]?.name) || 'that character';
     case 'possessive':
       // A member is one person, so the name takes "'s" whatever its last letter: "Tinks's".
       return possessive(memberName(text, ctx));

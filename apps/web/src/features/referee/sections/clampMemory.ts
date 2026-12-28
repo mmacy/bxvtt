@@ -24,7 +24,7 @@ export function clampPlace(state: TableState): string | null {
   if (!game) return null;
   const view = game.view;
   const location = view.location;
-  if (location.kind !== 'dungeon') return `${game.session_id}:town`;
+  if (location.kind !== 'dungeon') return `${game.session_id}:${location.kind}`;
   const area = partyHere(view)?.area ?? null;
   const where = area ? `area:${area.id}` : `cell:${location.position?.join(',') ?? ''}`;
   return `${game.session_id}:${location.dungeon_id ?? ''}:${location.level_number ?? ''}:${where}`;

@@ -2,6 +2,7 @@ import type { FeedEntry } from '@bxvtt/shared/protocol';
 import { nameInSentence } from '@bxvtt/shared/text';
 import { useEffect, useRef, useState } from 'react';
 import {
+  isEndedMode,
   useControllableMembers,
   useFeed,
   useGameMode,
@@ -75,7 +76,7 @@ export function SetOutCard({ className }: { className?: string }) {
  */
 export function useFocusAcrossTown(): void {
   const mode = useGameMode();
-  const place = mode === 'town' ? 'town' : mode === 'game_over' || mode === 'victory' ? 'ended' : 'out';
+  const place = mode === 'town' ? 'town' : isEndedMode(mode) ? 'ended' : 'out';
   const last = useRef<Element | null>(null);
   const shown = useRef(place);
   useEffect(() => {

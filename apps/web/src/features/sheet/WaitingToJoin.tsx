@@ -4,6 +4,7 @@ import { classLabel } from '@bxvtt/shared/text';
 import { useState, type ReactNode } from 'react';
 import {
   YoursBadge,
+  isEndedMode,
   partyFullReason,
   tokenClass,
   useCanSend,
@@ -74,7 +75,7 @@ export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
   const left = leftEntries(roster);
   // A referee plays through the party panel's other controls. A player with nobody left to play hears why.
   const nobodyToPlay = !referee && hasNoLivingCharacter(mySeats, party);
-  const ended = mode === 'game_over' || mode === 'victory';
+  const ended = isEndedMode(mode);
   // In town, an owner adds back a character that left, as they add any of their own characters there.
   const ownerAddsBack = mode === 'town' && mode === liveMode;
   // The button waits for the board too: the game's mode can move on while the battle that ended it plays back.

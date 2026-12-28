@@ -28,8 +28,9 @@ export const END_GRACE_MS = 1500;
  */
 export const END_STALL_MS = 15_000;
 
-function isEnded(mode: string | null): boolean {
-  return mode === 'game_over' || mode === 'victory';
+/** Whether a mode is the end of a game: the party has fallen, has won, or has left the adventure. */
+export function isEndedMode(mode: string | null): boolean {
+  return mode === 'game_over' || mode === 'victory' || mode === 'left';
 }
 
 /** Whether the mode is a battle, on the grid or not. */
@@ -51,7 +52,7 @@ function isFight(mode: string | null): boolean {
 export function holdsMode(previous: string | null, mode: string | null): boolean {
   // A game that goes away, as when the table returns to its lobby, leaves nothing to hold.
   if (previous === mode || mode === null) return false;
-  return isBattle(previous) || (isEnded(mode) && isFight(previous));
+  return isBattle(previous) || (isEndedMode(mode) && isFight(previous));
 }
 
 /**
@@ -141,7 +142,7 @@ export function useHeldMode(): string | null {
     );
   } else if (held !== null && revision !== null && held.revision !== null && revision > held.revision) {
     setHeld(null);
-  } else if (byRound === false || (heldEncounter && !isEnded(mode) && chase === false)) {
+  } else if (byRound === false || (heldEncounter && !isEndedMode(mode) && chase === false)) {
     setHeld(null);
   } else if (chased !== previous.chased) {
     setPrevious({ mode, session, chased });

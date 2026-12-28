@@ -74,6 +74,7 @@ type Held = NonNullable<RefereeState['held_commands']>[number];
 
 /** Whether a held change will happen when the encounter ends. */
 function stillApplies(state: RefereeState, command: Held): boolean {
+  if (command.command_type === 'place_party') return true;
   const memberId = state.joined_characters?.[command.character_ref];
   if (command.command_type === 'join_party') return memberId === undefined;
   // Someone who joins when this encounter ends can leave then too.
@@ -84,7 +85,10 @@ function stillApplies(state: RefereeState, command: Held): boolean {
 /** Whether a character already waits for the encounter to end, to join the party or to leave it. */
 export function isHeld(state: RefereeState, type: Held['command_type'], characterRef: string): boolean {
   return (state.held_commands ?? []).some(
-    (command) => command.command_type === type && command.character_ref === characterRef,
+    (command) =>
+      command.command_type !== 'place_party' &&
+      command.command_type === type &&
+      command.character_ref === characterRef,
   );
 }
 
@@ -206,7 +210,12 @@ export function HeldChanges({
   const held = new Map(
     (state.held_commands ?? [])
       .filter((command) => stillApplies(state, command))
-      .map((command) => [`${command.command_type}:${command.character_ref}`, command]),
+      .map((command) => [
+        command.command_type === 'place_party'
+          ? command.command_type
+          : `${command.command_type}:${command.character_ref}`,
+        command,
+      ]),
   );
   if (held.size === 0) return null;
   return (
@@ -214,6 +223,12 @@ export function HeldChanges({
       <SectionLabel level={4}>When the encounter ends</SectionLabel>
       <ul className={people.held}>
         {[...held].map(([key, command]) => {
+          if (command.command_type === 'place_party')
+            return (
+              <li key={key}>
+                <span>Return to town</span>
+              </li>
+            );
           const name = castName(command.character_ref, ctx);
           const character = adventure?.characters?.find((entry) => entry.id === command.character_ref);
           return (

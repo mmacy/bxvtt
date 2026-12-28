@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   canSendCommand,
   friendToAsk,
-  getApi,
   useAdventureDocument,
   useAskFriend,
   useBoardBehind,
@@ -25,6 +24,7 @@ import {
 } from '@/app';
 import type { ActionContext } from './actions';
 import { knownDoors } from './doorMarks';
+import { dungeonListKey, loadDungeonList, type ListedDungeon } from './dungeonList';
 import { adventureDungeons } from './levels';
 import { playerLevelNames, refereeLevelNames, type LevelNames } from './levelNames';
 import {
@@ -137,8 +137,6 @@ export function useLoreTracker(): void {
   }, [store, update]);
 }
 
-const listings = new Map<string, Promise<Record<string, string>>>();
-
 /**
  * The names of the dungeons of the table's adventure, by dungeon ID. A referee with the lens on reads them from
  * the adventure document. Everyone else reads them from the table's adventure list, which holds only the
@@ -148,32 +146,17 @@ const listings = new Map<string, Promise<Record<string, string>>>();
 export function useDungeonNames(): Record<string, string> {
   const tableId = useTableId();
   const adventureId = useTableStore((s) => s.game?.adventure_id ?? null);
-  const adventureName = useTableStore((s) => s.game?.adventure_name ?? null);
+  const sessionId = useTableStore((s) => s.game?.session_id ?? null);
   const document = useAdventureDocument().data;
   const entered = useTableStore((s) => s.game?.view.dungeons);
-  const [listed, setListed] = useState<Record<string, string>>({});
+  const key = dungeonListKey(tableId, sessionId);
+  const [read, setRead] = useState<{ key: string; dungeons: ListedDungeon[] }>({ key: '', dungeons: [] });
 
   useEffect(() => {
     let cancelled = false;
-    const key = `${tableId}:${adventureId ?? adventureName ?? ''}`;
-    let request = listings.get(key);
-    if (request === undefined) {
-      request = getApi()
-        .listAdventures(tableId)
-        .then((list) => {
-          const listing =
-            list.items.find((item) => item.id === adventureId) ??
-            list.items.find((item) => item.info.name === adventureName);
-          const names: Record<string, string> = {};
-          for (const dungeon of listing?.info.dungeons ?? []) names[dungeon.id] = dungeon.name;
-          return names;
-        });
-      listings.set(key, request);
-      request.catch(() => listings.delete(key));
-    }
-    request.then(
-      (names) => {
-        if (!cancelled) setListed(names);
+    loadDungeonList(tableId, sessionId, adventureId).then(
+      (dungeons) => {
+        if (!cancelled) setRead({ key, dungeons });
       },
       () => {
         // Without names, the switcher says "Level 2", which is still clear.
@@ -182,14 +165,16 @@ export function useDungeonNames(): Record<string, string> {
     return () => {
       cancelled = true;
     };
-  }, [tableId, adventureId, adventureName]);
+  }, [tableId, sessionId, adventureId, key]);
 
   return useMemo(() => {
-    const names = { ...listed };
+    const names: Record<string, string> = {};
+    // Another game's names stay out while this game's are on their way.
+    if (read.key === key) for (const dungeon of read.dungeons) names[dungeon.id] = dungeon.name;
     for (const dungeon of entered ?? []) names[dungeon.id] = dungeon.name;
     for (const dungeon of adventureDungeons(document)?.dungeons ?? []) names[dungeon.id] = dungeon.name;
     return names;
-  }, [listed, entered, document]);
+  }, [read, key, entered, document]);
 }
 
 /**

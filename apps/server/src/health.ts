@@ -71,13 +71,17 @@ export const SERVER_VERSION = (
  * confused member in a tactical battle, the player view keeps a failed quest with its `status`, and the players read a
  * bundled monster's `player_intro` and never its `intro`, so the server passes a group's `intro` on as it is. Since osrlib
  * 2.37, the player view lists the calm groups in a room, each use of a feature, and what a town offers, and the shared
- * text has words for the events of 2.37 and 2.38.
+ * text has words for the events of 2.37 and 2.38. Since osrlib 3.0, a character left in town waits in the player view's
+ * `away`, a party can leave an adventure and return to it, and a trip that the referee's `place_party` leaves open has to
+ * end before the next one. Since osrlib 4.0, a purchase lists each unit in `item_acquired`, `game_over` states its
+ * `cause` and no `reason`, and the player view marks an emptied cache with `emptied` alone.
  */
-export const MIN_ENGINE_VERSION = '2.38.0';
+export const MIN_ENGINE_VERSION = '4.0.0';
 
 /**
- * The oldest bxapi that bxvtt runs with. bxapi 0.25.0 requires osrlib 2.38, so the engine's version alone settles
- * it, and the bxapi version is checked as well. Since bxapi 0.25.0, an adventure's info has its size and credits. bxapi
+ * The oldest bxapi that bxvtt runs with. bxapi 0.27.0 requires osrlib 4.0, so the engine's version alone settles
+ * it, and the bxapi version is checked as well. Since bxapi 0.26.0, a refusal to start a game has osrlib's `rejections`, and
+ * a spell's path takes an ID with a slash. Since bxapi 0.25.0, an adventure's info has its size and credits. bxapi
  * 0.25.1 has the same API and adds the command that converts a database from 0.24.0. Since bxapi 0.24.0,
  * `GET /v1/meta` states `max_party_size`, the error for a dice expression has a `type` and a `ctx` of its own, and `GET /v1/generate/adventure-sizes` exists. Since bxapi 0.23.0, the battle previews take `visibility`, which the
  * server passes as `referee` to plan the turn of a companion whom the referee controls. Since bxapi 0.22.0, it takes `readying_takes_action` in a session's ruleset,
@@ -92,7 +96,7 @@ export const MIN_ENGINE_VERSION = '2.38.0';
  * adventure has `errors` and `error_count`, and `GET /v1/adventures/{adventure_id}/parsed` returns an adventure as
  * osrlib reads it.
  */
-export const MIN_BXAPI_VERSION = '0.25.0';
+export const MIN_BXAPI_VERSION = '0.27.0';
 
 /**
  * Whether a dotted numeric version, such as `2.10.0`, is at least another. Missing parts count as zero, so `2.8`
@@ -190,6 +194,17 @@ export async function checkHealth(ctx: Context): Promise<Health> {
     uptime_seconds: Math.round((Date.now() - ctx.startedAt) / 1000),
     bxapi: { reachable: meta !== null, outdated, meta, error },
   };
+}
+
+/**
+ * Whether bxapi is new enough for bxvtt, by what the server last learned of it. Until a check succeeds, it asks bxapi.
+ *
+ * @param ctx - The server's services.
+ * @returns `false` as well when bxapi doesn't answer.
+ */
+export async function isBxapiCurrent(ctx: Context): Promise<boolean> {
+  if (!ctx.engine.checked) await checkHealth(ctx);
+  return ctx.engine.checked && !ctx.engine.tooOld;
 }
 
 /**

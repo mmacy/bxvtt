@@ -84,6 +84,8 @@ const REFEREE_FIELDS: Record<string, (value: unknown, parent: string) => boolean
   treasure_baselines_cp: isObject,
   feature_handles: isObject,
   hooks_in_journal: Array.isArray,
+  // Where the party truly is on the map. The player view's `travel` has where the party believes it is.
+  journey: isObject,
   // An adventure's triggers, and what each one does.
   triggers: Array.isArray,
   consequences: Array.isArray,

@@ -418,7 +418,17 @@ export function TableLayout({
   );
 }
 
-export type GameMode = 'town' | 'exploring' | 'encounter' | 'battle' | 'tactical' | 'game_over' | 'victory';
+export type GameMode =
+  | 'town'
+  | 'exploring'
+  | 'encounter'
+  | 'battle'
+  | 'tactical'
+  | 'game_over'
+  | 'victory'
+  | 'traveling'
+  | 'returning'
+  | 'left';
 
 const modeInfo: Record<
   GameMode,
@@ -432,6 +442,9 @@ const modeInfo: Record<
   tactical: { label: 'Battle', icon: 'battle', tone: 'danger' },
   game_over: { label: 'Game over', icon: 'skull', tone: 'neutral' },
   victory: { label: 'Victory', icon: 'victory', tone: 'gold' },
+  traveling: { label: 'Wilderness', icon: 'footprints', tone: 'neutral' },
+  returning: { label: 'Resuming', icon: 'footprints', tone: 'neutral' },
+  left: { label: 'Left adventure', icon: 'footprints', tone: 'neutral' },
 };
 
 /** The session mode as a badge, with the label B/X players expect. */

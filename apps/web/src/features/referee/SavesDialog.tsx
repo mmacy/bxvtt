@@ -52,6 +52,9 @@ const MODES: readonly GameMode[] = [
   'tactical',
   'game_over',
   'victory',
+  'traveling',
+  'returning',
+  'left',
 ];
 
 function asMode(mode: string): GameMode | null {

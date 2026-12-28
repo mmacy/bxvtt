@@ -112,6 +112,11 @@
     "forced_doors_stay_unstuck": {
       "type": "boolean",
       "default": false
+    },
+    "winning_town": {
+      "type": "string",
+      "enum": ["home", "any"],
+      "default": "home"
     }
   }
 }

@@ -7,6 +7,7 @@ import type { MemberView } from '@bxvtt/shared/bxapi';
 import { coinName, count, formatCoins, type Coins } from '@bxvtt/shared/text';
 import { useEffect, useState } from 'react';
 import {
+  isEndedMode,
   useCanSend,
   useCommandCatalog,
   useControllableMembers,
@@ -282,7 +283,7 @@ export function ExchangeButton({
   const mode = useShownMode();
   const noExchange = useNoExchange();
   const [open, setOpen] = useState(false);
-  const ended = mode === 'game_over' || mode === 'victory';
+  const ended = isEndedMode(mode);
   if (!controllable.includes(member.id) || memberStatus(member).dead || ended || noExchange) return null;
   const block = exchangeBlock(member, readPurse(member), legal !== null);
   return (

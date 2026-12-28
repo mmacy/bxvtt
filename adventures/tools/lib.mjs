@@ -8,7 +8,7 @@
 // The version that osrlib 2.35.0 writes. Version 5 changed nothing in an adventure, so bxapi reads the same document
 // under 4 too, but an osrlib that writes 4 doesn't know the fields for characters and retainers. The stamp makes that
 // osrlib refuse the document for its version, before it reads a field it can't name.
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 7;
 
 // The osrlib version that stamps a document's envelope. osrlib stamps its own documents with the version that wrote
 // them and reads an adventure without checking the stamp, so the value records which engine the document was built

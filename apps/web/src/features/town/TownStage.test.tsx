@@ -7,7 +7,7 @@ import { fixtureSnapshot, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
 import { osrlibDefaultRuleset, type GameState } from '@bxvtt/shared/protocol';
 import { useGameMode } from '@/app';
-import { resetDungeonCache, useSquareOnArrival } from './hooks';
+import { useSquareOnArrival } from './hooks';
 import {
   accepted,
   allowExchange,
@@ -22,7 +22,7 @@ import {
 } from './testKit';
 import { useTableUi } from '@/app';
 import { ActionBar } from '@/ui';
-import { TownPeople } from '@/features/explore';
+import { resetDungeonCache, TownPeople } from '@/features/explore';
 import { TownActions } from './TownActions';
 import { TownStage } from './TownStage';
 import { useTownUi } from './townUi';
@@ -431,6 +431,65 @@ describe('the town square', () => {
 });
 
 describe('leaving town', () => {
+  it('gives Set out the focus once the dungeons have loaded, when the dialog opened before', async () => {
+    const api = stubbed();
+    let answer: (list: typeof ADVENTURES) => void = () => {};
+    api.listAdventures.mockReturnValue(new Promise((resolve) => (answer = resolve)) as never);
+    const { user } = renderWithTable(<Town />, { snapshot: fixtureSnapshot('town', 'player'), api });
+    await user.click(await screen.findByRole('button', { name: 'Set out' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Set out?' });
+    const button = within(dialog).getByRole('button', { name: 'Set out' });
+    expect(button).toBeDisabled();
+    expect(dialog).toHaveFocus();
+    await act(async () => answer(ADVENTURES));
+    expect(button).toHaveFocus();
+  });
+
+  it('leaves the focus on the control that the person moved to while the dungeons loaded', async () => {
+    const api = stubbed();
+    let answer: (list: typeof ADVENTURES) => void = () => {};
+    api.listAdventures.mockReturnValue(new Promise((resolve) => (answer = resolve)) as never);
+    const { user } = renderWithTable(<Town />, { snapshot: fixtureSnapshot('town', 'player'), api });
+    await user.click(await screen.findByRole('button', { name: 'Set out' }));
+    const cancel = within(await screen.findByRole('dialog', { name: 'Set out?' })).getByRole('button', {
+      name: 'Cancel',
+    });
+    cancel.focus();
+    await act(async () => answer(ADVENTURES));
+    expect(cancel).toHaveFocus();
+  });
+
+  it('keeps the focus in the dialog when the dungeons fail to load, and gives it to Set out after a retry', async () => {
+    const api = stubbed();
+    api.listAdventures.mockRejectedValue(new Error('No answer.'));
+    const { user } = renderWithTable(<Town />, { snapshot: fixtureSnapshot('town', 'player'), api });
+    await user.click(await screen.findByRole('button', { name: 'Set out' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Set out?' });
+    const again = await within(dialog).findByRole('button', { name: 'Try again' });
+    expect(dialog).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    api.listAdventures.mockResolvedValue(ADVENTURES as never);
+    await user.click(again);
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Set out' })).toHaveFocus());
+  });
+
+  it('asks for the dungeons again after a list that had none', async () => {
+    const api = stubbed();
+    const none = ADVENTURES.items.map((item) => ({ ...item, info: { ...item.info, dungeons: [] } }));
+    api.listAdventures.mockResolvedValueOnce({ items: none } as never);
+    const snapshot = fixtureSnapshot('town', 'player');
+    const first = renderWithTable(<Town />, { snapshot, api });
+    await waitFor(() => expect(api.listAdventures).toHaveBeenCalled());
+    await act(async () => {});
+    first.unmount();
+    const { user } = renderWithTable(<Town />, { snapshot, api });
+    await user.click(await screen.findByRole('button', { name: 'Set out' }));
+    expect(
+      await screen.findByRole('dialog', { name: "Set out for the priory on Corvane's Holm?" }),
+    ).toBeInTheDocument();
+  });
+
   it('names the dungeon, lists what the party might want, and sends enter_dungeon', async () => {
     const { api, user, store } = setup();
     const game = store.getState().game;
@@ -447,6 +506,23 @@ describe('leaving town', () => {
         game.revision,
       ),
     );
+  });
+
+  it('ends a trip that is still open before the party sets out on another', async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    const game = snapshot.game;
+    if (!game) throw new Error('No game.');
+    game.view.expedition_open = true;
+    const { api, user } = setup(snapshot);
+    api.sendCommand.mockResolvedValue(accepted(game));
+    await user.click(await screen.findByRole('button', { name: 'Set out' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Set out' }));
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(2));
+    expect(api.sendCommand.mock.calls.map(([, command]) => command.command_type)).toEqual([
+      'end_expedition',
+      'enter_dungeon',
+    ]);
   });
 
   it('with the hunger rule on, says who goes hungry and that everyone goes thirsty, and the leave list names the rows', async () => {

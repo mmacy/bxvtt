@@ -30,9 +30,13 @@ export function lastStanding(view: PlayerView): string[] | null {
   return standing.size === 0 ? null : view.marching_order.filter((id) => standing.has(id));
 }
 
-/** How a game finished, from the session's mode, or `null` while it goes on. */
+/**
+ * How a game finished, from the session's mode, or `null` while it goes on. A party that left its adventure neither won
+ * nor lost it.
+ */
 export function gameResult(mode: string): GameResult | null {
   if (mode === 'victory') return 'won';
+  if (mode === 'left') return 'left';
   return mode === 'game_over' ? 'lost' : null;
 }
 
@@ -40,7 +44,11 @@ export function gameResult(mode: string): GameResult | null {
 function placeOf(view: PlayerView): string | null {
   const { kind, dungeon_id } = view.location;
   const name =
-    kind === 'town' ? view.town_name : view.dungeons.find((dungeon) => dungeon.id === dungeon_id)?.name;
+    kind === 'town'
+      ? view.town_name
+      : kind === 'wilderness'
+        ? view.travel?.chart.name
+        : view.dungeons.find((dungeon) => dungeon.id === dungeon_id)?.name;
   return name || null;
 }
 

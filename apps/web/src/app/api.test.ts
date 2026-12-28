@@ -1,5 +1,6 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import { PROBLEM_CODES } from '@bxvtt/shared/protocol';
+import { describeRejection, emptyContext } from '@bxvtt/shared/text';
 import { describe, expect, it } from 'vitest';
 import { toast } from '@/ui';
 import { toastStore } from '@/ui/components/toastStore';
@@ -43,6 +44,11 @@ describe('describeProblem', () => {
       detail: "The game service can't load this save.",
       engineDetail: 'save document failed validation: party.0.hp',
     });
+    // The game's reasons come before the server's sentence.
+    const reason = { code: 'session.start.placement_invalid', params: {} };
+    expect(refused({ engine_detail: 'placement: bad', rejections: [reason] }).detail).toBe(
+      `${describeRejection(reason, emptyContext())} The game service can't load this save.`,
+    );
     // Another refused value, such as a treasure type letter, has no engine message and keeps its title.
     expect(refused({})).toEqual({
       code: 'content_invalid',

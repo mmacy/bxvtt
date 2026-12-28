@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   holdPageOpen,
+  isEndedMode,
   setPageCollapsed,
   getApi,
   useAction,
@@ -353,7 +354,7 @@ function PlayLayout({
   // The journal's count says what the journal has that the reader hasn't opened there.
   const journal = useUnreadJournal();
   const unreadJournal = journal.viewing ? 0 : journal.unread.length;
-  const ended = mode === 'game_over' || mode === 'victory';
+  const ended = isEndedMode(mode);
   const phoneBattle = usePhoneBattleView(mode);
   const inDungeon = location?.kind === 'dungeon';
   // When a battle on the grid starts, the dock opens on the Battle tab. After that it stays as the person leaves it.

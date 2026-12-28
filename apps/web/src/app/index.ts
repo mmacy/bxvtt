@@ -229,6 +229,7 @@ export {
   END_GRACE_MS,
   END_STALL_MS,
   ShownModeProvider,
+  isEndedMode,
   useEncounterHeld,
   useHeldMode,
   useShownMode,

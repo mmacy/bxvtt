@@ -29,6 +29,7 @@ import {
   Arrival as ArrivalSchema,
   actsForParty,
   commandOrders,
+  completeRuleset,
   END_TACTICAL_TURN,
   memberOf,
   OPEN_TACTICAL_ROUND,
@@ -221,9 +222,18 @@ function partyTests(...views: Array<PlayerView | undefined>): [isMember: IsMembe
 /** The command that makes a party member of the recruit who waits in town. */
 const ENROL_RECRUIT = 'enrol_recruit';
 
-/** The refusal of a newcomer because the party has as many members as bxapi lets a command add to. */
-function partyFull(): ApiError {
-  return new ApiError('party_invalid', 'The party is full.');
+/**
+ * The refusal of a command because of one of bxapi's limits on people: the most members of a party, or the most characters
+ * who wait in town.
+ *
+ * @param commandType - The refused command.
+ */
+function tooManyPeople(commandType: string): ApiError {
+  if (commandType === 'carry_on') return new ApiError('party_invalid', 'You chose too many characters.');
+  return new ApiError(
+    'party_invalid',
+    commandType === 'leave_behind' ? 'No one else can stay in town.' : 'The party is full.',
+  );
 }
 
 /** Whether a party member has `dead` in `conditions`. */
@@ -484,7 +494,8 @@ export class GameService {
       refereeRevision: -1,
       labels,
       arrival: this.arrivalFromFeed(tableId, sessionId, view),
-      ruleset: info.ruleset,
+      // bxapi leaves out a rule at its default when the rule is newer than the ruleset's other fields.
+      ruleset: completeRuleset(info.ruleset),
     };
     if (info.revision === commands.revision) {
       live.referee = refereeState(refereeView);
@@ -1131,9 +1142,6 @@ export class GameService {
         started_at: now(),
         mode: session.mode,
         ended: session.ended,
-        dungeon_names: Object.fromEntries(
-          adventure.info.dungeons.map((dungeon) => [dungeon.id, dungeon.name]),
-        ),
         sessions: [session.id],
         started_on: request.adventure_id,
       };
@@ -1601,7 +1609,7 @@ export class GameService {
         );
       } catch (error) {
         if (error instanceof ApiError && error.code === 'party_invalid') {
-          throw partyFull();
+          throw tooManyPeople('add_member');
         }
         throw error;
       }
@@ -1890,7 +1898,7 @@ export class GameService {
       return await this.postLocked(live, 'commands', JSON.stringify(command), requestId, userId);
     } catch (error) {
       if (!(error instanceof ApiError) || error.code !== 'party_invalid') throw error;
-      throw partyFull();
+      throw tooManyPeople(command.command_type);
     }
   }
 

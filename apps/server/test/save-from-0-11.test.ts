@@ -1,8 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { SaveInfo } from '@bxvtt/shared/bxapi';
 import type { TestServer, TestUser } from './helpers';
-import { BXAPI_URL, createTable, createUser, startServer } from './helpers';
+import { BXAPI_URL, createTable, createUser, importSave, startServer } from './helpers';
 
 /**
  * A save that bxapi 0.11.0 (osrlib 2.21.0) wrote: one fighter, Brenna, on the built-in barrow, standing at the
@@ -27,29 +26,7 @@ describe('a save made on bxapi 0.11.0', () => {
     server = await startServer();
     referee = await createUser(server, 'Rhea');
     tableId = (await createTable(referee, [])).id;
-    // bxvtt has no route that imports a save (mmacy/bxvtt#122), so the test gives it to bxapi and then records it
-    // for the table as the server records a save it makes.
-    const response = await fetch(`${BXAPI_URL}/v1/saves/import`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: await readFile(FIXTURE, 'utf8'),
-    });
-    expect(response.status).toBe(201);
-    const info = (await response.json()) as SaveInfo;
-    saveId = info.id;
-    server.server.ctx.db.run(
-      `INSERT INTO saves (id, table_id, session_id, label, autosave, mode, clock_json, adventure_name, created_by,
-       created_at, seq) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 1)`,
-      info.id,
-      tableId,
-      'ses_made_on_0_11',
-      'At the barrow',
-      info.mode,
-      JSON.stringify(info.clock),
-      info.adventure_name,
-      referee.id,
-      info.created_at,
-    );
+    saveId = await importSave(server, referee, tableId, await readFile(FIXTURE, 'utf8'));
   });
 
   afterAll(async () => {

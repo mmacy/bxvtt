@@ -46,10 +46,14 @@ interface OpenQuestion {
  * What has to stay as it is for a question to make sense: where the party stands, and in an encounter how the monsters
  * bear themselves and who of them is there. An act that changes none of these, such as lighting a torch, ends no question.
  */
-function situationOf({ mode, location, encounter }: PlayerView): string {
+function situationOf({ mode, location, travel, encounter }: PlayerView): string {
   return JSON.stringify([
     mode,
-    location.kind === 'dungeon' ? [location.dungeon_id, location.level_number, location.position] : null,
+    location.kind === 'dungeon'
+      ? [location.dungeon_id, location.level_number, location.position]
+      : location.kind === 'wilderness'
+        ? [travel?.at, travel?.crossed_percent]
+        : null,
     encounter == null
       ? null
       : [

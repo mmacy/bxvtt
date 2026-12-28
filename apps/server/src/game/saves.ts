@@ -11,6 +11,7 @@ import { json, num, str, strOrNull } from '../db';
 import { ApiError, notFound, parseBody } from '../errors';
 import type { GameRecord } from '../tables';
 import { personName } from './authority';
+import { dungeonNames } from './labels';
 import { copySeats, rosterFollowsSeats, snapshotSeats } from './seats';
 import type { GameService, LiveGame, SessionParts } from './service';
 
@@ -82,38 +83,34 @@ export function openedBattle(
  * battle gets only the save from before it, wherever else it took the party.
  *
  * @param before - The view before the command.
- * @param after - The view after it.
- * @param dungeonNames - Dungeon names by ID.
+ * @param after - The view after it, which names each dungeon that the party has entered.
  * @param events - The command's events.
  * @returns The autosave's label, or `null` for no autosave.
  */
 export function autosaveLabel(
   before: PlayerView,
   after: PlayerView,
-  dungeonNames: Record<string, string>,
   events: ReadonlyArray<{ event_type: string }> = [],
 ): string | null {
   const from = before.location;
   const to = after.location;
-  const dungeon = (id: string | null | undefined) => (id == null ? 'the dungeon' : (dungeonNames[id] ?? id));
+  const dungeon = dungeonNames(after)[to.dungeon_id ?? ''] ?? 'the dungeon';
   const where =
-    to.kind === 'dungeon'
-      ? ` in ${nameInSentence(dungeon(to.dungeon_id))}, level ${to.level_number ?? '?'}`
-      : '';
+    to.kind === 'dungeon' ? ` in ${nameInSentence(dungeon)}, level ${to.level_number ?? '?'}` : '';
   let label: string | null = null;
   if (openedBattle(before, after, events)) {
     label = `Before the battle${where}`;
-  } else if (from.kind === 'town' && to.kind === 'dungeon') {
-    label = `Entered ${nameInSentence(dungeon(to.dungeon_id))}`;
-  } else if (from.kind === 'dungeon' && to.kind === 'town') {
+  } else if (from.kind !== 'dungeon' && to.kind === 'dungeon') {
+    label = `Entered ${nameInSentence(dungeon)}`;
+  } else if (from.kind !== 'town' && to.kind === 'town') {
     label = `Returned to ${nameInSentence(after.town_name)}`;
   } else if (
     from.kind === 'dungeon' &&
     to.kind === 'dungeon' &&
     (from.dungeon_id !== to.dungeon_id || from.level_number !== to.level_number)
   ) {
-    label = `${dungeon(to.dungeon_id)}, level ${to.level_number ?? '?'}`;
-  } else if ((before.mode === 'exploring' || before.mode === 'town') && after.mode === 'encounter') {
+    label = `${dungeon}, level ${to.level_number ?? '?'}`;
+  } else if (['exploring', 'town', 'traveling'].includes(before.mode) && after.mode === 'encounter') {
     // An encounter isn't a battle yet: the party may talk, wait, or slip away.
     const groups = (after.encounter?.groups ?? []).filter((group) => group.count > 0);
     const met = joinList(
@@ -331,8 +328,7 @@ export class SaveService {
     taken: TakenSave | null,
   ): Promise<void> {
     if (!this.ctx.tables.settings(live.tableId).autosave) return;
-    const game = this.ctx.tables.game(live.tableId);
-    const label = autosaveLabel(before, live.view, game?.record.dungeon_names ?? {}, events);
+    const label = autosaveLabel(before, live.view, events);
     if (label === null) return;
     try {
       if (!openedBattle(before, live.view, events)) {
@@ -513,25 +509,20 @@ export class SaveService {
       parts.view,
     );
     const gone = refereed ? [] : rosterFollowsSeats(this.ctx.db, tableId, seats);
-    const lastRecord = previous?.record ??
-      this.lastRecordFor(tableId) ?? {
-        adventure_id: null,
-        adventure_name: session.adventure_name,
-        dungeon_names: {},
-      };
+    const lastRecord = previous?.record ?? this.lastRecordFor(tableId);
     // A save of the game the table last played continues that game, so the restored session joins its sessions.
     // For a save of another game, the server lists the sessions from the restores it has stored when it reads the
     // restored game.
     const savedFrom = str(save, 'session_id');
-    const earlier = previous?.record.sessions ?? this.lastRecordFor(tableId)?.sessions;
+    const continued = lastRecord?.sessions?.includes(savedFrom) === true ? lastRecord : null;
     // The save records the adventure its game started on. A save from before the server recorded it has none, and
     // the restored game then shows no stocking.
     const startedOn = strOrNull(save, 'started_on');
     const record = {
-      adventure_id: lastRecord.adventure_id,
+      // Never the adventure of another game that the table played last.
+      adventure_id: startedOn ?? continued?.adventure_id ?? null,
       adventure_name: session.adventure_name,
-      dungeon_names: lastRecord.dungeon_names,
-      ...(earlier?.includes(savedFrom) === true ? { sessions: [...earlier, session.id] } : {}),
+      ...(continued === null ? {} : { sessions: [...(continued.sessions ?? []), session.id] }),
       ...(startedOn === null ? {} : { started_on: startedOn }),
       ...(num(save, 'started_unread') === 1 ? { started_unread: true } : {}),
       // The doors go back to how they were when the save was made, so their marks do too. A mark from later could be on a
@@ -587,9 +578,7 @@ export class SaveService {
   }
 
   /** The adventure facts the table last recorded, from any session, for a restore from the lobby. */
-  private lastRecordFor(
-    tableId: string,
-  ): Pick<GameRecord, 'adventure_id' | 'adventure_name' | 'dungeon_names' | 'sessions'> | null {
+  private lastRecordFor(tableId: string): Pick<GameRecord, 'adventure_id' | 'sessions'> | null {
     const row = this.ctx.db.get(
       'SELECT game_json FROM tables WHERE id = ? AND game_json IS NOT NULL',
       tableId,
@@ -602,11 +591,10 @@ export class SaveService {
  * The name of a save that someone made without one: where the party is, or `null` when the view doesn't say.
  *
  * @param view - The player view.
- * @param dungeonNames - Dungeon names by ID.
  */
-function placeLabel(view: PlayerView, dungeonNames: Record<string, string>): string | null {
+function placeLabel(view: PlayerView): string | null {
   const { location, town_name: town } = view;
-  const dungeon = dungeonNames[location.dungeon_id ?? ''];
+  const dungeon = dungeonNames(view)[location.dungeon_id ?? ''];
   if (location.kind === 'town')
     return town === '' ? null : `In ${nameInSentence(town)}`.slice(0, LIMITS.saveLabel);
   if (location.kind !== 'dungeon' || dungeon === undefined) return null;
@@ -635,12 +623,7 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
     const body = parseBody(CreateSaveRequest, request);
     const entry = await ctx.game.locked(tableId, async () => {
       const live = await ctx.game.require(tableId);
-      return saves.createLocked(
-        live,
-        user.id,
-        body.label ?? placeLabel(live.view, ctx.tables.game(tableId)?.record.dungeon_names ?? {}),
-        false,
-      );
+      return saves.createLocked(live, user.id, body.label ?? placeLabel(live.view), false);
     });
     return reply.status(201).send(entry);
   });

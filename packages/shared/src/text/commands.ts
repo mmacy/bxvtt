@@ -205,6 +205,50 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'return to town',
     "Travel from the dungeon's entrance back to town.",
   ),
+  set_out: play('Set out', 'Set out', 'set out', 'Leave town and start an expedition on the same hex.'),
+  travel: play('March', 'March', 'march', 'March toward the next hex.'),
+  enter_town: play(
+    'Enter the town',
+    'Enter town',
+    'enter a town',
+    'Enter the town on this hex and end the expedition.',
+  ),
+  leave_dungeon: play(
+    'Leave the dungeon',
+    'Leave dungeon',
+    'leave the dungeon',
+    'Return to the wilderness through a dungeon entrance.',
+  ),
+  end_expedition: play(
+    'End the expedition',
+    'End the expedition',
+    'end the expedition',
+    'Count any experience and retainer shares due when the expedition ends.',
+  ),
+  leave_adventure: play(
+    'Leave the adventure',
+    'Leave adventure',
+    'leave the adventure',
+    'End this visit or give up the rescue of a fallen party.',
+  ),
+  resume_adventure: play(
+    'Resume adventure',
+    'Resume',
+    'resume the adventure',
+    'Continue an adventure the party played before.',
+  ),
+  rejoin: play(
+    'Bring back',
+    'Bring back',
+    'bring a character back',
+    'Bring back a character who stayed in town.',
+  ),
+  carry_on: play(
+    'Carry on',
+    'Carry on',
+    'carry on',
+    'Replace the fallen party with characters who stayed in town.',
+  ),
   purchase_equipment: play(
     'Buy equipment',
     'Buy',
@@ -363,7 +407,7 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     'Place the party',
     'Place party',
     'place the party',
-    'Move the party directly to a dungeon square or to town.',
+    'Move the party to a town, a wilderness hex, or a dungeon cell.',
   ),
   advance_time: referee('Advance time', 'Advance', 'advance time', 'Move the game clock forward.'),
   identify_item: referee(
@@ -632,10 +676,10 @@ export const COMMAND_INFO: Record<string, CommandInfo> = {
     "Take one of the adventure's characters out of the party.",
   ),
   hold_until_encounter_ends: referee(
-    'Schedule a companion',
+    'Schedule a change',
     'Schedule',
-    "schedule a companion's arrival or departure",
-    'Add or remove a companion as soon as the encounter ends.',
+    'schedule a change',
+    'After the encounter, add or remove a companion or return the party to town.',
   ),
 };
 
@@ -936,6 +980,12 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     item_id: field('Item', "The weapon or shield to ready. It must be in this member's pack."),
   },
   enter_dungeon: { dungeon_id: field('Dungeon', 'Which dungeon to set out for.') },
+  travel: {
+    direction: field('Direction', 'Which way to march.'),
+    forced: field('Forced march', 'The party needs rest if it marches past the usual limit.'),
+  },
+  rejoin: { character_id: field('Character', 'The character returns at the back of the marching order.') },
+  carry_on: { character_ids: field('Characters', 'Everyone in the current party leaves for good.') },
   purchase_equipment: {
     character_id: field('Buyer', 'The member whose purse pays and whose pack receives the goods.'),
     item_ids: field('Items to buy', 'What to buy. Repeat an item to buy more than one lot.'),
@@ -1127,7 +1177,11 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     state: field('State', 'Armed, disarmed, or sprung.'),
     witnessed: field('The party sees it', 'Clear it to change the trap without the party knowing.'),
   },
-  place_party: { location: field('Where to', 'Town, or a dungeon cell with a level and a facing.') },
+  place_party: {
+    location: field('Where to', 'A dungeon cell needs a level and a facing.'),
+    hex: field('Hex', 'Choose a hex on dry land.'),
+    ends_expedition: field('End the expedition', 'This choice applies only to a move to town.'),
+  },
   advance_time: {
     n: field('How many', 'How many units to advance. Zero is allowed.'),
     n_dice: field('Dice', 'The span to roll, such as 1d4.'),
@@ -1364,7 +1418,7 @@ export const COMMAND_FIELD_TEXT: Record<string, Record<string, FieldText>> = {
     character_ref: field('Character', 'The companion who leaves. They keep their own gear.'),
   },
   hold_until_encounter_ends: {
-    command: field('Arrival or departure', 'What happens when the encounter ends.'),
+    command: field('Change', 'What happens when the encounter ends.'),
   },
 };
 
@@ -1453,7 +1507,8 @@ export const BATTLEFIELD_FIELD_TEXT: Record<string, FieldText> = {
 
 /** Text for the fields of a party location (`place_party.location`). */
 export const LOCATION_FIELD_TEXT: Record<string, FieldText> = {
-  kind: field('Place', 'Town, or a dungeon cell.'),
+  kind: field('Place', 'Choose a town, the wilderness, or a dungeon.'),
+  town_id: field('Town', 'Leave blank for the home town.'),
   dungeon_id: field('Dungeon', 'Which dungeon.'),
   level_number: field('Level', 'Which level, counting from 1.'),
   position: field('Cell', 'The column and row of the cell.'),

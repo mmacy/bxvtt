@@ -896,6 +896,8 @@ const payload = {
       ],
       completion: 'all',
       concludes_adventure: true,
+      // The open portcullis is the ending, wherever the party stands.
+      wins_on: 'completion',
       narrative: narrative({
         offer:
           'Reeve Odo Pell wants Crookback Bridge back. Drive off the bandits, beat their captain, and raise the east portcullis so the carts can cross.',

@@ -390,10 +390,12 @@ export function trapBelief(record: PlayRecord, ref: string): TrapState | null {
 /** Where the party is, read from the referee state. */
 export type PartyPlace =
   | { kind: 'town' }
+  | { kind: 'wilderness' }
   | { kind: 'dungeon'; dungeonId: string; levelNumber: number; x: number; y: number; facing: Direction };
 
 export function partyPlace(state: RefereeState): PartyPlace {
   const location = state.dungeon_state.location;
+  if (location.kind === 'wilderness') return { kind: 'wilderness' };
   if (location.kind !== 'dungeon' || !location.dungeon_id || !location.position) return { kind: 'town' };
   return {
     kind: 'dungeon',

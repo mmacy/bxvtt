@@ -452,7 +452,7 @@ The game goes on while a retainer or a companion is standing. During a fight, a 
 
 ### End of the game
 
-If the party completes an adventure's concluding quest, the **Victory** screen displays the closing narrative, total game time, completed quests, failed quests if there are any, and final party roster. If every party member dies, **The party has fallen** (`Game over`) appears instead. At a table with a referee, the referee can restore a recent save from either end screen to continue playing, or select **Return to lobby** to start fresh.
+If the party completes an adventure's concluding quest, it wins the adventure. Some adventures also need the party to get back to town. The **Victory** screen displays the closing narrative, total game time, completed quests, failed quests if there are any, and final party roster. If every party member dies, **The party has fallen** (`Game over`) appears instead. At a table with a referee, the referee can restore a recent save from either end screen to continue playing, or select **Return to lobby** to start fresh.
 
 In a game with no referee, the screen leaves the roster to the party panel, and everyone gets the same choices:
 

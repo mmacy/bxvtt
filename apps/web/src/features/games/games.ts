@@ -1,4 +1,4 @@
-import type { TableSummary } from '@bxvtt/shared/protocol';
+import type { GameResult, TableSummary } from '@bxvtt/shared/protocol';
 import { sessionModeLabel } from '@bxvtt/shared/text';
 import type { BadgeTone } from '@/ui';
 
@@ -60,12 +60,15 @@ export function modeBadge(mode: string | null): { label: string; tone: BadgeTone
     : { label: sessionModeLabel(mode), tone: 'accent' };
 }
 
+/** How a finished game ended. */
+const RESULTS: Record<GameResult, string> = { won: 'Won', lost: 'Lost', left: 'Left adventure' };
+
 /** The badge that says where a game stands: what the party is doing, how it ended, or that it hasn't begun. */
 export function gameBadge(game: Game): { label: string; tone: BadgeTone } {
   const { game: state, phase } = game;
   // The game service lost the game, or has it and can't read it.
   if (state?.missing === true || state?.unreadable === true) return { label: "Can't load", tone: 'danger' };
-  if (phase === 'finished') return { label: state?.result === 'won' ? 'Won' : 'Lost', tone: 'neutral' };
+  if (phase === 'finished') return { label: RESULTS[state?.result ?? 'lost'], tone: 'neutral' };
   return modeBadge(phase === 'lobby' || state === null ? null : state.mode);
 }
 

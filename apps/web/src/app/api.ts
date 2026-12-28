@@ -472,6 +472,13 @@ function textInGame(problem: Problem): ProblemText | null {
   }
 }
 
+/** The game's own reasons for a refusal, as sentences, or `null` when the problem has none. */
+function reasonsOf({ rejections = [] }: Problem): string | null {
+  return rejections.length === 0
+    ? null
+    : describeRejectionsText(rejections.map((r) => ({ code: r.code, params: toParamMap(r.params) })));
+}
+
 function describeKnownProblem(problem: Problem, options: DescribeOptions): ProblemMessage {
   const code = problem.code;
   const inGame = problem.no_referee === true;
@@ -488,13 +495,11 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
           : `Wait ${seconds === 1 ? '1 second' : `${seconds} seconds`}.`,
     };
   }
-  if (code === 'character_invalid' && problem.rejections && problem.rejections.length > 0) {
+  if (code === 'character_invalid' && reasonsOf(problem) !== null) {
     return {
       code,
       title: "Those character choices aren't valid",
-      detail: describeRejectionsText(
-        problem.rejections.map((r) => ({ code: r.code, params: toParamMap(r.params) })),
-      ),
+      detail: reasonsOf(problem) ?? problem.detail,
     };
   }
   // The server writes these details for a person: a seat check ("Ruth plays Brenna."), a
@@ -514,21 +519,24 @@ function describeKnownProblem(problem: Problem, options: DescribeOptions): Probl
   if (code === 'game_active' || code === 'party_invalid' || code === 'duplicate_character') {
     const fixed = (inGame ? IN_GAME[code] : undefined) ?? FIXED[code];
     const title = fixed?.title ?? UNKNOWN_PROBLEM.title;
-    const said = problem.detail.trim();
-    const detail = said === '' ? fixed?.detail : said === `${title}.` ? '' : problem.detail;
+    // The game's own reasons read better than its message, which is for the host's log.
+    const said = ((code === 'party_invalid' ? reasonsOf(problem) : null) ?? problem.detail).trim();
+    const detail = said === '' ? fixed?.detail : said === `${title}.` ? '' : said;
     return { code, title, detail: detail ?? UNKNOWN_PROBLEM.detail };
   }
   if (code === 'content_invalid') {
+    // The game's own reasons, which only a referee gets, come before the server's sentence about the file.
+    const detail = [reasonsOf(problem), problem.detail].filter((text) => text !== null).join(' ');
     // The server writes the detail for a refused adventure or save, and keeps the game service's message apart.
     if (problem.engine_detail !== undefined) {
       return {
         code,
         title: "The game service can't load this file",
-        detail: problem.detail,
+        detail,
         engineDetail: problem.engine_detail,
       };
     }
-    return { code, title: "That file isn't valid", detail: problem.detail };
+    return { code, title: "That file isn't valid", detail };
   }
   const fixed = (inGame ? IN_GAME[code] : undefined) ?? FIXED[code];
   if (code === 'validation_error' && fixed !== undefined && problem.errors !== undefined) {

@@ -5,6 +5,7 @@ import {
   useAdventureKeyRequest,
   useMapBus,
   usePreferences,
+  usePlayerView,
   useRefereePerson,
   useTableStore,
   useTableUi,
@@ -124,6 +125,7 @@ function StatusStrip({ data }: { data: RefereeData }) {
   const { state, here, place, ctx, names } = data;
   const { showIds, setShowIds } = useDetails();
   const clock = useShownClock();
+  const mapName = usePlayerView()?.travel?.chart.name;
   if (!state) return null;
   const encounter = state.encounter;
   // Off a keyed area the title is the level's label (N-30), so the detail line has nothing to add (N-25). In town the
@@ -133,11 +135,13 @@ function StatusStrip({ data }: { data: RefereeData }) {
   const where =
     place?.kind === 'town'
       ? (ctx.townName ?? 'Town')
-      : here
-        ? here.area
-          ? roomName(here.area.name)
-          : levelLabel
-        : 'In the dungeon';
+      : place?.kind === 'wilderness'
+        ? mapName?.trim() || 'Wilderness'
+        : here
+          ? here.area
+            ? roomName(here.area.name)
+            : levelLabel
+          : 'In the dungeon';
   const detail = here?.area ? levelLabel : null;
   const coords = place?.kind === 'dungeon' ? `cell ${place.x}, ${place.y}` : null;
   const monsters = encounter?.groups.reduce((sum, g) => sum + g.monster_ids.length, 0) ?? 0;

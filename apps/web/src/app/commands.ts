@@ -251,7 +251,9 @@ function situationOf(store: TableStore, commandType: string): Situation {
     cell:
       location?.kind === 'dungeon'
         ? `${location.dungeon_id}:${location.level_number}:${location.position?.join(',') ?? ''}`
-        : null,
+        : location?.kind === 'wilderness'
+          ? `road:${game?.view.travel?.at ?? ''}`
+          : null,
     legal: game?.commands.some((command) => command.command_type === commandType) ?? false,
     recruit: recruitKey(game?.view.town_recruit),
   };
@@ -263,8 +265,10 @@ const MODE_CHANGES: Record<string, string> = {
   tactical: 'a battle began',
   exploring: 'the fight ended',
   town: 'the party returned to town',
+  traveling: 'the party is in the wilderness',
   game_over: 'the game ended',
   victory: 'the game ended',
+  left: 'the game ended',
 };
 
 /**

@@ -90,6 +90,12 @@ describe('the end of a game with no referee', () => {
     expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
   });
 
+  it('says that a party left the adventure, which is neither won nor lost', () => {
+    renderWithTable(<EndScreen />, { snapshot: game({ mode: 'left', finished: true }), api: api() });
+    expect(screen.getByRole('heading', { name: 'The party has left the adventure' })).toBeInTheDocument();
+    expect(screen.queryByText(/victory|fallen/i)).toBeNull();
+  });
+
   it('offers a victorious party the adventures and the journal, and no saves', async () => {
     const snapshot = game({ mode: 'victory', finished: true });
     const { user } = renderWithTable(<EndScreen />, { snapshot, api: api() });

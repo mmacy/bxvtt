@@ -7,10 +7,12 @@ import {
   type CSSProperties,
   type RefObject,
 } from 'react';
+import { sessionModeLabel } from '@bxvtt/shared/text';
 import {
   hasSteppedAway,
   usePermissionContext,
   formatShortcut,
+  isEndedMode,
   useCombatStage,
   useMapBus,
   useNoReferee,
@@ -20,7 +22,7 @@ import {
   useShownMode,
   useTableStore,
 } from '@/app';
-import { breakpoints, Button, cx, useMediaQuery, usePageFits } from '@/ui';
+import { breakpoints, Button, cx, EmptyState, useMediaQuery, usePageFits } from '@/ui';
 import {
   BackToBattle,
   BattleBoard,
@@ -228,7 +230,7 @@ export function Stage() {
   useEffect(() => {
     if (ended === 'summary' && aftermath === null) setEnded(false);
   }, [ended, aftermath, setEnded]);
-  if (mode === 'game_over' || mode === 'victory') {
+  if (isEndedMode(mode)) {
     return (
       <div className={styles.stageRoot}>
         <EndScreen />
@@ -238,16 +240,25 @@ export function Stage() {
       </div>
     );
   }
-  const inTown = location?.kind !== 'dungeon';
+  // The game has no screen for a party between a town and a dungeon, or for one on its way back to an adventure.
+  const onRoad = location?.kind === 'wilderness' || mode === 'returning';
+  const inTown = location?.kind !== 'dungeon' && !onRoad;
   // On a town page the cards are part of the page, and everywhere else they lie over the stage.
   const cardsInPage = inTown && mode !== 'tactical' && !boardStays;
   // Whether the place is news for the stage to read out. Beside the page column the panel draws nothing and only speaks.
-  const sceneOnStage = !inTown && mode === 'exploring' && !(phone && aftermath !== null);
+  const sceneOnStage = !inTown && !onRoad && mode === 'exploring' && !(phone && aftermath !== null);
   return (
     <div className={styles.stageRoot}>
       <div className={styles.stageBase} inert={covered}>
         {mode === 'tactical' || boardStays ? (
           <TacticalStage key={session} />
+        ) : onRoad ? (
+          <div className={styles.roadStage}>
+            <EmptyState
+              icon="footprints"
+              title={sessionModeLabel(mode === 'returning' ? mode : 'traveling')}
+            />
+          </div>
         ) : inTown ? (
           <TownStage />
         ) : (
@@ -263,7 +274,7 @@ export function Stage() {
           ref={top}
           className={cx(
             styles.overlayTop,
-            !inTown && styles.overlayBelowChrome,
+            !inTown && !onRoad && styles.overlayBelowChrome,
             ((momentsShown && !cardsInPage) || noticeOnTop) && styles.overlaySpan,
             noticeOnTop && styles.overlayNotice,
           )}

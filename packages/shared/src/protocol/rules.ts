@@ -19,10 +19,22 @@ export type {
 };
 
 /**
- * A spell ID in a path, such as `magic_missile` or an adventure's own `ember_dart`: letters, digits, `_`, `.`, and
- * `-`, at most 100 characters. `.` and `..` alone don't count, because they name a path segment, not a spell.
+ * The most characters of a spell ID. bxapi counts up to 242 in the ID of a spell from another adventure, and a character
+ * outside the basic plane, such as an emoji, counts twice here.
  */
-export const SpellId = z.string().regex(/^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/);
+export const SPELL_ID_MAX = 484;
+
+/**
+ * A spell ID in a path, such as `magic_missile` or an adventure's own `ember_dart`. The author of an adventure chooses
+ * it, so it can have any characters, and bxapi says whether a spell has it. `.` and `..` alone don't count, because they
+ * name a path segment, not a spell. A spell that the party brought from another adventure has that adventure's key in
+ * front, such as `@mines/glow`. Encode the whole ID for the path, so the slash is `%2F`.
+ */
+export const SpellId = z
+  .string()
+  .min(1)
+  .max(SPELL_ID_MAX)
+  .refine((id) => id !== '.' && id !== '..');
 
 /**
  * Path of `GET /api/tables/{table_id}/game/rules/spells/{spell_id}`. Any member of the table, player or referee,

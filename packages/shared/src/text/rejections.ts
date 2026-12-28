@@ -312,6 +312,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
     { is: { reason: 'overloaded' }, text: 'A party member is carrying too much to run.' },
     { text: "The party can't flee right now." },
   ],
+  'encounter.evade.caught': 'The pursuers have caught up.',
+  'encounter.evade.surprised': 'The party is surprised.',
   'encounter.evade.door_shut': 'The door to the {direction|direction} is shut.',
   'encounter.evade.nobody_able_to_act': 'No one in the party can act.',
   // Only the living members' coins and rations count, so the text says "living".
@@ -654,6 +656,14 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'party.remove.last_standing': '{character|member} is the last party member standing.',
   'party.remove.same_member': "{character|member} can't leave their belongings to themselves.",
 
+  'party.fallen': 'No one who fell with the party is standing.',
+  'party.carry_on.apart': 'Those characters are in different towns.',
+  'party.carry_on.nobody_stands': 'No player character in your new party is standing.',
+  'party.carry_on.not_fallen': "The party hasn't fallen.",
+  'party.rejoin.employer_away': '{character|possessive} employer, {employer|member}, is still in town.',
+  'party.rejoin.not_away': "{character|character} isn't waiting in town.",
+  'party.rejoin.other_town': '{character|member} is in another town.',
+
   'party.control.controller_not_player_character': "{character|member} isn't a player character.",
   'party.control.deserting': '{character|member} is deserting.',
   'party.control.not_employer':
@@ -692,7 +702,40 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'party.retainer.no_employer': 'Choose an employer for {character|member}.',
   'party.retainer.own_employer': "{character|member} can't be their own employer.",
   'party.retainer.unchanged': 'Nothing would change for {character|member}.',
+  // Campaigns, and the start and the end of an adventure -------------------------------------------------------
+  'campaign.adventure.unknown': "That adventure isn't in this campaign.",
+  'campaign.adventure.unplaced': "That adventure isn't on the campaign's map.",
+  'campaign.over': 'The campaign is over.',
+  'campaign.party.can_carry_on': 'Someone in town can carry on.',
+  'campaign.run.limit': 'This campaign has reached its limit of {limit|number} visits.',
+  'campaign.run.mismatch': 'The campaign has no open visit for this game.',
+  'campaign.run.open': 'The campaign still has an open visit.',
+  'session.hand_off.key_fixed': 'The adventure must keep its original short name.',
+  'session.hand_off.key_in_use': 'That short name is already in use.',
+  'session.hand_off.reserved_id': 'The adventure uses a name reserved for other adventures.',
+  'session.hand_off.still_playing': 'The game is still in progress.',
+  'session.start.adventure_invalid': 'The adventure contains errors.',
+  'session.start.adventure_state_invalid': 'The saved progress for this adventure is invalid.',
+  'session.start.expedition_open': "The expedition isn't over.",
+  'session.start.key_in_use': 'That short name is already in use.',
+  'session.start.party_fallen': 'The party has fallen.',
+  'session.start.party_invalid': 'The party or town records contain errors.',
+  'session.start.placement_invalid': "The adventure's locations don't fit the map.",
+  'session.start.setting_invalid': 'The wilderness map contains errors.',
+  'session.start.wrong_adventure': "The saved progress doesn't match this adventure.",
+  'session.start.wrong_party': "The saved progress doesn't match this party.",
+  'session.start.wrong_setting': "The saved locations don't match this wilderness map.",
+  // Travel -----------------------------------------------------------------------------------------------------
+  'travel.day.rest_owed': 'The party needs rest before a forced march.',
+  'travel.day.spent': "The party has reached today's limit for this march.",
+  'travel.direction.off_map': 'The map ends there.',
+  'travel.direction.water': 'Water bars the way.',
+  'travel.map.none': 'This adventure has no wilderness map.',
+  'travel.map.use_road': 'The route goes through the wilderness.',
+  'travel.site.none_here': 'The party sees no such entrance here.',
+  'travel.town.none_here': "There's no town here.",
   // Session ----------------------------------------------------------------------------------------------------
+  'session.grant.no_floor': 'The party is in town and the gift has no recipient.',
   'session.area.encounter_open': "The party is facing {area|room}'s monsters now.",
   'session.area.no_encounter': '{area|room} has no monsters to clear.',
   // A flag's key reads exactly as the adventure writes it, so it never starts the sentence, where it would be capitalized.
@@ -745,7 +788,11 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'session.command.unknown_area': 'That level has no such room.',
   'session.command.unknown_feature': 'That level has no such treasure.',
   'session.command.unknown_item': "That item isn't available in this adventure.",
-  'session.command.unknown_location': "{dungeon|dungeon} isn't a dungeon in this adventure.",
+  'session.command.unknown_location': [
+    { when: ['dungeon'], text: "That dungeon or level doesn't exist." },
+    { when: ['hex'], text: 'This adventure has no wilderness map.' },
+    { text: 'This adventure has no such town.' },
+  ],
   'session.command.unknown_member': [
     // A hand-over in battle names the giver as `character` and the recipient as `target`.
     {
@@ -898,6 +945,8 @@ export const REJECTION_TEMPLATES: Record<string, Template> = {
   'tactical.turn.not_yours': "It isn't {character|possessive} turn.",
 
   // Town -------------------------------------------------------------------------------------------------------
+  'town.expedition.none_open': 'No expedition is under way.',
+  'town.expedition.open': "The expedition isn't over.",
   // `coin` and `exact_amount` come with the code only when the coins to hand over are of one denomination.
   'town.exchange.inexact': [
     {

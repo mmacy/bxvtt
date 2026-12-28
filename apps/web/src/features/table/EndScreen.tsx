@@ -414,7 +414,11 @@ export function EndScreen() {
       <div className={styles.endCard}>
         <p className={styles.endKicker}>{game.adventure_name}</p>
         <h2 ref={title} tabIndex={-1} className={styles.endTitle}>
-          {victory ? 'Victory' : 'The party has fallen'}
+          {victory
+            ? 'Victory'
+            : game.mode === 'left'
+              ? 'The party has left the adventure'
+              : 'The party has fallen'}
         </h2>
         {victory && closing !== null && <p className={styles.endClosing}>{closing}</p>}
 

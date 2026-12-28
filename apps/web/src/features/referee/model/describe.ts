@@ -246,6 +246,8 @@ export function patternRich(pattern: TriggerPattern, ctx: TextContext, adventure
       return [`The party enters ${dungeonInSentence(pattern.dungeon_id, ctx)}`];
     case 'town_entered':
       return [ctx.townName ? `The party returns to ${ctx.townName}` : 'The party returns to town'];
+    case 'hex_entered':
+      return [`The party enters hex ${pattern.at}`];
     case 'item_acquired':
       return [`A member gets ${itemInSentence(pattern.item_id, ctx, adventure ?? null)}`];
     case 'monster_defeated': {
@@ -377,6 +379,13 @@ export function clauseText(clause: TriggerClause, ctx: TextContext, adventure?: 
   return plainText(clauseRich(clause, ctx, adventure));
 }
 
+/** Puts a grant with no recipient on the ground, where the engine leaves it. */
+function grantText(what: string, c: Record<string, unknown>, ctx: TextContext): string {
+  return c.character_id == null
+    ? `Put ${what} on the ground.`
+    : `Give ${what} to ${selectorText(c.character_id, ctx)}.`;
+}
+
 function selectorText(selector: unknown, ctx: TextContext): string {
   if (selector === '@party') return 'each living member';
   if (selector === '@first') return 'the first living member';
@@ -430,12 +439,12 @@ export function consequenceText(
     case 'grant_coins':
       // Since osrlib 2.19.0 a grant can roll its coins, such as 3d6 gold pieces, in place of stating them.
       return typeof c.coins_dice === 'string'
-        ? `Give ${formatDice(c.coins_dice)} ${coinName(String(c.denomination ?? 'gp'))} to ${selectorText(c.character_id, ctx)}.`
-        : `Give ${formatCoins((c.coins ?? {}) as Record<string, number>, 'long')} to ${selectorText(c.character_id, ctx)}.`;
+        ? grantText(`${formatDice(c.coins_dice)} ${coinName(String(c.denomination ?? 'gp'))}`, c, ctx)
+        : grantText(formatCoins((c.coins ?? {}) as Record<string, number>, 'long'), c, ctx);
     case 'remove_coins':
       return `Take ${formatCoins((c.coins ?? {}) as Record<string, number>, 'long')} from ${selectorText(c.character_id, ctx)}.`;
     case 'grant_item':
-      return `Give ${itemInSentence(String(c.item_id), ctx, adventure)} to ${selectorText(c.character_id, ctx)}.`;
+      return grantText(itemInSentence(String(c.item_id), ctx, adventure), c, ctx);
     case 'remove_item':
       return `Take ${itemInSentence(String(c.item_id), ctx, adventure)} from ${selectorText(c.character_id, ctx)}.`;
     case 'award_xp':
@@ -448,7 +457,11 @@ export function consequenceText(
       return `${doorChanges(c)} the door on the ${directionLabel(String(c.direction)).toLowerCase()} side of cell ${String(c.x)}, ${String(c.y)} on level ${String(c.level_number)}.`;
     case 'place_party': {
       const location = (c.location ?? {}) as Record<string, unknown>;
-      if (location.kind === 'town') return 'Move the party to town.';
+      if (location.kind === 'town')
+        return c.ends_expedition === true
+          ? 'Move the party to town and end the expedition.'
+          : 'Move the party to town.';
+      if (location.kind === 'wilderness') return `Move the party to hex ${String(c.hex)}.`;
       return `Move the party to level ${String(location.level_number)} of ${dungeonInSentence(String(location.dungeon_id), ctx)}.`;
     }
     case 'advance_time': {

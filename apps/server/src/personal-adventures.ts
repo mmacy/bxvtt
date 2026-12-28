@@ -14,12 +14,13 @@ import type {
 } from '@bxvtt/shared/protocol';
 import { AdventureDocument, LIMITS, RollPlayableRequest } from '@bxvtt/shared/protocol';
 import { sampleKey } from './adventure-checks';
-import { infoOf } from './adventures';
+import { INFO_VERSION, infoOf, infoToStore, storedInfo } from './adventures';
 import { BxapiProblem, REFUSED_DOCUMENT, toApiError } from './bxapi';
 import type { Context } from './context';
 import type { Row } from './db';
 import { json, num, str } from './db';
 import { ApiError, notFound, parseBody } from './errors';
+import { checkHealth, isBxapiCurrent } from './health';
 import { hostKeyHeader, requireHostKey } from './host-key';
 import { now } from './ids';
 import { KeyedMutex, countOf } from './util';
@@ -57,6 +58,8 @@ interface IncludedAdventure {
  * it reads every sample file.
  */
 const INCLUDED_MS = 5_000;
+/** How long the readers of an adventure's info wait to ask bxapi again after it didn't answer. */
+const REFRESH_WAIT_MS = 10_000;
 
 /**
  * What a person may read about an adventure before play. It copies each field by name, so a field that bxapi adds
@@ -112,12 +115,10 @@ function listed({ license_notice: _licence, check, ...adventure }: PlayableAdven
 
 /** What the file of a person's own adventure says about it. */
 function fromRow(row: Row): DescribedAdventure {
-  return playable(
-    json<AdventureInfo>(row, 'info_json'),
-    str(row, 'id'),
-    str(row, 'source') as PlayableSource,
-    { addedAt: str(row, 'added_at'), ignoredFields: num(row, 'ignored_fields') },
-  );
+  return playable(storedInfo(row), str(row, 'id'), str(row, 'source') as PlayableSource, {
+    addedAt: str(row, 'added_at'),
+    ignoredFields: num(row, 'ignored_fields'),
+  });
 }
 
 /**
@@ -239,6 +240,10 @@ export class PersonalAdventures {
   private readonly additions = new KeyedMutex();
   /** The adventures whose info bxapi refused to give again, which the log has named. */
   private readonly unreadable = new Set<string>();
+  /** The reading of older copies that is under way, which every caller shares. */
+  private refreshing: Promise<void> | null = null;
+  /** When a reader may ask again after bxapi was away or too old. */
+  private refreshAfter = 0;
   private includedList: { items: Promise<IncludedAdventure[]>; at: number } | null = null;
 
   /**
@@ -303,7 +308,7 @@ export class PersonalAdventures {
         WHERE t.id = ? AND t.refereed = 0`,
       tableId,
     );
-    return row === undefined ? null : json<AdventureInfo>(row, 'info_json');
+    return row === undefined ? null : storedInfo(row);
   }
 
   /**
@@ -479,28 +484,50 @@ export class PersonalAdventures {
   }
 
   /**
-   * Reads bxapi's info again for each stored adventure whose copy has no `size`, because bxapi 0.24.0 or earlier wrote it.
-   * bxapi recomputes the info when a host converts its database. An adventure that bxapi no longer has keeps its copy,
+   * Reads bxapi's info again for each stored adventure whose copy has an older {@link INFO_VERSION}. The cleanup does so
+   * at the start and every hour, and each reader of a table's adventures before it reads them, so nobody waits an hour
+   * for a list of dungeons. Until then {@link storedInfo} has none. An older bxapi would give the older info again, so the
+   * server checks bxapi's version before it reads anything. An adventure that bxapi no longer has keeps its copy,
    * and the log says so once while the server runs.
+   *
+   * @param again - Whether to ask for the adventures that bxapi refused before, and at once after bxapi was away or too old.
    */
-  async refreshInfo(): Promise<void> {
-    const { bxapi, db, engine, log } = this.ctx;
-    if (engine.tooOld) return;
+  async refreshInfo({ again = false } = {}): Promise<void> {
+    if (!again && Date.now() < this.refreshAfter) return;
+    this.refreshing ??= this.readInfoAgain(again).finally(() => {
+      this.refreshing = null;
+    });
+    await this.refreshing;
+  }
+
+  private async readInfoAgain(again: boolean): Promise<void> {
+    const { bxapi, db, log } = this.ctx;
+    let checked = false;
     for (const [table, key] of [
       ['personal_adventures', 'id'],
       ['adventures', 'id'],
       ['samples', 'adventure_id'],
     ] as const) {
       const old = db.all(
-        `SELECT ${key} AS id, info_json FROM ${table} WHERE json_extract(info_json, '$.size') IS NULL`,
+        `SELECT ${key} AS id, info_json FROM ${table} WHERE json_extract(info_json, '$.info_version') IS NOT ?`,
+        INFO_VERSION,
       );
       for (const row of old) {
         const id = str(row, 'id');
+        if (!again && this.unreadable.has(id)) continue;
+        if (!checked) {
+          const { bxapi: found } = await checkHealth(this.ctx);
+          if (!found.reachable || found.outdated) {
+            this.refreshAfter = Date.now() + REFRESH_WAIT_MS;
+            return;
+          }
+          checked = true;
+        }
         try {
           const info = await bxapi.get<AdventureInfo>(`/v1/adventures/${encodeURIComponent(id)}`);
           // The upload's answer also counted the fields that bxapi ignored, which the stored copy alone has.
           const merged = { ...json<StoredAdventure>(row, 'info_json'), ...info };
-          db.run(`UPDATE ${table} SET info_json = ? WHERE ${key} = ?`, JSON.stringify(merged), id);
+          db.run(`UPDATE ${table} SET info_json = ? WHERE ${key} = ?`, infoToStore(merged, true), id);
         } catch (error) {
           // The cleanup comes back every hour. An adventure that bxapi has lost gives the same answer each time.
           const answered = error instanceof BxapiProblem;
@@ -510,7 +537,10 @@ export class PersonalAdventures {
               "could not read an adventure's info again; will try later",
             );
           // bxapi is away, so the next one would fail too.
-          if (!answered) return;
+          if (!answered) {
+            this.refreshAfter = Date.now() + REFRESH_WAIT_MS;
+            return;
+          }
           this.unreadable.add(id);
         }
       }
@@ -598,6 +628,7 @@ export class PersonalAdventures {
   ): Promise<PlayableAdventure> {
     const { unknown_fields: _paths, unknown_field_count, ...info } = infoOf(stored);
     const id = info.id ?? '';
+    const current = await isBxapiCurrent(this.ctx);
     try {
       this.ctx.db.run(
         `INSERT INTO personal_adventures (id, owner_user_id, source, content_hash, info_json, ignored_fields, added_at)
@@ -606,7 +637,7 @@ export class PersonalAdventures {
         user.id,
         source,
         hashOf(document),
-        JSON.stringify(info),
+        infoToStore(info, current),
         unknown_field_count ?? 0,
         now(),
       );

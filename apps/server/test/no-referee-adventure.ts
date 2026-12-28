@@ -85,13 +85,14 @@ export const NOT_FOR_THE_REFEREE: Record<string, string> = {
   AreaEnteredPattern: 'dungeon_id area_id',
   LevelEnteredPattern: 'dungeon_id',
   DungeonEnteredPattern: 'dungeon_id',
-  FeatureUsedPattern: 'dungeon_id feature_id',
+  FeatureUsedPattern: 'dungeon_id town_id feature_id',
   ItemAcquiredPattern: 'item_id',
   MonsterDefeatedPattern: 'template_id',
   EncounterStartedPattern: 'template_id',
   ParleyAnsweredPattern: 'template_id',
   StanceChangedPattern: 'template_id',
   EncounterEndedPattern: 'template_id',
+  TownEnteredPattern: 'town_id',
   MemberJoinedPattern: 'character_ref',
   MemberLeftPattern: 'character_ref',
   MemberDiedPattern: 'character_ref',
@@ -104,7 +105,7 @@ export const NOT_FOR_THE_REFEREE: Record<string, string> = {
   SpawnMonsters: 'source template_id count_dice',
   SpawnNpcParty: 'source count_dice',
   SetDoorState: 'source dungeon_id',
-  PlaceParty: 'source',
+  PlaceParty: 'source hex',
   AdvanceTime: 'source n_dice',
   EndEncounter: 'source',
   RemoveItem: 'source character_id item_id',
@@ -141,7 +142,7 @@ export const NOT_FOR_THE_REFEREE: Record<string, string> = {
   NumberAppearingValue: 'dice',
   TargetingSpec: 'count_dice hd_budget_dice shape dimensions',
   SpellEffect: 'kind cures_effect_kinds params',
-  PartyLocation: 'dungeon_id',
+  PartyLocation: 'dungeon_id town_id',
   DoorSpec: 'key_item_id',
   AreaTreasureSpec: 'letters',
   MagicItemSpec: 'template_id spell_ids',
@@ -153,6 +154,23 @@ export const NOT_FOR_THE_REFEREE: Record<string, string> = {
   TrapEffect: 'damage_dice volley_dice condition_duration_dice',
   WanderingRow: 'count_dice',
   MonsterEncounterEntry: 'monster_ids variant_dice',
+};
+
+/**
+ * The text fields of the map that an adventure can have. The marked adventure has no map, because bxvtt has no screen for
+ * travel, so no field here has a marker. The referee's notes on a hex, the places of hidden sites, and the parts of the
+ * map that the players' chart leaves out are the referee's. bxapi keeps them out of the player view's `travel`.
+ */
+export const OF_A_MAP: Record<string, string> = {
+  AdventurePlacement: 'town dungeons flags',
+  SitePlacement: 'at',
+  Setting: 'id name',
+  SettingTown: 'id at',
+  HexSpec: 'at name description referee_notes',
+  RegionSpec: 'rows legend charted',
+  RouteSpec: 'name path',
+  ZoneSpec: 'id hexes',
+  HexEnteredPattern: 'at',
 };
 
 /** A JSON schema, as far as this module reads one. */

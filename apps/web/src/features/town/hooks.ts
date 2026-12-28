@@ -7,7 +7,6 @@ import type { TownPlaceActivity } from '@bxvtt/shared/protocol';
 import { describeRejectionsText } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
-  getApi,
   useCanSend,
   useControllableMembers,
   useGame,
@@ -21,7 +20,7 @@ import {
   useTextContext,
 } from '@/app';
 import { toast } from '@/ui';
-import { useMapFeedback } from '@/features/explore';
+import { dungeonListKey, loadDungeonList, useMapFeedback, type ListedDungeon } from '@/features/explore';
 import { townPlaceText } from '@/features/friends/words';
 import { eventsOf, waitingToSettle } from './hiring';
 import { memberStatus } from './members';
@@ -29,32 +28,7 @@ import { cardOf, pageTitle, placeInText, townCards, type ServiceSection } from '
 import { useTownUi, type TownSection } from './townUi';
 
 /** A dungeon the party can set out for. */
-export interface Dungeon {
-  id: string;
-  name: string;
-}
-
-const dungeonCache = new Map<string, Promise<Dungeon[]>>();
-
-/** Forgets the dungeon lists that were read, so a test starts clean. */
-export function resetDungeonCache(): void {
-  dungeonCache.clear();
-}
-
-function loadDungeons(tableId: string, adventureId: string | null): Promise<Dungeon[]> {
-  const key = `${tableId}:${adventureId ?? ''}`;
-  const known = dungeonCache.get(key);
-  if (known !== undefined) return known;
-  const request = getApi()
-    .listAdventures(tableId)
-    .then((list) => {
-      const listing = list.items.find((item) => item.id === adventureId);
-      return (listing?.info.dungeons ?? []).map((dungeon) => ({ id: dungeon.id, name: dungeon.name }));
-    });
-  dungeonCache.set(key, request);
-  request.catch(() => dungeonCache.delete(key));
-  return request;
-}
+export type Dungeon = ListedDungeon;
 
 /**
  * The dungeons of the adventure being played. During a game, the server lists a player only that adventure, with
@@ -65,18 +39,20 @@ function loadDungeons(tableId: string, adventureId: string | null): Promise<Dung
  */
 export function useDungeons(): { dungeons: Dungeon[] | null; failed: boolean; retry: () => void } {
   const tableId = useTableId();
-  const adventureId = useGame()?.adventure_id ?? null;
+  const game = useGame();
+  const adventureId = game?.adventure_id ?? null;
+  const sessionId = game?.session_id ?? null;
   const [state, setState] = useState<{ key: string; dungeons: Dungeon[] | null; failed: boolean }>({
     key: '',
     dungeons: null,
     failed: false,
   });
   const [attempt, setAttempt] = useState(0);
-  const key = `${tableId}:${adventureId ?? ''}`;
+  const key = dungeonListKey(tableId, sessionId);
 
   useEffect(() => {
     let cancelled = false;
-    loadDungeons(tableId, adventureId).then(
+    loadDungeonList(tableId, sessionId, adventureId).then(
       (dungeons) => {
         if (!cancelled) setState({ key, dungeons, failed: false });
       },
@@ -87,7 +63,7 @@ export function useDungeons(): { dungeons: Dungeon[] | null; failed: boolean; re
     return () => {
       cancelled = true;
     };
-  }, [tableId, adventureId, key, attempt]);
+  }, [tableId, sessionId, adventureId, key, attempt]);
 
   const retry = () => setAttempt((n) => n + 1);
   return state.key === key
@@ -158,12 +134,15 @@ export function shopRefusal(member: MemberView): string | null {
 
 /**
  * Whether the party can set out now, and why it can't: the viewer may not send the command, or bxapi would refuse it,
- * such as while the party hasn't settled up with its retainers.
+ * such as while the party hasn't settled up with its retainers. A trip that is still open doesn't stop the party, because
+ * the **Set out** dialog ends it.
  */
 export function useSetOut(): { allowed: boolean; reason: string | null } {
   const access = useLeaveAccess();
   const services = useTownServices();
-  const rejections = usePlayerView()?.town_enter_dungeon_rejections;
+  const rejections = usePlayerView()?.town_enter_dungeon_rejections?.filter(
+    (rejection) => rejection.code !== 'town.expedition.open',
+  );
   const firstReason = useFirstReason();
   if (!access.allowed) return { allowed: false, reason: access.explanation };
   if (!services.leave) return { allowed: false, reason: services.reasons.leave };

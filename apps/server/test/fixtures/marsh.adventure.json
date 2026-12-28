@@ -1,0 +1,187 @@
+{
+  "kind": "adventure",
+  "schema_version": 7,
+  "engine_version": "4.0.0",
+  "payload": {
+    "name": "Across the Marsh",
+    "description": "",
+    "hooks": [],
+    "party": null,
+    "referee_sections": [],
+    "roster": [],
+    "town": {
+      "name": "Anytown",
+      "description": "Never shown.",
+      "description_when": [],
+      "referee_notes": "",
+      "services": [],
+      "travel_turns": {},
+      "healing_prices": {}
+    },
+    "dungeons": [
+      {
+        "id": "hall",
+        "name": "The Long Hall",
+        "description": "",
+        "referee_notes": "",
+        "levels": [
+          {
+            "number": 1,
+            "width": 2,
+            "height": 1,
+            "edges": {},
+            "areas": [],
+            "features": [],
+            "transitions": [],
+            "wandering": {
+              "chance_in_six": 1,
+              "interval_turns": 2,
+              "table": null,
+              "enabled": false
+            },
+            "entrance": [0, 0],
+            "name": "",
+            "description": "",
+            "referee_notes": "",
+            "guidance": "",
+            "light": "dark"
+          }
+        ]
+      },
+      {
+        "id": "vault",
+        "name": "The Sunken Vault",
+        "description": "",
+        "referee_notes": "",
+        "levels": [
+          {
+            "number": 1,
+            "width": 2,
+            "height": 1,
+            "edges": {},
+            "areas": [],
+            "features": [],
+            "transitions": [],
+            "wandering": {
+              "chance_in_six": 1,
+              "interval_turns": 2,
+              "table": null,
+              "enabled": false
+            },
+            "entrance": [0, 0],
+            "name": "",
+            "description": "",
+            "referee_notes": "",
+            "guidance": "",
+            "light": "dark"
+          }
+        ]
+      },
+      {
+        "id": "crypt",
+        "name": "The Crypt of Names",
+        "description": "",
+        "referee_notes": "",
+        "levels": [
+          {
+            "number": 1,
+            "width": 2,
+            "height": 1,
+            "edges": {},
+            "areas": [],
+            "features": [],
+            "transitions": [],
+            "wandering": {
+              "chance_in_six": 1,
+              "interval_turns": 2,
+              "table": null,
+              "enabled": false
+            },
+            "entrance": [0, 0],
+            "name": "",
+            "description": "",
+            "referee_notes": "",
+            "guidance": "",
+            "light": "dark"
+          }
+        ]
+      }
+    ],
+    "monsters": [],
+    "items": [],
+    "spells": [],
+    "triggers": [],
+    "quests": [],
+    "start_hour": 8,
+    "dawn_hour": 6,
+    "dusk_hour": 18,
+    "setting": {
+      "id": "marsh",
+      "name": "The Grey Marsh",
+      "region": {
+        "rows": ["SSSSSSS", "SSSSSSS", "SSSSSSS", "SSSPSSS", "SSSSSSS", "SSSSSSS", "SSSSSSS"],
+        "legend": {
+          "S": "swamp",
+          "P": "clear"
+        },
+        "routes": [],
+        "places": [
+          {
+            "at": "0101",
+            "name": "The Heron Stone",
+            "description": "",
+            "referee_notes": "",
+            "landmark_range": null
+          }
+        ],
+        "zones": [],
+        "charted": []
+      },
+      "towns": [
+        {
+          "id": "alder",
+          "at": "0404",
+          "town": {
+            "name": "Alder",
+            "description": "A town on stilts.",
+            "description_when": [],
+            "referee_notes": "",
+            "services": [],
+            "travel_turns": {},
+            "healing_prices": {}
+          }
+        }
+      ],
+      "monsters": [],
+      "dawn_hour": 6,
+      "dusk_hour": 18
+    },
+    "placement": {
+      "town": "alder",
+      "dungeons": {
+        "hall": {
+          "at": "0404",
+          "charted": true,
+          "shown_when": null
+        },
+        "vault": {
+          "at": "0201",
+          "charted": false,
+          "shown_when": null
+        },
+        "crypt": {
+          "at": "0601",
+          "charted": true,
+          "shown_when": {
+            "condition_type": "flag_equals",
+            "key": "names_read",
+            "value": true,
+            "negate": false
+          }
+        }
+      },
+      "flags": {},
+      "guided_when": []
+    }
+  }
+}

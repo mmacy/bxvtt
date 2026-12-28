@@ -224,6 +224,11 @@ describe('hiring', () => {
     ).toEqual(['Hild hires Odo, a normal human, for 1 sp a day and no share of treasure.']);
   });
 
+  it('says that a retainer who waited in town is back, which no other event says', () => {
+    const back = added(BRENNA, { name: 'Brenna', kind: 'retainer', controller_id: HILD, returned: true });
+    expect(describeEvents([back], ctx).map((line) => line.text)).toEqual(['Brenna returns to the party.']);
+  });
+
   it('gives the referee the dice of a hiring roll', () => {
     const roll = event('hiring_reaction_rolled', 'retainer.hiring.rolled', {
       visibility: 'referee',
@@ -632,7 +637,7 @@ describe('desertion and orders', () => {
       texts([
         event('command_held', 'session.command.held', { command_type: 'join_party', character_ref: 'mirel' }),
       ]),
-    ).toEqual(['Mirel will join the party when the encounter ends.']);
+    ).toEqual(['Mirel is due to join the party after the encounter.']);
   });
 });
 
