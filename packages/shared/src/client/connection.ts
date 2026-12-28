@@ -44,6 +44,12 @@ type Handler<T extends ServerMessage['type']> = (message: ServerMessageOf<T>) =>
 type AnyHandler = (message: ServerMessage) => void;
 type StatusHandler = (status: ConnectionStatus, reason?: CloseReason) => void;
 
+/** A new page's ID. A page that comes over plain HTTP has no `crypto.randomUUID`. */
+function pageId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /**
  * A live connection to one table over the bxvtt WebSocket. It authenticates with the first message, delivers
  * typed server messages to handlers, sends heartbeats, and reconnects with exponential backoff after a drop. On
@@ -75,6 +81,8 @@ export class TableConnection {
   private userId: string | null = null;
   /** When the person last did something in this tab, or `null` when nobody calls {@link noteInput}. */
   private lastInputAt: number | null = null;
+  /** How many inputs the page has had. The server knows the page by this ID, also after it reconnects. */
+  private readonly input = { page: pageId(), count: 0 };
   /** Whether the server counts the person as away until they do something. */
   private awayUntilInput = false;
 
@@ -233,6 +241,7 @@ export class TableConnection {
    */
   noteInput(): void {
     this.lastInputAt = Date.now();
+    this.input.count += 1;
     if (!this.awayUntilInput) return;
     this.awayUntilInput = false;
     this.sendHeartbeat();
@@ -340,7 +349,9 @@ export class TableConnection {
     this.awaitingAnswer = true;
     this.send({
       type: 'heartbeat',
-      ...(this.lastInputAt === null ? {} : { idle_ms: Math.max(0, Date.now() - this.lastInputAt) }),
+      ...(this.lastInputAt === null
+        ? {}
+        : { idle_ms: Math.max(0, Date.now() - this.lastInputAt), input: { ...this.input } }),
     });
   }
 

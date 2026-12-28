@@ -322,7 +322,7 @@ export function registerWebSocket(app: FastifyInstance, ctx: Context): void {
           return;
         case 'heartbeat':
           if (signInId !== null) ctx.signIns.used(signInId);
-          ctx.away.reported(current.tableId, current.userId, socket, message.idle_ms);
+          ctx.away.reported(current.tableId, current.userId, socket, message.idle_ms, message.input);
           send({ type: 'heartbeat', server_time: now() });
           return;
         case 'resync': {

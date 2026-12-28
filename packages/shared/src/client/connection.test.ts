@@ -71,7 +71,7 @@ describe('the heartbeat of TableConnection', () => {
     vi.advanceTimersByTime(20_000);
     expect(FakeSocket.last.heartbeats).toEqual([
       { type: 'heartbeat' },
-      { type: 'heartbeat', idle_ms: 20_000 },
+      { type: 'heartbeat', idle_ms: 20_000, input: { page: expect.any(String), count: 1 } },
     ]);
   });
 
@@ -85,7 +85,27 @@ describe('the heartbeat of TableConnection', () => {
     away(person('usr_me', false));
     connection.noteInput();
     connection.noteInput();
-    expect(FakeSocket.last.heartbeats).toEqual([{ type: 'heartbeat', idle_ms: 0 }]);
+    expect(FakeSocket.last.heartbeats).toMatchObject([{ type: 'heartbeat', idle_ms: 0 }]);
+  });
+
+  it('names the same input again after the page reconnects', () => {
+    connection.noteInput();
+    vi.advanceTimersByTime(20_000);
+    const [before] = FakeSocket.last.heartbeats;
+    const old = FakeSocket.last;
+    old.dispatchEvent(new CloseEvent('close', { code: 1006 }));
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.last).not.toBe(old);
+    FakeSocket.last.dispatchEvent(new Event('open'));
+    FakeSocket.last.receive({
+      type: 'snapshot',
+      user: { id: 'usr_me' },
+      presence: { online: ['usr_me'], away: [] },
+      feed: { entries: [] },
+    });
+    vi.advanceTimersByTime(20_000);
+    const [after] = FakeSocket.last.heartbeats;
+    expect(after).toEqual({ ...before, idle_ms: 41_000 });
   });
 
   it('keeps the connection of a background tab, whose timers run once a minute, while the server answers', () => {

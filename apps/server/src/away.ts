@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import { z } from 'zod';
-import type { Presence, Seat } from '@bxvtt/shared/protocol';
+import type { PageInput, Presence, Seat } from '@bxvtt/shared/protocol';
 import {
   asPhase,
   membersDue,
@@ -34,10 +34,13 @@ export const LINE_GAP_MS = 2 * 60_000;
 /** How often the server looks for people who have become away. */
 const SWEEP_MS = 1000;
 /**
- * Two reports of the same input differ by the time each took to arrive, so an input counts as a new one only when it is
- * this much later than the last.
+ * Two reports of the same input differ by the time each took to arrive. When a report doesn't say which input it is about,
+ * or comes from a page that the server doesn't know, the input counts as a new one only when it is this much later than
+ * the last.
  */
 const SAME_INPUT_MS = 2000;
+/** How many of a person's pages the server remembers. The page that reported longest ago goes first. */
+const PAGES = 20;
 
 /** What the server knows of one member of a game, in memory. */
 interface Person {
@@ -47,6 +50,8 @@ interface Person {
   inputAt: number;
   /** When each open tab last reported the person's input. */
   tabs: Map<WebSocket, number>;
+  /** How many inputs each page had at its last report, by the page's ID. A page keeps its ID when it reconnects. */
+  pages: Map<string, number>;
   /** When the person chose to step away, or `null`. */
   steppedAt: number | null;
   /** When the person became away because the game waited and they did nothing, or `null`. Only new input ends it. */
@@ -220,16 +225,27 @@ export class AwayService {
    * @param userId - The person.
    * @param socket - The tab's connection.
    * @param idleMs - The time since the last input in the tab. A browser that doesn't say counts as one in use.
+   * @param input - Which input that was. A report of an input that the server knows never ends an absence, however late
+   * it arrives.
    */
-  reported(tableId: string, userId: string, socket: WebSocket, idleMs = 0): void {
+  reported(tableId: string, userId: string, socket: WebSocket, idleMs = 0, input?: PageInput): void {
     const person = this.person(tableId, userId);
     if (person === null) return;
     const now = this.now();
     person.heardAt = now;
     person.tabs.set(socket, now);
-    if (now - idleMs > person.inputAt + SAME_INPUT_MS) {
+    const known = input === undefined ? undefined : person.pages.get(input.page);
+    const isNew = known === undefined || (input !== undefined && input.count > known);
+    // An input that a page reports late can be older than one that another page has reported since.
+    if (isNew && now - idleMs > person.inputAt + (known === undefined ? SAME_INPUT_MS : 0)) {
       person.inputAt = now - idleMs;
       person.idleAt = null;
+    }
+    if (input !== undefined) {
+      person.pages.delete(input.page);
+      person.pages.set(input.page, Math.max(input.count, known ?? 0));
+      const oldest = person.pages.keys().next().value;
+      if (person.pages.size > PAGES && oldest !== undefined) person.pages.delete(oldest);
     }
     this.update(tableId);
   }
@@ -435,6 +451,7 @@ export class AwayService {
       heardAt: now,
       inputAt: now,
       tabs: new Map(),
+      pages: new Map(),
       steppedAt: null,
       idleAt: null,
     });
@@ -493,6 +510,7 @@ export class AwayService {
       heardAt: from,
       inputAt: from,
       tabs: new Map(),
+      pages: new Map(),
       steppedAt: null,
       idleAt: null,
       awaySince: null,

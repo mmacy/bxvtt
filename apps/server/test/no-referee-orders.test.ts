@@ -1,17 +1,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Command, GazeGuard, TacticalState } from '@bxvtt/shared/protocol';
 import type { TestServer, TestUser } from './helpers';
-import {
-  BXAPI_URL,
-  createCharacter,
-  createFromRoll,
-  createTable,
-  createUser,
-  startServer,
-  viewHere,
-} from './helpers';
+import { BXAPI_URL, createCharacter, createFromRoll, createTable, createUser, startServer } from './helpers';
 import { ACTIVITY_MS } from '../src/activities';
-import { markedAdventure } from './no-referee-adventure';
+import { markedAdventure, toBattle } from './no-referee-adventure';
 import { clock, pass, Tab, tabs } from './tabs';
 
 const ADVENTURE_ID = 'sample:mill';
@@ -46,21 +38,6 @@ afterEach(() => {
 afterAll(async () => {
   await server.close();
 }, 60_000);
-
-/** Takes a party to the goblin and opens the battle on a grid. */
-const toBattle = async (user: TestUser, tableId: string): Promise<void> => {
-  const send = async (command: Record<string, unknown>) => {
-    const { game, rejections } = await user.client.sendCommand(tableId, command as never);
-    expect(rejections, JSON.stringify(command)).toEqual([]);
-    return game;
-  };
-  await send({ command_type: 'enter_dungeon', dungeon_id: 'mill' });
-  await send({ command_type: 'move_party', direction: 'east' });
-  const beside = await send({ command_type: 'move_party', direction: 'east' });
-  await send({ command_type: 'use_feature', feature_id: viewHere(beside)?.features[0]?.id });
-  await send({ command_type: 'move_party', direction: 'east' });
-  expect((await send({ command_type: 'engage_battle' })).mode).toBe('tactical');
-};
 
 const RULES = { ruleset: { combat_mode: 'tactical', individual_initiative: true } } as const;
 
@@ -381,6 +358,21 @@ describe('a player whose friend has the orders', () => {
     open.bob = await open.bob.reconnected(server, bob, id);
     clock.move(1000);
     clock.run();
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    await open.bob.touch();
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({});
+  });
+
+  it('doesn’t have them because a heartbeat came late, and has them with the next input', async () => {
+    await idleBob();
+    await open.bob.beat(3500);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    // The same page on a new connection is still late.
+    await open.bob.close(server, bob, id);
+    open.bob = await open.bob.reconnected(server, bob, id);
+    await open.bob.beat(3500);
     expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
     await open.bob.touch();
     clock.move(1000);

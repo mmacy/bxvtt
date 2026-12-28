@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type {
   ClientMessage,
   GameState,
@@ -50,6 +51,8 @@ export class Tab {
   /** Checks that run when a message arrives, for the waits in progress. */
   private readonly checks = new Set<() => void>();
   private inputAt = clock.now();
+  /** The page's name for its last input, which a new connection of the same page keeps. */
+  private input = { page: randomUUID() as string, count: 1 };
 
   private constructor(
     private readonly socket: WebSocket,
@@ -100,20 +103,32 @@ export class Tab {
   async reconnected(server: TestServer, user: TestUser, tableId: string): Promise<Tab> {
     const tab = await Tab.open(server, user, tableId, this.busy);
     tab.inputAt = this.inputAt;
+    tab.input = this.input;
     return tab;
   }
 
-  /** Sends a heartbeat and waits for the answer, so the server has read what the tab said. */
-  async beat(): Promise<void> {
-    if (this.busy) this.inputAt = clock.now();
+  private noteInput(): void {
+    this.inputAt = clock.now();
+    this.input = { ...this.input, count: this.input.count + 1 };
+  }
+
+  /**
+   * Sends a heartbeat and waits for the answer, so the server has read what the tab said.
+   *
+   * @param late - How long the heartbeat takes to arrive.
+   */
+  async beat(late = 0): Promise<void> {
+    if (this.busy) this.noteInput();
     const before = this.count('heartbeat');
-    this.socket.send(JSON.stringify({ type: 'heartbeat', idle_ms: clock.now() - this.inputAt }));
+    const idle_ms = clock.now() - this.inputAt;
+    clock.move(late);
+    this.socket.send(JSON.stringify({ type: 'heartbeat', idle_ms, input: this.input }));
     await this.arrives('heartbeat', before);
   }
 
   /** The person moves the pointer, and the tab tells the server at once. */
   async touch(): Promise<void> {
-    this.inputAt = clock.now();
+    this.noteInput();
     await this.beat();
   }
 

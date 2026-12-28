@@ -74,11 +74,18 @@ export const AuthMessage = z.strictObject({
  * `idle_ms` is the time in milliseconds since the person last moved the pointer, pressed a key, or touched the page in
  * this tab. A game with no referee uses it to tell who is away. A tab that leaves it out counts as one in use. When the
  * presence lists the person as away, send a heartbeat as soon as they do something.
+ *
+ * `input` tells one input from another, which `idle_ms` can't, because a heartbeat can take seconds to arrive. `page` is
+ * an ID that the open page makes for itself and keeps when it reconnects, and `count` is how many inputs the page has had.
+ * While the count stays the same, no heartbeat brings a person back who is away because they did nothing.
  */
 export const ClientHeartbeatMessage = z.strictObject({
   type: z.literal('heartbeat'),
   idle_ms: z.number().int().min(0).optional(),
+  input: z.strictObject({ page: z.string().min(1).max(64), count: z.number().int().min(0) }).optional(),
 });
+/** What a heartbeat says of the last input in its page. */
+export type PageInput = NonNullable<z.infer<typeof ClientHeartbeatMessage>['input']>;
 
 /** A map ping, which the server sends on to every member of the table. */
 export const ClientPingMessage = MapPing.extend({
