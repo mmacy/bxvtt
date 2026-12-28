@@ -115,22 +115,24 @@ export function whereabouts(
  * @param seats - The seats in marching order.
  */
 export function writeSeats(db: Database, tableId: string, sessionId: string, seats: SeatRecord[]): void {
-  db.transaction(() => {
-    db.run('DELETE FROM seats WHERE table_id = ? AND session_id = ?', tableId, sessionId);
-    seats.forEach((seat, position) => {
-      db.run(
-        'INSERT INTO seats (table_id, session_id, member_id, user_id, name, position, character_id, player_character, waits) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        tableId,
-        sessionId,
-        seat.member_id,
-        seat.user_id,
-        seat.name,
-        position,
-        seat.character_id,
-        seat.player_character ? 1 : 0,
-        seat.waits === true ? 1 : 0,
-      );
-    });
+  db.transaction(() => replaceSeats(db, tableId, sessionId, seats));
+}
+
+function replaceSeats(db: Database, tableId: string, sessionId: string, seats: SeatRecord[]) {
+  db.run('DELETE FROM seats WHERE table_id = ? AND session_id = ?', tableId, sessionId);
+  seats.forEach((seat, position) => {
+    db.run(
+      'INSERT INTO seats (table_id, session_id, member_id, user_id, name, position, character_id, player_character, waits) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      tableId,
+      sessionId,
+      seat.member_id,
+      seat.user_id,
+      seat.name,
+      position,
+      seat.character_id,
+      seat.player_character ? 1 : 0,
+      seat.waits === true ? 1 : 0,
+    );
   });
 }
 
@@ -543,6 +545,7 @@ export function seatsFromRoster(
  * @param tableId - The table ID.
  * @param save - The save's session, and its record of the seats (`saves.seats_json`).
  * @param toSessionId - The new session.
+ * @param inTransaction - Whether the caller commits the seats with the game.
  * @param view - The new session's player view.
  * @returns The new session's seat records, the characters who wait in town included.
  */
@@ -552,6 +555,7 @@ export function copySeats(
   save: { sessionId: string; seatsJson: string | null },
   toSessionId: string,
   view: PlayerView,
+  inTransaction = false,
 ): SeatRecord[] {
   const snapshot = parseSnapshot(save.seatsJson);
   const members = new Set(
@@ -564,7 +568,8 @@ export function copySeats(
     ]),
   );
   const seats = seatRecords(view, before, undefined, snapshot === null && before.size === 0);
-  writeSeats(db, tableId, toSessionId, seats);
+  if (inTransaction) replaceSeats(db, tableId, toSessionId, seats);
+  else writeSeats(db, tableId, toSessionId, seats);
   const inGame = seats.flatMap((seat) => (seat.character_id === null ? [] : [seat.character_id]));
   if (snapshot === null) {
     setLeftGame(db, tableId, inGame, false);

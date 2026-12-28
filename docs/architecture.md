@@ -581,6 +581,24 @@ A game's start hour never changes, so the server can read it into a record that 
 
 See [HTTP API, WebSocket, and SDK](reference/http-and-websocket.md) for the complete endpoint and message tables.
 
+## Going on to another adventure
+
+`CAMPAIGNS_ENABLED` in `apps/server/src/campaigns/switch.ts` is off. The three routes below answer 404. Table details and socket snapshots omit `campaign`. Starting a game makes no campaign, even with the switch on.
+
+With the switch on, a table with no referee can take its party into another adventure. Each route takes the table lock and returns the caller's table detail. All paths below follow `/api/tables/:tableId`.
+
+| Method | Path | Who can act |
+| --- | --- | --- |
+| POST | `/campaign/go-on` | A person here who plays a living party member, or anyone here if nobody here plays one |
+| POST | `/questions/:questionId/answers` | The asker can withdraw. Each other person here can agree or refuse. |
+| POST | `/acts/:actId/retry` | Only a failed act can run again. The first visit has no step after its commit, so it never leaves a failed act. |
+
+The server builds `CampaignState` for each reader in the table detail, the snapshot and subsequent `campaign` messages. A question and a restore cannot wait for answers at the same time. A change to the file or the losses clears every agreement. The server checks who is here again when it settles the question. Only the owner gets a private listing. The others who have a say see its title and the owner's name until the party goes there.
+
+Database layout 27 gives each stretch of membership a `members.membership_id`. The server records the agreement, the game and the calls in `acts`. A unique index permits one pending or failed act per table. The server saves the game and restores a copy. It sends the departure and conversion to that copy, adds the destination, opens the visit and reads the new game. A single transaction checks the old game number, session, campaign and membership before it commits the new game, seats, feed and completed act. It records the party in `campaigns`, the visit in `campaign_visits` and both listings in `campaign_adventures`. The table, sessions and saves have columns for the campaign and visit. Tables and saves also have `apart_from` for a game that descends from a closed visit.
+
+A refusal or a lost answer ends the act with the old game intact. On startup the server cancels any unfinished first visit. The same transaction that ends the act records what the janitor must remove in `leftovers`. The janitor keeps the source of a map until it knows which campaign the conversion made. It confirms deletion of the copy before it deletes an unused campaign. It skips sessions that a table still plays.
+
 ## Game lifecycle
 
 1. **Home (`/` and `/join/:code`):** Users start a game with no referee from an adventure's page, go on with their games, create or join tables, or request to rejoin an existing table seat after a tunnel URL or browser change. The invite link of a game with no referee shows the game before anyone joins it. `/return` opens a return link: it takes the secret out of the address before it sends any request, keeps it in memory only, and asks for the link again after a reload.

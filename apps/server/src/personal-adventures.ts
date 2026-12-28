@@ -74,7 +74,7 @@ const REFRESH_WAIT_MS = 10_000;
  * @param own - When the person added it, how many fields of the file the game ignores, and whether the party wins only once
  *   it's back in town.
  */
-function playable(
+export function playable(
   info: AdventureInfo,
   id: string,
   source: PlayableSource,
@@ -114,13 +114,17 @@ function playable(
 }
 
 /** An adventure as a list has it, without its licence, and with a verdict only where its card has a badge. */
-function listed({ license_notice: _licence, check, ...adventure }: PlayableAdventure): ListedAdventure {
+export function listed({
+  license_notice: _licence,
+  check,
+  ...adventure
+}: PlayableAdventure): ListedAdventure {
   const verdict = check?.verdict ?? null;
   return { ...adventure, check: verdict === 'some_gaps' ? null : verdict };
 }
 
 /** What the file of a person's own adventure says about it. */
-function fromRow(row: Row): DescribedAdventure {
+export function fromRow(row: Row): DescribedAdventure {
   return playable(storedInfo(row), str(row, 'id'), str(row, 'source') as PlayableSource, {
     addedAt: str(row, 'added_at'),
     ignoredFields: num(row, 'ignored_fields'),
@@ -462,6 +466,7 @@ export class PersonalAdventures {
       }
       notFound('adventure', adventureId);
     }
+    this.ctx.campaigns?.filesChanged(user.id);
     await this.purge();
   }
 
@@ -478,7 +483,10 @@ export class PersonalAdventures {
       const unused = db
         .all(
           `SELECT id FROM personal_adventures p WHERE p.removed_at IS NOT NULL
-             AND NOT EXISTS (SELECT 1 FROM tables t WHERE t.adventure_id = p.id AND t.id IS NOT ?)`,
+             AND NOT EXISTS (SELECT 1 FROM tables t WHERE t.adventure_id = p.id AND t.id IS NOT ?)
+             AND NOT EXISTS (SELECT 1 FROM acts WHERE adventure_id = p.id AND status IN ('pending','failed'))
+             AND NOT EXISTS (SELECT 1 FROM campaign_adventures WHERE adventure_id = p.id)
+             AND NOT EXISTS (SELECT 1 FROM leftovers WHERE map_adventure_id = p.id)`,
           leaving,
         )
         .map((row) => str(row, 'id'));
@@ -711,6 +719,7 @@ export class PersonalAdventures {
     if (stored.review) this.ctx.adventureChecks.keep(id, stored.review.combat_mode, stored.review.summary);
     const adventure = this.owned(user.id, id);
     if (adventure === null) notFound('adventure', id);
+    this.ctx.campaigns?.filesChanged(user.id);
     return adventure;
   }
 }

@@ -76,8 +76,10 @@ export async function buildSnapshot(
     });
     const game = live === null ? null : await ctx.game.project(live, role);
     const location = live?.view.location;
+    if (ctx.campaigns) await ctx.campaigns.refresh(tableId, live);
     return {
       type: 'snapshot',
+      ...(ctx.campaigns ? { campaign: ctx.campaigns.state(tableId, user.id) } : {}),
       user,
       role,
       table: ctx.tables.detailFor(tableId, user.id),

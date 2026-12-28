@@ -119,6 +119,10 @@ export interface LiveGame {
   mode: string;
   ended: boolean;
   view: PlayerView;
+  /** The adventure and map that bxapi loaded for the game. */
+  source?: Pick<SessionInfo, 'adventure_id' | 'campaign'> & {
+    setting: SessionParts['refereeView']['adventure']['setting'];
+  };
   /** The legal commands for a referee, which include the play commands, at `legalRevision`. */
   legal: SessionCommands['commands'];
   /**
@@ -214,7 +218,9 @@ export function playerEvents(
  * Whether an ID is a member of the party, and whether it's a companion's whose sheet the players don't see, by the
  * player views before and after a command.
  */
-function partyTests(...views: Array<PlayerView | undefined>): [isMember: IsMember, isHidden: IsMember] {
+export function partyTests(
+  ...views: Array<PlayerView | undefined>
+): [isMember: IsMember, isHidden: IsMember] {
   const hidden = new Set(views.flatMap((view) => (view?.companions ?? []).map((companion) => companion.id)));
   return [
     memberTest([...views.flatMap((view) => (view?.party ?? []).map((member) => member.id)), ...hidden]),
@@ -476,7 +482,7 @@ export class GameService {
   }
 
   /** Takes a session that the server just read into memory. */
-  private hold(tableId: string, sessionId: string, number: number, parts: SessionParts): LiveGame {
+  hold(tableId: string, sessionId: string, number: number, parts: SessionParts): LiveGame {
     const { info, view, commands, refereeView } = parts;
     this.noteSessionFound(tableId, sessionId);
     const previous = this.live.get(tableId);
@@ -485,6 +491,15 @@ export class GameService {
       tableId,
       sessionId,
       number,
+      ...(this.ctx.campaigns
+        ? {
+            source: {
+              adventure_id: info.adventure_id,
+              campaign: info.campaign,
+              setting: refereeView.adventure.setting,
+            },
+          }
+        : {}),
       revision: Math.max(info.revision, commands.revision),
       mode: view.mode,
       ended: info.ended,
@@ -981,6 +996,7 @@ export class GameService {
    */
   async pushStateLocked(tableId: string): Promise<void> {
     const live = await this.current(tableId);
+    if (this.ctx.campaigns) await this.ctx.campaigns.refresh(tableId, live, true);
     this.ctx.activities.review(tableId, live);
     this.orderQuestions.review(tableId, live);
     if (live === null) {
@@ -1176,16 +1192,20 @@ export class GameService {
         // The adventure's text for the players, from the player view, never from the adventure document.
         adventure_description: live.view.adventure_description,
       });
-      this.ctx.hub.broadcast(tableId, {
-        type: 'notice',
-        code: 'game_started',
-        detail: `${session.adventure_name} has begun.`,
-      });
+      this.announceStart(tableId, session.adventure_name);
       this.ctx.tables.broadcastTable(tableId);
       await this.pushStateLocked(tableId);
       await this.battle.pushLocked(tableId);
       await this.tactical.pushLocked(tableId);
       return this.project(live, this.ctx.tables.roleOf(tableId, user.id) ?? 'player');
+    });
+  }
+
+  announceStart(tableId: string, name: string) {
+    this.ctx.hub.broadcast(tableId, {
+      type: 'notice',
+      code: 'game_started',
+      detail: `${name} has begun.`,
     });
   }
 
@@ -1294,11 +1314,13 @@ export class GameService {
       });
       this.ctx.tables.renumberGame(tableId);
       this.ctx.db.run(
-        'INSERT INTO table_sessions (table_id, session_id, restored_from, created_at) VALUES (?, ?, ?, ?)',
+        'INSERT INTO table_sessions (table_id, session_id, restored_from, created_at, campaign_id, run) VALUES (?, ?, ?, ?, ?, ?)',
         tableId,
         session.id,
         restoredFrom,
         now(),
+        session.campaign?.id ?? null,
+        session.campaign?.run ?? null,
       );
       this.ctx.db.run('DELETE FROM declarations WHERE table_id = ?', tableId);
       this.ctx.db.run('DELETE FROM tactical_declarations WHERE table_id = ?', tableId);
@@ -2324,7 +2346,14 @@ export class GameService {
       }
       await this.ctx.adventures.removeAll(tableId);
       await this.ctx.characters.discardAllReadyMade(tableId);
-      this.ctx.db.run('DELETE FROM tables WHERE id = ?', tableId);
+      if (this.ctx.campaigns) {
+        this.ctx.campaigns.forget(tableId);
+        this.ctx.db.transaction(() => {
+          this.ctx.db.run("UPDATE campaigns SET state='deleting' WHERE table_id=?", tableId);
+          this.ctx.db.run('DELETE FROM tables WHERE id = ?', tableId);
+        });
+        await this.ctx.campaigns.cleanup.sweep();
+      } else this.ctx.db.run('DELETE FROM tables WHERE id = ?', tableId);
       this.ctx.rejoin.forgetTable(tableId);
       this.ctx.hub.removeUser(tableId, null, 'table_deleted');
     });

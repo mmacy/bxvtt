@@ -78,9 +78,10 @@ export class AdventureChecks {
    *
    * @param key - bxapi's ID of the adventure, or {@link sampleKey}.
    * @param mode - How the battles of the person's games run.
+   * @param refresh - Whether to request a missing or stale review.
    * @returns The verdict, or `null` for an adventure with nothing to say, or with no review yet.
    */
-  read(key: string, mode: CombatMode): AdventureCheck | null {
+  read(key: string, mode: CombatMode, refresh = true): AdventureCheck | null {
     const row = this.ctx.db.get(
       'SELECT * FROM adventure_checks WHERE adventure_key = ? AND combat_mode = ?',
       key,
@@ -88,7 +89,7 @@ export class AdventureChecks {
     );
     const { version } = this.ctx.engine;
     const current = row !== undefined && (version === null || str(row, 'engine_version') === version);
-    if (!current) this.ask(key, mode);
+    if (!current && refresh) this.ask(key, mode);
     return row === undefined ? null : verdictOf(row);
   }
 

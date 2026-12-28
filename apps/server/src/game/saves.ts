@@ -246,8 +246,8 @@ export class SaveService {
     const seq = num(this.ctx.db.get('SELECT coalesce(max(seq), 0) + 1 AS s FROM saves') ?? { s: 1 }, 's');
     this.ctx.db.run(
       `INSERT INTO saves (id, table_id, session_id, label, autosave, mode, clock_json, adventure_name, created_by,
-       created_at, seq, seats_json, start_hour, started_on, started_unread, door_marks_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       created_at, seq, seats_json, start_hour, started_on, started_unread, door_marks_json, campaign_id, run)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       info.id,
       tableId,
       taken.sessionId,
@@ -264,6 +264,8 @@ export class SaveService {
       taken.startedOn,
       taken.startedUnread ? 1 : 0,
       taken.doorMarks,
+      info.campaign?.id ?? null,
+      info.campaign?.run ?? null,
     );
     this.ctx.feed.system(tableId, userId, 'save_created', {
       save_id: info.id,
@@ -271,6 +273,7 @@ export class SaveService {
       autosave,
       after_seq: taken.afterSeq,
     });
+    this.ctx.campaigns?.changed(tableId);
     if (autosave) await this.pruneAutosaves(tableId, keepSaveId);
     const row = this.ctx.db.get('SELECT * FROM saves WHERE id = ?', info.id);
     if (row === undefined) throw new Error('The save just written is missing.');
@@ -655,6 +658,7 @@ export function registerSaveRoutes(app: FastifyInstance, ctx: Context): void {
           await callBxapi(() => Promise.reject(error));
       }
       await saves.forget(tableId, saveId);
+      ctx.campaigns?.changed(tableId);
       ctx.game.restores.saveDeleted(tableId, saveId, user);
     };
     // In a game with no referee, a restore of this save may be bringing back a character that only the save keeps.

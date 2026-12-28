@@ -10,7 +10,24 @@ import { SignIns } from './sign-ins';
 import { SYSTEM_CLOCK } from './util';
 
 /** Takes a new database back to layout version 25, before anyone waited in town. */
-const UNDO_VERSION_26 = `ALTER TABLE seats DROP COLUMN waits;
+const UNDO_VERSION_26 = `
+  DROP TABLE campaign_adventures;
+  DROP TABLE campaign_visits;
+  DROP TABLE campaigns;
+  DROP TABLE leftovers;
+  DROP TABLE acts;
+  DROP TRIGGER new_membership;
+  DROP TRIGGER moved_membership;
+  ALTER TABLE members DROP COLUMN membership_id;
+  ALTER TABLE tables DROP COLUMN apart_from;
+  ALTER TABLE tables DROP COLUMN campaign_id;
+  ALTER TABLE tables DROP COLUMN run;
+  ALTER TABLE table_sessions DROP COLUMN campaign_id;
+  ALTER TABLE table_sessions DROP COLUMN run;
+  ALTER TABLE saves DROP COLUMN apart_from;
+  ALTER TABLE saves DROP COLUMN campaign_id;
+  ALTER TABLE saves DROP COLUMN run;
+  ALTER TABLE seats DROP COLUMN waits;
   ALTER TABLE personal_adventures DROP COLUMN wins_on_return;`;
 
 /** Takes a new database back to layout version 24, before the checks of adventures. */

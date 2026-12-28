@@ -1,5 +1,10 @@
 import type { WebSocket } from 'ws';
-import type { Presence, Role, ServerMessage, ServerMessageOf } from '@bxvtt/shared/protocol';
+import type {
+  Presence,
+  Role,
+  CampaignServerMessage as ServerMessage,
+  ServerMessageOf,
+} from '@bxvtt/shared/protocol';
 import { WS_CLOSE_CODES } from '@bxvtt/shared/protocol';
 
 /** The most bytes the server queues for one slow connection before it drops the connection. */

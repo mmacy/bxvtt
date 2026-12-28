@@ -26,6 +26,9 @@ import { registerOrderQuestionRoutes } from './game/order-questions';
 import { registerRestoreRoutes } from './game/restores';
 import { registerSaveRoutes } from './game/saves';
 import { GameService } from './game/service';
+import { CAMPAIGNS_ENABLED } from './campaigns/switch';
+import { recover, requireIdle } from './campaigns/record';
+import { registerCampaignRoutes, TableQuestions } from './campaigns/questions';
 import { registerHealthRoute } from './health';
 import { Hub } from './hub';
 import { registerNotesRoutes } from './notes';
@@ -210,6 +213,17 @@ export async function createServer(config: Config): Promise<Server> {
   app.addHook('onRequest', async (request, reply) => {
     reply.header('X-Request-Id', request.id);
   });
+  if (!CAMPAIGNS_ENABLED) {
+    app.addHook('onRequest', async (request, reply) => {
+      if (
+        request.method === 'POST' &&
+        /^\/api\/tables\/[^/]+\/(campaign\/go-on|questions\/[^/]+\/answers|acts\/[^/]+\/retry)(?:\?|$)/.test(
+          request.url,
+        )
+      )
+        return reply.status(404).send();
+    });
+  }
   ctx.auth.register(app);
   registerSecurityHeaders(app);
   app.addHook('onResponse', async (request, reply) => {
@@ -273,6 +287,35 @@ export async function createServer(config: Config): Promise<Server> {
     );
   });
 
+  if (CAMPAIGNS_ENABLED) {
+    recover(ctx);
+    const questions = new TableQuestions(ctx);
+    ctx.campaigns = questions;
+    app.addHook('preClose', async () => {
+      questions.close();
+      await questions.cleanup.sweep();
+    });
+    app.addHook('preHandler', async (request) => {
+      const url = request.routeOptions.url ?? '';
+      const { tableId } = request.params as { tableId?: string };
+      if (
+        !tableId ||
+        !url.startsWith('/api/tables/:tableId') ||
+        !request.user ||
+        !ctx.tables.roleOf(tableId, request.user.id)
+      )
+        return;
+      if (url.endsWith('/campaign/go-on') || url.endsWith('/retry')) return;
+      if (
+        request.method !== 'GET' &&
+        request.method !== 'HEAD' &&
+        (url === '/api/tables/:tableId' ||
+          /\/(game|saves|restore-question|order-questions|questions|again)(\/|$)/.test(url))
+      )
+        requireIdle(ctx, tableId);
+    });
+    registerCampaignRoutes(app, ctx, questions);
+  }
   registerHealthRoute(app, ctx);
   registerUserRoutes(app, ctx);
   registerTableRoutes(app, ctx);

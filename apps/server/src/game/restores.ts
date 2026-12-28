@@ -89,6 +89,7 @@ export class RestoreQuestions {
     this.ctx.away.ordered(tableId, user.id);
     return this.ctx.game.locked(tableId, async () => {
       this.ctx.tables.requireMember(tableId, user);
+      this.ctx.campaigns?.requireFree(tableId);
       const save = this.saves.entry(tableId, saveId);
       if (restoreNeedsAgreement(this.ctx, tableId)) {
         const others = this.ctx.away.here(tableId).filter((id) => id !== user.id);

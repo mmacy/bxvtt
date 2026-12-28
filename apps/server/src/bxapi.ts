@@ -2,8 +2,31 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { PlayableSource, ProblemReason, ValidationIssue } from '@bxvtt/shared/protocol';
 import { DiceLimits } from '@bxvtt/shared/protocol';
 import { ApiError } from './errors';
-import { BUSY } from './game-words';
+import { describeRejectionsText, REJECTION_TEMPLATES } from '@bxvtt/shared/text';
+import { BUSY, CHANGED_BEFORE, NOT_OFFERED } from './game-words';
 import { KeyedMutex } from './util';
+
+/** Only a visit limit needs a parameter from the referee's answer. */
+export function campaignReason(rejections: unknown) {
+  if (!Array.isArray(rejections)) return NOT_OFFERED;
+  const safe = rejections.flatMap((value: unknown) => {
+    if (!value || typeof value !== 'object' || !('code' in value) || typeof value.code !== 'string')
+      return [];
+    const { code } = value;
+    if (!Object.hasOwn(REJECTION_TEMPLATES, code)) return [];
+    if (
+      code === 'campaign.run.limit' &&
+      'params' in value &&
+      value.params &&
+      typeof value.params === 'object' &&
+      'limit' in value.params &&
+      typeof value.params.limit === 'number'
+    )
+      return [{ code, params: { limit: value.params.limit } }];
+    return [{ code }];
+  });
+  return safe.length ? describeRejectionsText(safe) : NOT_OFFERED;
+}
 
 /** A problem document bxapi returned. */
 export interface BxapiProblemBody {
@@ -282,7 +305,10 @@ function toIssue(issue: BxapiIssue): ValidationIssue {
  * @param options - Whether to pass `not_found` through.
  * @returns The error to throw.
  */
-export function toApiError(error: unknown, options: { passNotFound?: boolean } = {}): unknown {
+export function toApiError(
+  error: unknown,
+  options: { passNotFound?: boolean; campaign?: boolean } = {},
+): unknown {
   if (error instanceof ApiError) return error;
   if (error instanceof BxapiUnreachable) {
     return new ApiError(
@@ -300,6 +326,34 @@ export function toApiError(error: unknown, options: { passNotFound?: boolean } =
       request_id: _requestId,
       ...extras
     } = error.body;
+    if (options.campaign) {
+      if (code === 'campaign_refused' || code === 'hand_off_refused') {
+        return new ApiError(code, campaignReason(extras.rejections));
+      }
+      if (code === 'campaign_conflict') {
+        const reason = extras.reason;
+        const known = [
+          'state_invalid',
+          'key_taken',
+          'adventures_full',
+          'document_full',
+          'no_map',
+          'other_map',
+          'run_open',
+          'already_opened',
+          'other_session',
+        ];
+        return new ApiError(
+          code,
+          NOT_OFFERED,
+          typeof reason === 'string' && known.includes(reason) ? { reason } : {},
+        );
+      }
+      if (code === 'revision_conflict') return new ApiError(code, CHANGED_BEFORE);
+      if (code === 'campaign_busy') return new ApiError(code, BUSY.game);
+      if (code === 'session_in_campaign' || code === 'campaign_unreadable')
+        return new ApiError(code, NOT_OFFERED);
+    }
     if (PASS_THROUGH_CODES.has(code) || (options.passNotFound === true && code === 'not_found')) {
       if (code === 'validation_error' && Array.isArray(extras.errors)) {
         extras.errors = (extras.errors as BxapiIssue[]).map(toIssue);

@@ -1,3 +1,4 @@
+import { CampaignState } from './campaigns';
 import { z } from 'zod';
 import { CharacterId, LIMITS, Role, TableId, Timestamp, UserColor, UserId, displayString } from './common';
 import type { Ruleset } from './rulesets';
@@ -276,6 +277,7 @@ export type TableSummary = z.infer<typeof TableSummary>;
  * copy with each one.
  */
 export const TableDetail = z.object({
+  campaign: CampaignState.optional(),
   id: TableId,
   name: z.string(),
   /** The kind of table. Optional in the type so that older fixtures still compile. This server always sends it. */

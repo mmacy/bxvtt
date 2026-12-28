@@ -8,7 +8,7 @@ import { RETIRED_USER_COLORS, USER_COLORS } from '@bxvtt/shared/protocol';
  * The version of the table layout. The server upgrades a database of an older version at startup with the
  * steps in {@link MIGRATIONS}, and refuses one of a newer version.
  */
-export const SCHEMA_VERSION = 26;
+export const SCHEMA_VERSION = 27;
 
 /** The table of monster target handles, which layout version 2 added and version 7 dropped. */
 const TARGET_HANDLES = `
@@ -461,6 +461,53 @@ ALTER TABLE seats ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE personal_adventures ADD COLUMN wins_on_return INTEGER;
 `;
 
+const CAMPAIGNS = `
+ALTER TABLE members ADD COLUMN membership_id TEXT;
+UPDATE members SET membership_id = lower(hex(randomblob(16)));
+CREATE TRIGGER new_membership AFTER INSERT ON members BEGIN
+  UPDATE members SET membership_id = lower(hex(randomblob(16))) WHERE rowid = NEW.rowid;
+END;
+CREATE TRIGGER moved_membership AFTER UPDATE OF user_id ON members WHEN OLD.user_id <> NEW.user_id BEGIN
+  UPDATE members SET membership_id = lower(hex(randomblob(16))) WHERE rowid = NEW.rowid;
+END;
+ALTER TABLE tables ADD COLUMN apart_from TEXT;
+ALTER TABLE tables ADD COLUMN campaign_id TEXT;
+ALTER TABLE tables ADD COLUMN run INTEGER;
+ALTER TABLE table_sessions ADD COLUMN campaign_id TEXT;
+ALTER TABLE table_sessions ADD COLUMN run INTEGER;
+ALTER TABLE saves ADD COLUMN apart_from TEXT;
+ALTER TABLE saves ADD COLUMN campaign_id TEXT;
+ALTER TABLE saves ADD COLUMN run INTEGER;
+
+CREATE TABLE acts (
+ id TEXT PRIMARY KEY, kind TEXT NOT NULL, table_id TEXT NOT NULL,
+ asked_by TEXT NOT NULL, asked_as TEXT NOT NULL, authority TEXT NOT NULL,
+ game_number INTEGER NOT NULL, campaign_id TEXT, run INTEGER, session_id TEXT, revision INTEGER,
+ adventure_id TEXT, subject_json TEXT NOT NULL, calls_json TEXT NOT NULL, made_json TEXT NOT NULL,
+ step INTEGER NOT NULL, status TEXT NOT NULL, cause TEXT, attempt INTEGER NOT NULL DEFAULT 0,
+ recovered INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, ended_at TEXT
+);
+CREATE UNIQUE INDEX unresolved_act ON acts(table_id) WHERE status IN ('pending','failed');
+CREATE TABLE leftovers (
+ act_id TEXT PRIMARY KEY REFERENCES acts(id), map_adventure_id TEXT, calls_json TEXT NOT NULL, made_json TEXT NOT NULL
+);
+CREATE TABLE campaigns (
+ id TEXT PRIMARY KEY, table_id TEXT NOT NULL, map_hash TEXT, map_adventure_id TEXT,
+ kept_json TEXT NOT NULL, next_key INTEGER NOT NULL, state TEXT NOT NULL
+);
+CREATE TABLE campaign_visits (
+ campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+ run INTEGER NOT NULL, key TEXT NOT NULL, session_id TEXT NOT NULL, entry_json TEXT NOT NULL,
+ outcome TEXT, closing_session TEXT, PRIMARY KEY(campaign_id,run)
+);
+CREATE TABLE campaign_adventures (
+ campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+ adventure_id TEXT NOT NULL, key TEXT, bxapi_id TEXT, document_version TEXT NOT NULL,
+ state TEXT, listing_json TEXT NOT NULL, added_by_json TEXT, starts_over INTEGER NOT NULL,
+ journal_json TEXT, door_marks_json TEXT, sessions_json TEXT, map_hash TEXT, PRIMARY KEY(campaign_id,adventure_id), UNIQUE(campaign_id,key)
+);
+`;
+
 /** The SQL that upgrades a database from the version before each key to that version. */
 const MIGRATIONS: Record<number, string> = {
   2: TARGET_HANDLES,
@@ -493,6 +540,7 @@ const MIGRATIONS: Record<number, string> = {
   24: RESTORED_GAMES,
   25: ADVENTURE_CHECKS,
   26: WAITING_SEATS,
+  27: CAMPAIGNS,
 };
 
 const SCHEMA = `
@@ -637,7 +685,7 @@ CREATE TABLE samples (
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (file_name, content_hash)
 );
-${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${MOVED_PLACES}${RESTORED_GAMES}${ADVENTURE_CHECKS}${WAITING_SEATS}`;
+${RETIRED_TOKENS}${BXAPI_GARBAGE}${STARTING_ROLLS}${VERSION_8}${PREVIOUS_DECLARATIONS}${SEAT_CHARACTERS}${SAVE_START_HOUR}${ROLLED_DUNGEONS}${TACTICAL_DECLARATIONS}${TABLE_DEFAULTS}${PLAYER_CHARACTER_SEATS}${TABLE_KIND}${PERSONAL_ADVENTURES}${READY_MADE_PARTIES}${STAND_INS}${GAME_HISTORY}${SIGN_INS}${RETURN_LINKS}${MOVED_PLACES}${RESTORED_GAMES}${ADVENTURE_CHECKS}${WAITING_SEATS}${CAMPAIGNS}`;
 
 /** A row as `node:sqlite` returns it. */
 export type Row = Record<string, SQLInputValue>;
