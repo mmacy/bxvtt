@@ -273,8 +273,8 @@ export class AwayService {
    * @param tableId - The table.
    * @param userId - The person.
    * @param socket - The tab's connection.
-   * @param idleMs - The time since the last input in the tab, or `null` when it has had none since its last report. A browser that doesn't say
-   *   counts as one in use. It decides only whether a person who is here has become idle.
+   * @param idleMs - The time since the last input in the tab, or `null` when it has had none since its last report. A
+   *   browser that doesn't say counts as one in use. It decides only whether a person who is here has become idle.
    * @param endsAbsence - The name of the absence that an input in the tab ended. An idle person is back when it names the
    *   absence they have now, and with nothing else that a heartbeat says.
    * @param pageId - The page's ID, which it keeps when it connects again and passes on when it loads again.
@@ -629,7 +629,11 @@ export class AwayService {
     this.forgetGonePages(person);
     const { id, at, asked, answered } = check;
     for (const [socket, page] of person.pages)
-      if (page.connected && !asked.has(page) && this.ctx.hub.sendTo(socket, tableId, { type: 'idle_check', id }))
+      if (
+        page.connected &&
+        !asked.has(page) &&
+        this.ctx.hub.sendTo(socket, tableId, { type: 'idle_check', id })
+      )
         asked.add(page);
     if (now - at >= CHECK_MAX_MS) return true;
     const pages = [...person.pages.values()];
