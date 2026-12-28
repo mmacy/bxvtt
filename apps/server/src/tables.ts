@@ -59,8 +59,6 @@ export interface GameRecord {
   started_at: string;
   mode: string;
   ended: boolean;
-  /** Dungeon names by dungeon ID, for autosave labels. */
-  dungeon_names: Record<string, string>;
   /** Whether bxapi answered that it no longer has the session. Absent in records from before the server noted it. */
   missing?: boolean;
   /**

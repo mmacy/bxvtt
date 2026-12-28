@@ -62,7 +62,10 @@ async function broadcastLevel(ctx: Context, tableId: string, level: LevelRef): P
   // The players' copy depends on the party's map, which the server reads from the game.
   await ctx.game.current(tableId).catch(() => null);
   const byRole = new Map<Role, LevelAnnotations>();
+  const known = ctx.game.levelKnown(tableId, level);
   ctx.hub.send(tableId, ({ role }) => {
+    // Even an empty list names the dungeon, which the party may have to find.
+    if (role !== 'referee' && !known) return null;
     let annotations = byRole.get(role);
     if (annotations === undefined) {
       annotations = levelAnnotations(ctx, tableId, level, role);

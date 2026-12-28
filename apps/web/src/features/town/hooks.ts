@@ -7,7 +7,6 @@ import type { TownPlaceActivity } from '@bxvtt/shared/protocol';
 import { describeRejectionsText } from '@bxvtt/shared/text';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
-  getApi,
   useCanSend,
   useControllableMembers,
   useGame,
@@ -21,7 +20,7 @@ import {
   useTextContext,
 } from '@/app';
 import { toast } from '@/ui';
-import { useMapFeedback } from '@/features/explore';
+import { dungeonListKey, loadDungeonList, useMapFeedback, type ListedDungeon } from '@/features/explore';
 import { townPlaceText } from '@/features/friends/words';
 import { eventsOf, waitingToSettle } from './hiring';
 import { memberStatus } from './members';
@@ -29,40 +28,7 @@ import { cardOf, pageTitle, placeInText, townCards, type ServiceSection } from '
 import { useTownUi, type TownSection } from './townUi';
 
 /** A dungeon the party can set out for. */
-export interface Dungeon {
-  id: string;
-  name: string;
-}
-
-const dungeonCache = new Map<string, Promise<Dungeon[]>>();
-
-/** Forgets the dungeon lists that were read, so a test starts clean. */
-export function resetDungeonCache(): void {
-  dungeonCache.clear();
-}
-
-function loadDungeons(
-  tableId: string,
-  adventureId: string | null,
-  adventureName: string | null,
-): Promise<Dungeon[]> {
-  const key = `${tableId}:${adventureId ?? adventureName ?? ''}`;
-  const known = dungeonCache.get(key);
-  if (known !== undefined) return known;
-  const request = getApi()
-    .listAdventures(tableId)
-    .then((list) => {
-      const listing =
-        list.items.find((item) => item.id === adventureId) ??
-        list.items.find((item) => item.info.name === adventureName);
-      return (listing?.info.dungeons ?? []).map((dungeon) => ({ id: dungeon.id, name: dungeon.name }));
-    });
-  dungeonCache.set(key, request);
-  // An empty list can be one that the server couldn't fill, so the next reader asks again.
-  const forget = () => dungeonCache.delete(key);
-  request.then((dungeons) => dungeons.length === 0 && forget(), forget);
-  return request;
-}
+export type Dungeon = ListedDungeon;
 
 /**
  * The dungeons of the adventure being played. During a game, the server lists a player only that adventure, with
@@ -75,18 +41,18 @@ export function useDungeons(): { dungeons: Dungeon[] | null; failed: boolean; re
   const tableId = useTableId();
   const game = useGame();
   const adventureId = game?.adventure_id ?? null;
-  const adventureName = game?.adventure_name ?? null;
+  const sessionId = game?.session_id ?? null;
   const [state, setState] = useState<{ key: string; dungeons: Dungeon[] | null; failed: boolean }>({
     key: '',
     dungeons: null,
     failed: false,
   });
   const [attempt, setAttempt] = useState(0);
-  const key = `${tableId}:${adventureId ?? adventureName ?? ''}`;
+  const key = dungeonListKey(tableId, sessionId);
 
   useEffect(() => {
     let cancelled = false;
-    loadDungeons(tableId, adventureId, adventureName).then(
+    loadDungeonList(tableId, sessionId, adventureId).then(
       (dungeons) => {
         if (!cancelled) setState({ key, dungeons, failed: false });
       },
@@ -97,7 +63,7 @@ export function useDungeons(): { dungeons: Dungeon[] | null; failed: boolean; re
     return () => {
       cancelled = true;
     };
-  }, [tableId, adventureId, adventureName, key, attempt]);
+  }, [tableId, sessionId, adventureId, key, attempt]);
 
   const retry = () => setAttempt((n) => n + 1);
   return state.key === key

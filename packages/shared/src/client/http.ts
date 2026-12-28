@@ -957,7 +957,9 @@ export class BxvttClient {
   // Adventures.
 
   /**
-   * Lists the adventures a table can play.
+   * Lists the adventures a table can play. During a game, find the one being played by `GameState.adventure_id`, or by
+   * an empty `id` when that is `null`. Its dungeons are the ones that the party can know of. Never find it by its title,
+   * because two adventures can share one.
    *
    * @param tableId - The table ID.
    */

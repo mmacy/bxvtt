@@ -232,7 +232,7 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `GET /catalogs/{catalog}` | `fullCatalog(catalog)` | Public | `FullCatalog` (`classes`, `equipment`, `monsters`, `spells`, `magic-items`) |
 | `POST /dice/roll` | `rollDice(body)` | User | `bxapi` `DiceRollResponse` |
 | `POST /tables/{t}/generate/{kind}` | `generate(tableId, kind, body)` | Referee | `bxapi` generator output |
-| `GET /tables/{t}/adventures` | `listAdventures(tableId)` | Table member | `AdventureList`. A referee gets every adventure the table can play, with an empty `license_notice`, and each one that isn't rolled has `referee_text`, the counts of its referee text (see [Reading an adventure before a game](#reading-an-adventure-before-a-game)). A player gets no adventure before a game starts, and the adventure being played after, with only its name and each dungeon's `id` and `name`: the description, hooks, party, and town fields are empty. |
+| `GET /tables/{t}/adventures` | `listAdventures(tableId)` | Table member | `AdventureList`. A referee gets every adventure the table can play, with an empty `license_notice`, and each one that isn't rolled has `referee_text`, the counts of its referee text (see [Reading an adventure before a game](#reading-an-adventure-before-a-game)). A player gets no adventure before a game starts, and the adventure being played after, with only its name and each dungeon's `id` and `name`: the description, hooks, party, and town fields are empty. During a game, the listing whose `id` is the game's `adventure_id` has the dungeons of the game's own copy of the adventure, without the ones that the party has to find. Its `id` is empty when `adventure_id` is `null`. Find it by `id`, because two adventures can share a title. |
 | `GET /adventures` | `listPlayableAdventures()` | Public, or User | `PlayableAdventureList`: the user's own adventures, newest first, and then the server's. Without a token, only the server's. See [A person's own adventures](#a-persons-own-adventures). |
 | `GET /adventures/{id}` | `getPlayableAdventure(id)` | Public for the server's adventures, or the adventure's owner | `PlayableAdventure` |
 | `POST /adventures` | `addPlayableAdventure(doc, hostKey?)` | User (`X-Host-Key` required when configured) | `AddedAdventure`: `201` for a new adventure, and `200` with `added: false` when the user already has one from the same file |
@@ -395,7 +395,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Server to client | `feed` | Single new `FeedEntry` visible to the recipient. |
 | Server to client | `declarations` | Complete `DeclarationsState`, or `null` outside battle. |
 | Server to client | `tactical` | Complete `TacticalState`, or `null` after a tactical battle. The server sends it after the `game` message of the same revision, and a table that has never fought on a grid receives none. |
-| Server to client | `annotations` | Full annotation list for one dungeon level visible to the recipient. |
+| Server to client | `annotations` | Full annotation list for one dungeon level visible to the recipient. A player gets it only for a level on the party's map. |
 | Server to client | `ping` | Map ping with `user_id` and `at` timestamp (delivered to players only on mapped levels). |
 | Server to client | `notes` | Updated `Notes` document (`party` or `referee`). |
 | Server to client | `rejoin_requests` | Pending rejoin requests for the table (referees, and every member of a game with no referee). |
