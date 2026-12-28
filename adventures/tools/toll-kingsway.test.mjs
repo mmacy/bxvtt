@@ -1,11 +1,11 @@
-// The Toll at Crookback Bridge on the map of the Kingsway: its two towns, its ending, the meeting at the Gibbet, the
-// wandering monsters, and the map that a second adventure can use. `toll-light.test.mjs` checks the hours.
+// The Toll and The Second Ram, played alone and in both orders on the Kingsway.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { KINGSWAY, WETHERCOTE } from '../src/kingsway.mjs';
 
 const baseUrl = process.env.BXAPI_URL ?? 'http://127.0.0.1:8651';
 const TOLL = JSON.parse(readFileSync(new URL('../the-toll-bridge.json', import.meta.url), 'utf8'));
+const RAM = JSON.parse(readFileSync(new URL('../the-second-ram.json', import.meta.url), 'utf8'));
 // The copy that other tests play. It plays from the town in `payload.town`.
 const PLAIN_TOLL = JSON.parse(
   readFileSync(
@@ -137,6 +137,29 @@ class Game {
     }
   }
 
+  async walk(direction, steps = 1) {
+    for (let i = 0; i < steps; i += 1) {
+      await this.send({ command_type: 'move_party', direction });
+      if (this.mode === 'encounter' && ['indifferent', 'friendly'].includes(this.view.encounter.stance))
+        await this.send({ command_type: 'part_ways' });
+      else await this.fight();
+    }
+  }
+
+  async throughDoor(direction, steps = 1) {
+    await this.send({ command_type: 'open_door', direction });
+    await this.walk(direction, steps);
+  }
+
+  /** Choose the action the player sees, with the handles from the player view. */
+  async use(label) {
+    for (const feature of this.view.explored[0].features) {
+      const use = feature.uses.find((entry) => entry.label === label);
+      if (use) return this.send({ command_type: 'use_feature', feature_id: feature.id, use_id: use.id });
+    }
+    throw new Error(`No action named ${label}`);
+  }
+
   /** The referee puts the party on a cell of the bridge, and the party takes one step and fights what is there. */
   async storm(position, step) {
     const location = { kind: 'dungeon', dungeon_id: 'bridge', level_number: 1, position, facing: 'north' };
@@ -206,18 +229,6 @@ const states = (game) =>
   Object.fromEntries(
     ['beat_mag_corrie', 'raise_portcullis', 'bring_word_home'].map((id) => [id, game.objective(id)?.state]),
   );
-
-/** A second adventure, with one cellar in the wood south of the Gibbet, on the same map. */
-function inAskesWood() {
-  const document = structuredClone(PLAIN_TOLL);
-  const [dungeon] = document.payload.dungeons;
-  Object.assign(document.payload, {
-    name: 'A second adventure on the Kingsway',
-    setting: KINGSWAY,
-    placement: { town: 'wethercote', dungeons: { [dungeon.id]: { at: '0404' } } },
-  });
-  return document;
-}
 
 describe('the Toll without a map', () => {
   it('is the Toll in everything but the map and the way home', () => {
@@ -516,13 +527,13 @@ describe('the map of the Kingsway', () => {
   });
 
   it('is the same in a second adventure, and both are played in one campaign', async () => {
-    const second = inAskesWood();
-    expect(TOLL.payload.setting).toEqual(second.payload.setting);
+    expect(TOLL.payload.setting).toEqual(KINGSWAY);
+    expect(RAM.payload.setting).toEqual(TOLL.payload.setting);
     expect(TOLL.payload.town).toEqual({ ...WETHERCOTE, travel_turns: { bridge: 1 } });
 
     const made = [];
     try {
-      for (const document of [TOLL, second]) {
+      for (const document of [TOLL, RAM]) {
         const { id } = await call('POST', '/v1/adventures', document);
         made.push(`/v1/adventures/${id}`);
       }
@@ -555,12 +566,209 @@ describe('the map of the Kingsway', () => {
         expect(game.view.travel.at).toBe('0203');
         await game.march([...ROAD_OUT.slice(1, 3), 'south']);
         expect(game.view.travel.at).toBe('0404');
-        await game.send({ command_type: 'enter_dungeon', dungeon_id: 'bridge' });
+        await game.send({ command_type: 'enter_dungeon', dungeon_id: 'wool_house' });
         expect(game.mode).toBe('exploring');
         await game.send({ command_type: 'leave_dungeon' });
       });
     } finally {
       for (const path of made) await call('DELETE', path);
     }
+  });
+});
+
+/** Keep a finished adventure and walk on from its town with the same party. */
+async function goOn(first, document, seed, run) {
+  const campaign = await call('POST', `${first.path}/campaign`, { name: 'The Kingsway', keep: 'adventure' });
+  const path = `/v1/campaigns/${campaign.id}`;
+  let adventure;
+  let opened;
+  try {
+    expect(campaign.last_run.session_id).toBe(first.path.split('/').at(-1));
+    adventure = await call('POST', '/v1/adventures', document);
+    await call('POST', `${path}/adventures`, { key: 'next', adventure_id: adventure.id });
+    opened = await call('POST', `${path}/runs`, { key: 'next', seed });
+    const game = await new Game(opened.session.id).refresh();
+    await run(game);
+    expect(game.mode).toBe('victory');
+    await call('POST', `${path}/runs/${opened.run}/close`, { session_id: opened.session.id });
+  } finally {
+    if (opened) await call('DELETE', `/v1/sessions/${opened.session.id}`);
+    await call('DELETE', path);
+    if (adventure) await call('DELETE', `/v1/adventures/${adventure.id}`);
+  }
+}
+
+/** From the west gate, climb to Mag, cross to the winch and double back. */
+async function winToll(game) {
+  await game.send({ command_type: 'enter_dungeon', dungeon_id: 'bridge' });
+  await game.walk('east', 3);
+  await game.throughDoor('east', 8);
+  await game.walk('north');
+  await game.throughDoor('north');
+  await game.send({ command_type: 'use_stairs' });
+  await game.fight();
+  await game.send({ command_type: 'use_stairs' });
+  await game.walk('south', 2);
+  await game.walk('east', 8);
+  await game.walk('west', 15);
+  await game.throughDoor('west', 4);
+  await game.send({ command_type: 'leave_dungeon' });
+  await game.march(ROAD_HOME.slice(1));
+  await game.send({ command_type: 'enter_town' });
+  expect(game.mode).toBe('victory');
+}
+
+const fromStaddon = ['southwest', 'southwest'];
+const fromWethercote = [...ROAD_OUT.slice(0, 3), 'south'];
+
+async function office(game, directions) {
+  await game.march(directions);
+  expect(game.view.travel.at).toBe('0404');
+  await game.send({ command_type: 'enter_dungeon', dungeon_id: 'wool_house' });
+  await game.walk('east', 3);
+  await game.use('Read the orders');
+  expect(game.view.journal.at(-1).text).toMatch(/gong.*ogres/);
+  await game.walk('south');
+  await game.use('Lift the bar');
+}
+
+async function pressRoom(game) {
+  await game.walk('north', 2);
+  await game.walk('east', 4);
+  await game.walk('south');
+  await game.throughDoor('east');
+}
+
+async function sinkPress(game) {
+  await game.use('Pull the pin');
+  expect(game.view.explored[0].features.filter((f) => f.area_id === 'press_room')).toEqual([]);
+  await game.walk('west');
+  await game.walk('north');
+  await game.walk('west', 3);
+  await game.walk('south');
+  await game.walk('west', 4);
+  await game.send({ command_type: 'leave_dungeon' });
+  expect(game.mode).toBe('traveling');
+}
+
+async function returnToStaddon(game) {
+  await game.march(['northeast', 'northeast']);
+  const before = purse(game.view);
+  await game.send({ command_type: 'enter_town' });
+  expect(game.mode).toBe('victory');
+  expect(game.view.town_name).toBe('Staddon');
+  for (const [index, member] of game.view.party.entries()) {
+    if (!member.conditions.includes('dead')) expect(member.inventory.purse.gp).toBe(before[index] + 25);
+  }
+}
+
+describe('The Second Ram with four first-level characters and no referee', () => {
+  const start = { document: RAM, seed: 2, hitPoints: 0 };
+
+  it('follows the carters to the sample room without searching', async () => {
+    await play(async (game) => {
+      const ask = async (label) => {
+        const person = game.view.town_features.find((f) => f.uses.some((u) => u.label === label));
+        const { events } = await game.send({
+          command_type: 'use_feature',
+          feature_id: person.id,
+          use_id: person.uses[0].id,
+        });
+        return events.find((event) => event.event_type === 'feature_used').narrative;
+      };
+      const jennet = RAM.payload.town.features.find((f) => f.id === 'jennet_crake');
+      expect(RAM.payload.town.referee_notes).not.toContain("the smugglers' route");
+      expect(jennet.referee_notes).toContain('followed them to the wool house');
+      expect(await ask('Ask Jennet')).toMatch(/Jennet Crake.*Aske's Wood.*wool house.*ogres.*gong/);
+      expect(await ask('Ask Bess')).toMatch(/Gibbet.*Bess Rudd.*south/);
+      await office(game, ['northwest', 'southwest', 'south']);
+      await game.walk('south');
+      await game.throughDoor('south');
+      const partyGold = () => purse(game.view).reduce((total, gp) => total + gp, 0);
+      const before = partyGold();
+      await game.send({ command_type: 'take_treasure', feature_id: game.view.features_here[0] });
+      expect(partyGold()).toBe(before + 60);
+    }, start);
+  });
+
+  it('wins from Staddon without opening the chest and takes the waymarks to the Toll', async () => {
+    await play(async (game, { branch }) => {
+      expect(game.view.town_name).toBe('Staddon');
+      await office(game, fromStaddon);
+      await game.use('Copy the marks');
+      await pressRoom(game);
+      const greedy = await branch(game);
+      await greedy.use('Empty the chest');
+      expect(greedy.view.encounter.groups).toMatchObject([{ label: 'ogre', count: 3 }]);
+      await sinkPress(game);
+      const detour = await branch(game);
+      await detour.march(['north', ...ROAD_HOME.slice(2)]);
+      await detour.send({ command_type: 'enter_town' });
+      expect(detour.view.town_name).toBe('Wethercote');
+      expect(detour.mode).toBe('town');
+      expect(detour.objective('tell_bess').state).toBe('incomplete');
+      await returnToStaddon(game);
+      expect(game.view.town_features.map((f) => f.description).join(' ')).not.toContain('six lead seals');
+
+      await goOn(game, TOLL, 1, async (toll) => {
+        expect(toll.view.town_name).toBe('Staddon');
+        const { flags } = await call('GET', `${toll.path}/referee-view`);
+        expect(flags['ram.marks']).toBe('copied');
+        await toll.march(['southwest', 'north']);
+        expect(toll.view.travel.at).toBe('0503');
+        expect(toll.events.some((e) => e.event_type === 'course_rolled')).toBe(false);
+        await winToll(toll);
+      });
+    }, start);
+  });
+
+  it('can silence the gong by way of the flour cellar without playing the Toll', async () => {
+    await play(async (game) => {
+      await office(game, fromStaddon);
+      await game.walk('north', 2);
+      await game.walk('east', 3);
+      await game.throughDoor('north', 3);
+      await game.use('Muffle the gong');
+      await game.walk('south', 2);
+      await game.throughDoor('south');
+      await game.walk('east');
+      await game.walk('south');
+      await game.throughDoor('east');
+      const taken = await game.use('Empty the chest');
+      expect(taken.events.some((event) => event.event_type === 'item_acquired')).toBe(true);
+      expect(game.mode).toBe('exploring');
+      await sinkPress(game);
+      const gong = game.view.explored[0].features.find((f) => f.area_id === 'gong_room');
+      expect(gong.uses).toEqual([]);
+      expect(gong.description).toMatch(/cord has snapped/);
+      await returnToStaddon(game);
+    }, start);
+  });
+
+  it('wins the Toll alone, then walks from Wethercote and takes the pay without rousing the ogres', async () => {
+    await play(
+      async (game) => {
+        await game.march(FELL_OUT);
+        await winToll(game);
+        await goOn(game, RAM, 2, async (ram) => {
+          expect(ram.view.town_name).toBe('Wethercote');
+          await office(ram, fromWethercote);
+          await ram.use('Copy the marks');
+          await pressRoom(ram);
+          const chest = ram.view.explored[0].features.find((f) =>
+            f.uses.some((u) => u.label === 'Empty the chest'),
+          );
+          expect(chest.description).toContain('Mag Corrie');
+          const before = purse(ram.view);
+          await ram.use('Empty the chest');
+          expect(ram.mode).toBe('exploring');
+          expect(purse(ram.view)[0]).toBe(before[0] + 160);
+          await sinkPress(ram);
+          await returnToStaddon(ram);
+          expect(ram.view.town_description).toMatch(/gate stands open/);
+        });
+      },
+      { seed: 1, hitPoints: 0 },
+    );
   });
 });
