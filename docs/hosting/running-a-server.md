@@ -193,7 +193,7 @@ bxvtt is running, but it cannot reach `bxapi` at `BXAPI_URL` (`http://127.0.0.1:
 
 ### "The game service is out of date"
 
-bxvtt can reach bxapi. Check the startup log for the installed and required versions of bxapi and osrlib. With containers, [check whether the conversion failed](containers.md#if-the-backup-or-the-conversion-fails). With a source checkout, [update bxapi and bxvtt](#update-bxapi-and-bxvtt). Run `curl -s http://127.0.0.1:8660/api/health` to check again. Look for `"reachable":true` and `"outdated":false`.
+bxvtt can reach bxapi. Check the startup log for the installed and required versions of bxapi and osrlib. With containers, [check whether the conversion failed](containers.md#if-the-backup-or-the-conversion-fails). With a source checkout, [update bxapi and bxvtt](#update-bxapi-and-bxvtt). After you restart both servers, check the bxvtt startup log for `"api":"0.27.0"` and `"engine":"4.0.0"`.
 
 ### `EADDRINUSE: address already in use 127.0.0.1:8660`
 

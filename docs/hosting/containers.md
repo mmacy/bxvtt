@@ -81,13 +81,14 @@ To see what the next check would update without changing anything, run `podman a
 
    The first line of the answer is for bxapi, and the second is for bxvtt. `active` means that the container runs and has passed its health check. `activating` means that it's starting, or that systemd is trying it again after a failure. `inactive` or `failed` means that it doesn't run.
 
-2. Ask bxvtt for its version, and whether bxapi is new enough for it:
+2. Check the version of each running container.
 
    ```sh
    curl -s http://127.0.0.1:8660/api/health
+   podman exec bxvtt-bxapi python -c 'from importlib.metadata import version; print(version("bxapi"))'
    ```
 
-   In the answer, `"version"` is the version of bxvtt that runs. `"outdated":true` means that bxapi is older than this bxvtt needs, so bxvtt was updated and bxapi wasn't. `"reachable":false` means that bxapi doesn't answer. If there is no answer at all, bxvtt doesn't run.
+   In the health response, `version` identifies bxvtt and `bxapi.reachable` tells you whether bxvtt can reach bxapi. The second command prints the bxapi version. Compare it with the version in `.bxapi-version` for your bxvtt release. The `outdated` flag checks minimum versions only.
 
 3. See what Podman did at each hourly check:
 
@@ -101,7 +102,7 @@ To see what the next check would update without changing anything, run `podman a
 
 On bxvtt 0.28.0, bxapi 0.25.1 stores games in `bxapi-layout-5.db`. When Podman pulls the new `stable` image, the container runs `bxapi convert-database` and starts bxapi 0.27.0 on `bxapi-layout-6.db`. The conversion preserves the IDs of games, saves, characters and adventures. It leaves layout 5 in place for [rollback](#go-back-to-bxvtt-0280).
 
-You don't need to reinstall the units. Older units pass `bxapi.db` to the backup command, and the new image checks the directory for both layouts. If you have `bxapi.db` alone, [run bxvtt 0.28.0 once](#the-update-to-bxapi-025) before you update.
+You don't need to reinstall the units. Older units pass `bxapi.db` to the backup command, and the new image checks the directory for both layouts. If you last played on bxapi 0.24.0, [run bxvtt 0.28.0 once](#the-update-to-bxapi-025) before you update. If you chose your own database name, [prepare the file](#use-the-images-without-podman) before changing `BXAPI_DATABASE`.
 
 ### Before the update
 
@@ -133,7 +134,7 @@ You don't need to reinstall the units. Older units pass `bxapi.db` to the backup
    systemctl --user daemon-reload
    ```
 
-4. If you have only `bxapi.db`, [make the layout 5 file](#the-update-to-bxapi-025) before this step. Pull both images and start the services. Wait for both pulls to finish successfully.
+4. If you last played on bxapi 0.24.0, [convert that file](#the-update-to-bxapi-025) before this step. Pull both images and start the services. Wait for both pulls to finish successfully.
 
    ```sh
    podman pull ghcr.io/mmacy/bxvtt-bxapi:stable &&
@@ -143,7 +144,7 @@ You don't need to reinstall the units. Older units pass `bxapi.db` to the backup
 
 ### Check the conversion
 
-1. [Check which versions run](#check-which-versions-run). Both services should be `active`. Look for `"reachable":true` and `"outdated":false`.
+1. [Check which versions run](#check-which-versions-run). Both services should be `active`. Check that bxapi reports `0.27.0` and bxvtt reports `"reachable":true`.
 2. Check the journal and look for `bxapi-layout-6.db` beside `bxapi-layout-5.db`.
 
    ```sh
@@ -171,7 +172,7 @@ The container stops before bxapi can start an empty database. The layout 5 file 
    journalctl --user -u bxvtt-bxapi -u bxvtt
    ```
 
-2. For `the backup failed`, [check the backup error](#when-a-backup-fails). For `the conversion failed`, fix the error immediately above it. Check free space and permissions on the data directory. If systemd reports a timeout during conversion, [raise the timeout](#before-the-update). If you see only `bxapi.db`, [run bxvtt 0.28.0 once](#the-update-to-bxapi-025).
+2. For `the backup failed`, [check the backup error](#when-a-backup-fails). For `the conversion failed`, fix the error immediately above it. Check free space and permissions on the data directory. If systemd reports a timeout during conversion, [raise the timeout](#before-the-update). If the journal reports layout 4 or new play in `bxapi.db`, [run bxvtt 0.28.0 once](#the-update-to-bxapi-025).
 3. Stop both services, then repeat step 4 of [Before the update](#before-the-update) and [check the conversion](#check-the-conversion). To resume play on the previous version, [go back to bxvtt 0.28.0](#go-back-to-bxvtt-0280).
 
 ### Go back to bxvtt 0.28.0
@@ -198,11 +199,13 @@ The container stops before bxapi can start an empty database. The layout 5 file 
 
 3. [Start the 0.28.0 images](#start-the-0280-images). Leave the timer disabled. Running `deploy/install.sh` would pull the latest images and enable updates again.
 
-To [update again](#before-the-update), leave both bxapi files and the `.converted-from.json` record together. If anyone added or changed a game, save, character or adventure on layout 5, the image renames the previous conversion to a name such as `bxapi-layout-6-until-20261230T031608Z.db` and converts layout 5 again. It can't combine changes from the two files. Otherwise it uses the existing layout 6 file.
+To [update again](#before-the-update), leave both bxapi files and `bxapi-layout-6.db.converted-from.json` together. The image compares the games, saves, characters and adventures in layout 5 with that record. If anyone added or changed one, the image renames the previous conversion to a name such as `bxapi-layout-6-until-20261230T031608Z.db` and converts layout 5 again. Otherwise it uses the existing layout 6 file. It can't combine changes from the two files.
+
+If your server began on layout 6, it has no conversion record. When both files exist and the record is missing or damaged, the image uses layout 6 and records the current contents of layout 5 for future comparisons. Later backups omit layout 5 until someone adds or changes something there. To continue the games on layout 5 instead, [restore a backup](#restore-a-backup) with that file and the matching `bxvtt.db`.
 
 ### Start the 0.28.0 images
 
-With both services stopped, give the two earlier images the local `stable` tags that the units use. Start bxvtt and [check the versions](#check-which-versions-run). Look for `"version":"0.28.0"`.
+With both services stopped, give the two earlier images the local `stable` tags that the units use. Start bxvtt and [check the versions](#check-which-versions-run). Check for bxvtt `0.28.0` and bxapi `0.25.1`.
 
 ```sh
 podman pull ghcr.io/mmacy/bxvtt:0.28.0 &&
@@ -214,11 +217,14 @@ systemctl --user start bxvtt
 
 ## The update to bxapi 0.25
 
-If `bxapi.db` from bxapi 0.24.0 is your only file, bxapi 0.27.0 can't convert it directly. The new container stops without creating a database.
+bxapi 0.27.0 can't convert `bxapi.db` from bxapi 0.24.0 directly. The container stops if this is your only bxapi database. If you also have `bxapi-layout-5.db`, the container checks `bxapi-layout-5.db.converted-from.json` and stops if anyone played on 0.24.0 after the conversion. Without a readable record, it warns you and continues with the newer layout.
+
+If you last played on bxapi 0.24.0, convert those games before you update.
 
 1. Follow steps 1 through 3 of [Before the update](#before-the-update).
-2. [Start the 0.28.0 images](#start-the-0280-images) once. bxapi 0.25.1 converts `bxapi.db` to `bxapi-layout-5.db`. Check that your games open.
-3. Stop both services and [back up the two directories again](#before-the-update). Keep both backups. Continue the update at step 4.
+2. If you have a layout 5 file with a missing or damaged record, move that file and its logs out of the directory. Keep `bxapi.db`, its logs and the matching `bxvtt.db` in place.
+3. [Start the 0.28.0 images](#start-the-0280-images) once. bxapi 0.25.1 converts `bxapi.db` to `bxapi-layout-5.db`. Check that your games open.
+4. Stop both services and [back up the two directories again](#before-the-update). Keep both backups. Continue the update at step 4.
 
 ### Go back to bxvtt 0.25.0
 
@@ -302,7 +308,9 @@ To see whether bxapi reached the limit, run `journalctl --user -u bxvtt-bxapi` a
 | `~/.local/share/bxvtt/bxapi/bxapi.db` | The database that bxapi 0.24.0 used, on a server that ran it. See [The update to bxapi 0.25](#the-update-to-bxapi-025). |
 | `~/.local/share/bxvtt/backups/` | Copies of both databases, one directory for each copy, named by its UTC time. |
 
-Before either container starts, its unit runs `bxvtt-backup`. It copies `bxvtt.db` and the current bxapi database into `backups/`. Before conversion it copies layout 5. After conversion it copies layout 6. If layout 5 contains new play or the conversion record is missing, it copies both layouts. It skips the copy when the newest one is less than 10 minutes old. It keeps the 20 newest copies and the newest copy from each of the last 30 days. The copy uses SQLite's online backup, so each file is consistent while the other server is running, but the two files can be a few seconds apart.
+Before either container starts, its unit runs `bxvtt-backup`. It copies `bxvtt.db` and the current bxapi database into `backups/`. Before conversion it copies layout 5. After conversion it copies layout 6. If layout 5 contains new play or the conversion record is missing or unreadable, it copies both layouts. It also copies `bxapi.db` if you played there after conversion, if layout 5 is missing or if it can't read the layout 5 conversion record.
+
+The command skips the copy when the newest one is less than 10 minutes old. It keeps the 20 newest copies and the newest copy from each of the last 30 days. The copy uses SQLite's online backup, so each file is consistent while the other server is running, but the two files can be a few seconds apart.
 
 The copies are on the same disk as the databases. To survive a disk failure, copy `backups/` to another machine on a schedule.
 
@@ -364,7 +372,13 @@ curl -s http://127.0.0.1:8660/api/health
 
 ## Use the images without Podman
 
-The images run under Docker or any other OCI runtime. The bxvtt image listens on port 8660 and stores its database in `/data`. The bxapi image listens on port 8640 and stores its database in `/data`. Put both containers on one network, set `BXAPI_URL` on bxvtt to bxapi's address on that network, and pass the keys as described in [Run and maintain a server](running-a-server.md). Publish bxvtt's port only, never bxapi's. Limit the memory of the bxapi container and let it restart. With Docker, pass `--memory 2g --memory-swap 2g --restart on-failure` to `docker run`. The two equal values leave the container no swap. Without Podman's auto-update, you pull new images and restart the containers yourself. If you set `BXAPI_DATABASE` explicitly, change it to `/data/bxapi-layout-6.db` before the upgrade. Leave `bxapi-layout-5.db` in the same directory.
+The images run under Docker or any other OCI runtime. The bxvtt image listens on port 8660 and stores its database in `/data`. The bxapi image listens on port 8640 and stores its database in `/data`. Put both containers on one network, set `BXAPI_URL` on bxvtt to bxapi's address on that network, and pass the keys as described in [Run and maintain a server](running-a-server.md). Publish bxvtt's port only, never bxapi's. Limit the memory of the bxapi container and let it restart. With Docker, pass `--memory 2g --memory-swap 2g --restart on-failure` to `docker run`. The two equal values leave the container no swap. Without Podman's auto-update, you pull new images and restart the containers yourself.
+
+If you set `BXAPI_DATABASE` yourself on bxapi 0.25.1, check the name of the file you use before you upgrade. Changing the setting alone can start an empty database or convert an older copy.
+
+1. Stop both containers and back up both data directories, including the SQLite logs.
+2. If your live file is `/data/bxapi-layout-5.db`, leave it and its logs in place. For any other name, including `bxapi.db`, copy the live file to an empty directory as `bxapi-layout-5.db`. Copy any `-wal`, `-shm` and `-journal` files with it. For example, copy `games.db-wal` as `bxapi-layout-5.db-wal`. Mount the new directory at `/data` in the bxapi container.
+3. Set `BXAPI_DATABASE=/data/bxapi-layout-6.db` and start both containers. Check that your games open.
 
 ## Play over the internet
 

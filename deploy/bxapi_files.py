@@ -1,6 +1,6 @@
 """Database names and conversion records for bxvtt-bxapi-start and bxvtt-backup.
 
-The record lists what bxapi 0.25.1 stored when the image converted its database.
+Each record lists what bxapi stored in the previous layout at conversion.
 Both commands use it to detect play after a rollback.
 """
 
@@ -23,7 +23,7 @@ NEW_NAME = "bxapi-layout-6.db"
 RECORD_SUFFIX = ".converted-from.json"
 
 _PLAYED = ("sessions", "saves", "characters", "adventures")
-"""The tables of 0.25.1 that hold what people made and played.
+"""The tables of 0.24.0 and 0.25.1 that hold what people made and played.
 
 The others hold ability rolls and stored answers, which say nothing about play and which bxapi cleans up by itself.
 """
@@ -58,8 +58,17 @@ def stat_of(old: Path) -> dict[str, list[int] | None]:
     return found
 
 
-def rows_of(old: Path) -> list[str]:
-    """Return a hash of each game, save, character, and adventure in a database file of 0.25.1, sorted.
+def read_only(path: Path, *, stopped: bool = False) -> sqlite3.Connection:
+    """Open a database for inspection without creating logs beside a stopped, clean database."""
+    uri = f"{path.absolute().as_uri()}?mode=ro"
+    # SQLite ignores the log in immutable mode. Use it only when there is no log to read.
+    if stopped and not beside(path, "-wal").exists() and not beside(path, "-journal").exists():
+        uri += "&immutable=1"
+    return sqlite3.connect(uri, uri=True)
+
+
+def rows_of(old: Path, *, stopped: bool = False) -> list[str]:
+    """Return a hash of each game, save, character, and adventure in the old file, sorted.
 
     It reads what a write-ahead log beside the file holds too, so moving the log into the file, which SQLite does by
     itself, changes nothing here. It holds one row in memory at a time, and never writes to the file.
@@ -68,7 +77,7 @@ def rows_of(old: Path) -> list[str]:
         sqlite3.Error: If SQLite can't read the file.
     """
     rows = set()
-    with contextlib.closing(sqlite3.connect(f"{old.absolute().as_uri()}?mode=ro", uri=True)) as database:
+    with contextlib.closing(read_only(old, stopped=stopped)) as database:
         existing = {name for (name,) in database.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
         for table in _PLAYED:
             if table not in existing:
@@ -94,7 +103,7 @@ def read_record(new: Path) -> dict | None:
     return record if all(isinstance(row, str) for row in record["rows"]) else None
 
 
-def has_new_play(record: dict, old: Path) -> bool:
+def has_new_play(record: dict, old: Path, *, stopped: bool = False) -> bool:
     """Return whether the old file holds something that it didn't hold at the conversion.
 
     An old file that only lost something, or that is new and empty, has nothing that the converted file lacks.
@@ -102,13 +111,20 @@ def has_new_play(record: dict, old: Path) -> bool:
     Raises:
         sqlite3.Error: If SQLite can't read the old file.
     """
-    return record.get("stat") != stat_of(old) and not set(record["rows"]).issuperset(rows_of(old))
+    return record.get("stat") != stat_of(old) and not set(record["rows"]).issuperset(rows_of(old, stopped=stopped))
 
 
 def write_record(old: Path, new: Path) -> None:
-    """Write the record before conversion, so only a complete record can accompany a new database."""
+    """Replace the record under the start lock only after the whole file reaches disk."""
     rows = rows_of(old)
-    with os.fdopen(os.open(record_of(new), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as file:
-        json.dump({"stat": stat_of(old), "rows": rows}, file)
-        file.flush()
-        os.fsync(file.fileno())
+    target = record_of(new)
+    temporary = beside(target, ".tmp")
+    temporary.unlink(missing_ok=True)
+    try:
+        with os.fdopen(os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as file:
+            json.dump({"stat": stat_of(old), "rows": rows}, file)
+            file.flush()
+            os.fsync(file.fileno())
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)

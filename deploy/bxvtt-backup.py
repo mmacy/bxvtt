@@ -8,7 +8,7 @@ Usage:
     bxvtt-backup --dest DIR [--keep N] [--keep-days N] [--min-interval SECONDS] DATABASE...
 
 Older units pass bxapi.db even after an image update. Any of the three bxapi names selects the current database.
-After a rollback, copy both layouts if the host played on layout 5 or the conversion record is missing.
+Copy each earlier layout too if the host played there after conversion or the conversion record is missing.
 
 It skips a database file that doesn't exist yet, such as on the first start. When the newest copy in DIR is younger
 than --min-interval, it copies nothing. It keeps the --keep newest copies and the newest copy of each of the last
@@ -104,11 +104,9 @@ def _to_copy(databases: list[Path]) -> list[Path]:
         legacy = path.with_name(LEGACY_NAME)
         if new.is_file():
             found.append(new)
-            if old.is_file() and not _is_done_with(old, new):
-                found.append(old)
-        elif old.is_file():
+        if old.is_file() and (not new.is_file() or not _is_done_with(old, new)):
             found.append(old)
-        elif legacy.is_file():
+        if legacy.is_file() and (not old.is_file() or not _is_done_with(legacy, old)):
             found.append(legacy)
     return found
 

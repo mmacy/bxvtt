@@ -70,6 +70,14 @@ afterAll(() => {
 /** A new data directory. */
 const dataDirectory = (): string => mkdtempSync(join(root, 'data-'));
 
+/** bxvtt 0.28.0 records an empty list when it converts a file before anyone plays. */
+const emptyLegacy = (data: string) => {
+  const legacy = new DatabaseSync(join(data, LEGACY));
+  legacy.exec('PRAGMA journal_mode = WAL; CREATE TABLE characters (name TEXT); PRAGMA user_version = 4');
+  legacy.close();
+  writeFileSync(join(data, `${OLD}.converted-from.json`), JSON.stringify({ rows: [] }));
+};
+
 /** The files with an old name that a start set aside. */
 const setAside = (data: string): string[] =>
   readdirSync(data).filter((name) => /^bxapi-layout-6-until-\d{8}T\d{6}Z\.db$/.test(name));
@@ -85,13 +93,17 @@ class Service {
       stream?.on('data', (chunk: Buffer) => (this.log += chunk.toString()));
   }
 
-  /** Starts bxapi 0.25.1 on a data directory's `bxapi-layout-5.db`, as its image does, or this release through the start script. */
-  static async start(data: string, release: 'previous' | 'current'): Promise<Service> {
+  /** Start bxapi 0.25.1 directly or this release through the image's start script. */
+  static async start(
+    data: string,
+    release: 'previous' | 'current',
+    name = release === 'previous' ? OLD : NEW,
+  ): Promise<Service> {
     const port = await freePort();
-    const [command, args, name, path] =
+    const [command, args, path] =
       release === 'previous'
-        ? [BXAPI_PREVIOUS_BIN, [], OLD, process.env.PATH]
-        : ['python3', [join(deploy, 'bxapi-start.py')], NEW, `${bin}:${process.env.PATH}`];
+        ? [BXAPI_PREVIOUS_BIN, [], process.env.PATH]
+        : ['python3', [join(deploy, 'bxapi-start.py')], `${bin}:${process.env.PATH}`];
     const child = spawn(command, args, {
       env: {
         ...process.env,
@@ -152,14 +164,14 @@ class Service {
 }
 
 /** Runs the start script, which should stop by itself. */
-const startFails = (data: string) =>
+const startFails = (data: string, name = NEW) =>
   spawnSync('python3', [join(deploy, 'bxapi-start.py')], {
     env: {
       ...process.env,
       PATH: `${bin}:${process.env.PATH}`,
       PYTHONDONTWRITEBYTECODE: '1',
       BXAPI_PORT: '0',
-      BXAPI_DATABASE: join(data, NEW),
+      BXAPI_DATABASE: join(data, name),
       BXAPI_ALLOW_ANONYMOUS: 'true',
     },
     encoding: 'utf8',
@@ -249,17 +261,76 @@ describe.skipIf(BXAPI_BIN === '' || BXAPI_PREVIOUS_BIN === '')('the start of the
   it('stops with upgrade steps when only the database from bxapi 0.24.0 exists', () => {
     const data = dataDirectory();
     const legacy = new DatabaseSync(join(data, LEGACY));
-    legacy.exec('CREATE TABLE sessions (id TEXT); PRAGMA user_version = 4');
+    legacy.exec('PRAGMA journal_mode = WAL; CREATE TABLE sessions (id TEXT); PRAGMA user_version = 4');
     legacy.close();
     const original = readFileSync(join(data, LEGACY));
+    const { status, stdout } = startFails(data);
+    expect(readdirSync(data)).toEqual([LEGACY]);
     expect(backup(data, [LEGACY])).toEqual([LEGACY]);
     expect(backup(data)).toEqual([LEGACY]);
-    const { status, stdout } = startFails(data);
     expect(status).toBe(1);
     expect(stdout).toContain('Run bxvtt 0.28.0 once with bxapi 0.25.1');
     expect(readFileSync(join(data, LEGACY)).equals(original)).toBe(true);
     expect(existsSync(join(data, OLD))).toBe(false);
     expect(existsSync(join(data, NEW))).toBe(false);
+  });
+
+  it('stops and backs up both files after play on bxapi 0.24.0 since the layout 5 conversion', async () => {
+    const data = dataDirectory();
+    emptyLegacy(data);
+    await (await Service.start(data, 'previous')).stop();
+    expect(backup(data)).toEqual([OLD]);
+    const legacy = new DatabaseSync(join(data, LEGACY));
+    legacy.exec("INSERT INTO characters VALUES ('Bree')");
+    legacy.close();
+    const originals = [LEGACY, OLD, `${OLD}.converted-from.json`];
+    const contents = () => originals.map((name) => readFileSync(join(data, name)));
+    const before = contents();
+    const files = readdirSync(data);
+    const { status, stdout } = startFails(data);
+    expect(readdirSync(data)).toEqual(files);
+    expect(backup(data)).toEqual([OLD, LEGACY]);
+    expect(backup(data, [LEGACY])).toEqual([OLD, LEGACY]);
+    expect(status).toBe(1);
+    expect(stdout).toContain('played on in bxapi.db');
+    expect(stdout).toContain('Run bxvtt 0.28.0 once with bxapi 0.25.1');
+    expect(contents()).toEqual(before);
+    expect(readdirSync(data).some((name) => name.startsWith(NEW))).toBe(false);
+  });
+
+  it.each([
+    ['games.db', false],
+    [LEGACY, false],
+    ['games.db', true],
+  ] as const)('preserves a custom layout 5 file %s with an older copy present %s', async (name, stale) => {
+    const data = dataDirectory();
+    if (stale) {
+      const older = await Service.start(data, 'previous');
+      await older.newCharacter('Stale');
+      await older.stop();
+    }
+    const live = await Service.start(data, 'previous', name);
+    await live.newCharacter('Live');
+    await live.stop('SIGKILL');
+    const original = readFileSync(join(data, name));
+    const log = readFileSync(join(data, name + '-wal'));
+    const { status, stdout } = startFails(data, name);
+    expect(status).toBe(1);
+    expect(stdout).toContain(`${name} has layout 5`);
+    expect(stdout).toContain('empty data directory');
+    expect(stdout).toContain(OLD);
+    expect(stdout).toContain(`BXAPI_DATABASE=/data/${NEW}`);
+    expect(stdout).not.toContain('0.28.0');
+    expect(existsSync(join(data, NEW))).toBe(false);
+    expect(readFileSync(join(data, name))).toEqual(original);
+    expect(readFileSync(join(data, name + '-wal'))).toEqual(log);
+
+    // Follow the instructions with the live file and its logs.
+    const fresh = dataDirectory();
+    for (const suffix of ['', '-wal', '-shm'])
+      copyFileSync(join(data, name + suffix), join(fresh, OLD + suffix));
+    const upgraded = await Service.start(fresh, 'current');
+    expect(await upgraded.names()).toEqual(['Live']);
   });
 
   it('continues a game and restores its save after a stable image update from bxvtt 0.28.0', async () => {
@@ -287,15 +358,13 @@ describe.skipIf(BXAPI_BIN === '' || BXAPI_PREVIOUS_BIN === '')('the start of the
     expect(previous.prepare('PRAGMA user_version').get()).toEqual({ user_version: 5 });
     previous.close();
     // A host that upgraded before still has bxapi.db. The installed units pass that name to the new image.
-    writeFileSync(join(data, LEGACY), 'earlier database');
+    emptyLegacy(data);
+    const legacy = readFileSync(join(data, LEGACY));
     expect(backup(data, [LEGACY])).toEqual([OLD]);
     expect(backup(data)).toEqual([OLD]);
 
-    // A conversion that was killed left its file.
-    writeFileSync(join(data, '.bxapi-convert-abc.tmp'), 'unfinished');
     const after = await Service.start(data, 'current');
-    expect(readFileSync(join(data, '.bxapi-convert-abc.tmp'), 'utf8')).toBe('unfinished');
-    expect(readFileSync(join(data, LEGACY), 'utf8')).toBe('earlier database');
+    expect(readFileSync(join(data, LEGACY))).toEqual(legacy);
     expect(await after.call('GET', '/meta')).toMatchObject({ api_version: version, client: 'bxvtt' });
     const database = new DatabaseSync(join(data, NEW), { readOnly: true });
     expect(database.prepare('PRAGMA user_version').get()).toEqual({ user_version: 6 });
@@ -363,6 +432,57 @@ describe.skipIf(BXAPI_BIN === '' || BXAPI_PREVIOUS_BIN === '')('the start of the
     expect(await play('current', null)).toEqual(['Bree', 'Wren']);
     expect(setAside(data)).toEqual([aside]);
   });
+
+  it('preserves the last play in the database itself before renaming it', async () => {
+    const data = dataDirectory();
+    await (await Service.start(data, 'previous')).stop();
+    const current = await Service.start(data, 'current');
+    await current.newCharacter('Odo');
+    await current.stop('SIGKILL');
+    expect(statSync(join(data, NEW + '-wal')).size).toBeGreaterThan(0);
+    const rollback = await Service.start(data, 'previous');
+    await rollback.newCharacter('Bree');
+    await rollback.stop();
+    const next = await Service.start(data, 'current');
+    expect(await next.names()).toEqual(['Bree']);
+
+    // A stop between renames can leave the database without its log.
+    const [saved] = setAside(data);
+    const alone = join(dataDirectory(), NEW);
+    copyFileSync(join(data, saved ?? ''), alone);
+    const db = new DatabaseSync(alone, { readOnly: true });
+    expect(db.prepare('SELECT name FROM characters').all()).toEqual([{ name: 'Odo' }]);
+    db.close();
+  });
+
+  it.each(['missing', 'damaged'])(
+    'keeps layout 6 with a %s record and detects later play on layout 5',
+    async (record) => {
+      const data = dataDirectory();
+      if (record === 'damaged') await (await Service.start(data, 'previous')).stop();
+      const current = await Service.start(data, 'current');
+      await current.newCharacter('Odo');
+      await current.stop();
+      if (record === 'damaged') writeFileSync(join(data, `${NEW}.converted-from.json`), '{"stat":');
+      const previous = await Service.start(data, 'previous');
+      await previous.newCharacter('Wren');
+      await previous.stop();
+      expect(backup(data)).toEqual([OLD, NEW]);
+      const kept = await Service.start(data, 'current');
+      expect(await kept.names()).toEqual(['Odo']);
+      expect(kept.log).toContain('Check bxapi-layout-5.db');
+      await kept.stop();
+      expect(backup(data)).toEqual([NEW]);
+
+      const rollback = await Service.start(data, 'previous');
+      await rollback.newCharacter('Bree');
+      await rollback.stop();
+      expect(backup(data)).toEqual([OLD, NEW]);
+      const next = await Service.start(data, 'current');
+      expect(await next.names()).toEqual(['Bree', 'Wren']);
+      expect(setAside(data)).toHaveLength(1);
+    },
+  );
 
   it('goes on with the converted file when nobody played on bxapi 0.25.1, however that file changed', async () => {
     const data = dataDirectory();
@@ -438,7 +558,14 @@ describe.skipIf(BXAPI_BIN === '' || BXAPI_PREVIOUS_BIN === '')('the start of the
     file.close();
     const old = readFileSync(join(data, OLD));
     for (let run = 0; run < 2; run += 1) {
+      // Each timeout leaves a partial database and its journal.
+      const partial = join(data, `.bxapi-convert-${run}.tmp`);
+      writeFileSync(partial, 'unfinished');
+      writeFileSync(partial + '-journal', 'unfinished');
       const { status, stderr, stdout } = startFails(data);
+      expect(existsSync(partial)).toBe(false);
+      expect(existsSync(partial + '-journal')).toBe(false);
+      expect(readdirSync(data).filter((name) => name.includes('-until-'))).toEqual([]);
       expect(status).toBe(1);
       expect(stderr).toContain('table layout version 3');
       expect(stdout).toContain("the conversion failed, so bxapi doesn't start");
