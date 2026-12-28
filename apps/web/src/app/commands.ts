@@ -202,8 +202,8 @@ function gameMovedOn(error: unknown, store?: TableStore): boolean {
 /** What names the friend whose act came before a refused one, or `null` when the server names nobody. */
 function actedFirst(error: unknown, store: TableStore): string | null {
   if (!isProblem(error, 'revision_conflict') || error.problem.acted_first === undefined) return null;
-  const { table, feed, baseTextContext } = store.getState();
-  return actedFirstText(table, feed, error.problem.acted_first, baseTextContext);
+  const { table, feed, baseTextContext, game } = store.getState();
+  return actedFirstText(table, feed, error.problem.acted_first, baseTextContext, game?.view.travel != null);
 }
 
 /** Keeps the latest value in a ref, for callbacks that must not change identity. */

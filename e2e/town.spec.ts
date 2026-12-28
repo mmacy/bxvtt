@@ -354,7 +354,9 @@ test.describe('town', () => {
     const before = await clock(alice.page).textContent();
 
     await openRest(sam.page);
-    await restCard(sam.page).getByRole('radio', { name: 'Days' }).click();
+    await restCard(sam.page)
+      .getByRole('radio', { name: /^Full day/ })
+      .click();
     await restCard(sam.page).getByRole('button', { name: 'Rest' }).click();
     await expect(clock(alice.page)).not.toHaveText(before ?? '');
     // A full day of rest heals Flarg's wounds a little.

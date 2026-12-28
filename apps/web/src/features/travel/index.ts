@@ -5,6 +5,11 @@
 import { lazyPart } from '@/app';
 
 export { DirectionKeys } from './DirectionKeys';
+export { HexKeys } from './HexThings';
+export { HexPlaceBar } from './HexBlock';
+export { MarchLine } from './MarchLine';
+export { TravelActions } from './TravelActions';
+export { ChartDialog } from './ChartDialog';
 export { WayAnnouncer } from './WayAnnouncer';
 
 /** The map on the stage. It loads as a part of its own, for a game with a map. */

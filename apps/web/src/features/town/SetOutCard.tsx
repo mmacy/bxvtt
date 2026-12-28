@@ -1,4 +1,4 @@
-import type { FeedEntry } from '@bxvtt/shared/protocol';
+import type { FeedEntry, GameEntry } from '@bxvtt/shared/protocol';
 import { nameInSentence } from '@bxvtt/shared/text';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -8,6 +8,7 @@ import {
   useGameMode,
   useMember,
   usePartyLocation,
+  useTableStore,
   useTableStoreApi,
   useTableUser,
 } from '@/app';
@@ -16,8 +17,26 @@ import { cartCount } from './cartLines';
 import { useDungeons } from './hooks';
 import { useTownUi } from './townUi';
 
-/** The newest departure since the party last came home, or `null` before its feed entry arrives. */
-function lastDeparture(feed: readonly FeedEntry[]): FeedEntry | null {
+/** Whether an entry brought the party into a town. */
+function reachedTown(entry: GameEntry): boolean {
+  return entry.events.some(
+    (event) => event.event_type === 'location_entered' && event.location_kind === 'town',
+  );
+}
+
+/**
+ * The newest departure since the party last came home, or `null` before its feed entry arrives.
+ *
+ * @param onMap - Whether the game has a map. The party then sets out onto it, and enters its dungeons from there.
+ */
+function lastDeparture(feed: readonly FeedEntry[], onMap: boolean): GameEntry | null {
+  if (onMap) {
+    const last = feed.findLast(
+      (other): other is GameEntry =>
+        other.kind === 'game' && (other.command_type === 'set_out' || reachedTown(other)),
+    );
+    return last?.command_type === 'set_out' ? last : null;
+  }
   const entry = feed.findLast(
     (other) =>
       other.kind === 'game' &&
@@ -33,8 +52,9 @@ function lastDeparture(feed: readonly FeedEntry[]): FeedEntry | null {
 export function SetOutCard({ className }: { className?: string }) {
   const store = useTableStoreApi();
   const [left, setLeft] = useState(false);
+  const onMap = useTableStore((s) => s.game?.view.travel != null);
   const selfId = useTableUser()?.id ?? null;
-  const departure = lastDeparture(useFeed());
+  const departure = lastDeparture(useFeed(), onMap);
   const who = useMember(departure?.user_id);
   const location = usePartyLocation();
   const { dungeons } = useDungeons();
@@ -47,6 +67,8 @@ export function SetOutCard({ className }: { className?: string }) {
         const before = previous.game?.mode ?? null;
         if (mode === before) return;
         const sameGame = state.game?.session_id === previous.game?.session_id;
+        // On a map the party goes on from the hex to a dungeon, an encounter, or a fight, and the card goes with it.
+        if (state.game?.view.travel != null && sameGame && before !== 'town' && mode !== 'town') return;
         setLeft(
           before === 'town' &&
             mode !== null &&
@@ -57,26 +79,35 @@ export function SetOutCard({ className }: { className?: string }) {
       }),
     [store],
   );
-  if (!left || who === null || who.user_id === selfId || location?.kind !== 'dungeon') return null;
-  const name = dungeons?.find((dungeon) => dungeon.id === location.dungeon_id)?.name;
+  if (!left || who === null || who.user_id === selfId || location == null) return null;
+  if (onMap ? location.kind === 'town' : location.kind !== 'dungeon') return null;
+  const name =
+    location.kind !== 'dungeon'
+      ? undefined
+      : dungeons?.find((dungeon) => dungeon.id === location.dungeon_id)?.name;
+  // The entry has the name of the town that the party left. The view has the last town's, which can be another.
+  const [town] = Object.values(departure?.names?.towns ?? {});
   const unbought = controllable.some((id) => cartCount(carts[id] ?? {}) > 0);
   return (
     <div className={className}>
       <Banner tone="info" icon="footprints" onDismiss={() => setLeft(false)}>
-        {`${who.name} set out for ${name ? nameInSentence(name) : 'the dungeon'}.`}
-        {unbought && ' Nothing in your cart was bought.'}
+        {onMap
+          ? `${who.name} leads the party out of ${town === undefined ? 'town' : nameInSentence(town)}.`
+          : `${who.name} set out for ${name ? nameInSentence(name) : 'the dungeon'}.`}
+        {unbought && " You don't buy the items in your cart."}
       </Banner>
     </div>
   );
 }
 
 /**
- * Keeps keyboard focus on the page when the party enters or leaves town. The control that had it goes with its screen, such
+ * Keeps keyboard focus on the page when the party enters or leaves town, or goes between a dungeon and the hex around it. The control that had it goes with its screen, such
  * as **Set out** in the town's bar, so focus moves to the stage. Mount it where it stays for the whole game.
  */
 export function useFocusAcrossTown(): void {
   const mode = useGameMode();
-  const place = mode === 'town' ? 'town' : isEndedMode(mode) ? 'ended' : 'out';
+  const kind = usePartyLocation()?.kind;
+  const place = isEndedMode(mode) ? 'ended' : (kind ?? 'out');
   const last = useRef<Element | null>(null);
   const shown = useRef(place);
   useEffect(() => {

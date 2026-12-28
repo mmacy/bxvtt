@@ -1,7 +1,16 @@
 /** Leaving town: the dialog that says who isn't ready, prepares spells, and sends the party on its way. */
-import { nameInSentence } from '@bxvtt/shared/text';
+import { describeRejectionsText, nameInSentence } from '@bxvtt/shared/text';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { useHungerRule, useParty, usePlayerView, useSendCommand, useTextContext } from '@/app';
+import {
+  canSendCommand,
+  useHungerRule,
+  useParty,
+  usePermissionContext,
+  usePlayerView,
+  useSendCommand,
+  useTableStoreApi,
+  useTextContext,
+} from '@/app';
 import { Banner, Button, Checkbox, Dialog, RadioGroup } from '@/ui';
 import { gaps, readinessChecklist } from './checklist';
 import { hasSpellAdvice, spellsForChecklist, useSpellAdvice, useSpellPlans } from './SpellAdvice';
@@ -13,12 +22,16 @@ import {
   useTownServices,
   type Dungeon,
   usePlaceInText,
+  useTellReason,
 } from './hooks';
 import { OverloadNotice } from './OverloadNotice';
 import { spellPlanText } from './spellPlans';
 import { useTownUi } from './townUi';
 import { usePreparation } from './usePreparation';
 import styles from './Road.module.css';
+
+/** In a game with a map, the party chooses no dungeon as it sets out. */
+const NO_DUNGEONS: readonly Dungeon[] = [];
 
 /**
  * Runs a step after the dialog around it has closed and given focus back to the button that opened it, so the step can
@@ -42,13 +55,16 @@ function AfterClose({ step }: { step: RefObject<(() => void) | null> }) {
  * lists, the casters who can prepare spells first, and each friend who has a place in town open. **Set out** rests the
  * party and prepares the spells when that option is on, and sends `enter_dungeon`. A refusal of any step appears inside the
  * dialog, and the party stays in town.
+ *
+ * In a game with a map the party chooses its way on the map, so the dialog names no dungeon and sends `set_out`. A friend can
+ * act while the party prepares, which can take a night, so it checks again before it sends.
  */
 export function LeaveDialog() {
   const open = useTownUi((s) => s.leaveOpen);
   const setOpen = useTownUi((s) => s.setLeaveOpen);
   const services = useTownServices();
   const setSection = useTownUi((s) => s.setSection);
-  const { dungeons, failed, retry } = useDungeons();
+  const listed = useDungeons();
   const access = useLeaveAccess();
   const party = useParty();
   const { send, pending } = useSendCommand();
@@ -61,17 +77,22 @@ export function LeaveDialog() {
   const afterClose = useRef<(() => void) | null>(null);
   const { prepare, preparing, dialog } = usePreparation(setOutButton);
 
-  const list: Dungeon[] = dungeons ?? [];
+  const view = usePlayerView();
+  const onMap = view?.travel != null;
+  const { dungeons, failed } = onMap ? { dungeons: NO_DUNGEONS, failed: false } : listed;
+  const list: readonly Dungeon[] = dungeons ?? NO_DUNGEONS;
   const chosen = list.find((dungeon) => dungeon.id === choice) ?? list[0] ?? null;
   const advice = useSpellAdvice();
-  const view = usePlayerView();
   const supplies = view?.supplies ?? null;
-  const onMap = view?.travel != null;
   const setOut = useSetOut();
   const store = usePlaceInText('outfitter');
+  const table = useTableStoreApi();
+  const permissions = usePermissionContext();
+  const tellReason = useTellReason();
   const mustSettle =
-    view?.town_enter_dungeon_rejections?.some((rejection) => rejection.code === 'town.retainers.unsettled') ??
-    false;
+    (view?.travel?.set_out_rejections ?? view?.town_enter_dungeon_rejections)?.some(
+      (rejection) => rejection.code === 'town.retainers.unsettled',
+    ) ?? false;
   const hunger = useHungerRule();
   const current = useSpellPlans();
   // The option keeps its lines while its own chain runs, though each caster it prepares leaves the list.
@@ -121,20 +142,37 @@ export function LeaveDialog() {
       button?.focus({ preventScroll: true });
   }, [loading]);
 
+  /** Why the party can't set out any more once its spells are prepared, read from the game as it is then. */
+  const lateRefusal = (): string | null => {
+    const { game } = table.getState();
+    const rejections = game?.view.travel?.set_out_rejections ?? [];
+    if (rejections.length > 0)
+      return describeRejectionsText(rejections.slice(0, 1), ctx, { command: 'set_out' });
+    return canSendCommand({ ...permissions, game }, 'set_out').reason;
+  };
+
   const go = async () => {
-    if (chosen === null) return;
+    if (chosen === null && !onMap) return;
     setError(null);
     if (current.length > 0 && !skipSpells) {
       setRunning(current);
       const prepared = await prepare(current);
       setRunning(null);
-      if (!prepared.ok) {
-        setError(prepared.message);
+      // The town and its dialog go as the party leaves, so the reason shows outside them.
+      if (onMap && table.getState().game?.mode !== 'town') {
+        tellReason('The party leaves town.');
+        return;
+      }
+      const late = prepared.ok && onMap ? lateRefusal() : null;
+      if (!prepared.ok || late !== null) {
+        setError(prepared.ok ? late : prepared.message);
         return;
       }
     }
     const result = await send(
-      { command_type: 'enter_dungeon', dungeon_id: chosen.id },
+      chosen === null || onMap
+        ? { command_type: 'set_out' }
+        : { command_type: 'enter_dungeon', dungeon_id: chosen.id },
       { display: 'inline' },
     );
     if (result.status === 'accepted') close(false);
@@ -161,11 +199,11 @@ export function LeaveDialog() {
             variant="primary"
             icon="door"
             loading={pending || preparing}
-            disabled={chosen === null || !setOut.allowed}
+            disabled={(chosen === null && !onMap) || !setOut.allowed}
             disabledReason={
-              chosen !== null
+              chosen !== null || onMap
                 ? setOut.reason
-                : dungeons === null || onMap
+                : dungeons === null
                   ? undefined
                   : 'This adventure has no dungeons to enter.'
             }
@@ -213,7 +251,7 @@ export function LeaveDialog() {
               label="Prepare spells first"
               description={
                 plans.some(({ member }) => member.needs_sleep_to_prepare)
-                  ? 'The party rests for a night before it sets out.'
+                  ? 'The party rests overnight.'
                   : undefined
               }
               checked={!skipSpells}
@@ -238,7 +276,7 @@ export function LeaveDialog() {
             tone="warning"
             title="Couldn't load destinations"
             actions={
-              <Button size="sm" variant="secondary" onClick={retry}>
+              <Button size="sm" variant="secondary" onClick={listed.retry}>
                 Try again
               </Button>
             }
@@ -246,7 +284,7 @@ export function LeaveDialog() {
         )}
         {!access.allowed && <Banner tone="info">{access.explanation}</Banner>}
         {error !== null && (
-          <Banner tone="warning" title="Can't set out">
+          <Banner tone="warning" title={onMap ? undefined : "Can't set out"}>
             {error}
           </Banner>
         )}

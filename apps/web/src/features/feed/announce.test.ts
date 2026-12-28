@@ -57,6 +57,49 @@ function moved(events: Array<Record<string, unknown>>): GameEntry {
   };
 }
 
+describe('announcing a march', () => {
+  const march = (more: Array<Record<string, unknown>> = []): GameEntry => ({
+    ...moved([
+      {
+        event_type: 'march_ended',
+        code: 'travel.march.arrived',
+        visibility: 'player',
+        direction: 'south',
+        rounds: 1440,
+        at: '0405',
+      },
+      {
+        event_type: 'hex_entered',
+        code: 'travel.hex.entered',
+        visibility: 'player',
+        at: '0405',
+        terrain: 'swamp',
+        name: '',
+        first: true,
+      },
+      ...more,
+    ]),
+    command_type: 'travel',
+  });
+
+  it('leaves the hex to the map, and reads the march where no map shows', () => {
+    expect(announcementFor(march(), options) ?? '').not.toMatch(/hex|swamp/i);
+    expect(announcementFor(march(), { ...options, mapShown: false })).not.toBeNull();
+  });
+
+  it('leaves a corrected map to the map', () => {
+    const found = {
+      event_type: 'bearings_found',
+      code: 'travel.bearings.found',
+      visibility: 'player',
+      reason: 'chart',
+      at: '0503',
+      reckoned: '0702',
+    };
+    expect(announcementFor(march([found]), options) ?? '').not.toMatch(/corrects/);
+  });
+});
+
 describe('announcing arrivals', () => {
   const entry = moved([entered('dungeon'), entered('area')]);
 

@@ -28,7 +28,7 @@ import {
 } from '@/app';
 import { Badge, Dock, ErrorBoundary, TableLayout, Tooltip, toast, usePageFits, type DockTab } from '@/ui';
 import { BattleTab, EncounterPanel, useCompactBattle, usePhoneBattleView } from '@/features/combat';
-import { RoomBlock } from '@/features/explore';
+import { PlaceBlock } from '@/features/explore';
 import { FeedPanel, StoryProvider, useStory } from '@/features/feed';
 import { AwayNews } from '@/features/friends';
 import { JournalPanel, PartyQuests, useUnreadJournal } from '@/features/journal';
@@ -305,7 +305,7 @@ function PlayPage({ mode }: { mode: string | null }) {
   const session = useTableStore((s) => s.game?.session_id);
   return (
     <div className={styles.page}>
-      {panel('The room', <RoomBlock />)}
+      {panel('The place', <PlaceBlock />)}
       <div className={styles.pageStory} data-page-story="">
         {panel('The story', <FeedPanel />)}
       </div>

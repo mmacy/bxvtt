@@ -1,0 +1,277 @@
+/* The hex at the head of the page column, and the bar over the map on a phone. */
+.header {
+  align-items: start;
+}
+
+.names {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+/* The terrain's name reads as text and opens its rules. */
+.terrain {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-variation-settings: inherit;
+  justify-self: start;
+  text-align: start;
+  text-decoration: underline dotted;
+  text-decoration-thickness: var(--border-hair);
+  text-underline-offset: 0.2em;
+}
+
+.terrain:hover {
+  color: var(--color-accent);
+}
+
+.things {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.town {
+  justify-self: start;
+}
+
+.list {
+  display: grid;
+  gap: var(--space-0-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.landmark {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  padding: var(--space-1) var(--space-1);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.directions {
+  color: var(--color-text-muted);
+}
+
+.place {
+  display: grid;
+  max-height: calc(100cqh - 2 * var(--space-2));
+  overflow: hidden;
+  border: var(--border-hair) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  box-shadow: var(--shadow-2);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.placeHeading {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.placeBar {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control-lg);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+}
+
+.placeBar:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-inset);
+}
+
+.placeName {
+  min-width: 0;
+  color: var(--color-text-strong);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-variation-settings: var(--font-display-plain);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.placeMeta {
+  flex: 1 1 auto;
+  color: var(--color-text-muted);
+  font-weight: var(--weight-regular);
+}
+
+.placeCount {
+  flex: none;
+}
+
+.chevron {
+  flex: none;
+  align-self: center;
+  color: var(--color-text-muted);
+}
+
+.placeBody {
+  display: grid;
+  gap: var(--space-2);
+  overflow-y: auto;
+  padding: 0 var(--space-3) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+/* The march: what the next order takes, and how much of the day is left. */
+.march {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--border-hair) solid var(--color-border);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+/* It keeps the room of its lines while they're empty, so the map keeps its height when a direction is chosen. */
+.order {
+  display: flex;
+  flex: 1 1 20rem;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 0 var(--space-3);
+  min-height: calc(2 * var(--text-sm) * var(--leading-snug));
+  color: var(--color-text-muted);
+}
+
+.order > * {
+  margin: 0;
+}
+
+.estimate {
+  color: var(--color-text-strong);
+  font-family: var(--font-numeric);
+  font-weight: var(--weight-semibold);
+}
+
+.day {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.dayLabel {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.dayLeft {
+  color: var(--color-text);
+  font-family: var(--font-numeric);
+  white-space: nowrap;
+}
+
+.bar {
+  position: relative;
+  flex: 1 1 auto;
+  width: 180px;
+  height: var(--space-3);
+}
+
+/* The hours of the day, to one scale: marched, left, and the further hours of a forced march. */
+.part {
+  position: absolute;
+  inset-block: 0;
+}
+
+.marched {
+  background: var(--color-accent);
+}
+
+.left {
+  border: var(--border-hair) solid var(--color-border-strong);
+  background: var(--color-surface-3);
+}
+
+.forced {
+  border: var(--border-hair) solid var(--color-warning);
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-warning-subtle) 0 3px,
+    var(--color-warning) 3px 4px
+  );
+}
+
+/* The next order. It ends in an arrowhead that points past the bar when the order is longer than the day. */
+.bracket {
+  position: absolute;
+  inset-block: calc(-1 * var(--space-0-5));
+  border: var(--border-thick) solid var(--color-focus);
+  border-radius: var(--radius-sm);
+}
+
+.bracket[data-past] {
+  border-inline-end: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.bracket[data-past]::after {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  border: calc(var(--space-1) + var(--space-0-5)) solid transparent;
+  border-inline-end: 0;
+  border-inline-start-color: var(--color-focus);
+  content: '';
+  transform: translateY(-50%);
+}
+
+/* The arrowhead stands clear of the time beside the bar. */
+.bar:has([data-past]) {
+  margin-inline-end: var(--space-2);
+}
+
+@container (max-width: 480px) {
+  .order {
+    flex-basis: 100%;
+  }
+
+  .day {
+    flex: 1 1 100%;
+  }
+}
+
+/* The map of the country in a dialog, for reading. */
+.chart {
+  height: min(70vh, 640px);
+  overflow: hidden;
+  border: var(--border-hair) solid var(--color-border);
+  border-radius: var(--radius-md);
+}

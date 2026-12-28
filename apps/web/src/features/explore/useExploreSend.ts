@@ -52,7 +52,15 @@ const QUIET_COMMANDS: ReadonlySet<string> = new Set([
   'use_stairs',
   'travel_to_town',
   'approach',
+  'set_out',
+  'travel',
+  'enter_town',
+  'enter_dungeon',
+  'leave_dungeon',
 ]);
+
+/** The modes in which the line says what else a quiet command did, such as a trap on a step, or hunger on a march. */
+const TELLS_MORE: ReadonlySet<string> = new Set(['exploring', 'traveling']);
 
 /** The categories of lines that say what the action itself did, rather than the time it took. */
 const OUTCOME_SKIPS: ReadonlySet<string> = new Set(['time', 'journal', 'quest']);
@@ -238,7 +246,7 @@ export function useExploreSend(): {
           const line = outcomeText(result.result.events, result.result.messages, after, quiet, whole);
           // Without the page column, the encounter's card plays what an act during the encounter did.
           const played = result.result.game.mode === 'encounter' && onCard;
-          if (line !== null && !played && (!quiet || result.result.game.mode === 'exploring'))
+          if (line !== null && !played && (!quiet || TELLS_MORE.has(result.result.game.mode)))
             say(line, 'info', whole);
         } else if (!quiet) {
           const line = outcomeLine(result.result.events, result.result.messages, after);

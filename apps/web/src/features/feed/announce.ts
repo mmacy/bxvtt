@@ -23,6 +23,9 @@ const READ_ON_STAGE: ReadonlySet<string> = new Set([
   'encounter_ended',
 ]);
 
+/** What the map of the country reads out while it's on screen: the hex that the party comes to, and a corrected map. */
+const READ_ON_THE_MAP: ReadonlySet<string> = new Set(['hex_entered', 'bearings_found']);
+
 function clip(text: string): string {
   return text.length <= MAX_LENGTH ? text : `${text.slice(0, MAX_LENGTH - 1).trimEnd()}…`;
 }
@@ -84,6 +87,7 @@ export function announcementFor(
         .flatMap((item) => (item.kind === 'trap' ? item.lines : item.kind === 'cluster' ? [] : [item.line]))
         .filter((line) => line.weight !== 'minor' && !READ_ON_STAGE.has(line.eventType))
         .filter((line) => options.inFight || !onCard.has(`${line.eventType} ${line.actorIds[0] ?? ''}`))
+        .filter((line) => !(options.mapShown && READ_ON_THE_MAP.has(line.eventType)))
         .filter((line) => !(options.mapShown && line.place !== undefined && line.place.kind !== 'town'));
       if (lines.length === 0) return null;
       // The rounds of a chase say the same thing until something changes, and once is enough to hear.
@@ -120,7 +124,13 @@ export function storyLine(entry: GameEntry, ctx: TextContext, whole = false): st
 }
 
 /** What a sentence of its own already says of an act, such as "Cy moved the party." */
-const OF_THE_ACT: ReadonlySet<string> = new Set(['party_moved', 'location_entered', 'door']);
+const OF_THE_ACT: ReadonlySet<string> = new Set([
+  'party_moved',
+  'location_entered',
+  'door',
+  'march_ended',
+  'hex_entered',
+]);
 
 /** What an act can set off that matters more than the act. */
 const SET_OFF: ReadonlySet<string> = new Set(['encounter_started', 'battle_started', 'trap', 'death']);
@@ -131,6 +141,9 @@ const SAY_ENOUGH: ReadonlySet<string | null> = new Set([
   'close_door',
   'enter_dungeon',
   'travel_to_town',
+  'set_out',
+  'enter_town',
+  'leave_dungeon',
   'reorder_party',
   'declare_tactical_round',
   'end_tactical_turn',
@@ -190,7 +203,8 @@ function resultLine(entry: GameEntry, ctx: TextContext, whole: boolean): string 
   const setOff = lines.find((line) => SET_OFF.has(line.eventType));
   if (SAY_ENOUGH.has(entry.command_type)) return setOff?.text ?? null;
   // A torch can burn out on the step that begins a meeting, and the meeting matters more.
-  if (entry.command_type === 'move_party') return (setOff ?? lines[0])?.text ?? null;
+  if (entry.command_type === 'move_party' || entry.command_type === 'travel')
+    return (setOff ?? lines[0])?.text ?? null;
   // A rest reads by when it ended, after the lines for food and wounds, unless something came during it.
   const rested =
     entry.command_type === 'rest'

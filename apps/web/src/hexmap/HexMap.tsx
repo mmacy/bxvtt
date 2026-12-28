@@ -35,7 +35,7 @@ import { HexDetails } from './HexDetails';
 import { chartCorrected } from './marker';
 import { actOn, canInspect, cursorSentence, hexTitle, type CursorAct } from './text';
 import type { HexChart, HexLayer, HexMove } from './types';
-import { NOTHING_COVERED, type MapInset } from './view';
+import { NOTHING_COVERED, type MapCover, type MapInset } from './view';
 import styles from './HexMap.module.css';
 
 export interface HexMapProps {
@@ -69,6 +69,10 @@ export interface HexMapProps {
   layers?: readonly HexLayer[];
   /** Takes the next click or Enter, on any hex, ahead of everything else it would do. */
   onPick?: (at: string) => void;
+  /** What a card covers in the top right corner. The view moves when the party would be under it. */
+  cover?: MapCover | null;
+  /** Leaves out the map's name, where the screen around the map has it. */
+  untitled?: boolean;
   /** Leaves out the chip with the map's name and the view's buttons, for a small copy. */
   bare?: boolean;
   /** What Enter does on the cursor's hex, each time it changes, for a list of keys. `null` for nothing. */
@@ -170,6 +174,8 @@ export function HexMap({
   inset = NOTHING_COVERED,
   layers = NO_LAYERS,
   onPick,
+  cover = null,
+  untitled = false,
   bare = false,
   onCursorAct,
   className,
@@ -261,6 +267,7 @@ export function HexMap({
       glides,
       reducedMotion,
       inset,
+      cover,
       margin: phone ? 20 : 32,
     });
     place();
@@ -385,6 +392,7 @@ export function HexMap({
       <canvas
         ref={element}
         className={styles.canvas}
+        data-hex-map=""
         role="application"
         aria-roledescription="map"
         aria-label={`Map of ${chart.name}`}
@@ -427,7 +435,7 @@ export function HexMap({
       </Popover>
       {!bare && (
         <div className={styles.bar}>
-          <span className={styles.name}>{chart.name}</span>
+          {!untitled && <span className={styles.name}>{chart.name}</span>}
           <DropdownMenu
             align="end"
             items={[

@@ -11,6 +11,7 @@ import type { EdgeView, MapFeatureView, MemberView, Rejection, TransitionView } 
 import type { AskedOrder, Member, PlayerView } from '@bxvtt/shared/protocol';
 import {
   describeRejection,
+  describeRejectionsText,
   directionLabel,
   itemPhrase,
   joinList,
@@ -497,7 +498,7 @@ export function lightUnavailableReason(
   ctx: ActionContext,
   permissionFor: (memberId: string) => { allowed: boolean; reason: string | null },
 ): string {
-  const none = 'No one in the party carries a torch or lantern.';
+  const none = 'No living member carries a torch or lantern.';
   const living = new Set(livingMembers(ctx.view.party).map((member) => member.id));
   const holders = new Set([
     ...carriedLights(ctx.view.party).map((light) => light.memberId),
@@ -706,17 +707,49 @@ export function stairsEntries(ctx: ActionContext): MenuEntry[] {
   ];
 }
 
+/** How the party leaves the dungeon from where it stands. */
+export interface WayOutAct {
+  command: 'travel_to_town' | 'leave_dungeon';
+  label: string;
+  icon: IconName;
+  /** Why the party can't leave, or `null`. */
+  reason: string | null;
+}
+
 /**
- * The trip back to town, while the player view's `can_travel_to_town` says the party can make it and the viewer may
- * send it. The stairs' entry comes first wherever both show.
+ * How the party leaves the dungeon from its square, or `null` where it can't. In a game with a map the entrance leads to
+ * the hex around it, and in any other the party goes back to town while the player view's `can_travel_to_town` says so.
  */
+export function wayOutHere(ctx: Pick<ActionContext, 'view' | 'here' | 'text'>): WayOutAct | null {
+  const { travel } = ctx.view;
+  if (travel == null)
+    return ctx.view.can_travel_to_town
+      ? { command: 'travel_to_town', label: 'Return to town', icon: 'town', reason: null }
+      : null;
+  if (ctx.here?.exploring !== true || !ctx.here.atEntrance) return null;
+  const rejections = travel.leave_dungeon_rejections.slice(0, 1);
+  return {
+    command: 'leave_dungeon',
+    label: 'Leave dungeon',
+    icon: 'door',
+    reason:
+      rejections.length === 0
+        ? null
+        : describeRejectionsText(rejections, ctx.text, { command: 'leave_dungeon' }),
+  };
+}
+
+/** The way out of the dungeon, while the viewer may take it. The stairs' entry comes first wherever both show. */
 export function townEntries(ctx: ActionContext): MenuEntry[] {
-  if (!ctx.view.can_travel_to_town || !ctx.can('travel_to_town')) return [];
+  const out = wayOutHere(ctx);
+  if (out === null || !ctx.can(out.command)) return [];
   return [
     {
-      label: 'Return to town',
-      icon: 'town',
-      onSelect: () => ctx.run({ command_type: 'travel_to_town' }),
+      label: out.label,
+      icon: out.icon,
+      disabled: out.reason !== null,
+      disabledReason: out.reason,
+      onSelect: () => ctx.run({ command_type: out.command }),
     },
   ];
 }

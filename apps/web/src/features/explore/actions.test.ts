@@ -346,7 +346,7 @@ describe('lightUnavailableReason', () => {
     const { ctx } = context('player');
     const empty = { ...ctx, view: { ...ctx.view, party: [], effects: [] } };
     expect(lightUnavailableReason(empty, () => ({ allowed: true, reason: null }))).toBe(
-      'No one in the party carries a torch or lantern.',
+      'No living member carries a torch or lantern.',
     );
   });
 

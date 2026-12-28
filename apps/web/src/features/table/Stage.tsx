@@ -40,7 +40,7 @@ import { PlaceNewsAnnouncer, ScenePanel } from '@/features/explore';
 import { AwayBar } from '@/features/friends';
 import { RestCard, useRestCardShown } from '@/features/rest';
 import { SetOutCard, TownStage, useFocusAcrossTown, useSquareOnArrival } from '@/features/town';
-import { DirectionKeys, HexStagePart, WayAnnouncer } from '@/features/travel';
+import { DirectionKeys, HexKeys, HexPlaceBar, HexStagePart, WayAnnouncer } from '@/features/travel';
 import { ConnectionBanner } from './ConnectionBanner';
 import { EndScreen } from './EndScreen';
 import { LastStanding, useLastStanding } from './LastStanding';
@@ -70,6 +70,30 @@ function useHeight(ref: RefObject<HTMLElement | null>, matters: boolean): number
   }, [ref, matters]);
   return matters ? height : 0;
 }
+
+/** The size of an element while it matters, in px. */
+function useSize(ref: RefObject<HTMLElement | null>, matters: boolean): { width: number; height: number } {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!matters || element === null) return;
+    const measure = () => {
+      const { offsetWidth: width, offsetHeight: height } = element;
+      setSize((was) => (was.width === width && was.height === height ? was : { width, height }));
+    };
+    measure();
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, matters]);
+  return size;
+}
+
+/** The space between the edge of the stage and what lies on it, `--space-3`, in px. */
+const EDGE = 12;
+/** The space between the bar over the map and a card under it, `--space-2`, in px. */
+const GAP = 8;
 
 /**
  * Whether the journal note waits, because it would cover the fight on screen or the summary after it. The summary opens
@@ -231,6 +255,32 @@ export function Stage() {
   // Nothing under a board that fills the stage may take focus.
   const covered = !picking && ((mode === 'battle' && boardOpen) || summaryCovers);
   useFocusOnBattle(mode);
+  // On the map of the country, the hex has a bar over the map where the screen has no page column, and the cards lie
+  // under it or in the top corner. The map fits what they leave of a phone's stage, and moves the party out from under them.
+  const returning = mode === 'returning';
+  const outdoors = location?.kind === 'wilderness' && !returning;
+  const barShown =
+    outdoors &&
+    !pageFits &&
+    mode !== 'tactical' &&
+    !boardStays &&
+    (mode !== 'battle' || (phone && mapShown)) &&
+    !(phone && aftermath !== null);
+  const bar = useRef<HTMLDivElement>(null);
+  const barSize = useSize(bar, barShown);
+  const cards = useSize(top, outdoors);
+  const barHeight = barShown ? barSize.height + GAP : 0;
+  const hasCards = outdoors && cards.height > 0;
+  const inset = {
+    top: barHeight + (phone && hasCards ? cards.height + GAP : 0),
+    right: 0,
+    bottom: 0,
+    left: 0,
+  };
+  const cover =
+    hasCards && !phone
+      ? { width: cards.width + 2 * EDGE, height: barHeight + cards.height + 2 * EDGE }
+      : null;
   const hasMap = useTableStore((s) => s.game?.view.travel != null);
   useEffect(() => {
     // A part that fails here fails again where it renders, inside an error boundary.
@@ -253,8 +303,6 @@ export function Stage() {
     );
   }
   // The game has no screen for a party on its way back to an adventure.
-  const returning = mode === 'returning';
-  const outdoors = location?.kind === 'wilderness' && !returning;
   const inTown = location?.kind !== 'dungeon' && !outdoors && !returning;
   // On a town page the cards are part of the page, and everywhere else they lie over the stage.
   const cardsInPage = inTown && mode !== 'tactical' && !boardStays;
@@ -272,7 +320,7 @@ export function Stage() {
           </div>
         ) : outdoors ? (
           <Suspense fallback={<LoadingScreen compact />}>
-            <HexStage />
+            <HexStage inset={inset} cover={cover} />
           </Suspense>
         ) : inTown ? (
           <TownStage key={session} />
@@ -292,7 +340,9 @@ export function Stage() {
             !inTown && !returning && styles.overlayBelowChrome,
             ((momentsShown && !cardsInPage) || noticeOnTop) && styles.overlaySpan,
             noticeOnTop && styles.overlayNotice,
+            outdoors && styles.overlayOutdoors,
           )}
+          style={outdoors ? ({ '--stage-place-height': `${barHeight}px` } as CSSProperties) : undefined}
         >
           <ConnectionBanner floating />
           <AwayBar className={styles.floatingBanner} />
@@ -308,6 +358,12 @@ export function Stage() {
         <PlaceNewsAnnouncer />
         <WayAnnouncer />
         <DirectionKeys />
+        <HexKeys />
+        {barShown && (
+          <div ref={bar} className={styles.overlayPlace}>
+            <HexPlaceBar />
+          </div>
+        )}
         {/* The scene panel stays mounted until a restore, so it follows the party through the town and each fight
             and knows an arrival from a page load. Beside the page column it draws nothing and announces each new
             place. On a phone the fight's summary fills the stage, so the scene card shows after Close. */}

@@ -99,7 +99,15 @@ import {
 } from './seats';
 import { firstArrival, nextArrival, startsStretch, stillArriving } from './arrivals';
 import type { LabelBook } from './labels';
-import { dungeonNames, entryNames, itemNames, learnLabels, levelNames, newLabelBook } from './labels';
+import {
+  dungeonNames,
+  entryNames,
+  itemNames,
+  learnLabels,
+  levelNames,
+  newLabelBook,
+  townNames,
+} from './labels';
 import { afterDoorEvents, markRefusedDoor, withoutOpenDoors } from './door-marks';
 import { gameProgress, lastStanding } from './progress';
 
@@ -2220,6 +2228,7 @@ export class GameService {
             actorId: refereeActs ? null : actorId,
           }),
           levels: levelNames(live.view, forPlayers.events),
+          towns: townNames(previous, live.view),
         },
         actor_id: refereeActs ? null : actorId,
         xp_gained: xpGained,
@@ -2252,6 +2261,7 @@ export class GameService {
           // The referee's copy names the levels from the player view too, so a level the party hasn't reached has
           // no name in either copy.
           levels: levelNames(live.view, outcome.events),
+          towns: townNames(previous, live.view),
         },
         actor_id: actorId,
         xp_gained: xpGained,

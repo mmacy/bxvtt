@@ -318,7 +318,7 @@ export function ScenePanel({
   const things = useThings();
   const changed = usePlaceNews((s) => s.news?.text === true && s.news.place === place);
   const stairs = things?.stairs ?? [];
-  const townExit = things?.townExit === true;
+  const atExit = things !== null && things.exit !== null;
   const openCaches = things?.openCaches ?? [];
   const doors = things?.doors ?? [];
   const openTraps = things?.openTraps ?? [];
@@ -327,7 +327,7 @@ export function ScenePanel({
   const somethingToActOn =
     here !== null &&
     (stairs.length > 0 ||
-      townExit ||
+      atExit ||
       openCaches.length > 0 ||
       here.pile !== null ||
       here.features.length > 0 ||

@@ -1,9 +1,12 @@
 import { useEffect, useRef, type FocusEventHandler } from 'react';
 import { useShownMode } from '@/app';
 
-/** The map, which takes focus after an act, so all four arrow keys go on moving the party. */
+/**
+ * The map on the stage, which takes focus after an act. In a dungeon all four arrow keys then go on moving the party, and
+ * outdoors the keys read the map of the country.
+ */
 export function mapCanvas(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('canvas[aria-roledescription="map"]');
+  return document.querySelector<HTMLElement>('canvas[aria-roledescription="map"], canvas[data-hex-map]');
 }
 
 /**

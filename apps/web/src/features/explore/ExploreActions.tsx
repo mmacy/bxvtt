@@ -1,3 +1,4 @@
+import type { LegalCommand } from '@bxvtt/shared/protocol';
 import { commandInfo, directionLabel } from '@bxvtt/shared/text';
 import { useMemo, useState } from 'react';
 import {
@@ -26,12 +27,13 @@ import {
   transitionAction,
   treasureEntries,
   turnEntries,
+  wayOutHere,
   type ActionContext,
 } from './actions';
 import { useRestUi } from '@/features/rest/restUi';
 import { CommandFormDialog } from './CommandForm';
 import { CUSTOM_COMMANDS, SHEET_COMMANDS } from './commandSets';
-import { useSummaryPicksUp, useActionContext, useCanTravelToTown, useSessionDoors } from './hooks';
+import { useSummaryPicksUp, useActionContext, useSessionDoors } from './hooks';
 import { useMapFeedback } from './feedback';
 import { doorLoreKey } from './levels';
 import { livingMembers } from './party';
@@ -107,7 +109,7 @@ function unwrap(entries: MenuEntry[]): MenuEntry[] {
   return entries;
 }
 
-interface MenuActionProps {
+export interface MenuActionProps {
   id: string;
   label: string;
   icon: IconName;
@@ -121,7 +123,7 @@ interface MenuActionProps {
 }
 
 /** An action bar button that opens a menu, with a shortcut that opens it too. */
-function MenuAction({ id, label, icon, keys, items, reason, emptyReason, loading }: MenuActionProps) {
+export function MenuAction({ id, label, icon, keys, items, reason, emptyReason, loading }: MenuActionProps) {
   const [open, setOpen] = useState(false);
   const disabled = reason !== null || items.length === 0;
   const disabledReason = reason ?? (items.length === 0 ? (emptyReason ?? null) : null);
@@ -151,9 +153,15 @@ function MenuAction({ id, label, icon, keys, items, reason, emptyReason, loading
   );
 }
 
-/** **Rest**, which opens the card that says what each rest will do. */
-function RestAction({ loading }: { loading: boolean }) {
-  const { allowed, reason } = useCanSend('rest');
+/**
+ * **Rest**, which opens the card that says what each rest will do.
+ *
+ * @param refusal - Why the party can't rest here, from the player view, ahead of whether the viewer may order it.
+ */
+export function RestAction({ loading, refusal = null }: { loading: boolean; refusal?: string | null }) {
+  const permission = useCanSend('rest');
+  const allowed = permission.allowed && refusal === null;
+  const reason = refusal ?? permission.reason;
   const show = useRestUi((s) => s.show);
   const run = () => show('rest');
   const definition = { id: 'explore.rest', label: 'Rest', group: 'Party', run };
@@ -166,6 +174,7 @@ function RestAction({ loading }: { loading: boolean }) {
         variant="secondary"
         icon="rest"
         shortcut={formatShortcut('z')}
+        data-rest-open=""
         loading={loading}
         disabled={!allowed}
         disabledReason={reason}
@@ -217,14 +226,72 @@ function focusTreasure(tries = 0): void {
 }
 
 /**
- * `Shift` `R`: at the way out the party returns to town, and elsewhere it walks to the way out and stops there. The
+ * `Shift` `R`: on the way out the party leaves the dungeon, and elsewhere it walks to the way out and stops there. The
  * room's row has the button.
  */
-function TownKey({ enabled, run }: { enabled: boolean; run: () => void }) {
-  const definition = { id: 'explore.town', label: 'Return to town', group: 'Party' };
+function WayOutKey({
+  label,
+  icon,
+  enabled,
+  reason = null,
+  run,
+}: {
+  label: string;
+  icon: IconName;
+  enabled: boolean;
+  reason?: string | null;
+  run: () => void;
+}) {
+  const definition = { id: 'explore.town', label, group: 'Party' };
   useShortcut({ ...definition, keys: 'shift+r', enabled, run });
-  useAction({ ...definition, icon: 'town', shortcut: 'shift+r', disabled: !enabled, run });
+  useAction({ ...definition, icon, shortcut: 'shift+r', disabled: !enabled, disabledReason: reason, run });
   return null;
+}
+
+/**
+ * The entries of **More** that every mode with the menu has: the character sheet of each member who can act on their
+ * items, and then a form for each other command that no control on the screen sends.
+ */
+export function otherEntries(
+  ctx: ActionContext,
+  legal: readonly LegalCommand[],
+  openSheet: (memberId: string) => void,
+  openForm: (commandType: string) => void,
+): MenuEntry[] {
+  const entries: MenuEntry[] = [];
+  const living = livingMembers(ctx.view.party);
+  const sheet: MenuEntry[] = [];
+  for (const command of legal) {
+    if (!SHEET_COMMANDS.has(command.command_type)) continue;
+    const members = living.filter((member) => ctx.can(command.command_type, member.id));
+    if (members.length === 0) continue;
+    sheet.push({
+      type: 'submenu',
+      label: commandInfo(command.command_type).label,
+      items: members.map((member) => ({
+        label: `Open ${member.name}'s sheet`,
+        onSelect: () => openSheet(member.id),
+      })),
+    });
+  }
+  if (sheet.length > 0)
+    entries.push({ type: 'separator' }, { type: 'label', label: 'Character sheet' }, ...sheet);
+  const others = legal.filter(
+    (command) =>
+      command.kind === 'play' &&
+      !CUSTOM_COMMANDS.has(command.command_type) &&
+      !SHEET_COMMANDS.has(command.command_type) &&
+      ctx.can(command.command_type),
+  );
+  if (others.length > 0) {
+    entries.push({ type: 'separator' });
+    for (const command of others)
+      entries.push({
+        label: `${commandInfo(command.command_type).label}…`,
+        onSelect: () => openForm(command.command_type),
+      });
+  }
+  return entries;
 }
 
 /**
@@ -236,7 +303,6 @@ export function ExploreActions() {
   const inSummary = useSummaryPicksUp();
   const doors = useSessionDoors();
   const legal = useLegalCommands();
-  const atTheWayBack = useCanTravelToTown();
   const openSheet = useTableUi((s) => s.openCharacterSheet);
   const setDiceOpen = useTableUi((s) => s.setDiceOpen);
   const alone = useAlone();
@@ -265,39 +331,7 @@ export function ExploreActions() {
   const more = useMemo<MenuEntry[]>(() => {
     if (ctx === null) return [];
     const entries: MenuEntry[] = [...turnEntries(ctx)];
-    const living = livingMembers(ctx.view.party);
-    const sheet: MenuEntry[] = [];
-    for (const command of legal) {
-      if (!SHEET_COMMANDS.has(command.command_type)) continue;
-      const members = living.filter((member) => ctx.can(command.command_type, member.id));
-      if (members.length === 0) continue;
-      sheet.push({
-        type: 'submenu',
-        label: commandInfo(command.command_type).label,
-        items: members.map((member) => ({
-          label: `Open ${member.name}'s sheet`,
-          onSelect: () => openSheet(member.id),
-        })),
-      });
-    }
-    if (sheet.length > 0)
-      entries.push({ type: 'separator' }, { type: 'label', label: 'Character sheet' }, ...sheet);
-    const others = legal.filter(
-      (command) =>
-        command.kind === 'play' &&
-        !CUSTOM_COMMANDS.has(command.command_type) &&
-        !SHEET_COMMANDS.has(command.command_type) &&
-        ctx.can(command.command_type),
-    );
-    if (others.length > 0) {
-      entries.push({ type: 'separator' });
-      for (const command of others) {
-        entries.push({
-          label: `${commandInfo(command.command_type).label}…`,
-          onSelect: () => setForm(command.command_type),
-        });
-      }
-    }
+    entries.push(...otherEntries(ctx, legal, openSheet, setForm));
     // Alone, the story has no message box, so the dice are here.
     if (alone) {
       entries.push(
@@ -309,7 +343,8 @@ export function ExploreActions() {
   }, [ctx, legal, openSheet, alone, setDiceOpen]);
 
   if (ctx === null || location?.kind !== 'dungeon') return null;
-  const canTravel = atTheWayBack && ctx.can('travel_to_town');
+  const exit = wayOutHere(ctx);
+  const canLeave = exit !== null && exit.reason === null && ctx.can(exit.command);
   const canWalk = ctx.here?.exploring === true && ctx.can('move_party');
   const options = canWalk ? routeOptions(store) : {};
   const places: MenuEntry[] = canWalk
@@ -397,10 +432,13 @@ export function ExploreActions() {
           run={() => ctx.run({ command_type: 'use_stairs' })}
         />
       )}
-      <TownKey
-        enabled={canTravel || out !== null}
+      <WayOutKey
+        label={exit?.label ?? (ctx.view.travel == null ? 'Return to town' : 'Walk to exit')}
+        icon={exit?.icon ?? (ctx.view.travel == null ? 'town' : 'door')}
+        enabled={canLeave || (exit === null && out !== null)}
+        reason={exit?.reason}
         run={() => {
-          if (canTravel) void send({ command_type: 'travel_to_town' });
+          if (exit !== null) void send({ command_type: exit.command });
           else if (out !== null && store.getState().walk?.to.kind !== 'way_out') walkTo(out);
         }}
       />

@@ -211,6 +211,13 @@ function SupplyBadges({ popover = false }: { popover?: boolean }) {
   );
 }
 
+/** Whether the party owes a full day of rest after its marches, in every mode and at every width. */
+export function RestOwed() {
+  const { view } = useShownGame();
+  if (view?.travel?.day.rest_owed !== true || isEndedMode(view.mode)) return null;
+  return <Badge tone="warning">Rest owed</Badge>;
+}
+
 /** Whether the player view states supplies that the badges show now. */
 function useShowsSupplies(): boolean {
   const { view } = useShownGame();

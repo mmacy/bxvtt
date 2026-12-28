@@ -8,7 +8,7 @@ import {
   useShownMode,
   useTableStore,
 } from '@/app';
-import { HexMap, hexDirectionLabel, type CursorAct } from '@/hexmap';
+import { HexMap, hexDirectionLabel, type CursorAct, type MapCover, type MapInset } from '@/hexmap';
 import { crossedCountry, eventsAt } from './arrival';
 import { useDirection } from './direction';
 
@@ -38,8 +38,11 @@ function MapKey({ id, label, display }: { id: string; label: string; display: st
 /**
  * The map of the country, which fills the stage while the party is outdoors, in every mode. The party chooses its
  * direction on it while it travels. In an encounter and behind the range screen it only shows.
+ *
+ * @param inset - The strips of the stage that the place bar and the cards cover on a phone.
+ * @param cover - The card in the stage's top corner on a wider screen, or `null`.
  */
-export function HexStage() {
+export function HexStage({ inset, cover = null }: { inset?: MapInset; cover?: MapCover | null }) {
   const { view } = useShownGame();
   const mode = useShownMode();
   const feed = useFeed();
@@ -70,6 +73,8 @@ export function HexStage() {
         panning={tool === 'pan'}
         glides={crossedCountry(eventsAt(feed, session, revision))}
         onCursorAct={setAct}
+        inset={inset}
+        cover={cover}
       />
       <MapKey id="cursor" label="Move the cursor" display={[['Arrow keys']]} />
       <MapKey id="pan" label="Pan the map" display={panKeys} />

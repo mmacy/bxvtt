@@ -1,6 +1,6 @@
 ---
 title: Keyboard shortcuts
-description: Complete keyboard shortcut reference across panels, map tools, town, dungeon exploration, encounters, battles on a grid and by range, and the compendium.
+description: Complete keyboard shortcut reference across panels, map tools, town, dungeon exploration, travel in the wilderness, encounters, battles on a grid and by range, and the compendium.
 sidebar_position: 7
 ---
 
@@ -45,15 +45,30 @@ In a battle on a grid, the map tools are hidden, and their keys do nothing. Thos
 | `O`, `T`, `M`, `H` | In town: buy at the outfitter, heal at the temple, sell at the treasure buyer, or hire at the hiring hall, when the town has one. |
 | `X` | In town: open the dialog that exchanges coins, when the town has a money changer. |
 | `Esc` | In a place in town: go back to the town square. |
-| `Shift+R`, `G` | In town: open or close the rest card, or **Set out** for the dungeon. |
+| `Shift+R`, `G` | In town: open or close the rest card, or **Set out**. |
 | `Up` | While exploring: move the party forward. |
 | `Left`, `Right` | While exploring: turn the party left or right. |
 | `Down` | While exploring: turn the party around. |
 | `S`, `L`, `T`, `Z` | While exploring: **Search**, **Listen**, **Light**, or open the rest card. |
 | `G`, `Shift+G`, `U`, `M` | While exploring: open **Go to**, move focus to the treasure in the room's list, use stairs/transitions, or open **More**. |
-| `Shift+R` | While exploring: **Return to town** from the dungeon entrance, or walk the party to the entrance from anywhere else on the level. |
+| `Shift+R` | While exploring: **Return to town** from the dungeon entrance, or walk the party to the entrance from anywhere else on the level. In an adventure with a map, the entrance has **Leave dungeon** instead. |
 | `Esc` | While the party walks: stop. |
 | `I` | While exploring: move focus to the room's name, at the top of the page column or in the scene panel on a phone. |
+
+## Travel in the wilderness
+
+These keys apply while the party travels on the map of the country. See [Travel in the wilderness](wilderness-travel.md).
+
+| Keys | Action |
+| --- | --- |
+| `8`, `9`, `3`, `2`, `1`, `7` | Choose a direction: north, northeast, southeast, south, southwest, or northwest. |
+| `G` | **March** in the chosen direction, or open the **Direction** menu when none is chosen. |
+| `Shift+R` | Enter the town on the party's hex. |
+| `U` | Enter the dungeon on the party's hex, when there's one entrance. |
+| `Z`, `T`, `M` | Open the rest card, **Light**, or **More**. |
+| `I` | Move focus to the name of the party's hex. |
+| `Up`, `Down`, `Left`, `Right` | With focus on the map: move the cursor from hex to hex. |
+| `Enter` | With focus on the map: choose the direction of the hex under the cursor, or read about a hex that isn't next to the party. |
 
 ## Encounters and battle
 

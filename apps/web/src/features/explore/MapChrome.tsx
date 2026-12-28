@@ -168,6 +168,8 @@ export function LevelSwitcher({
 export interface MapOptionsProps {
   theme: MapThemeName;
   onThemeChange: (theme: MapThemeName) => void;
+  /** The map of the country, in a game that has one: its name, and what opens it. */
+  chart?: { name: string; onOpen: () => void } | undefined;
   /** Opens the pins list, which the map draws beside its controls. */
   onOpenPins: () => void;
   /**
@@ -184,10 +186,11 @@ export interface MapOptionsProps {
   ref?: Ref<HTMLButtonElement>;
 }
 
-/** The **Map** menu on the map's bar: the map's style, the pins, the small map, and the whole level at once. */
+/** The **Map** menu on the map's bar: the map of the country, the map's style, the pins, the small map, and the whole level at once. */
 export function MapOptions({
   theme,
   onThemeChange,
+  chart,
   onOpenPins,
   addPin,
   smallMap,
@@ -196,6 +199,12 @@ export function MapOptions({
   ref,
 }: MapOptionsProps) {
   const items: MenuEntry[] = [
+    ...(chart === undefined
+      ? []
+      : [
+          { label: chart.name, icon: 'map' as const, onSelect: chart.onOpen },
+          { type: 'separator' as const },
+        ]),
     ...THEMES.map((option) => ({
       type: 'radio' as const,
       id: option.value,

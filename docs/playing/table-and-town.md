@@ -112,7 +112,7 @@ A referee sees each waiting character with **Add to party** and **Decline**. **A
 
 ## Prepare in town
 
-Between trips into the dungeon, each player buys and equips gear for their characters and prepares any spells, then the caller, or anyone in a game with no referee, selects **Set out** (`G`) to travel to the dungeon.
+Between trips into the dungeon, each player buys and equips gear for their characters and prepares any spells, then the caller, or anyone in a game with no referee, selects **Set out** (`G`) to leave town.
 
 ### Come home
 
@@ -135,7 +135,7 @@ The town square's **Town services** card lists the places where the party can do
 | **Heal** | **Temple** | `T` |
 | **Hire** | **Hiring hall** | `H` |
 
-**Exchange** opens a dialog, and each other button opens a page. Select **Town square** at the top of the page, or press `Esc`, to return to the square. The bar under the town has **Rest** and **Set out** in every town. **Rest** opens [the rest card](#rest-and-prepare-spells).
+**Exchange** opens a dialog, and each other button opens a page. Select **Town square** at the top of the page, or press `Esc`, to return to the square. The bar under the town has **Rest** and **Set out** in every town, and **Map** in an adventure with [a map of the country](wilderness-travel.md). **Rest** opens [the rest card](#rest-and-prepare-spells).
 
 ### People and places in town
 
@@ -192,13 +192,15 @@ When a caster in the party has nothing memorized and could prepare spells, the t
 
 ![The rest card over the town square, with 8 hours chosen: the rest ends on Day 1 at 16:00, and spell casters can prepare spells. Under that are the Rest and Spells and gear buttons](../images/rest.webp)
 
-Select **Rest** in the bar under the town, or press `Shift+R`, to open the rest card. A night's rest is already chosen, with its length as the label, such as **8 hours**. Select **Rest** or press `Enter` to start it. For a longer rest, select **Days** and enter how many, up to 28. `Enter` in that field starts the rest too. To close the card without a rest, press `Esc` or `Shift+R` again.
+Select **Rest** in the bar under the town, or press `Shift+R`, to open the rest card. A night's rest is already chosen, and its label shows how long it takes, such as **Night · 8 hours**. Select **Rest** or press `Enter` to start it. For a longer rest, select **Full day** and enter how many days, up to 28. `Enter` in that field starts the rest too. To close the card without a rest, press `Esc` or `Shift+R` again.
 
 The card shows what the rest does before you start it:
 
 - **Ends:** The day and the time when the rest is over.
 - **Heals:** Who recovers hit points. For one day, it also shows the dice that each of them rolls.
 - **Lifts:** Fatigue or exhaustion that the rest ends.
+- **Meals:** How many times the party eats during the rest.
+- **Marching days since rest:** In an adventure with a map of the country, how many days the party has marched since it last rested for a full day.
 
 Below that, the card says when the rest lets spell casters prepare spells. In town, each character eats a ration a day from their own pack during a rest, and nobody goes short of food or water when the rations run out.
 
@@ -247,17 +249,19 @@ Only the caller or a referee can settle up, unless anyone with a character can a
 
 Select **Dismiss** beside a retainer on the **Employers** card. The dialog says what the party pays them first, or what happens if it can't pay. A dismissed retainer leaves for good with their own gear, and the party keeps any coins, treasure, and magic items they carry. You can dismiss the retainers of the characters you play, and a referee can dismiss any retainer.
 
-### Leave for the dungeon
+### Set out
 
 1. Select **Set out** in the bar under the town (`G`).
-2. When the adventure has more than one dungeon, choose where to go.
+2. When the adventure has more than one dungeon and no map of the country, choose where to go.
 3. Read what the dialog lists, such as who is hurt, or "Nobody carries rations." To shop first, select **Go to** followed by the store's name, such as **Go to Ostler's store**, in a town that has one.
-4. Leave **Prepare spells first** on to prepare the spells of the casters you play before the party leaves. The dialog says what each one prepares, and whether the party rests for a night first. The party stays in town if the game refuses a step.
+4. Leave **Prepare spells first** on to prepare the spells of the casters you play before the party leaves. The dialog says what each one prepares, and whether the party rests overnight. The party stays in town if the game refuses a step.
 5. Select **Set out** in the dialog.
 
-In a game with no referee, the dialog also names each friend who has a place in town open, such as "Ben is in Ostler's store." A friend who was in a shop when the party left sees who set out, and that nothing in their cart was bought.
+In a game with no referee, the dialog also names each friend who has a place in town open, such as "Ben is in Ostler's store." A friend who was in a shop when the party left sees who led the party out, and that they don't buy the items in their cart.
 
 **Set out** is unavailable while the party has retainers to settle up with, or while someone in it carries too much to move. Hover or focus the button to read which.
+
+In an adventure with a map of the country, the party goes onto the map. See [Travel in the wilderness](wilderness-travel.md).
 
 ## Use the character sheet
 

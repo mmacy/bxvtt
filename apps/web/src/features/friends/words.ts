@@ -16,6 +16,7 @@ import {
   nameInSentence,
   type TextContext,
 } from '@bxvtt/shared/text';
+import { wayOutName } from '@/features/explore/route';
 
 /**
  * How long a person has been away, to follow the **Away** badge: "for 5 minutes". It's `null` for the first minute.
@@ -39,7 +40,7 @@ const STAIRS: Readonly<Record<string, string>> = {
 /** The name of the place that a friend's walk goes to, or `null` for a square with no name of its own. */
 function walkPlace(walk: WalkActivity, view: PlayerView): string | null {
   const { to } = walk;
-  if (to.kind === 'way_out') return 'the way back to town';
+  if (to.kind === 'way_out') return wayOutName(view);
   if (to.kind === 'square') return null;
   const level = view.explored.find(
     (entry) => entry.dungeon_id === walk.dungeon_id && entry.level_number === walk.level_number,

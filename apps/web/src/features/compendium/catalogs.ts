@@ -14,6 +14,7 @@ import {
 import type { FullCatalogEntries, FullCatalogName } from '@bxvtt/shared/protocol';
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
+import { rulePages, type RulePage, type Terrains } from './rulesText';
 import { buildSearchItems, type SearchItem } from './search';
 
 type FullItems = { [K in FullCatalogName]?: FullCatalogEntries[K][] };
@@ -71,7 +72,17 @@ export function useEntry<K extends FullCatalogName>(
   return fetched;
 }
 
+/** The pages of the Rules section. The terrains' pages join them once the wilderness rules load. */
+export function useRulePages(): { pages: readonly RulePage[]; loading: boolean } {
+  const { data, loading } = useRulesEntry<{ terrains: Terrains }>('wilderness');
+  const terrains = data?.terrains ?? null;
+  const pages = useMemo(() => rulePages(terrains), [terrains]);
+  return { pages, loading };
+}
+
 export interface CompendiumCatalogs {
+  /** The pages of the Rules section. */
+  rulePages: readonly RulePage[];
   classes: ReturnType<typeof useClassCatalog>;
   spells: ReturnType<typeof useSpellCatalog>;
   monsters: ReturnType<typeof useMonsterCatalog>;
@@ -99,6 +110,7 @@ export function useCatalogs(warm: boolean): CompendiumCatalogs {
   const magicItems = useMagicItemCatalog();
   const languages = useLanguageCatalog();
   const commands = useCommandCatalog();
+  const { pages } = useRulePages();
   const fullClasses = useFullCatalog('classes', warm).data;
   const fullSpells = useFullCatalog('spells', warm).data;
   const fullMonsters = useFullCatalog('monsters', warm).data;
@@ -120,6 +132,7 @@ export function useCatalogs(warm: boolean): CompendiumCatalogs {
         magicItems: magicItems.data,
         languages: languages.data,
         commands: commands.data,
+        rulePages: pages,
         fullClasses,
         fullSpells,
         fullMonsters,
@@ -133,6 +146,7 @@ export function useCatalogs(warm: boolean): CompendiumCatalogs {
       magicItems.data,
       languages.data,
       commands.data,
+      pages,
       fullClasses,
       fullSpells,
       fullMonsters,
@@ -148,6 +162,7 @@ export function useCatalogs(warm: boolean): CompendiumCatalogs {
     magicItems,
     languages,
     commands,
+    rulePages: pages,
     fullMonsters,
     monsterCategories,
     items,

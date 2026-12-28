@@ -410,6 +410,14 @@ describe('a game on a map', () => {
     });
     expect(game.view.travel?.chart.name).toBe('The Grey Marsh');
     expect(await alice.client.getTable(tableId)).toMatchObject({ game: { mode: 'traveling' } });
+    // The entry keeps the town's name, because the view that follows a later visit names another town.
+    for (const { client } of [alice, referee]) {
+      const { entries } = await client.getFeed(tableId, { limit: 100 });
+      const departure = entries.findLast(
+        (entry) => entry.kind === 'game' && entry.command_type === 'set_out',
+      );
+      expect(departure).toMatchObject({ names: { towns: { '0404': 'Alder' } } });
+    }
   });
 
   it("tells a player where the party believes it is, and the referee where it's gone", async () => {

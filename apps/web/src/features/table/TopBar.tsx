@@ -30,7 +30,7 @@ import { FriendsControl, InviteDialog } from '@/features/friends';
 import { useTableMenu } from '@/features/lobby';
 import { RETURN_TO_LOBBY_CONFIRM } from './returnToLobby';
 import { useShownClock } from './clock';
-import { TopBarSupplies } from './Supplies';
+import { RestOwed, TopBarSupplies } from './Supplies';
 import styles from './table.module.css';
 
 const GAME_MODES: readonly string[] = [
@@ -108,6 +108,7 @@ export function ShellTopBar() {
                 </span>
               </Tooltip>
               <TopBarSupplies />
+              <RestOwed />
             </>
           ) : undefined
         }

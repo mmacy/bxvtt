@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent, PlayerView } from '@bxvtt/shared/protocol';
-import { entryNames, itemNames, learnLabels, newLabelBook } from './labels';
+import { entryNames, itemNames, learnLabels, newLabelBook, townNames } from './labels';
 
 /** A player view that names some items. */
 function view(names: Record<string, string>, plurals: Record<string, string> = {}): PlayerView {
@@ -302,5 +302,39 @@ describe('the groups and the stance of an encounter for a feed entry', () => {
       count_before: 2,
     });
     expect(names.stance).toBeUndefined();
+  });
+});
+
+describe('the towns for a feed entry', () => {
+  const hex = (at: string, town_id: string | null, town_name: string) => ({ at, town_id, town_name });
+  /** A player view in a game with a map, in a town or on a hex. */
+  function placed(kind: 'town' | 'wilderness', at: string, here: string | null): PlayerView {
+    return {
+      location: { kind },
+      // Out of town the view keeps the name of the last town.
+      town_name: 'Alder',
+      travel: {
+        at,
+        town_id: here,
+        chart: { hexes: [hex('0404', 'alder', 'Alder'), hex('0407', 'rushford', 'Rushford')] },
+      },
+    } as unknown as PlayerView;
+  }
+
+  it('names the town that the party leaves and the one it comes to, each by its hex', () => {
+    const before = placed('town', '0404', 'alder');
+    const after = placed('wilderness', '0407', 'rushford');
+    expect(townNames(before, after)).toEqual({ '0404': 'Alder', '0407': 'Rushford' });
+  });
+
+  it('names no town that the map has at the hex when the party is somewhere else', () => {
+    const lost = placed('wilderness', '0407', null);
+    expect(townNames(lost, lost)).toBeUndefined();
+  });
+
+  it('is left out in a game with no map', () => {
+    const plain = { location: { kind: 'town' }, town_name: 'Alder', travel: null } as unknown as PlayerView;
+    expect(townNames(plain, plain)).toBeUndefined();
+    expect(townNames(undefined, plain)).toBeUndefined();
   });
 });

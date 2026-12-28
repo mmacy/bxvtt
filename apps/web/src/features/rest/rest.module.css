@@ -62,6 +62,11 @@
   gap: var(--space-3);
 }
 
+/* A label too long for the column of labels stands on a line with its value. */
+.wideRow {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
 .row dt {
   color: var(--color-text-muted);
 }

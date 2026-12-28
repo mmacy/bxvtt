@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { matchesShortcut, useCanSend, useCommandSchema, useGame, useShortcut, useShownMode } from '@/app';
 import { mapCanvas, useExploreSend } from '@/features/explore';
 import { Banner, Button, cx, NumberInput, Panel, RadioGroup } from '@/ui';
-import { previewRest, restKinds, restLengthLabel, type RestKind } from './restPreview';
+import { previewRest, restKinds, restLabel, type RestKind } from './restPreview';
 import { useRestUi } from './restUi';
 import { SpellsAndGear } from './SpellsAndGear';
 import { restCommand, useRest, useTellOutcome } from './useRest';
@@ -111,9 +111,9 @@ function useMostDays(): number {
 }
 
 /** A label with its value. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({ label, wide = false, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
-    <div className={styles.row}>
+    <div className={cx(styles.row, wide && styles.wideRow)}>
       <dt>{label}</dt>
       <dd>{children}</dd>
     </div>
@@ -182,7 +182,7 @@ function RestChoice() {
             }}
             options={kinds.map((value) => ({
               value,
-              label: restLengthLabel(view?.rests ?? [], value),
+              label: restLabel(view?.rests ?? [], value),
             }))}
           />
           {kind === 'day' && (
@@ -215,6 +215,10 @@ function RestChoice() {
             </Row>
             {preview.heals !== null && <Row label="Heals">{preview.heals}</Row>}
             {preview.lifts !== null && <Row label="Lifts">{preview.lifts}</Row>}
+            {preview.meals > 0 && <Row label="Meals">{preview.meals}</Row>}
+            {preview.marchingDays !== null && (
+              <Row wide label="Marching days since rest">{preview.marchingDays}</Row>
+            )}
           </dl>
           {preview.notes.map((note) => (
             <p key={note} className={styles.note}>

@@ -11,7 +11,7 @@ import styles from '../sections.module.css';
 import { CatalogGate, NoMatches, SectionShell, countText } from './common';
 
 /** The modes a person can ask about. A finished game has no actions to look up. */
-const MODES = ['town', 'exploring', 'encounter', 'battle'];
+const MODES = ['town', 'traveling', 'exploring', 'encounter', 'battle'];
 
 /**
  * The modes whose commands a filter shows. A battle on the grid reads "Battle" like any other battle, so the

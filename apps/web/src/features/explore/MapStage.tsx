@@ -118,6 +118,7 @@ import { aimAt, aimHint, type Aim } from './aim';
 import { findRoute } from './route';
 import { createPartyKeys, partyKey, type PartyKey, type PartyKeys } from './partyKeys';
 import { useMapAnnouncements } from './useMapAnnouncements';
+import { ChartDialog } from '@/features/travel/ChartDialog';
 import styles from './explore.module.css';
 
 /** What the arrow keys do while the party can move or turn. */
@@ -197,6 +198,8 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
   const clusterRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const [pinsOpen, setPinsOpen] = useState(false);
+  const [chartOpen, setChartOpen] = useState(false);
+  const chartName = useTableStore((s) => s.game?.view.travel?.chart.name);
   // On a phone the scene panel covers the top of the map, so the map's bar sits at the bottom.
   const compact = !usePageFits();
   const noReferee = useNoReferee();
@@ -1040,10 +1043,14 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
             </>
           )}
           <span className={styles.groupDivider} aria-hidden="true" />
+          <ChartDialog open={chartOpen} onOpenChange={setChartOpen} />
           <MapOptions
             ref={moreRef}
             theme={theme}
             onThemeChange={(next) => setPreference('mapTheme', next)}
+            chart={
+              chartName === undefined ? undefined : { name: chartName, onOpen: () => setChartOpen(true) }
+            }
             onOpenPins={() => setPinsOpen(true)}
             addPin={
               noReferee
