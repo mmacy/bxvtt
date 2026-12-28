@@ -326,6 +326,16 @@ describe('the rest card in town', () => {
     expect(screen.queryByRole('region', { name: 'Rest' })).not.toBeInTheDocument();
   });
 
+  it('closes when someone restores a save', async () => {
+    const { user, bar, store } = setup();
+    await user.click(bar().getByRole('button', { name: 'Rest' }));
+    act(() => {
+      const { game } = store.getState();
+      if (game) store.setState({ game: { ...game, session_id: 'restored' } });
+    });
+    expect(screen.queryByRole('region', { name: 'Rest' })).not.toBeInTheDocument();
+  });
+
   it('says why a person may not rest the party, to one who opens it by key', async () => {
     const { user, card, bar } = setup((snapshot) => {
       const caller = snapshot.table.members.find((member) => member.user_id !== snapshot.user.id);

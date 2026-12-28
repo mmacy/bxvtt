@@ -271,6 +271,55 @@ test.describe('resilience', () => {
     expect((await ruth.client.getGame(tableId)).session_id).toBe(restored.session_id);
   });
 
+  test('the page of a lost game opens the game that someone restores while the page shows, for a referee and a player', async ({
+    crew,
+  }) => {
+    crew.allowIssues(/409|ERR_FAILED/);
+    const { ruth, sam, path, tableId, game } = await bellParty(crew);
+    if (game === null) throw new Error('The game did not start.');
+    const tess = await crew.person('Tess');
+    await tess.client.joinTable((await ruth.client.getTable(tableId)).invite_code ?? '');
+    await ruth.client.setMemberRole(tableId, tess.id, 'referee');
+    const save = await ruth.client.createSave(tableId, 'In town');
+    // Ruth has the table open twice, and the second page never hears about the restore.
+    const deaf = await ruth.page.context().newPage();
+    for (const page of [ruth.page, sam.page, deaf]) {
+      await openTable(page, path);
+      await expect(modeBadge(page, 'In town')).toBeVisible();
+    }
+    const deleted = await fetch(`${BXAPI_URL}/v1/sessions/${encodeURIComponent(game.session_id)}`, {
+      method: 'DELETE',
+    });
+    expect(deleted.status).toBe(204);
+    const lost = await ruth.client.sendCommand(tableId, { command_type: 'rest', kind: 'turn' }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(isProblem(lost, 'game_missing')).toBe(true);
+    const question = (page: Page, name: string) => page.getByRole('alertdialog', { name: `${name}?` });
+    for (const [page, name] of [
+      [ruth.page, 'Return to lobby'],
+      [sam.page, 'Leave table'],
+      [deaf, 'Return to lobby'],
+    ] as const) {
+      await page.getByRole('button', { name }).click();
+      await expect(question(page, name)).toBeVisible();
+    }
+    await deaf.route(`**/api/tables/${tableId}`, (route) => route.abort());
+
+    const restored = await tess.client.restoreSave(tableId, save.id);
+    for (const page of [ruth.page, sam.page]) {
+      await expect(modeBadge(page, 'In town')).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    }
+    // The page that didn't hear asks to end the lost game. The server refuses, and the page opens the restored one.
+    const answer = deaf.waitForResponse((response) => response.request().method() === 'DELETE');
+    await question(deaf, 'Return to lobby').getByRole('button', { name: 'Return to lobby' }).click();
+    expect((await answer).status()).toBe(409);
+    await expect(modeBadge(deaf, 'In town')).toBeVisible();
+    expect((await ruth.client.getGame(tableId)).session_id).toBe(restored.session_id);
+  });
+
   test('a game the game service lost shows why, a player can leave, and a referee can return to the lobby and delete the table (#24)', async ({
     crew,
   }) => {

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot } from '@/app/testing/fixtures';
 import { renderWithTable } from '@/app/testing/renderWithTable';
@@ -11,6 +11,22 @@ vi.mock('@/features/combat/tactical/TacticalStage', async () => {
 });
 
 describe('PlayShell across the dock breakpoint in a battle on the grid', () => {
+  it('starts the Battle tab again when someone restores a save', () => {
+    const { store } = renderWithTable(<PlayShell />, {
+      snapshot: fixtureSnapshot('tactical-round', 'player'),
+      preferences: { dockTab: 'party', dockCollapsed: false },
+    });
+    const heading = () =>
+      within(screen.getByRole('tabpanel', { name: /^Battle/ })).getAllByRole('heading', { level: 2 })[0];
+    const before = heading();
+    expect(before).toBeInTheDocument();
+    const { game } = store.getState();
+    if (game === null) throw new Error('The fixture has no game.');
+    act(() => store.setState({ game: { ...game, session_id: 'restored' } }));
+    expect(before).not.toBeInTheDocument();
+    expect(heading()).toBeInTheDocument();
+  });
+
   const real = window.matchMedia;
   let narrow = false;
   const listeners = new Set<() => void>();
