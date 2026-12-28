@@ -54,6 +54,7 @@ export function recordedEvents(
         ...(entry.waits_in_town === undefined ? {} : { waitsInTown: entry.waits_in_town }),
         ...(entry.returned_from_kind === undefined ? {} : { returnedFromKind: entry.returned_from_kind }),
         ...(entry.names?.towns === undefined ? {} : { hexTowns: entry.names.towns }),
+        ...(entry.names?.town === undefined ? {} : { townName: entry.names.town }),
         ...(entry.mode_change === undefined ? {} : { modeChange: entry.mode_change }),
       };
       found.fill(record, start, start + told.length);

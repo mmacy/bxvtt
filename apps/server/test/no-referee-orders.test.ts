@@ -10,12 +10,12 @@ import {
   createTable,
   createUser,
   startServer,
-  viewHere,
   commandFor,
 } from './helpers';
 import { ACTIVITY_MS } from '../src/activities';
-import { markedAdventure } from './no-referee-adventure';
-import { clock, pass, Tab, tabs } from './tabs';
+import { ANSWER_MS } from '../src/away';
+import { markedAdventure, toBattle } from './no-referee-adventure';
+import { clock, pass, run, Tab, tabs } from './tabs';
 
 const ADVENTURE_ID = 'sample:mill';
 const SEED = 715_202_612_239;
@@ -49,21 +49,6 @@ afterEach(() => {
 afterAll(async () => {
   await server.close();
 }, 60_000);
-
-/** Takes a party to the goblin and opens the battle on a grid. */
-const toBattle = async (user: TestUser, tableId: string): Promise<void> => {
-  const send = async (command: Record<string, unknown>) => {
-    const { game, rejections } = await user.client.sendCommand(tableId, command as never);
-    expect(rejections, JSON.stringify(command)).toEqual([]);
-    return game;
-  };
-  await send({ command_type: 'enter_dungeon', dungeon_id: 'mill' });
-  await send({ command_type: 'move_party', direction: 'east' });
-  const beside = await send({ command_type: 'move_party', direction: 'east' });
-  await send({ command_type: 'use_feature', feature_id: viewHere(beside)?.features[0]?.id });
-  await send({ command_type: 'move_party', direction: 'east' });
-  expect((await send({ command_type: 'engage_battle' })).mode).toBe('tactical');
-};
 
 const RULES = { ruleset: { combat_mode: 'tactical', individual_initiative: true } } as const;
 
@@ -392,11 +377,13 @@ describe('the orders of one member', () => {
 
 describe('a player whose friend has the orders', () => {
   /** Alice has the orders of Bob's members, because Bob does nothing on their turn. */
-  const idleBob = async (): Promise<string> => {
+  const idleBob = async (frozenPage = false): Promise<string> => {
     await alice.client.openTacticalRound(id);
     const waited = await toTurnOf([ODO, PIP]);
     open.bob.busy = false;
     await pass(MINUTE + 10_000);
+    // A page that its browser froze gets a while to answer.
+    if (frozenPage) await pass(ANSWER_MS);
     expect(open.alice.presence?.away?.map((person) => person.user_id)).toEqual([bob.id]);
     ask(open.alice, [waited]);
     expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
@@ -423,6 +410,93 @@ describe('a player whose friend has the orders', () => {
     await open.bob.touch();
     clock.move(1000);
     clock.run();
+    expect(await orders()).toEqual({});
+  });
+
+  it('doesn’t have them because a heartbeat came late, and has them with the next input', async () => {
+    await idleBob();
+    await open.bob.beat(3500);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    // The same page on a new connection is still late.
+    await open.bob.close(server, bob, id);
+    open.bob = await open.bob.reconnected(server, bob, id);
+    await open.bob.beat(3500);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    await open.bob.touch();
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({});
+  });
+
+  it('doesn’t have them because a page opened in the background or loaded again, however late it reports', async () => {
+    await idleBob();
+    const background = await Tab.open(server, bob, id, false, undefined, 3500);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    // A page that the server doesn't know may have had inputs, long ago or just before the server marked Bob away.
+    for (const ago of [80_000, 1500])
+      await Tab.open(server, bob, id, false, { inputAt: clock.now() - ago }, 3500);
+    await open.bob.close(server, bob, id);
+    open.bob = await Tab.open(server, bob, id, false, undefined, 3500);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    // The first input on the page that nobody had used brings them back.
+    await background.touch();
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({});
+  });
+
+  it('doesn’t have them because a key pressed before the absence is heard of after it', async () => {
+    const other = await Tab.open(server, bob, id, false);
+    // Bob presses a key in one tab and then in the other, and the browser holds back the timers of the first.
+    tabs.delete(other);
+    other.noteInput();
+    clock.move(1100);
+    await open.bob.touch();
+    await idleBob(true);
+    await other.beat(3500);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    await other.touch();
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({});
+  });
+
+  it('doesn’t have them because of a key pressed a moment before the absence, whose report takes seconds', async () => {
+    const other = await Tab.open(server, bob, id, false);
+    tabs.delete(other);
+    await alice.client.openTacticalRound(id);
+    const waited = await toTurnOf([ODO, PIP]);
+    open.bob.busy = false;
+    clock.move(1000);
+    clock.run();
+    await pass(59_000);
+    expect(open.alice.presence?.away).toEqual([]);
+    other.noteInput();
+    clock.move(1500);
+    // The browser froze that page, so it doesn't answer when the server asks.
+    await run();
+    expect(open.alice.presence?.away).toEqual([]);
+    await pass(ANSWER_MS);
+    expect(open.alice.presence?.away?.map((person) => person.user_id)).toEqual([bob.id]);
+    ask(open.alice, [waited]);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    const story = await alice.client.getFeed(id);
+    await other.beat(3500);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    // The story doesn't say that Bob is back.
+    expect(await alice.client.getFeed(id)).toEqual(story);
+    await other.touch();
+    expect(await orders()).toEqual({});
+  });
+
+  it('doesn’t have them because an order or Take over was on its way when they became away', async () => {
+    const waited = await idleBob();
+    // It was for a member who has acted since.
+    const order = { command_type: 'end_tactical_turn', character_id: WREN } as const;
+    await expect(bob.client.sendCommand(id, order)).rejects.toThrow();
+    ask(open.bob, [waited], alice.id);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    await open.bob.touch();
     expect(await orders()).toEqual({});
   });
 

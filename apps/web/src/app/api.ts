@@ -469,7 +469,8 @@ function textInGame(problem: Problem): ProblemText | null {
     case 'not_found':
       if (problem.resource === 'question')
         return {
-          title: name == null ? 'The question ended before you answered' : `${name} cancelled the question.`,
+          title:
+            name == null ? 'The question closes before you can answer.' : `${name} cancels the question.`,
           detail: '',
         };
       // The server says which: an adventure of the person's own, or something of the game's that is gone.
