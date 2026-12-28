@@ -188,6 +188,8 @@ const FRAMES: Record<ServerMessage['type'], boolean> = {
   notes: true,
   notice: true,
   heartbeat: true,
+  // Only a person's own pages receive it, and the play never waits so long.
+  idle_check: false,
   error: true,
   removed: true,
   rejoin_requests: true,

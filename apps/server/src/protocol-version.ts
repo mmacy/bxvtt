@@ -75,7 +75,7 @@ export const WRITES: Record<
   'POST /api/tables/:tableId/leave': PLACE,
   'PATCH /api/tables/:tableId/members/:userId': PLACE,
   'DELETE /api/tables/:tableId/members/:userId': PLACE,
-  'PUT /api/tables/:tableId/away': no('It says whether the person is here, whichever game the table plays.'),
+  'PUT /api/tables/:tableId/away': no("It sets the person's presence at the table."),
   'POST /api/tables/:tableId/moved-place/take-back': PLACE,
   'POST /api/tables/:tableId/moved-place/accept': PLACE,
   'POST /api/rejoin/lookup': PLACE,
@@ -142,8 +142,8 @@ export const WRITES: Record<
  * that isn't here.
  */
 export const FRAMES: Record<string, 'order' | NotAnOrder> = {
-  auth: no('It signs the connection in.'),
-  heartbeat: no('It says that the page is open and how long ago the person did something.'),
+  auth: no('It signs the page in with an optional input report or reply to an idle check.'),
+  heartbeat: no("It reports the page's presence, input, or reply to an idle check."),
   ping: no('It points at a place on the map, and nothing happens in the game.'),
   resync: no('It asks for the table again.'),
   'activity null': no("It ends the person's own visit in town, or the walk that has the ID."),

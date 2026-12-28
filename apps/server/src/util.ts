@@ -13,6 +13,13 @@ export interface Clock {
    * @param work - The work.
    */
   every: (ms: number, work: () => void) => () => void;
+  /**
+   * Runs work once, unless the returned function is called before that.
+   *
+   * @param ms - The time until then.
+   * @param work - The work.
+   */
+  after: (ms: number, work: () => void) => () => void;
 }
 
 /** The computer's clock. Its timers don't keep the process running. */
@@ -22,6 +29,11 @@ export const SYSTEM_CLOCK: Clock = {
     const timer = setInterval(work, ms);
     timer.unref();
     return () => clearInterval(timer);
+  },
+  after: (ms, work) => {
+    const timer = setTimeout(work, ms);
+    timer.unref();
+    return () => clearTimeout(timer);
   },
 };
 
