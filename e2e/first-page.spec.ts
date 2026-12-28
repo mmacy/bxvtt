@@ -166,9 +166,7 @@ test.describe('adding an adventure', () => {
     await expect(page.getByText("This file isn't an adventure.")).toBeVisible();
     await addFile(page, adventureFile({ dungeons: [] }));
     await expect(page.getByText("Couldn't add the adventure")).toBeVisible();
-    await expect(
-      page.getByText('It has 1 problem. To see it, add the file at a table you referee.'),
-    ).toBeVisible();
+    await expect(page.getByText('reeds.json has a problem.', { exact: true })).toBeVisible();
     const newer = JSON.stringify({ ...JSON.parse(adventureFile()), schema_version: 999 });
     await addFile(page, newer, 'tomorrow.json');
     await expect(

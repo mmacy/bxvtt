@@ -102,11 +102,15 @@ describe('addProblem', () => {
     [{ code: 'content_invalid', reason: 'not_adventure' }, "This file isn't an adventure."],
     [
       { code: 'content_invalid', reason: 'problems', problem_count: 4 },
-      "Couldn't add the adventure / It has 4 problems. To see them, add the file at a table you referee.",
+      "Couldn't add the adventure / reeds.json has 4 problems.",
     ],
     [
       { code: 'content_invalid', reason: 'problems', problem_count: 1 },
-      "Couldn't add the adventure / It has 1 problem. To see it, add the file at a table you referee.",
+      "Couldn't add the adventure / reeds.json has a problem.",
+    ],
+    [
+      { code: 'content_invalid', reason: 'problems' },
+      "Couldn't add the adventure / reeds.json has a problem.",
     ],
     [{ code: 'content_invalid', reason: 'name_empty' }, "Couldn't add the adventure / It has no name."],
     [

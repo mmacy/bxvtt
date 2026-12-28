@@ -58,7 +58,7 @@ On the home page, select **Add an adventure** to add an `osrlib` JSON file of up
 
 If the adventure has a named map, look under **About** for its name. You can read about the home town before you play. The page leaves the dungeons for you to discover.
 
-If bxvtt refuses the file, you see a short reason. Check the file at a table you referee to read the full list of problems.
+If the game finds problems in the adventure, you see the file name. You see a count only when the game reports more than one problem.
 
 ## Upload a custom adventure to one table
 

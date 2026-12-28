@@ -4,6 +4,7 @@
  */
 import { isProblem } from '@bxvtt/shared/client';
 import { LIMITS } from '@bxvtt/shared/protocol';
+import { adventureFileProblem } from '@bxvtt/shared/text';
 import { describeProblem, underTitle } from '@/app';
 
 /** Why something about an adventure didn't work: a sentence, a title, or both. */
@@ -33,11 +34,11 @@ const LIMIT_REACHED: AdventureProblem = {
  * Says why the server didn't add a file.
  *
  * @param error - The value from a `catch`.
- * @param file - The file's name, for a file that is newer than the server.
+ * @param file - The name of the file you chose.
  */
 export function addProblem(error: unknown, file: string): AdventureProblem {
   if (isProblem(error)) {
-    const { code, reason, problem_count: count = 1 } = error.problem;
+    const { code, reason, problem_count: count } = error.problem;
     if (code === 'bad_request') return DAMAGED;
     if (code === 'content_too_large') return TOO_LARGE;
     if (code === 'forbidden') return LIMIT_REACHED;
@@ -49,7 +50,7 @@ export function addProblem(error: unknown, file: string): AdventureProblem {
     if (code === 'content_invalid' && reason === 'problems')
       return {
         title: "Couldn't add the adventure",
-        text: `It has ${count} ${count === 1 ? 'problem' : 'problems'}. To see ${count === 1 ? 'it' : 'them'}, add the file at a table you referee.`,
+        text: adventureFileProblem(count, file),
       };
     if (code === 'content_invalid') {
       const { title, detail } = describeProblem(error);

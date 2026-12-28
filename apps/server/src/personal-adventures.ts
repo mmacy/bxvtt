@@ -13,6 +13,7 @@ import type {
   User,
 } from '@bxvtt/shared/protocol';
 import { AdventureDocument, LIMITS, RollPlayableRequest } from '@bxvtt/shared/protocol';
+import { adventureFileProblem } from '@bxvtt/shared/text';
 import { sampleKey } from './adventure-checks';
 import { INFO_VERSION, infoOf, infoToStore, mapNameOf, storedInfo, storedMapName } from './adventures';
 import { BxapiProblem, REFUSED_DOCUMENT, toApiError } from './bxapi';
@@ -140,11 +141,7 @@ function fromRow(row: Row): DescribedAdventure {
 function refusedFile(reason: 'not_adventure' | 'problems', count = 0): ApiError {
   if (reason === 'not_adventure')
     return new ApiError('content_invalid', "This file isn't an adventure.", { reason });
-  return new ApiError(
-    'content_invalid',
-    `This adventure can't be played. It has ${countOf(count, 'problem')}. To see ${count === 1 ? 'it' : 'them'}, add the file at a table you referee.`,
-    { reason, problem_count: count },
-  );
+  return new ApiError('content_invalid', adventureFileProblem(count), { reason, problem_count: count });
 }
 
 /** The refusal of a file for one of its texts, with the server's limit for that text. */

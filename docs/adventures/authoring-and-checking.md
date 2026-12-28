@@ -607,7 +607,7 @@ An upload with `POST /v1/adventures` returns the same two fields, and `bxapi` do
 
 ### Find what needs a referee
 
-When you add an adventure for play with no referee, bxapi checks the map and placement along with the rest of the file. An entrance on water prevents the upload. Add the file at a table you referee to see bxapi's full message, including the dungeon ID and hex.
+When you add an adventure for play with no referee, bxapi checks the map and placement along with the rest of the file. An entrance on water prevents the upload. For a file named `marsh.json` with that problem alone, you see “marsh.json has a problem.”
 
 For a valid file, bxvtt uses the review counts to choose a [badge](../playing/play-with-no-referee.md#what-the-badges-mean). The players can start a game with any verdict. Only the adventure's page shows **Some gaps**. To see each finding, run the review on your file.
 
