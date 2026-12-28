@@ -408,8 +408,15 @@ for (const width of [1440, 390])
 /** Puts the test between a page and the server. Frames of the page for which `goes` is false wait for `send`. */
 async function holdFrames(page: Page, goes: (frame: string) => boolean) {
   const held: (() => void)[] = [];
+  let isOnline = true;
+  let openings = 0;
   let cut = async () => {};
   await page.routeWebSocket(/\/ws$/, (socket) => {
+    if (!isOnline) {
+      void socket.close();
+      return;
+    }
+    openings += 1;
     const upstream = socket.connectToServer();
     socket.onMessage((message) => {
       if (goes(String(message))) upstream.send(message);
@@ -426,8 +433,16 @@ async function holdFrames(page: Page, goes: (frame: string) => boolean) {
     send: () => {
       for (const send of held.splice(0)) send();
     },
-    /** Drops the connection and the frames that wait. */
-    cut: () => cut(),
+    /** Drops the connection and the frames that wait, and lets no other through until `mend`. */
+    cut: () => {
+      isOnline = false;
+      return cut();
+    },
+    mend: () => {
+      isOnline = true;
+    },
+    /** How many connections the page has opened. */
+    openings: () => openings,
   };
 }
 
@@ -452,8 +467,12 @@ test('a player whose connection lost their last key keeps their turn when the pa
   // The server asks both pages. The answer of the page with the key waits behind the key, and both are lost.
   await server.pass(15 * SECOND, people, [ana, cy]);
   await wire.cut();
-  await expect(end(ben.page, bens)).toHaveCount(0);
+  const lost = wire.openings();
   await server.pass(10 * SECOND, people, [ana, cy]);
+  expect(wire.openings()).toBe(lost);
+  wire.mend();
+  await server.pass(5 * SECOND, people, [ana, cy]);
+  await expect.poll(wire.openings, { timeout: 15_000 }).toBeGreaterThan(lost);
   await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
   // The check's 30 seconds end while everything after the opening request waits.
   await server.pass(20 * SECOND, people, [ana, cy]);
@@ -492,8 +511,9 @@ test('a slow page that loads again and repeats an old key gives its player no se
   isSlow = false;
   wire.send();
   await expect(end(ben.page, bens)).toBeEnabled({ timeout: 30_000 });
-  await server.pass(20 * SECOND, people, [ana, cy]);
-  await expect(button(ana.page, 'Give orders')).toBeVisible();
+  await server.pass(15 * SECOND, people, [ana, cy]);
+  // A second check would end 15 seconds later or more.
+  await expect(button(ana.page, 'Give orders')).toBeVisible({ timeout: 3000 });
 });
 
 test('a player with two pages open is away a minute after their last input on either, and not before', async ({

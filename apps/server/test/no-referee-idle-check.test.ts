@@ -195,7 +195,7 @@ afterAll(async () => {
 type Step = [
   at: number,
   page: string,
-  what: 'opens' | 'key' | 'drops' | 'reloads' | 'reloads with a new ID' | 'freezes',
+  what: 'opens' | 'key' | 'drops' | 'reloads' | 'reloads with a new ID' | 'freezes' | 'orders',
 ];
 
 interface Timing {
@@ -258,6 +258,8 @@ async function play({ pages: opening, steps = [], mute = [], keyed, looks = 0 }:
     let page = bens.get(name) ?? new Page(id, ben);
     page.isMute = mute.includes(name) || what === 'freezes';
     if (what === 'key') page.press();
+    // The game refuses the order, because it isn't the character's turn, and it still says that Ben is here.
+    if (what === 'orders') await expect(end(ben, 'Wren')).rejects.toThrow();
     if (what === 'drops' || what.startsWith('reloads')) await page.drop();
     if (what === 'reloads') page = page.reloaded();
     if (what === 'reloads with a new ID') page = page.reloaded(newPageId());
@@ -289,6 +291,7 @@ async function play({ pages: opening, steps = [], mute = [], keyed, looks = 0 }:
     wire = wire.filter(({ due }) => due > now);
     for (const { deliver } of arriving) deliver();
     for (const page of pages) if (page.nextBeat <= now) page.beat();
+    await settle();
     if (nextSweep === now) {
       clock.run();
       nextSweep += SWEEP * 1000;
@@ -312,6 +315,15 @@ const lostKey = (back: number): Timing => ({
     [59.95, 'active', 'key'],
     [60.05, 'active', 'drops'],
     [back, 'active', 'opens'],
+  ],
+});
+
+/** Ben gives an order at `at`, while a frozen page keeps the check open. */
+const orderDuringCheck = (at: number): Timing => ({
+  pages: { frozen: { beats: 15 }, quiet: { beats: 5 } },
+  steps: [
+    [55, 'frozen', 'freezes'],
+    [at, 'quiet', 'orders'],
   ],
 });
 
@@ -450,6 +462,7 @@ const SEEN: [name: string, timing: Timing, key: number][] = [
     },
     59.95,
   ],
+  ['an order just before the deadline', orderDuringCheck(89.999), 89.999],
 ];
 
 it.each(SEEN)(
@@ -560,6 +573,7 @@ it.each(UNSEEN)(
 const ENDS: [name: string, timing: Timing, at: number][] = [
   ['a lost key, and an opening request that arrives at the deadline', lostKey(89.89), LIMIT + BOUND],
   ['a lost key, and an opening request that arrives just after the deadline', lostKey(89.891), LIMIT + BOUND],
+  ['an order that arrives at the deadline', orderDuringCheck(LIMIT + BOUND), LIMIT + BOUND],
   [
     'a report of a key that arrives at the deadline',
     {
