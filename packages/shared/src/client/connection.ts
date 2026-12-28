@@ -1,5 +1,5 @@
 import type { ClientMessage, MapPing, ServerMessage, ServerMessageOf, ReportedActivity } from '../protocol';
-import { WS_CLOSE_CODES, WS_PATH } from '../protocol';
+import { PROTOCOL_VERSION, WS_CLOSE_CODES, WS_PATH } from '../protocol';
 import type { BxvttClient } from './http';
 import { pageLocation } from './http';
 
@@ -217,6 +217,7 @@ export class TableConnection {
       type: 'activity',
       activity,
       ...(takeOverFrom === undefined ? {} : { take_over_from: takeOverFrom }),
+      ...(activity?.kind === 'orders' ? { protocol: PROTOCOL_VERSION } : {}),
     });
   }
 
@@ -236,7 +237,7 @@ export class TableConnection {
    * @param walkId - The `walk_id` of their walk in that list. Nothing happens when that walk is over.
    */
   stopWalk(userId: string, walkId: string): void {
-    this.send({ type: 'stop_walk', user_id: userId, walk_id: walkId });
+    this.send({ type: 'stop_walk', user_id: userId, walk_id: walkId, protocol: PROTOCOL_VERSION });
   }
 
   /**

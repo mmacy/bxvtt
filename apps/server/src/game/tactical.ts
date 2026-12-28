@@ -43,6 +43,7 @@ import { checkMayActForParty, checkMayOrder } from './authority';
 import { attributeRefusals } from './refusals';
 import { readSeats } from './seats';
 import type { GameService, LiveGame } from './service';
+import { ORDER } from '../protocol-version';
 
 /** The path parameters of a declaration route. */
 const DeclarationParams = z.object({ tableId: z.string(), memberId: z.string() });
@@ -1082,7 +1083,7 @@ export function registerTacticalRoutes(app: FastifyInstance, ctx: Context): void
     return reply.type('application/json').send(JSON.stringify(state));
   });
 
-  app.put('/api/tables/:tableId/game/tactical/declarations/:memberId', async (request) => {
+  app.put('/api/tables/:tableId/game/tactical/declarations/:memberId', ORDER, async (request) => {
     const { tableId, memberId } = DeclarationParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
@@ -1099,21 +1100,21 @@ export function registerTacticalRoutes(app: FastifyInstance, ctx: Context): void
     return tactical.save(tableId, user, role, memberId, body);
   });
 
-  app.delete('/api/tables/:tableId/game/tactical/declarations/:memberId', async (request) => {
+  app.delete('/api/tables/:tableId/game/tactical/declarations/:memberId', ORDER, async (request) => {
     const { tableId, memberId } = DeclarationParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
     return tactical.clear(tableId, user, role, memberId, parseQuery(ClearTacticalDeclarationQuery, request));
   });
 
-  app.put('/api/tables/:tableId/game/tactical/guards/:memberId', async (request) => {
+  app.put('/api/tables/:tableId/game/tactical/guards/:memberId', ORDER, async (request) => {
     const { tableId, memberId } = DeclarationParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
     return tactical.chooseGuard(tableId, user, role, memberId, parseBody(ChooseGuardRequest, request));
   });
 
-  app.post('/api/tables/:tableId/game/tactical/round', async (request) => {
+  app.post('/api/tables/:tableId/game/tactical/round', ORDER, async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);

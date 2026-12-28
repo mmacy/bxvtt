@@ -19,6 +19,7 @@ import { etagMatches } from '../rules';
 import { JsonBody, sendJsonBody } from '../web';
 import { checkMayManage } from './authority';
 import { readSeats } from './seats';
+import { ORDER } from '../protocol-version';
 
 /** The path parameters of a table route. */
 const TableParams = z.object({ tableId: z.string() });
@@ -46,7 +47,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     return role;
   };
 
-  app.post('/api/tables/:tableId/game', async (request, reply) => {
+  app.post('/api/tables/:tableId/game', ORDER, async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     checkMayManage(ctx, tableId, user, 'start');
@@ -62,7 +63,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     return state;
   });
 
-  app.delete('/api/tables/:tableId/game', async (request, reply) => {
+  app.delete('/api/tables/:tableId/game', ORDER, async (request, reply) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     tables.requireReferee(tableId, user);
@@ -70,7 +71,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     return reply.status(204).send();
   });
 
-  app.post('/api/tables/:tableId/game/commands', async (request) => {
+  app.post('/api/tables/:tableId/game/commands', ORDER, async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = tables.requireMember(tableId, user);
@@ -78,7 +79,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     return game.command(tableId, user, role, body, request.id, request.signInId);
   });
 
-  app.post('/api/tables/:tableId/game/members', async (request) => {
+  app.post('/api/tables/:tableId/game/members', ORDER, async (request) => {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = requireRefereedMember(tableId, user);
@@ -86,7 +87,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     return game.addMember(tableId, user, role, body, request.id);
   });
 
-  app.post('/api/tables/:tableId/game/members/:memberId/remove', async (request) => {
+  app.post('/api/tables/:tableId/game/members/:memberId/remove', ORDER, async (request) => {
     const { tableId, memberId } = SeatParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = requireRefereedMember(tableId, user);
@@ -187,7 +188,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     return reply.type('application/json').send(JSON.stringify(response.body));
   });
 
-  app.put('/api/tables/:tableId/game/seats/:memberId', async (request) => {
+  app.put('/api/tables/:tableId/game/seats/:memberId', ORDER, async (request) => {
     const { tableId, memberId } = SeatParams.parse(request.params);
     const user = ctx.auth.user(request);
     if (!tables.isRefereed(tableId)) {

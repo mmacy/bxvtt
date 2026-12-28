@@ -17,6 +17,7 @@ import {
   viewHere,
   waitFor,
   commandFor,
+  ORDER_HEADERS,
 } from './helpers';
 import {
   fieldsIn,
@@ -246,6 +247,7 @@ describe.each([
     const response = await fetch(`${server.url}${path}`, {
       method,
       headers: {
+        ...ORDER_HEADERS,
         authorization: `Bearer ${user.token}`,
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
