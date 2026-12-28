@@ -142,8 +142,7 @@ export function useHeldMode(): string | null {
       !reduce &&
       (entryPlaysChase({ feed }, revision, session) ?? (previous.chased || fleeing));
     setHeld(
-      session === previous.session &&
-        (plays || (toGrid && previous.mode === 'battle' ? move !== 'none' : holdsMode(previous.mode, mode)))
+      session === previous.session && (plays || holdsMode(previous.mode, mode))
         ? { mode: previous.mode, revision }
         : null,
     );

@@ -421,8 +421,8 @@ export function BattleBoard() {
     const timer = setTimeout(() => setDeclaredHigh(revision), DECLARATIONS_WAIT_MS);
     return () => clearTimeout(timer);
   }, [declaredAt, declaredHigh, revision]);
-  // A battle that is over, or that has moved to the grid, has no next round to wait for.
-  const waitForDeclarations = declaredAt !== null && liveEncounter !== null;
+  // A battle that has moved to the grid has no next round by range to wait for.
+  const waitForDeclarations = declaredAt !== null && !onGrid;
   const accept = useCallback(
     (entry: GameEntry) =>
       isRound(entry) &&

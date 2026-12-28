@@ -97,6 +97,7 @@ function fight(events: readonly object[] = [...ROUND, ...FIELD]): Fight {
     entry.kind === 'game' ? { ...entry, session_id: RANGE_SESSION } : entry,
   );
   const revision = snapshot.game.revision + 1;
+  if (later.game.view.encounter?.tactical) later.game.view.encounter.tactical.round = 5;
   return {
     snapshot,
     grid: { ...later.game, session_id: RANGE_SESSION, revision, seats: snapshot.game.seats },
@@ -221,9 +222,16 @@ describe('the last round by range', () => {
   it('plays when the game comes first, once the entry is here', async () => {
     const { snapshot, grid, tactical, entry } = fight();
     const { feed, game, orders: send, told, field, user } = mount(snapshot);
+    expect(await screen.findAllByRole('button', { name: /^Actions for / })).not.toHaveLength(0);
+    const before = rangeBoard()?.textContent;
     game(grid);
-    send(tactical);
     expect(mode()).toBe('battle');
+    // The board keeps the battle as it last stood by range, whatever round the grid counts.
+    expect(before).toContain('Round 1');
+    expect(rangeBoard()).toHaveTextContent('Round 1');
+    // The range track takes no order from here on, though the declarations of its last round are still on hand.
+    expect(screen.queryByRole('button', { name: /^Actions for / })).not.toBeInTheDocument();
+    send(tactical);
     feed(entry);
     expect(await screen.findByRole('button', { name: 'Step forward' })).toBeInTheDocument();
     expect(told()).toEqual([]);
@@ -346,6 +354,15 @@ describe('a restored save of a fight on the grid', () => {
     expect(ordersOpen()).toBe(false);
     send({ ...tactical, session_id: RESTORED });
     expect(ordersOpen()).toBe(true);
+  });
+});
+
+describe('the orders for the grid', () => {
+  it('wait for a state of the same game', () => {
+    const { snapshot, grid, tactical } = fight();
+    const old = { ...tactical, session_id: 'ses_before' };
+    mount({ ...snapshot, game: grid, declarations: null, tactical: old });
+    expect(ordersOpen()).toBe(false);
   });
 });
 
