@@ -121,6 +121,29 @@ export async function gameAtTheMarket(setup: Omit<GameSetup, 'adventure'>): Prom
 }
 
 /**
+ * Starts a game with no referee of The Heron Market with the rules a new game has, where the harbourmaster's seal carries
+ * whoever takes it to town. The party is home with the pearl, and its expedition is still open.
+ */
+export async function carriedToTheMarket(setup: Omit<GameSetup, 'adventure' | 'grid'>): Promise<StartedGame> {
+  const { client } = setup.starter;
+  const document = heronMarket() as AdventureDocument & { payload: { triggers: unknown[] } };
+  document.payload.triggers.push({
+    id: 'carried_home',
+    when: { pattern_type: 'item_acquired', item_id: 'harbour-seal' },
+    consequences: [{ command_type: 'place_party', location: { kind: 'town' } }],
+  });
+  const { adventure } = await client.addPlayableAdventure(document);
+  const started = await startGameWithNoReferee({ ...setup, grid: 'default', adventure: adventure.id });
+  const inside = await enterDungeon(client, started.tableId, 'customs');
+  const game = await send(client, started.tableId, {
+    command_type: 'take_treasure',
+    feature_id: inside.view.features_here[0] ?? '',
+  });
+  expect([game.mode, game.view.expedition_open]).toEqual(['town', true]);
+  return { ...started, game };
+}
+
+/**
  * Starts a game with no referee of The Reed Landing, gives the first member 40 gold pieces and 4 torches, and takes the
  * party to the jetty, where the things are.
  */
@@ -225,7 +248,10 @@ export async function force({ client }: Actor, { tableId, game }: StartedGame, c
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(command),
     });
-    expect(response.status, await response.text()).toBe(200);
+    const body = await response.text();
+    expect(response.status, body).toBe(200);
+    // A command that the game refuses also answers 200.
+    expect((JSON.parse(body) as { accepted: boolean }).accepted, body).toBe(true);
   }
   await client.sendCommand(tableId, { command_type: 'rest', kind: 'turn' }).catch(() => undefined);
 }

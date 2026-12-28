@@ -16,6 +16,7 @@ import {
   walkIntoGuardroom,
 } from './support/combat';
 import { SCREENS_DIR } from './support/env';
+import { openRefereeSection } from './support/referee';
 import { expectSiteInfo } from './support/site-info';
 import {
   ADVENTURES,
@@ -246,6 +247,61 @@ test('after a victory, the end screen tells how the adventure ends in its own wo
   await expect(story).toContainText('The party wins the adventure.');
   await expect(story).not.toContainText(closing);
 });
+
+for (const [size, viewport] of [
+  ['a desktop', { width: 1440, height: 900 }],
+  ['a phone', { width: 390, height: 844 }],
+] as const)
+  test(`the referee who completes the last quest reads its end once, on ${size}`, async ({ crew }) => {
+    const ruth = await crew.person('Ruth');
+    const sam = await crew.person('Sam');
+    const setup = await setupTable({
+      referee: ruth,
+      players: [sam],
+      party: [{ owner: sam, name: 'Flarg', classId: 'fighter' }],
+      adventure: ADVENTURES.toll,
+    });
+    const { page } = ruth;
+    const phone = viewport.width < 1100;
+    await enterDungeon(sam.client, setup.table.id, 'bridge');
+    await page.setViewportSize(viewport);
+    await openTable(page, setup.path);
+    const panels = page.getByRole('button', { name: 'Open table panels' });
+    if (phone) await panels.click();
+    const quests = await openRefereeSection(page, 'story');
+    const complete = quests.getByRole('button', { name: 'Complete quest' });
+    const quest = quests.getByRole('button', { name: /Kingsway/ }).first();
+    if (!(await complete.first().isVisible())) await quest.click();
+    await complete.first().click();
+
+    const heading = page.getByRole('heading', { name: 'Victory', level: 2 });
+    await expect(heading).toBeVisible();
+    const closing = 'By evening the first carts are rolling over Crookback Bridge';
+    if (phone) {
+      // The drawer lay over the result, and the next Tab went to a button nobody could see.
+      await expect(page.getByRole('dialog', { name: 'Table panels' })).toHaveCount(0);
+      await expect(heading).toBeFocused();
+      await page.keyboard.press('Tab');
+      const seen = await page.evaluate(() => {
+        const box = document.activeElement?.getBoundingClientRect();
+        const top = box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return top !== null && top !== undefined && document.activeElement?.contains(top) === true;
+      });
+      expect(seen).toBe(true);
+      await panels.click();
+    }
+    // The drawer of a phone hides the stage from assistive technology, so the element finds it and not the role.
+    await expect(page.locator('main')).toContainText(closing);
+    if (!phone) {
+      const result = quests.getByRole('status').filter({ hasText: 'The party wins the adventure.' });
+      await expect(result).toBeVisible();
+      await expect(result).not.toContainText(closing);
+    }
+    const log = await openRefereeSection(page, 'log');
+    await log.getByRole('radio', { name: 'All events' }).click();
+    await expect(log).toContainText('The party wins the adventure.');
+    await expect(log).not.toContainText(closing);
+  });
 
 // R-301: each save row's button names its save. R-302: the confirmation shows the save's label as written.
 test('the end screen names each save in its restore button and its confirmation as written', async ({
