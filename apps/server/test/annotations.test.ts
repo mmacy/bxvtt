@@ -1,3 +1,6 @@
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+import { FILE_OLD_MARKS } from '../src/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isProblem } from '@bxvtt/shared/client';
 import type { BxvttProblemError } from '@bxvtt/shared/client';
@@ -194,4 +197,47 @@ describe('map annotations, pings, and notes', () => {
       ),
     ).toEqual([]);
   });
+});
+
+it('keeps two rolled dungeons apart and files older marks under each known adventure', async () => {
+  const server = await startServer();
+  try {
+    const ref = await createUser(server, 'Referee');
+    const { id } = await createTable(ref, []);
+    const client = ref.client;
+    await client.addToRoster(id, (await createCharacter(ref, 'Ben')).id);
+    const roll = async () => client.addRolledDungeon(id, await client.rollDungeon(id, { town: 'Hollin' }));
+    const one = await roll(),
+      two = await roll();
+    const level = { dungeon_id: 'dungeon', level_number: 1 };
+    const start = async (adventure_id: string) => client.startGame(id, { adventure_id, seed: 5 });
+    await start(one.id);
+    const pin = await client.createAnnotation(id, { ...level, kind: 'pin', text: 'Gate', x: 0, y: 0 });
+    expect(pin.adventure_id).toBe(one.id);
+    await client.createSave(id, 'Gate');
+    await client.endGame(id);
+    await start(two.id);
+    expect((await client.getAnnotations(id, level)).items).toEqual([]);
+    await expect(client.deleteAnnotation(id, pin.id)).rejects.toMatchObject({
+      problem: { code: 'not_found' },
+    });
+    const { db } = server.server.ctx;
+    db.run('UPDATE annotations SET adventure_id=NULL');
+    const older = new DatabaseSync(join(server.config.dataDir, 'bxvtt.db'));
+    try {
+      older.exec(FILE_OLD_MARKS);
+    } finally {
+      older.close();
+    }
+    expect((await client.getAnnotations(id, level)).items).toMatchObject([{ adventure_id: two.id }]);
+    await client.clearAnnotations(id, level);
+    await client.endGame(id);
+    await start(one.id);
+    expect((await client.getAnnotations(id, level)).items).toMatchObject([{ adventure_id: one.id }]);
+    await client.endGame(id);
+    await start('builtin-barrow');
+    expect((await client.getAnnotations(id, level)).items).toEqual([]);
+  } finally {
+    await server.close();
+  }
 });

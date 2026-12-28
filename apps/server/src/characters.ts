@@ -396,7 +396,11 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
       db
         .all(
           `SELECT s.table_id, s.name FROM seats s JOIN tables t ON t.id = s.table_id AND t.session_id = s.session_id
-           WHERE s.character_id = ? AND s.waits = 1 AND s.table_id = coalesce(?, s.table_id)`,
+           WHERE s.character_id = ? AND s.waits = 1 AND s.table_id = coalesce(?, s.table_id)
+ UNION SELECT t.id,s.seat_json->>'name' FROM campaign_seats s JOIN tables t ON t.campaign_id=s.campaign_id
+ WHERE s.seat_json->>'character_id'=? AND t.id=coalesce(?,t.id)`,
+          characterId,
+          tableId ?? null,
           characterId,
           tableId ?? null,
         )
@@ -409,9 +413,10 @@ export function registerCharacterRoutes(app: FastifyInstance, ctx: Context): voi
     // game adds or removes a member, the roster entry must not go, so those tables' locks are held until it's gone. A
     // game with no referee may be starting now with the character, so its lock is always held.
     await underLocks(
-      tableIds.filter((tableId) => ctx.tables.game(tableId) !== null || !ctx.tables.isRefereed(tableId)),
+      tableIds.filter((tableId) => ctx.tables.phase(tableId) !== 'lobby' || !ctx.tables.isRefereed(tableId)),
       async () => {
         for (const tableId of tableIds) {
+          if (ctx.tables.phase(tableId) === 'between') ctx.tables.requireLobby(tableId);
           const entry = ctx.tables.roster(tableId).find((each) => each.character_id === characterId);
           if (entry === undefined) {
             const [waiting] = waitsAt(tableId);

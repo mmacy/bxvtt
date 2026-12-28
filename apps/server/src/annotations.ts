@@ -14,6 +14,9 @@ import { newId, now } from './ids';
 import { tooFast } from './auth';
 
 /** The path parameters of a table route. */
+function adventure(ctx: Context, table: string) {
+  return ctx.tables.game(table)?.record.adventure_id ?? null;
+}
 const TableParams = z.object({ tableId: z.string() });
 /** The path parameters of an annotation route. */
 const AnnotationParams = z.object({ tableId: z.string(), annotationId: z.string() });
@@ -34,17 +37,24 @@ export function levelAnnotations(
   role: Role,
 ): LevelAnnotations {
   if (role !== 'referee' && !ctx.game.levelKnown(tableId, level)) {
-    return { dungeon_id: level.dungeon_id, level_number: level.level_number, items: [] };
+    return {
+      adventure_id: adventure(ctx, tableId),
+      dungeon_id: level.dungeon_id,
+      level_number: level.level_number,
+      items: [],
+    };
   }
   const rows = ctx.db.all(
-    `SELECT data_json FROM annotations WHERE table_id = ? AND dungeon_id = ? AND level_number = ?
+    `SELECT data_json FROM annotations WHERE table_id = ? AND adventure_id IS ? AND dungeon_id = ? AND level_number = ?
      AND (visibility = 'everyone' OR ? = 'referee') ORDER BY seq`,
     tableId,
+    adventure(ctx, tableId),
     level.dungeon_id,
     level.level_number,
     role,
   );
   return {
+    adventure_id: adventure(ctx, tableId),
     dungeon_id: level.dungeon_id,
     level_number: level.level_number,
     items: rows.map((row) => json<Annotation>(row, 'data_json')),
@@ -120,8 +130,9 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
     }
     const count = num(
       ctx.db.get(
-        'SELECT count(*) AS n FROM annotations WHERE table_id = ? AND dungeon_id = ? AND level_number = ?',
+        'SELECT count(*) AS n FROM annotations WHERE table_id = ? AND adventure_id IS ? AND dungeon_id = ? AND level_number = ?',
         tableId,
+        adventure(ctx, tableId),
         level.dungeon_id,
         level.level_number,
       ) ?? { n: 0 },
@@ -136,6 +147,7 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
     }
     const base = {
       id: newId('ann'),
+      adventure_id: adventure(ctx, tableId),
       dungeon_id: level.dungeon_id,
       level_number: level.level_number,
       author_id: user.id,
@@ -164,10 +176,11 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
     }
     const seq = num(ctx.db.get('SELECT coalesce(max(seq), 0) + 1 AS s FROM annotations') ?? { s: 1 }, 's');
     ctx.db.run(
-      `INSERT INTO annotations (id, table_id, dungeon_id, level_number, kind, author_id, visibility, data_json,
-       created_at, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO annotations (id, table_id, adventure_id, dungeon_id, level_number, kind, author_id, visibility, data_json,
+       created_at, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       annotation.id,
       tableId,
+      adventure(ctx, tableId),
       level.dungeon_id,
       level.level_number,
       annotation.kind,
@@ -185,7 +198,12 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
     const { tableId, annotationId } = AnnotationParams.parse(request.params);
     const user = ctx.auth.user(request);
     const role = ctx.tables.requireMember(tableId, user);
-    const row = ctx.db.get('SELECT * FROM annotations WHERE id = ? AND table_id = ?', annotationId, tableId);
+    const row = ctx.db.get(
+      'SELECT * FROM annotations WHERE id = ? AND table_id = ? AND adventure_id IS ?',
+      annotationId,
+      tableId,
+      adventure(ctx, tableId),
+    );
     if (row === undefined || (role !== 'referee' && str(row, 'visibility') !== 'everyone')) {
       notFound('annotation', annotationId);
     }
@@ -205,8 +223,9 @@ export function registerAnnotationRoutes(app: FastifyInstance, ctx: Context): vo
     ctx.tables.requireReferee(tableId, ctx.auth.user(request));
     const level = parseBody(ClearAnnotationsRequest, request);
     ctx.db.run(
-      'DELETE FROM annotations WHERE table_id = ? AND dungeon_id = ? AND level_number = ?',
+      'DELETE FROM annotations WHERE table_id = ? AND adventure_id IS ? AND dungeon_id = ? AND level_number = ?',
       tableId,
+      adventure(ctx, tableId),
       level.dungeon_id,
       level.level_number,
     );

@@ -47,6 +47,7 @@ import { newTableSettings } from './rulesets';
 import { ApiError, missingGameNumber, notFound, parseBody } from './errors';
 import { requireHostKey } from './host-key';
 import { newId, newInviteCode, normalizeInviteCode, now } from './ids';
+import { requireIdle } from './campaigns/record';
 import { readyMadeSize } from './ready-made';
 import { tooFast } from './auth';
 import { HEIR } from './places';
@@ -144,7 +145,7 @@ function finishedOf(record: GameRecord): GameProgress['finished'] {
  * @param row - The table's row.
  */
 function phaseOf(row: Row): TablePhase {
-  if (strOrNull(row, 'session_id') === null) return 'lobby';
+  if (strOrNull(row, 'session_id') === null) return row.campaign_id ? 'between' : 'lobby';
   if (kindOf(row) === 'refereed') return 'playing';
   return finishedOf(json<GameRecord>(row, 'game_json')) === undefined ? 'playing' : 'finished';
 }
@@ -766,7 +767,7 @@ export class TableStore {
     const tableId = str(row, 'id');
     const record = strOrNull(row, 'session_id') === null ? null : json<GameRecord>(row, 'game_json');
     return {
-      adventure_id: str(row, 'adventure_id'),
+      adventure_id: strOrNull(row, 'adventure_id'),
       people: this.people(tableId),
       party: this.party(tableId),
       place: record?.progress?.place ?? null,
@@ -1064,7 +1065,7 @@ export class TableStore {
    * @throws ApiError `game_active` while a game is in progress.
    */
   requireLobby(tableId: string): void {
-    if (this.game(tableId) !== null) {
+    if (this.phase(tableId) !== 'lobby') {
       throw new ApiError(
         'game_active',
         this.words(tableId, 'A game is in progress.', 'The adventure has begun.'),
@@ -1156,7 +1157,8 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
           'game_active',
           tables.words(tableId, 'A game is in progress.', "The adventure isn't over."),
         );
-      if (phase === 'lobby') throw tables.noGame(tableId);
+      if (phase !== 'finished') throw tables.noGame(tableId);
+      if (ctx.campaigns) requireIdle(ctx, tableId);
       const next = strOrNull(tables.row(tableId) ?? { next_table_id: null }, 'next_table_id');
       const open = next !== null && tables.phase(next) !== 'finished';
       if (open && tables.roleOf(next, user.id) !== null)
@@ -1231,7 +1233,7 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     // Under the table's lock, so the rules don't change while the game starts with them.
     return ctx.game.locked(tableId, async () => {
       tables.requireMember(tableId, user);
-      if (tables.game(tableId) !== null)
+      if (tables.phase(tableId) !== 'lobby')
         throw new ApiError('game_active', 'This game plays by the rules it began with.');
       return updateTable(tableId, user, body);
     });
@@ -1409,10 +1411,11 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
    */
   const rosterWork = async <T>(tableId: string, user: User, work: () => T | Promise<T>): Promise<T> => {
     const refereed = tables.isRefereed(tableId);
-    if (refereed && tables.game(tableId) === null) return work();
+    if (refereed && tables.phase(tableId) === 'lobby') return work();
     return ctx.game.locked(tableId, async () => {
       // The person may have left the game while the request waited.
       if (!refereed) tables.requireMember(tableId, user);
+      if (tables.phase(tableId) === 'between') tables.requireLobby(tableId);
       return work();
     });
   };

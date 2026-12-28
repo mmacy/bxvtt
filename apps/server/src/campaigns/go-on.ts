@@ -339,12 +339,11 @@ export async function goOn(ctx: Context, live: LiveGame, approval: Approval, onS
     const committed = db.transaction(() => {
       if (
         !db.run(
-          `UPDATE tables SET campaign_id=?,run=?,adventure_id=?,name=?,next_table_id=NULL
+          `UPDATE tables SET campaign_id=?,run=?,adventure_id=?,next_table_id=NULL
  WHERE id=? AND game_number=? AND session_id=? AND campaign_id IS NULL`,
           campaign.id,
           opened.run,
           destination.listing.id,
-          info.adventure_name,
           table,
           number,
           sessionId,

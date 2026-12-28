@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { requireIdle } from '../campaigns/record';
 import { mapHash } from '../campaigns/maps';
 import { isDeepStrictEqual } from 'node:util';
 import type { CommandOutcome, RefereeView, SessionCommands, SessionInfo } from '@bxvtt/shared/bxapi';
@@ -373,6 +374,10 @@ export class GameService {
     return this.locked(tableId, async () => {
       // The person may have left while the order waited, or their place may have moved to someone else.
       if (!tables.isRefereed(tableId) && tables.roleOf(tableId, userId) === null) notFound('table', tableId);
+      if (this.ctx.campaigns) {
+        requireIdle(this.ctx, tableId);
+        if (tables.row(tableId)?.campaign_id) this.checkNumber(tableId, madeFor);
+      }
       if (tables.game(tableId) !== null && madeFor !== tables.gameNumber(tableId)) {
         const live = await this.require(tableId);
         if (tell) this.notifyConflict(tableId, userId);
@@ -2343,6 +2348,7 @@ export class GameService {
   async deleteTable(tableId: string, stillWanted: () => boolean = () => false): Promise<void> {
     await this.locked(tableId, async () => {
       if (stillWanted()) return;
+      if (this.ctx.campaigns) requireIdle(this.ctx, tableId);
       this.live.delete(tableId);
       this.battle.forgetTable(tableId);
       this.tactical.forgetTable(tableId);

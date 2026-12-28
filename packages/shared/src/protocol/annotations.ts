@@ -13,6 +13,7 @@ export type PinVisibility = z.infer<typeof PinVisibility>;
 
 /** A freehand stroke on a dungeon level. Strokes are visible to everyone. */
 export const StrokeAnnotation = z.object({
+  adventure_id: z.string().nullable().optional(),
   id: z.string(),
   kind: z.literal('stroke'),
   dungeon_id: z.string(),
@@ -29,6 +30,7 @@ export type StrokeAnnotation = z.infer<typeof StrokeAnnotation>;
 
 /** A pin with a short note at one point of a dungeon level. */
 export const PinAnnotation = z.object({
+  adventure_id: z.string().nullable().optional(),
   id: z.string(),
   kind: z.literal('pin'),
   dungeon_id: z.string(),
@@ -54,6 +56,7 @@ export type Annotation = z.infer<typeof Annotation>;
  * message carries the same object after each change to the level.
  */
 export const LevelAnnotations = z.object({
+  adventure_id: z.string().nullable().optional(),
   dungeon_id: z.string(),
   level_number: z.number().int(),
   items: z.array(Annotation),

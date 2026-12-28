@@ -163,7 +163,7 @@ export type ReadyMadeParty = z.infer<typeof ReadyMadeParty>;
  * never goes back, and is `finished` once it is won, lost, or left. Restoring a save takes a `finished` game back to `playing`.
  * A `refereed` table is never `finished`: its {@link GameSummary} says `ended`.
  */
-export const TablePhase = z.enum(['lobby', 'playing', 'finished']);
+export const TablePhase = z.enum(['lobby', 'playing', 'finished', 'between']);
 /** Where the table is: in its lobby, playing a game, or finished. */
 export type TablePhase = z.infer<typeof TablePhase>;
 
@@ -223,7 +223,7 @@ export type PartyMemberSummary = z.infer<typeof PartyMemberSummary>;
  */
 export const GameCard = z.strictObject({
   /** The adventure, as an ID from `GET /api/adventures`. */
-  adventure_id: z.string(),
+  adventure_id: z.string().nullable(),
   /** Everyone in the game, the user included, by when they joined. */
   people: z.array(z.strictObject({ user_id: UserId, name: z.string(), color: UserColor })),
   /** The party in marching order, the dead included. Before the start, the characters on the roster. */
@@ -259,6 +259,9 @@ export type MovedPlace = z.infer<typeof MovedPlace>;
 
 /** A table in the list of the user's tables. */
 export const TableSummary = z.object({
+  lasting: z.boolean().optional(),
+  adventure_name: z.string().nullable().optional(),
+  carry_on: z.enum(['ready', 'unknown', 'nobody']).optional(),
   id: TableId,
   name: z.string(),
   /** The kind of table. Optional in the type so that older fixtures still compile. This server always sends it. */
