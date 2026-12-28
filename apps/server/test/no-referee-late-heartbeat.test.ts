@@ -47,7 +47,7 @@ class Page {
       if ('activities' in message && message.activities !== undefined) this.activities = message.activities;
       if (message.type === 'heartbeat') this.answers += 1;
     });
-    this.connection.noteInput();
+    this.connection.trackInput();
     this.connection.connect();
   }
 
@@ -135,8 +135,20 @@ it('leaves an idle player away when a heartbeat arrives late, and brings them ba
   expect(holder()).toBe(ana.id);
   expect((await ana.client.getGame(id)).revision).toBe(revision);
 
+  // A second tab opens in the background, and everything it says is late.
+  const second = new Page(ben, id, SlowSocket);
+  pages.push(second);
+  const renewal = setInterval(
+    () => anas.connection.sendActivity({ kind: 'orders', character_ids: [odo], game_number, revision }),
+    2000,
+  );
+  await vi.waitFor(() => expect(second.answers).toBeGreaterThan(2), 4 * LATE_MS);
+  clearInterval(renewal);
+  expect(anas.away).toEqual([ben.id]);
+  expect(holder()).toBe(ana.id);
+
   delay = 0;
-  bens.connection.noteInput();
+  second.connection.noteInput();
   await waitFor(() => anas.away.length === 0);
   await waitFor(() => holder() === undefined);
 }, 60_000);

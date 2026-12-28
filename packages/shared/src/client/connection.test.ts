@@ -88,6 +88,30 @@ describe('the heartbeat of TableConnection', () => {
     expect(FakeSocket.last.heartbeats).toMatchObject([{ type: 'heartbeat', idle_ms: 0 }]);
   });
 
+  it('says as soon as it opens that the page has had no input, and has one more for each input', () => {
+    connection.close();
+    connection = new TableConnection({
+      url: 'ws://127.0.0.1:1/ws',
+      token: 'token',
+      tableId: 'tbl_1',
+      WebSocket: FakeSocket as unknown as typeof WebSocket,
+    });
+    connection.trackInput();
+    connection.connect();
+    FakeSocket.last.dispatchEvent(new Event('open'));
+    const snapshot = {
+      type: 'snapshot',
+      user: { id: 'usr_me' },
+      presence: { online: ['usr_me'], away: [person('usr_me', false)] },
+      feed: { entries: [] },
+    };
+    FakeSocket.last.receive(snapshot);
+    // A second snapshot on the same connection says nothing new.
+    FakeSocket.last.receive(snapshot);
+    connection.noteInput();
+    expect(FakeSocket.last.heartbeats).toMatchObject([{ input: { count: 0 } }, { input: { count: 1 } }]);
+  });
+
   it('names the same input again after the page reconnects', () => {
     connection.noteInput();
     vi.advanceTimersByTime(20_000);
@@ -103,9 +127,8 @@ describe('the heartbeat of TableConnection', () => {
       presence: { online: ['usr_me'], away: [] },
       feed: { entries: [] },
     });
-    vi.advanceTimersByTime(20_000);
     const [after] = FakeSocket.last.heartbeats;
-    expect(after).toEqual({ ...before, idle_ms: 41_000 });
+    expect(after).toEqual({ ...before, idle_ms: 21_000 });
   });
 
   it('keeps the connection of a background tab, whose timers run once a minute, while the server answers', () => {

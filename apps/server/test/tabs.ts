@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   ClientMessage,
   GameState,
+  PageInput,
   PersonActivity,
   Presence,
   ServerMessage,
@@ -50,19 +51,34 @@ export class Tab {
   readonly messages: ServerMessage[] = [];
   /** Checks that run when a message arrives, for the waits in progress. */
   private readonly checks = new Set<() => void>();
-  private inputAt = clock.now();
-  /** The page's name for its last input, which a new connection of the same page keeps. */
-  private input = { page: randomUUID() as string, count: 1 };
-
   private constructor(
     private readonly socket: WebSocket,
     /** Whether the person keeps moving the pointer. */
     public busy: boolean,
+    /** The page's name for its last input, which a new connection of the same page keeps. */
+    private input: PageInput,
+    private inputAt: number,
   ) {}
 
-  static async open(server: TestServer, user: TestUser, tableId: string, busy = true): Promise<Tab> {
+  /**
+   * Opens a tab, which tells the server at once how many inputs its page has had.
+   *
+   * @param page - The page, when it isn't a new one: its last input, and when that was.
+   * @param late - How long the first heartbeat takes to arrive.
+   */
+  static async open(
+    server: TestServer,
+    user: TestUser,
+    tableId: string,
+    busy = true,
+    page: { input: PageInput; inputAt: number } = {
+      input: { page: randomUUID(), count: 0 },
+      inputAt: clock.now(),
+    },
+    late = 0,
+  ): Promise<Tab> {
     const socket = new WebSocket(server.wsUrl);
-    const tab = new Tab(socket, busy);
+    const tab = new Tab(socket, busy, page.input, page.inputAt);
     socket.addEventListener('message', (event) => {
       tab.messages.push(JSON.parse(String(event.data)) as ServerMessage);
       for (const check of tab.checks) check();
@@ -70,6 +86,7 @@ export class Tab {
     await new Promise((resolve) => socket.addEventListener('open', resolve));
     socket.send(JSON.stringify({ type: 'auth', token: user.token, table_id: tableId }));
     await tab.arrives('snapshot', 0);
+    await tab.report(late);
     tabs.add(tab);
     return tab;
   }
@@ -101,10 +118,7 @@ export class Tab {
 
   /** The same page on a new connection, after the old one dropped. It remembers when its person last did something. */
   async reconnected(server: TestServer, user: TestUser, tableId: string): Promise<Tab> {
-    const tab = await Tab.open(server, user, tableId, this.busy);
-    tab.inputAt = this.inputAt;
-    tab.input = this.input;
-    return tab;
+    return Tab.open(server, user, tableId, this.busy, { input: this.input, inputAt: this.inputAt });
   }
 
   private noteInput(): void {
@@ -119,6 +133,10 @@ export class Tab {
    */
   async beat(late = 0): Promise<void> {
     if (this.busy) this.noteInput();
+    await this.report(late);
+  }
+
+  private async report(late: number): Promise<void> {
     const before = this.count('heartbeat');
     const idle_ms = clock.now() - this.inputAt;
     clock.move(late);

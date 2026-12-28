@@ -273,6 +273,52 @@ test("only the friend who has an idle player's orders has the choices, and the p
   await expect.poll(revision).toBeGreaterThan(before);
 });
 
+test("an idle player's second tab in the background and a reload leave the orders with the friend", async ({
+  crew,
+}) => {
+  test.slow();
+  const { ana, ben, cy, people, tableId, bens, revision } = await gridBattleOnBensTurn(crew);
+  const before = await revision();
+  await server.pass(MINUTE + 25 * SECOND, people, [ana, cy]);
+  await button(ana.page, 'Give orders').click();
+  const stillAnas = async () => {
+    await expect(end(ana.page, bens)).toBeEnabled();
+    await expect(story(ana).getByText('Ben is back.')).toHaveCount(0);
+    expect(await revision()).toBe(before);
+  };
+
+  // Everything that the second tab says takes 3.5 seconds.
+  const second = await ben.page.context().newPage();
+  let heartbeats = 0;
+  await second.routeWebSocket(/\/ws$/, (socket) => {
+    const upstream = socket.connectToServer();
+    socket.onMessage((message) => {
+      setTimeout(() => {
+        upstream.send(message);
+        if (String(message).includes('"heartbeat"')) heartbeats += 1;
+      }, 3500);
+    });
+  });
+  await second.clock.install();
+  await openGame(second, tableId);
+  await ben.page.bringToFront();
+  await expect.poll(() => heartbeats, { timeout: 15_000 }).toBe(1);
+  await stillAnas();
+  await server.pass(25 * SECOND, [...people, { ...ben, page: second }], [ana, cy]);
+  await expect.poll(() => heartbeats, { timeout: 15_000 }).toBeGreaterThan(1);
+  await stillAnas();
+  await expect(end(second, bens)).toHaveCount(0);
+
+  await ben.page.reload();
+  await expect(bar(ben.page).getByText(`Waiting for Ana (${bens.name}).`)).toBeVisible();
+  await stillAnas();
+
+  await ben.page.mouse.move(420, 8);
+  await expect(end(ben.page, bens)).toBeEnabled();
+  await expect(end(ana.page, bens)).toHaveCount(0);
+  expect(await revision()).toBe(before);
+});
+
 test('a slow player whose orders a friend took has Take over', async ({ crew }) => {
   test.slow();
   const { ana, ben, cy, people, bens, revision } = await gridBattleOnBensTurn(crew);

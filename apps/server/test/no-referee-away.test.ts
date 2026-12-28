@@ -326,6 +326,21 @@ describe('a person is away', () => {
     expect((await lines(id)).map((line) => line.code)).toEqual(['member_away', 'member_back']);
   });
 
+  it('also after their connection was gone for a while and came back by itself', async () => {
+    const { id, tabs: open } = await fight();
+    open.bob.busy = false;
+    await alice.client.declare(id, WREN, hold);
+    await pass(130 * SECOND);
+    expect(awayIds(open.alice)).toEqual([bob.id]);
+    await open.bob.close(server, bob, id);
+    await pass(40 * SECOND);
+    const back = await open.bob.reconnected(server, bob, id);
+    await pass(10 * SECOND);
+    expect(awayIds(open.alice)).toEqual([bob.id]);
+    await back.touch();
+    await waitFor(() => awayIds(open.alice).length === 0);
+  });
+
   it('not for the time they waited for a slow friend in the round before', async () => {
     const { id, tabs: open } = await fight();
     await cass.client.leaveTable(id);

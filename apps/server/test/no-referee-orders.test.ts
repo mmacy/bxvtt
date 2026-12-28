@@ -380,6 +380,23 @@ describe('a player whose friend has the orders', () => {
     expect(await orders()).toEqual({});
   });
 
+  it('doesn’t have them because a page opened in the background or loaded again, however late it reports', async () => {
+    await idleBob();
+    const background = await Tab.open(server, bob, id, false, undefined, 3500);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    // A page that the server doesn't know may have had inputs long ago.
+    const input = { page: 'an-older-page', count: 1 };
+    await Tab.open(server, bob, id, false, { input, inputAt: clock.now() - 80_000 }, 3500);
+    await open.bob.close(server, bob, id);
+    open.bob = await Tab.open(server, bob, id, false, undefined, 3500);
+    expect(await orders()).toEqual({ [alice.id]: [ODO, PIP] });
+    // The first input on the page that nobody had used brings them back.
+    await background.touch();
+    clock.move(1000);
+    clock.run();
+    expect(await orders()).toEqual({});
+  });
+
   it('comes back with Take over after they stepped away', async () => {
     await bob.client.setAway(id, true);
     ask(open.alice, [ODO]);

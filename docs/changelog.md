@@ -36,7 +36,7 @@ bxvtt needs `bxapi` 0.27.0 or later and `osrlib` 4.0.0 or later. The file `.bxap
 
 ### Fixed
 
-- **Idle players (`@bxvtt/server`, `@bxvtt/shared`).** A slow connection no longer brings back a player who is away because they did nothing, and no longer takes their characters' orders from the friend who has them. Only the player's own input does. A heartbeat has the new field `input`, which `TableConnection` sends.
+- **Idle players (`@bxvtt/server`, `@bxvtt/shared`).** A slow connection no longer brings back a player who is away because they did nothing, and no longer takes their characters' orders from the friend who has them. Neither does a second tab, a reload, or a connection that comes back by itself. Only the player's own input does. A heartbeat has the new field `input`. A client of `TableConnection` calls the new `trackInput()` when its page opens.
 - **Reading position (`@bxvtt/web`).** When you restore a game of another adventure with the adventure module open, the module opens where you left that adventure, or at its overview. Before, it could open at a page from the last game.
 - **Set out by keyboard (`@bxvtt/web`).** While the dungeons load, and when they can't be loaded, the focus stays in the **Set out** dialog. It moves to **Set out** when they arrive.
 - **Order strip on a phone (`@bxvtt/web`).** The strip scrolls to the current turn without cutting off the start of a name. When you drag the names to the left, they fade before they reach the round number. The strip shortens long names with an ellipsis to fit the current turn and the next one. You can still see each monster's number. Your screen reader reads each name in full.

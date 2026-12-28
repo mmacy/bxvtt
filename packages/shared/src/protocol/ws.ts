@@ -76,8 +76,10 @@ export const AuthMessage = z.strictObject({
  * presence lists the person as away, send a heartbeat as soon as they do something.
  *
  * `input` tells one input from another, which `idle_ms` can't, because a heartbeat can take seconds to arrive. `page` is
- * an ID that the open page makes for itself and keeps when it reconnects, and `count` is how many inputs the page has had.
- * While the count stays the same, no heartbeat brings a person back who is away because they did nothing.
+ * an ID that the open page makes for itself and keeps when it reconnects, and `count` is how many inputs the page has had,
+ * which is 0 when it opens. A page's first heartbeat only tells the server where its count stands. After that, only a
+ * higher count brings a person back who is away because they did nothing. So send the first one when the snapshot arrives,
+ * before any input.
  */
 export const ClientHeartbeatMessage = z.strictObject({
   type: z.literal('heartbeat'),

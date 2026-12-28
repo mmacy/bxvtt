@@ -194,7 +194,7 @@ function openSession(tableId: string, token: string): Entry {
   });
   // A game with no referee tells who is away by how long ago each person did something.
   const noteInput = () => connection.noteInput();
-  noteInput();
+  connection.trackInput();
   for (const event of INPUT_EVENTS)
     window.addEventListener(event, noteInput, { passive: true, capture: true });
   connection.connect();

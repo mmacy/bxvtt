@@ -79,7 +79,10 @@ export class TableConnection {
   private stopped = false;
   private lastFeedSeqValue: number | null = null;
   private userId: string | null = null;
-  /** When the person last did something in this tab, or `null` when nobody calls {@link noteInput}. */
+  /**
+   * When the person last did something in this tab, or opened it, or `null` when nobody calls {@link trackInput} or
+   * {@link noteInput}.
+   */
   private lastInputAt: number | null = null;
   /** How many inputs the page has had. The server knows the page by this ID, also after it reconnects. */
   private readonly input = { page: pageId(), count: 0 };
@@ -235,9 +238,17 @@ export class TableConnection {
   }
 
   /**
-   * Notes that the person moved the pointer, pressed a key, or touched the page. Each heartbeat then says how long ago
-   * that was, so call this once when the page opens too. When the server counts the person as away, the connection tells
-   * it at once.
+   * Makes each heartbeat say how long ago the person last did something. Call it when the page opens, before
+   * {@link connect}, and then {@link noteInput} for each input. To open, load, or focus a page isn't an input, because a
+   * browser does each of them by itself too.
+   */
+  trackInput(): void {
+    this.lastInputAt ??= Date.now();
+  }
+
+  /**
+   * Notes that the person moved the pointer, pressed a key, or touched the page. When the server counts the person as away,
+   * the connection tells it at once.
    */
   noteInput(): void {
     this.lastInputAt = Date.now();
@@ -319,6 +330,7 @@ export class TableConnection {
   }
 
   private handleMessage(message: ServerMessage): void {
+    const opens = message.type === 'snapshot' && this.status !== 'open';
     if ((message.type === 'snapshot' || message.type === 'game') && message.game !== null)
       this.options.client?.noteGame(message.game);
     if (message.type === 'snapshot') this.userId = message.user.id;
@@ -337,6 +349,8 @@ export class TableConnection {
       if (this.lastFeedSeqValue !== null && message.entry.seq <= this.lastFeedSeqValue) return;
       this.lastFeedSeqValue = message.entry.seq;
     }
+    // The server learns where the page's count stands before any input that comes after.
+    if (opens && this.lastInputAt !== null) this.sendHeartbeat();
     for (const handler of this.handlers.get(message.type) ?? []) handler(message);
     for (const handler of this.anyHandlers) handler(message);
   }

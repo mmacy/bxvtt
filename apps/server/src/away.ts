@@ -34,13 +34,11 @@ export const LINE_GAP_MS = 2 * 60_000;
 /** How often the server looks for people who have become away. */
 const SWEEP_MS = 1000;
 /**
- * Two reports of the same input differ by the time each took to arrive. When a report doesn't say which input it is about,
- * or comes from a page that the server doesn't know, the input counts as a new one only when it is this much later than
- * the last.
+ * Two reports of the same input differ by the time each took to arrive. When a client doesn't say which input its report is
+ * about, the input counts as a new one only when it is this much later than the last. A browser always says so, unless it
+ * loaded the page from a server older than the field `input`.
  */
 const SAME_INPUT_MS = 2000;
-/** How many of a person's pages the server remembers. The page that reported longest ago goes first. */
-const PAGES = 20;
 
 /** What the server knows of one member of a game, in memory. */
 interface Person {
@@ -174,7 +172,8 @@ export class AwayService {
   }
 
   /**
-   * Notes that a person opened a connection. Their browser's return ends an absence that began when it went.
+   * Notes that a person opened a connection. Their browser's return ends an absence that began when it went. It doesn't end
+   * one that began because they did nothing, since a browser connects again by itself.
    *
    * @param tableId - The table.
    * @param userId - The person.
@@ -184,10 +183,7 @@ export class AwayService {
     const person = this.person(tableId, userId);
     if (person === null) return;
     const now = this.now();
-    if (this.gone(person)) {
-      person.inputAt = now;
-      person.idleAt = null;
-    }
+    if (this.gone(person) && person.idleAt === null) person.inputAt = now;
     person.heardAt = now;
     person.tabs.set(socket, now);
   }
@@ -225,8 +221,8 @@ export class AwayService {
    * @param userId - The person.
    * @param socket - The tab's connection.
    * @param idleMs - The time since the last input in the tab. A browser that doesn't say counts as one in use.
-   * @param input - Which input that was. A report of an input that the server knows never ends an absence, however late
-   * it arrives.
+   * @param input - Which input that was. Only a count above the one that the page last reported ends an absence. A page's
+   * first report never does, because it can be of a page that opened in the background or that arrives late.
    */
   reported(tableId: string, userId: string, socket: WebSocket, idleMs = 0, input?: PageInput): void {
     const person = this.person(tableId, userId);
@@ -234,19 +230,15 @@ export class AwayService {
     const now = this.now();
     person.heardAt = now;
     person.tabs.set(socket, now);
-    const known = input === undefined ? undefined : person.pages.get(input.page);
-    const isNew = known === undefined || (input !== undefined && input.count > known);
     // An input that a page reports late can be older than one that another page has reported since.
-    if (isNew && now - idleMs > person.inputAt + (known === undefined ? SAME_INPUT_MS : 0)) {
+    if (
+      this.isNewInput(person, input) &&
+      now - idleMs > person.inputAt + (input === undefined ? SAME_INPUT_MS : 0)
+    ) {
       person.inputAt = now - idleMs;
       person.idleAt = null;
     }
-    if (input !== undefined) {
-      person.pages.delete(input.page);
-      person.pages.set(input.page, Math.max(input.count, known ?? 0));
-      const oldest = person.pages.keys().next().value;
-      if (person.pages.size > PAGES && oldest !== undefined) person.pages.delete(oldest);
-    }
+    if (input !== undefined) this.remember(person, input);
     this.update(tableId);
   }
 
@@ -519,6 +511,25 @@ export class AwayService {
     };
     this.game(tableId).people.set(member.id, person);
     return person;
+  }
+
+  /** Whether a report is of an input that the server hasn't heard of. */
+  private isNewInput(person: Person, input: PageInput | undefined): boolean {
+    if (input === undefined) return true;
+    const known = person.pages.get(input.page);
+    if (known !== undefined) return input.count > known;
+    // Someone who is here may have used a new page before it connected, which starts their idle time again.
+    return input.count > 0 && person.idleAt === null;
+  }
+
+  /** Remembers how many inputs a page has had. The pages that a person can have open are always among those it keeps. */
+  private remember(person: Person, { page, count }: PageInput): void {
+    const known = person.pages.get(page) ?? 0;
+    person.pages.delete(page);
+    person.pages.set(page, Math.max(count, known));
+    const oldest = person.pages.keys().next().value;
+    if (person.pages.size > 2 * this.ctx.config.quotas.connectionsPerUser && oldest !== undefined)
+      person.pages.delete(oldest);
   }
 
   private gone(person: Person): boolean {
