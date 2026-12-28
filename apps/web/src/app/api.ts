@@ -189,6 +189,16 @@ const FIXED: Record<string, ProblemText> = {
     detail: 'Ask the server host to update it.',
   },
   session_busy: { title: 'The table is busy', detail: 'Wait a moment.' },
+  campaign_refused: { title: "That didn't work.", detail: '' },
+  campaign_conflict: { title: "That didn't work.", detail: '' },
+  campaign_busy: { title: 'The game is busy with another action.', detail: '' },
+  hand_off_refused: { title: "That didn't work.", detail: '' },
+  session_in_campaign: { title: "That didn't work.", detail: '' },
+  campaign_unreadable: {
+    title: "The game service can't read this party.",
+    detail: 'Ask the server host to recover it.',
+  },
+  question_pending: { title: 'The game is busy with another action.', detail: '' },
   adventure_unread: { title: 'This dungeon is unread', detail: '' },
   adventure_read_only: { title: "Built-in adventures can't be deleted", detail: '' },
   content_too_large: { title: 'That file or message is too large', detail: '' },
@@ -320,6 +330,29 @@ function textForReason(problem: Problem): ProblemText | null {
   const refused = (cause: string): ProblemText => ({ title: "This adventure can't be added", detail: cause });
   if (problem.code === 'name_required' && problem.act === 'create_table')
     return { title: 'Choose your name first', detail: 'Your players see this name.' };
+  if (problem.act === 'go_on' && problem.code === 'bxapi_unavailable')
+    return {
+      title: "The server can't reach the game service.",
+      detail: "Ask the server host to check that it's running.",
+    };
+  if (problem.act === 'go_on' && problem.code === 'bxapi_storage_full')
+    return {
+      title: 'The game service needs more storage.',
+      detail: 'Ask the server host to raise its storage limit.',
+    };
+  if (problem.code === 'campaign_conflict') {
+    switch (problem.reason) {
+      case 'state_invalid':
+        return { title: "The game can't record this visit.", detail: '' };
+      case 'adventures_full':
+        return { title: "The party's adventure list is full.", detail: '' };
+      case 'document_full':
+        return {
+          title: "The party's record is too large.",
+          detail: "Ask the server host to raise the game service's document size limit.",
+        };
+    }
+  }
   switch (problem.reason) {
     case 'adventure_added':
       return { title: "This adventure can't be played", detail: '' };
@@ -428,6 +461,10 @@ function textForReason(problem: Problem): ProblemText | null {
 function textInGame(problem: Problem): ProblemText | null {
   const { code, name } = problem;
   switch (code) {
+    case 'question_pending':
+    case 'campaign_refused':
+    case 'hand_off_refused':
+      return problem.detail ? { title: problem.detail, detail: '' } : null;
     // The server words the two that a person can cause, and says "That didn't work." for the rest.
     case 'referee_required':
       return problem.detail.startsWith(UNKNOWN_PROBLEM.title) ? null : wholeSentence(problem.detail);
@@ -595,7 +632,8 @@ export function hasOwnScreen(problem: ProblemMessage): boolean {
  */
 export function underTitle(problem: ProblemMessage): string {
   if (problem.code === 'forbidden' && problem.detail.trim() !== '') return problem.detail;
-  return `${problem.title}. ${problem.detail}`.trim();
+  const title = problem.title.endsWith('.') ? problem.title : problem.title + '.';
+  return `${title} ${problem.detail}`.trim();
 }
 
 /**

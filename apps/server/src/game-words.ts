@@ -30,6 +30,8 @@ export const BUSY = {
  */
 function sentenceInGame({ code, extras, message }: ApiError, ownAdventures: boolean): string {
   if (message === BUSY.table) return BUSY.game;
+  if (code === 'bxapi_storage_full' && extras.act === 'go_on')
+    return 'The game service needs more storage. Ask the server host to raise its storage limit.';
   if (code === 'bxapi_storage_full') return STORAGE_FULL;
   if (code === 'not_found') {
     const { resource } = extras;

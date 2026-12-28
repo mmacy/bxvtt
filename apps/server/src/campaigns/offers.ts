@@ -7,13 +7,14 @@ import {
   type CampaignLoss,
   type CampaignState,
 } from '@bxvtt/shared/protocol';
-import { campaignReason } from '../bxapi';
+import { BxapiProblem, campaignReason } from '../bxapi';
 import { sampleKey } from '../adventure-checks';
 import { storedInfo } from '../adventures';
 import type { Context } from '../context';
 import { json, str, strOrNull } from '../db';
 import { readSeats } from '../game/seats';
 import type { LiveGame } from '../game/service';
+import { ApiError } from '../errors';
 import { BUSY } from '../game-words';
 import { fromRow, listed, playable } from '../personal-adventures';
 import { personName } from '../game/authority';
@@ -62,6 +63,18 @@ export function mayAsk(ctx: Context, table: string, live: LiveGame | null) {
 function conversionKeeps() {
   return { party: true, adventure: false, map: false };
 }
+async function waitingInTown(ctx: Context, live: LiveGame): Promise<CampaignLoss[]> {
+  const setting = live.source?.setting;
+  if (!setting || !live.view.away.length) return [];
+  const { away } = await ctx.game.refereeFor(live);
+  const towns = new Map(away.map((m) => [m.character.id, m.town]));
+  return setting.towns.flatMap(({ id, town }) => {
+    const key = setting.id + ':' + id;
+    const characters = live.view.away.filter((m) => towns.get(m.id) === key).map((m) => m.name);
+    return town.name && characters.length ? [{ code: 'waiting' as const, town: town.name, characters }] : [];
+  });
+}
+
 function losses(
   live: LiveGame,
   source: string | null,
@@ -70,6 +83,7 @@ function losses(
   saves: boolean[],
   share: string | undefined,
   next: boolean,
+  waiting: CampaignLoss[],
 ) {
   const list: CampaignLoss[] = [];
   const { view } = live;
@@ -88,24 +102,29 @@ function losses(
   if (!lasting && source && !kept.map) {
     list.push({ code: 'chart' });
     if (destination) list.push({ code: 'place', next });
-    if (source === destination && view.away.length && view.location.kind === 'town' && view.town_name)
-      list.push({ code: 'waiting', town: view.town_name, characters: view.away.map((m) => m.name) });
+    if (source === destination) list.push(...waiting);
   }
   if (saves.includes(false)) list.push({ code: 'saves', adventure });
   if (saves.includes(true)) list.push({ code: 'autosaves' });
   return list;
 }
 
+const previews = new WeakMap<LiveGame, { revision: number; reasons: string[] }>();
+
 export async function leave(ctx: Context, live: LiveGame) {
   if (live.ended || live.view.party_fallen) return [];
+  const preview = previews.get(live);
+  if (preview?.revision === live.revision) return preview.reasons;
   const result = await ctx.bxapi.post<CommandPreview>(
     '/v1/sessions/' + live.sessionId + '/commands/preview',
     { command_type: 'leave_adventure' },
   );
-  if (result.revision !== live.revision) return [BUSY.game];
+  if (result.revision !== live.revision) throw new ApiError('session_busy', BUSY.game);
   const codes = result.rejections.map((r) => r.code);
   if (live.view.expedition_open) codes.push('session.start.expedition_open');
-  return [...new Set(codes)].map((code) => campaignReason([{ code }]));
+  const reasons = [...new Set(codes)].map((code) => campaignReason([{ code }]));
+  previews.set(live, { revision: result.revision, reasons });
+  return reasons;
 }
 
 export class Offers {
@@ -127,7 +146,26 @@ export class Offers {
   origin() {
     return this.current ? this.file(this.current) : undefined;
   }
-  async read(live: LiveGame | null, destination?: string) {
+  private readonly maps = new Map<string, Pick<FileChoice, 'map' | 'placed'>>();
+  private async readMap(id: string, required: boolean, previous?: Offers) {
+    // A stored adventure has one document for the life of its ID.
+    const known = previous?.maps.get(id);
+    if (known) {
+      this.maps.set(id, known);
+      return known;
+    }
+    try {
+      const doc = await this.ctx.bxapi.get<Adventure>('/v1/adventures/' + id + '/parsed');
+      const result = { map: mapHash(doc), placed: doc.placement != null };
+      this.maps.set(id, result);
+      return result;
+    } catch (error) {
+      if (required && !(error instanceof BxapiProblem && error.status === 404)) throw error;
+      this.ctx.log.warn({ err: error, adventure: id }, 'could not read adventure');
+      return null;
+    }
+  }
+  async read(live: LiveGame | null, destination?: string, previous?: Offers) {
     const { table, ctx } = this;
     const row = ctx.tables.row(table);
     if (!row) return;
@@ -155,16 +193,16 @@ export class Offers {
         : undefined;
       const bxapiId = stored ? str(stored, 'adventure_id') : hash ? null : id;
       const source = text ? (JSON.parse(text) as { payload: Adventure }).payload : undefined;
-      const doc =
-        (needMaps || id === destination) && !source
-          ? await ctx.bxapi.get<Adventure>('/v1/adventures/' + id + '/parsed')
-          : source;
+      const map =
+        !source && (needMaps || id === destination)
+          ? await this.readMap(id, id === destination, previous)
+          : { map: source ? mapHash(source) : null, placed: source?.placement != null };
+      if (!map) continue;
       this.files.set(id, {
         listing,
         hash,
         bxapiId,
-        map: doc ? mapHash(doc) : null,
-        placed: doc?.placement != null,
+        ...map,
         owner: null,
         addedBy: null,
       });
@@ -178,10 +216,11 @@ export class Offers {
       const listing = listed({ ...fromRow(r), check: null });
       const owner = strOrNull(r, 'owner_user_id');
       if (!owner && listing.id !== this.current) continue;
-      const doc =
+      const map =
         (needMaps || listing.id === destination) && listing.id !== this.current
-          ? await ctx.bxapi.get<Adventure>('/v1/adventures/' + listing.id + '/parsed')
-          : null;
+          ? await this.readMap(listing.id, listing.id === destination, previous)
+          : { map: null, placed: false };
+      if (!map) continue;
       this.files.set(listing.id, {
         listing,
         owner,
@@ -192,8 +231,7 @@ export class Offers {
         },
         hash: str(r, 'content_hash'),
         bxapiId: listing.id,
-        map: doc ? mapHash(doc) : null,
-        placed: doc?.placement != null,
+        ...map,
       });
     }
     const originalId = live?.source?.adventure_id;
@@ -247,6 +285,7 @@ export class Offers {
       .filter((s) =>
         campaign ? s.campaign_id === campaign && s.run === row.run : sessions.includes(str(s, 'session_id')),
       );
+    const waiting = live && !campaign ? await waitingInTown(ctx, live) : [];
     const facts = (dest: string | null, file?: FileChoice) => {
       const lines = live
         ? losses(
@@ -257,6 +296,7 @@ export class Offers {
             saves.map((s) => s.autosave === 1),
             campaign && file?.owner ? file.listing.name : undefined,
             !!file,
+            waiting,
           )
         : [];
       const version = digest([
@@ -296,7 +336,7 @@ export class Offers {
         ...facts(f.map, f),
       });
     }
-    if (live) this.reasons = await leave(ctx, live).catch(() => [BUSY.game]);
+    if (live) this.reasons = await leave(ctx, live);
   }
 
   forUser(

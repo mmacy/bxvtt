@@ -269,6 +269,7 @@ export type ProblemReason = z.infer<typeof ProblemReason>;
 export const ProblemAct = z.enum([
   'create_table',
   'start_game',
+  'go_on',
   'add_adventure',
   'roll_dungeon',
   'remove_person',

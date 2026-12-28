@@ -18,6 +18,14 @@ async function remove(ctx: Context, path: string) {
 }
 
 async function deleteCampaign(ctx: Context, table: string, id: string) {
+  const inUse = (session: string) =>
+    ctx.db.get(
+      `SELECT 1 FROM tables WHERE session_id=?
+       UNION ALL SELECT 1 FROM acts WHERE status IN ('pending','failed')
+       AND ? IN (made_json->>'copy', made_json->>'session') LIMIT 1`,
+      session,
+      session,
+    );
   const sessions = async () => {
     const ids = new Set<string>();
     for (let offset = 0; ;) {
@@ -27,9 +35,9 @@ async function deleteCampaign(ctx: Context, table: string, id: string) {
       if (offset >= page.total || !page.items.length) break;
     }
     for (const session of ids) {
-      if (ctx.db.get('SELECT 1 FROM tables WHERE session_id=?', session)) continue;
+      if (inUse(session)) continue;
       if (!(await ctx.janitor.mayDelete(table, session))) return false;
-      if (ctx.db.get('SELECT 1 FROM tables WHERE session_id=?', session)) continue;
+      if (inUse(session)) continue;
       await remove(ctx, '/v1/sessions/' + session);
     }
     return true;
