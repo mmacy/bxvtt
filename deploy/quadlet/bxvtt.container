@@ -36,7 +36,7 @@ HealthStartupTimeout=4s
 Notify=healthy
 
 [Service]
-ExecStartPre=/usr/bin/podman run --rm --pull=never --network=none --user=0 --cap-drop=all --security-opt=no-new-privileges --read-only --volume=%h/.local/share/bxvtt:/state:z ghcr.io/mmacy/bxvtt-bxapi:stable bxvtt-backup --dest /state/backups /state/data/bxvtt.db /state/bxapi/bxapi.db
+ExecStartPre=/usr/bin/podman run --rm --pull=never --network=none --user=0 --cap-drop=all --security-opt=no-new-privileges --read-only --volume=%h/.local/share/bxvtt:/state:z ghcr.io/mmacy/bxvtt-bxapi:stable bxvtt-backup --dest /state/backups /state/data/bxvtt.db /state/bxapi/bxapi-layout-5.db /state/bxapi/bxapi-layout-6.db
 Restart=on-failure
 TimeoutStartSec=120
 

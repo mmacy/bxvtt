@@ -1,8 +1,7 @@
-"""The database files in bxapi's data directory, for bxvtt-bxapi-start and bxvtt-backup.
+"""Database names and conversion records for bxvtt-bxapi-start and bxvtt-backup.
 
-bxapi 0.25 stores its data in another table layout than 0.24.0, so it has a file of its own. bxvtt-bxapi-start converts
-`bxapi.db`, the file of 0.24.0, into that file and leaves `bxapi.db` as it is. It also writes a record of what
-`bxapi.db` held then, so that a later start can tell whether somebody went back to 0.24.0 and played on in it.
+Each record lists what bxapi stored in the previous layout at conversion.
+Both commands use it to detect play after a rollback.
 """
 
 import contextlib
@@ -12,14 +11,19 @@ import os
 import sqlite3
 from pathlib import Path
 
-OLD_NAME = "bxapi.db"
+LEGACY_NAME = "bxapi.db"
 """The file that bxapi 0.24.0 writes."""
 
-NEW_NAME = "bxapi-layout-5.db"
-"""The file that bxapi 0.25 writes, when nothing sets another name in BXAPI_DATABASE."""
+OLD_NAME = "bxapi-layout-5.db"
+"""The file that bxapi 0.25.1 writes."""
+
+NEW_NAME = "bxapi-layout-6.db"
+"""The default file for bxapi 0.27.0 in the image."""
+
+RECORD_SUFFIX = ".converted-from.json"
 
 _PLAYED = ("sessions", "saves", "characters", "adventures")
-"""The tables of 0.24.0 that hold what people made and played.
+"""The tables of 0.24.0 and 0.25.1 that hold what people made and played.
 
 The others hold ability rolls and stored answers, which say nothing about play and which bxapi cleans up by itself.
 """
@@ -32,7 +36,7 @@ def beside(database: Path, suffix: str) -> Path:
 
 def record_of(new: Path) -> Path:
     """Return the path of the record that goes with a converted file."""
-    return beside(new, ".converted-from.json")
+    return beside(new, RECORD_SUFFIX)
 
 
 def stat_of(old: Path) -> dict[str, list[int] | None]:
@@ -54,8 +58,17 @@ def stat_of(old: Path) -> dict[str, list[int] | None]:
     return found
 
 
-def rows_of(old: Path) -> list[str]:
-    """Return a hash of each game, save, character, and adventure in a database file of 0.24.0, sorted.
+def read_only(path: Path, *, stopped: bool = False) -> sqlite3.Connection:
+    """Open a database for inspection without creating logs beside a stopped, clean database."""
+    uri = f"{path.absolute().as_uri()}?mode=ro"
+    # SQLite ignores the log in immutable mode. Use it only when there is no log to read.
+    if stopped and not beside(path, "-wal").exists() and not beside(path, "-journal").exists():
+        uri += "&immutable=1"
+    return sqlite3.connect(uri, uri=True)
+
+
+def rows_of(old: Path, *, stopped: bool = False) -> list[str]:
+    """Return a hash of each game, save, character, and adventure in the old file, sorted.
 
     It reads what a write-ahead log beside the file holds too, so moving the log into the file, which SQLite does by
     itself, changes nothing here. It holds one row in memory at a time, and never writes to the file.
@@ -64,7 +77,7 @@ def rows_of(old: Path) -> list[str]:
         sqlite3.Error: If SQLite can't read the file.
     """
     rows = set()
-    with contextlib.closing(sqlite3.connect(f"{old.absolute().as_uri()}?mode=ro", uri=True)) as database:
+    with contextlib.closing(read_only(old, stopped=stopped)) as database:
         existing = {name for (name,) in database.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
         for table in _PLAYED:
             if table not in existing:
@@ -85,10 +98,12 @@ def read_record(new: Path) -> dict | None:
         record = json.loads(record_of(new).read_text())
     except (OSError, ValueError):
         return None
-    return record if isinstance(record, dict) and isinstance(record.get("rows"), list) else None
+    if not isinstance(record, dict) or not isinstance(record.get("rows"), list):
+        return None
+    return record if all(isinstance(row, str) for row in record["rows"]) else None
 
 
-def has_new_play(record: dict, old: Path) -> bool:
+def has_new_play(record: dict, old: Path, *, stopped: bool = False) -> bool:
     """Return whether the old file holds something that it didn't hold at the conversion.
 
     An old file that only lost something, or that is new and empty, has nothing that the converted file lacks.
@@ -96,15 +111,20 @@ def has_new_play(record: dict, old: Path) -> bool:
     Raises:
         sqlite3.Error: If SQLite can't read the old file.
     """
-    return record.get("stat") != stat_of(old) and not set(record["rows"]).issuperset(rows_of(old))
+    return record.get("stat") != stat_of(old) and not set(record["rows"]).issuperset(rows_of(old, stopped=stopped))
 
 
-def write_record(old: Path, new: Path, rows: list[str]) -> None:
-    """Record what the old file holds, under a temporary name first, so that a crash never leaves half a record."""
-    temporary = beside(record_of(new), ".tmp")
-    with temporary.open("w") as file:
-        json.dump({"stat": stat_of(old), "rows": rows}, file)
-        file.flush()
-        os.fsync(file.fileno())
-    temporary.chmod(0o600)
-    os.replace(temporary, record_of(new))
+def write_record(old: Path, new: Path) -> None:
+    """Replace the record under the start lock only after the whole file reaches disk."""
+    rows = rows_of(old)
+    target = record_of(new)
+    temporary = beside(target, ".tmp")
+    temporary.unlink(missing_ok=True)
+    try:
+        with os.fdopen(os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as file:
+            json.dump({"stat": stat_of(old), "rows": rows}, file)
+            file.flush()
+            os.fsync(file.fileno())
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
