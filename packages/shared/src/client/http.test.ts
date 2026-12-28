@@ -193,6 +193,25 @@ describe('the game that an order names', () => {
     expect(sent[1]?.body).toEqual({ command: rest, game_number: 5 });
   });
 
+  it('is the one of the game in the answer to a question about an order', async () => {
+    const { client, sent } = recording(
+      state(3),
+      { result: { game: state(4) } },
+      null,
+      { result: null },
+      null,
+    );
+    await client.getGame('tbl_1');
+    await client.answerOrder('tbl_1', 'qst_1', 'agree');
+    await client.sendCommand('tbl_1', rest);
+    await client.answerOrder('tbl_1', 'qst_2', 'refuse');
+    await client.sendCommand('tbl_1', rest);
+    expect([sent[2]?.body, sent[4]?.body]).toEqual([
+      { command: rest, game_number: 4 },
+      { command: rest, game_number: 4 },
+    ]);
+  });
+
   it('goes with the version of the protocol', async () => {
     const headers: unknown[] = [];
     const client = new BxvttClient({

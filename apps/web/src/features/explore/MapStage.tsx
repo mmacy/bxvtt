@@ -25,6 +25,7 @@ import {
   useMembers,
   usePermissionContext,
   usePings,
+  useForgetWithGame,
   usePlayerTextContext,
   usePreferences,
   useReduceMotion,
@@ -595,6 +596,8 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
   // What a click does, and the way it takes.
   const [pointed, setPointed] = useState<MapTarget | null>(null);
   const [tapped, setTapped] = useState<string | null>(null);
+  // A second tap goes with a first one in the same game.
+  useForgetWithGame(() => setTapped(null));
   const aimed = (target: MapTarget | null): Aim | null =>
     canMove && tool === 'select' && view !== null && partyShown && target !== null
       ? aimAt(view, target, routeOptions(store))

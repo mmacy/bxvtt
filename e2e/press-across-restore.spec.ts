@@ -1,10 +1,13 @@
 /**
- * What reaches the restored game of an act that began in the game before it: a press that a player still holds, and a
- * request that is still on its way. Neither does anything there, and the next act works.
+ * What reaches the restored game of an act that began in the game before it: a press that a player still holds, a search in
+ * the command palette, and a request that is still on its way. None does anything there, and the next act works.
  */
+import type { BxvttClient } from '@bxvtt/shared/client';
 import type { Page } from '@playwright/test';
 import { combatTable } from './support/combat';
 import { expect, test, type Crew } from './support/fixtures';
+import { gameInThePriory, startGameWithNoReferee } from './support/game';
+import { restCard } from './support/map';
 import { openTable } from './support/table';
 
 test.describe.configure({ mode: 'parallel' });
@@ -13,20 +16,21 @@ const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
 /**
- * A party on the priory's entrance and a save of it. The player's page has seen that save restored once already, so another
- * restore of it changes nothing that the page shows.
+ * A page on a game, and a save of that game. The page has seen the save restored once already, so another restore of it
+ * changes nothing that the page shows.
+ *
+ * @param client - The client of whoever restores the save.
  */
-async function atTheEntrance(crew: Crew, viewport = DESKTOP) {
-  const { ruth, sam, tableId, path } = await combatTable(crew);
-  const { page } = sam;
-  const save = await ruth.client.createSave(tableId, 'At the entrance');
-  await page.setViewportSize(viewport);
+async function withASave(page: Page, client: BxvttClient, tableId: string, path: string) {
+  const save = await client.createSave(tableId, 'Before');
   const arrived: string[] = [];
   page.on('websocket', (socket) =>
     socket.on('framereceived', ({ payload }) => arrived.push(payload.toString())),
   );
   const restore = async () => {
-    const { session_id } = await ruth.client.restoreSave(tableId, save.id);
+    // With no referee, this asks the others, and a person who plays alone has nobody to ask.
+    await client.restoreSave(tableId, save.id);
+    const { session_id } = await client.getGame(tableId);
     await expect
       .poll(() => arrived.some((frame) => frame.includes(session_id)), { intervals: [20] })
       .toBe(true);
@@ -46,11 +50,18 @@ async function atTheEntrance(crew: Crew, viewport = DESKTOP) {
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
     return commands;
   };
-  const game = () => ruth.client.getGame(tableId);
-  return { ruth, page, tableId, path, restore, game, sent };
+  const game = () => client.getGame(tableId);
+  return { page, tableId, path, restore, game, sent };
 }
 
-type Entrance = Awaited<ReturnType<typeof atTheEntrance>>;
+/** A party on the priory's entrance, at a table with a referee, with a save of it as {@link withASave} describes. */
+async function atTheEntrance(crew: Crew, viewport = DESKTOP) {
+  const { ruth, sam, tableId, path } = await combatTable(crew);
+  await sam.page.setViewportSize(viewport);
+  return { ruth, ...(await withASave(sam.page, ruth.client, tableId, path)) };
+}
+
+type Entrance = Awaited<ReturnType<typeof withASave>>;
 
 /** Presses **Return to town** as anyone would, and expects it to be the first act in the restored game. */
 async function returnToTown({ page, game, sent }: Entrance): Promise<void> {
@@ -100,6 +111,60 @@ test('Space held through another tab and a restore clicks nothing as it repeats'
   await page.keyboard.up('Space');
   await returnToTown(table);
 });
+
+/** A game at a table with a referee, seen by a player, or a game that one person plays alone. */
+async function tableOf(crew: Crew, kind: 'a referee' | 'no referee', place: 'dungeon' | 'town') {
+  if (kind === 'a referee') {
+    const { ruth, sam, tableId, path } = await combatTable(crew, { enter: place === 'dungeon' });
+    await sam.page.setViewportSize(DESKTOP);
+    return withASave(sam.page, ruth.client, tableId, path);
+  }
+  const wren = await crew.person('Wren', { viewport: DESKTOP });
+  const start = place === 'dungeon' ? gameInThePriory : startGameWithNoReferee;
+  const { tableId } = await start({ starter: wren });
+  return withASave(wren.page, wren.client, tableId, `/tables/${tableId}`);
+}
+
+for (const kind of ['a referee', 'no referee'] as const) {
+  test(`a search in the command palette ends with a restore in a dungeon, with ${kind}`, async ({ crew }) => {
+    const table = await tableOf(crew, kind, 'dungeon');
+    const { page, restore } = table;
+    const palette = page.getByRole('dialog', { name: 'Command palette' });
+    const search = palette.getByRole('combobox');
+    // The palette opens from a button that gives an order, which Enter would press if focus went back to it.
+    await page.getByRole('button', { name: 'Return to town' }).focus();
+    await page.keyboard.press('ControlOrMeta+k');
+    await search.fill('return to town');
+    await expect(palette.getByRole('option', { name: 'Return to town' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await restore();
+    await page.keyboard.press('Enter');
+    expect(await table.sent()).toBe(0);
+    await expect(palette).toBeHidden();
+    // A new search starts empty, and its order goes to the restored game.
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(search).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await returnToTown(table);
+  });
+
+  test(`a search in the command palette ends with a restore in town, with ${kind}`, async ({ crew }) => {
+    const { page, restore, sent, game } = await tableOf(crew, kind, 'town');
+    const palette = page.getByRole('dialog', { name: 'Command palette' });
+    await page.keyboard.press('ControlOrMeta+k');
+    await palette.getByRole('combobox').fill('camp');
+    await expect(palette.getByRole('option', { name: 'Rest' })).toHaveAttribute('aria-selected', 'true');
+    await restore();
+    // In town the palette gives no order at once. Enter in it opens a card or a dialog, here the card about resting.
+    await page.keyboard.press('Enter');
+    expect(await sent()).toBe(0);
+    await expect(palette).toBeHidden();
+    await expect(restCard(page)).toBeHidden();
+    expect((await game()).revision).toBe(0);
+  });
+}
 
 /** Opens the marching order for changes, and returns the button that moves Flarg back from the front. */
 async function moveFlarg(page: Page) {

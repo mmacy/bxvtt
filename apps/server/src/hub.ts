@@ -158,6 +158,23 @@ export class Hub {
   }
 
   /**
+   * Sends a message to one connection.
+   *
+   * @param socket - The connection's socket.
+   * @param tableId - The table.
+   * @param message - The message.
+   * @returns Whether the table has the connection. The message waits for the snapshot of one that has none yet.
+   */
+  sendTo(socket: WebSocket, tableId: string, message: ServerMessage): boolean {
+    const connection = [...(this.byTable.get(tableId) ?? [])].find((each) => each.socket === socket);
+    if (connection === undefined || !this.maySend(tableId, message)) return false;
+    const data = JSON.stringify(message);
+    if (connection.pending !== null) connection.pending.push(data);
+    else this.write(connection, data);
+    return true;
+  }
+
+  /**
    * Sends the same message to every connection of a table.
    *
    * @param tableId - The table.

@@ -2,7 +2,10 @@
  * The adventure that `no-referee-privacy.test.ts` plays. Every field that an author writes for the referee holds a
  * marker of its own, which starts with {@link MARKER}, so a leak names its field. The rest is what the players read.
  */
+import { expect } from 'vitest';
 import openapi from '../../../packages/shared/src/bxapi/openapi.json' with { type: 'json' };
+import type { TestUser } from './helpers';
+import { viewHere } from './helpers';
 
 /**
  * What every marker in the adventure starts with. No other text at the table contains it. It is long, because a random
@@ -584,3 +587,18 @@ export function markedAdventure(goblin: Record<string, unknown>, { calmKeeper = 
   };
   return JSON.stringify({ kind: 'adventure', schema_version: 5, engine_version: '2.35.0', payload });
 }
+
+/** Takes a party through {@link markedAdventure} to the goblin, and opens the battle on a grid. */
+export const toBattle = async (user: TestUser, tableId: string): Promise<void> => {
+  const send = async (command: Record<string, unknown>) => {
+    const { game, rejections } = await user.client.sendCommand(tableId, command as never);
+    expect(rejections, JSON.stringify(command)).toEqual([]);
+    return game;
+  };
+  await send({ command_type: 'enter_dungeon', dungeon_id: 'mill' });
+  await send({ command_type: 'move_party', direction: 'east' });
+  const beside = await send({ command_type: 'move_party', direction: 'east' });
+  await send({ command_type: 'use_feature', feature_id: viewHere(beside)?.features[0]?.id });
+  await send({ command_type: 'move_party', direction: 'east' });
+  expect((await send({ command_type: 'engage_battle' })).mode).toBe('tactical');
+};

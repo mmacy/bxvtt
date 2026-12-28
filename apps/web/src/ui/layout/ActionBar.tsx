@@ -22,7 +22,9 @@ import {
 } from '../components/Menu';
 import { ariaKeyShortcuts } from '../components/Kbd';
 import { Tooltip } from '../components/Popover';
+import { useCloseWithScope } from '../components/choiceScope';
 import type { IconName } from '../icons/Icon';
+import { useControllableState } from '../lib/hooks';
 import { useMenuPress } from '../lib/menuPress';
 import styles from './TableLayout.module.css';
 
@@ -490,6 +492,12 @@ export function ActionBarMenu({
   }, [bar, label, icon, items, disabled, disabledReason]);
 
   const dismissed = useRef(false);
+  const [isOpen, setOpen] = useControllableState(open, false, onOpenChange);
+  const shown = isOpen && !disabled;
+  useCloseWithScope(shown, () => {
+    dismissed.current = true;
+    setOpen(false);
+  });
   const press = useMenuPress();
   const unavailable = disabled && typeof disabledReason === 'string' && disabledReason !== '';
 
@@ -514,10 +522,7 @@ export function ActionBarMenu({
   );
 
   return (
-    <DropdownPrimitive.Root
-      open={open === undefined ? undefined : open && !disabled}
-      onOpenChange={onOpenChange}
-    >
+    <DropdownPrimitive.Root open={shown} onOpenChange={setOpen}>
       {tooltip === null && !unavailable ? (
         button
       ) : (
@@ -538,7 +543,7 @@ export function ActionBarMenu({
           sideOffset={4}
           collisionPadding={MENU_GUTTER}
           {...press}
-          // The menu's own Escape and a press outside it aren't acts. Everything else that closes it is a choice.
+          // The menu's own Escape, a press outside it, and a change of the game aren't acts. Everything else that closes it is a choice.
           onKeyDownCapture={(event) => {
             dismissed.current = event.key === 'Escape';
           }}
