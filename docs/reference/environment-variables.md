@@ -28,6 +28,33 @@ Relative filesystem paths configured through environment variables resolve again
 | `BXVTT_ALLOW_CHARACTER_SEEDS` | `false` | When `true`, permits deterministic `seed` values on ability-roll and character endpoints for automated tests and screenshot scripts. |
 | `BXVTT_ALLOW_GAME_SEEDS` | `false` | When `true`, permits a `seed` when a game with no referee starts and when the server rolls its ready-made characters, for automated tests. Never enable on a shared server, because a player who chooses the seed can play the same game twice and know what comes. |
 
+## bxapi settings
+
+Set these on the bxapi process and restart it. For Podman, see [Change settings and keys](../hosting/containers.md#change-settings-and-keys). All tables share one bxapi client, even when nobody referees a game.
+
+| Variable | Default | What it controls |
+| --- | --- | --- |
+| `BXAPI_DATABASE` | `bxapi.db` | SQLite file. The bxapi image uses `/data/bxapi-layout-6.db`. See [Update bxapi and bxvtt](../hosting/running-a-server.md#update-bxapi-and-bxvtt) before you change files. |
+| `BXAPI_RATE_LIMIT_PER_MINUTE` | `600` | Requests per minute per client. The image and `scripts/dev-bxapi.sh` set `0` to turn the limit off. |
+| `BXAPI_MAX_CLIENT_BYTES` | `1073741824` | Stored bytes per client (1 GiB). Set `0` to disable the limit, as `scripts/dev-bxapi.sh` does by default. See [Manage bxapi storage quotas](../hosting/running-a-server.md#manage-bxapi-storage-quotas). |
+| `BXAPI_MAX_BODY_BYTES` | `8388608` | Ordinary document requests, in bytes (8 MiB, minimum 1,024 bytes). |
+| `BXAPI_MAX_REPLAY_COMMANDS` | `2000` | Maximum commands in a save's log for replay. Minimum 1. |
+| `BXAPI_MAX_REPLAY_WORK` | `50000` | Maximum work to advance the game clock during replay. Minimum 1. |
+
+### Request bodies
+
+bxvtt calls bxapi as a referee. A referee can send four times the ordinary limit (32 MiB by default) on `POST /v1/saves/import`, `POST /v1/campaigns` and `POST /v1/campaigns/import`. A player gets the ordinary limit and can't import saves or campaigns. Requests without documents have a limit of 65,536 bytes or `BXAPI_MAX_BODY_BYTES`, whichever is smaller.
+
+For a 40 MiB save import, set `BXAPI_MAX_BODY_BYTES` to at least `10485760` (10 MiB). Allow the full size of your largest ordinary document request, such as an adventure upload. Raising the limit also lets player keys send larger documents. The [limits on browser requests](#payload-string-and-storage-limits) stay the same.
+
+### Replay a save
+
+Both limits apply when a referee asks bxapi to check a save by replaying its commands. They don't limit play or restoring a save. bxapi calculates work from the opening as `floor(elapsed rounds × (saved party size + 16) / rounds per day)`. The default allows 2,500 days for four members.
+
+If either limit is too low, bxapi returns `409 replay_too_long` with the limit, the measured value and the maximum. Try an earlier save. Games that began on bxapi 0.25.1 lack an opening, so you can restore their saves but can't replay them.
+
+Replay only logs you trust. Each process runs one replay at a time on one processor core. Neither limit stops a running replay. On a slow host, lower the command limit first, since battles take little game time.
+
 ## Web development server and helper scripts
 
 | Variable | Read by | Default | Description |
@@ -37,9 +64,7 @@ Relative filesystem paths configured through environment variables resolve again
 | `BXAPI_DIR` | `scripts/dev-bxapi.sh`, `scripts/gen-bxapi-types.mjs` | `$HOME/repos/bxapi` | Path to the local `bxapi` checkout. |
 | `BXAPI_URL` | `scripts/gen-bxapi-types.mjs`, `adventures/tools/check.mjs`, `docs/images/capture.mjs` | unset / `:8651` / `:8651` | Live `bxapi` URL. `gen-bxapi-types.mjs` fetches `/openapi.json` from it. |
 | `BXAPI_PORT` | `scripts/dev-bxapi.sh` | `8651` | Port for the local development `bxapi` server. |
-| `BXAPI_DATABASE` | `scripts/dev-bxapi.sh` | `.data/bxapi-dev-<port>-layout-5.db` | SQLite file path passed to `bxapi`. |
-| `BXAPI_RATE_LIMIT_PER_MINUTE` | `bxapi`, `scripts/dev-bxapi.sh` | `600` (`0` in `dev-bxapi.sh` and the `bxvtt-bxapi` image) | Maximum requests per minute from one `bxapi` client (`0` disables the limit). Use `0` for bxvtt, which is one client for every game. |
-| `BXAPI_MAX_CLIENT_BYTES` | `bxapi`, `scripts/dev-bxapi.sh` | `1073741824` (`0` in `dev-bxapi.sh`) | Maximum storage bytes per `bxapi` client (`0` disables the cap). |
+| `BXAPI_DATABASE` | `scripts/dev-bxapi.sh` | `.data/bxapi-dev-<port>-layout-6.db` | SQLite file path passed to `bxapi`. |
 | `BXVTT_CAPTURE_PORT` | `docs/images/capture.mjs` | `8670` | Temporary server port used while capturing documentation screenshots. |
 | `CAPTURE_ONLY` | `docs/images/capture.mjs` | unset | Comma-separated screenshot basenames (such as `explore,battle`) to write selectively. |
 | `CAPTURE_PARTS` | `docs/images/capture.mjs` | all of them | Comma-separated games to play for the screenshots: `alone`, `friends`, `game`, `grid`, and `company`. |

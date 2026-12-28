@@ -108,11 +108,11 @@ jobs:
           cat "$RUNNER_TEMP/bxapi.log"
           exit 1
 
-      # The test of the bxapi image's start converts a database that the bxapi release before wrote, so it needs both.
+      # Test the upgrade from bxvtt 0.28.0 with a layout 5 database that bxapi 0.25.1 writes.
       - uses: actions/checkout@v7
         with:
           repository: mmacy/bxapi
-          ref: v0.24.0
+          ref: v0.25.1
           path: .bxapi-previous
       - run: uv sync --locked
         working-directory: .bxapi-previous

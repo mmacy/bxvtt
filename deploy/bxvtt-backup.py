@@ -7,9 +7,8 @@ before every image update. It uses SQLite's online backup, so it is safe while t
 Usage:
     bxvtt-backup --dest DIR [--keep N] [--keep-days N] [--min-interval SECONDS] DATABASE...
 
-The installed units name `bxapi.db`, the file of bxapi 0.24.0. bxapi 0.25 has a file of its own beside it, and this
-command copies that one with it. Once `bxapi.db` is converted and nobody has played on in it since, only the new file
-is copied.
+Older units pass bxapi.db even after an image update. Any of the three bxapi names selects the current database.
+After a rollback, copy both layouts if the host played on layout 5 or the conversion record is missing.
 
 It skips a database file that doesn't exist yet, such as on the first start. When the newest copy in DIR is younger
 than --min-interval, it copies nothing. It keeps the --keep newest copies and the newest copy of each of the last
@@ -28,7 +27,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from bxapi_files import NEW_NAME, OLD_NAME, has_new_play, read_record
+from bxapi_files import LEGACY_NAME, NEW_NAME, OLD_NAME, has_new_play, read_record
 
 _STAMP = "%Y%m%dT%H%M%SZ"
 _PARTIAL = ".partial"
@@ -61,7 +60,7 @@ def _remove_leftovers(dest: Path) -> None:
 def _copy_database(source: Path, copy: Path) -> None:
     """Copy one SQLite database with the online backup, readable by its owner alone."""
     with (
-        contextlib.closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as src,
+        contextlib.closing(sqlite3.connect(f"{source.absolute().as_uri()}?mode=ro", uri=True)) as src,
         contextlib.closing(sqlite3.connect(copy)) as dst,
     ):
         src.backup(dst)
@@ -89,15 +88,28 @@ def _is_done_with(old: Path, new: Path) -> bool:
 
 
 def _to_copy(databases: list[Path]) -> list[Path]:
-    """Return the database files to copy: those named that exist, with bxapi's converted file in place of its old one."""
+    """Resolve the names from both generations of units, copying each database once."""
     found = []
+    seen = set()
     for path in databases:
+        if path.name not in (LEGACY_NAME, OLD_NAME, NEW_NAME):
+            if path.is_file():
+                found.append(path)
+            continue
+        if path.parent in seen:
+            continue
+        seen.add(path.parent)
+        old = path.with_name(OLD_NAME)
         new = path.with_name(NEW_NAME)
-        converted = path.name == OLD_NAME and new.is_file()
-        if path.is_file() and not (converted and _is_done_with(path, new)):
-            found.append(path)
-        if converted and new not in databases:
+        legacy = path.with_name(LEGACY_NAME)
+        if new.is_file():
             found.append(new)
+            if old.is_file() and not _is_done_with(old, new):
+                found.append(old)
+        elif old.is_file():
+            found.append(old)
+        elif legacy.is_file():
+            found.append(legacy)
     return found
 
 
