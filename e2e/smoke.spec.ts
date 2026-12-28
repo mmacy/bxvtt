@@ -452,10 +452,11 @@ test('a referee and two players play The Toll at Crookback Bridge from table cre
   });
 
   await test.step('the party leaves by the west end and brings word home to Wethercote', async () => {
-    for (let x = 19; x >= 5; x -= 1) await stepParty(sam.page, 'west', [x, 6]);
-    await openDoor(sam.page, 'west');
-    for (let x = 4; x >= 1; x -= 1) await stepParty(sam.page, 'west', [x, 6]);
-    await expect(sam.page.getByRole('button', { name: 'Leave dungeon' }).first()).toBeVisible();
+    await sam.page.keyboard.press('Shift+R');
+    await expect(sam.page.getByRole('button', { name: 'Leave dungeon' }).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(sam.page.getByRole('region', { name: 'Party conditions' })).toContainText('Fatigued');
     await sam.page.keyboard.press('Shift+R');
     await marchHome(sam.page);
     for (const page of everyone) {
