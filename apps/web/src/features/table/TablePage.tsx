@@ -23,7 +23,7 @@ import { MovedPlaceScreen, NotInGame, ProfileMenu, homeNoticeState, type HomeNot
 import { MissingPage } from '@/features/home/NotFoundPage';
 import { CampaignGame, useCampaignMessages } from '@/features/campaign/CampaignGame';
 import { ConnectionBanner } from './ConnectionBanner';
-import { GameMissing } from './GameMissing';
+import { GameMissing, MissingVisit } from './GameMissing';
 import { LoadingScreen } from './LoadingScreen';
 import { GameLostPart, LobbyPagePart, PartyPagePart, PlayShellPart, preloadTableScreens } from './parts';
 import { RejoinPrompt } from './RejoinPrompt';
@@ -248,12 +248,20 @@ function TableScreen({ end }: { end: ReturnType<typeof useCampaignMessages> }) {
     );
   }
   if (list && (!inGame || !table?.campaign || !playing)) return <MissingPage />;
-  // The people in a game with no referee stay connected when the game service loses it or can't read it.
-  if (inGame && table?.campaign && playing) {
+  if (table?.campaign && playing) {
+    const missing = inGame ? <GameLostPart table={table} /> : <MissingVisit table={table} />;
     return (
       <Suspense fallback={<LoadingScreen />}>
         <CampaignGame end={end}>
-          {gameCantLoad(table) ? <GameLostPart table={table} /> : hasGame ? <PlayShell /> : <LoadingScreen />}
+          {!inGame && table.phase === 'between' ? (
+            <LobbyPage banner={<ConnectionBanner />} />
+          ) : gameCantLoad(table) ? (
+            missing
+          ) : hasGame ? (
+            <PlayShell />
+          ) : (
+            <LoadingScreen />
+          )}
         </CampaignGame>
       </Suspense>
     );

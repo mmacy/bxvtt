@@ -107,6 +107,12 @@ function useSaves(open: boolean) {
   const [saves, setSaves] = useState<SaveEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+  const deleting = saves?.some((save) => save.restore === 'busy');
+  useEffect(() => {
+    if (!open || !deleting) return;
+    const timer = setInterval(() => setNonce((n) => n + 1), 3000);
+    return () => clearInterval(timer);
+  }, [open, deleting]);
   const lastSaveNotice = useMemo(() => {
     for (let i = feed.length - 1; i >= 0; i -= 1) {
       const entry = feed[i];
@@ -170,6 +176,7 @@ function SaveRow({
   const [label, setLabel] = useState(save.label ?? '');
   const [labelError, setLabelError] = useState<string | null>(null);
   const campaign = useCampaign();
+  const noReferee = useNoReferee();
   const mode = asMode(save.mode);
 
   const rename = async (event: FormEvent) => {
@@ -240,6 +247,7 @@ function SaveRow({
           <div className={styles.titleRow}>
             <span className={styles.title}>{saveTitle(save)}</span>
             {save.autosave && <Badge tone="neutral">Autosave</Badge>}
+            {save.restore === 'visit' && !campaign?.lasting && <Badge>Current visit</Badge>}
             {!current && (
               <Badge tone="neutral" appearance="outline">
                 Earlier game
@@ -247,6 +255,7 @@ function SaveRow({
             )}
           </div>
         )}
+        {save.restore === 'apart' && <p>You can't go on from this save while the original party exists.</p>}
         <div className={styles.meta}>
           {mode && <ModeBadge mode={mode} />}
           <span className={styles.clock}>
@@ -260,7 +269,7 @@ function SaveRow({
         </div>
       </div>
       <div className={styles.actions}>
-        {campaign?.lasting && save.restore === 'new_game' ? (
+        {noReferee && campaign?.lasting && save.restore === 'new_game' ? (
           <NewGame save={save} number={campaign.game_number} />
         ) : (
           restorable && (
@@ -337,7 +346,9 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
   // holds for the save of a person who left.
   const mayChange = ({ created_by: maker }: SaveEntry) =>
     referee || maker === me?.id || (noReferee && (maker === null || !names.has(maker)));
-  const shown = (saves ?? []).filter((s) => filter === 'all' || !s.autosave);
+  const shown = (saves ?? []).filter(
+    (s) => (noReferee || !lasting || !!game || s.current) && (filter === 'all' || !s.autosave),
+  );
   const autosaveCount = (saves ?? []).filter((s) => s.autosave).length;
 
   const create = async (event: FormEvent) => {
@@ -370,6 +381,7 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
     });
     if (result.ok) {
       setDeleting(null);
+      if (save.restore) reload();
       setSaves((list) => list?.filter((s) => s.id !== save.id) ?? list);
     }
   };
@@ -474,11 +486,13 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
                           key={save.id}
                           save={save}
                           // A visit's group already says which saves belong to it.
-                          current={noReferee || game === null || save.session_id === game.session_id}
+                          current={
+                            noReferee || lasting || game === null || save.session_id === game.session_id
+                          }
                           canManage={mayChange(save)}
                           referee={referee}
-                          restorable={referee || noReferee}
-                          blocked={blocked}
+                          restorable={noReferee || (referee && save.restore !== 'new_game')}
+                          blocked={save.restore === 'busy' ? 'The party is still being deleted.' : blocked}
                           restoring={sending === save.id}
                           author={!alone && save.created_by ? (names.get(save.created_by) ?? null) : null}
                           onRestore={restore}
@@ -505,6 +519,11 @@ export function SavesDialog({ open, onOpenChange }: SavesDialogProps) {
         open={deleting !== null}
         onOpenChange={(next) => !next && setDeleting(null)}
         title={deleting ? `Delete “${saveTitle(deleting)}”?` : 'Delete the save?'}
+        description={
+          deleting?.last_for_visit
+            ? 'This is the last save that brings the party back. You lose the party and its progress in every adventure.'
+            : undefined
+        }
         confirmLabel="Delete"
         tone="danger"
         onConfirm={remove}

@@ -4,8 +4,7 @@ import { useRestoreCard } from '@/features/saves/RestoreCard';
 import { blocked, pendingReason } from './choices';
 
 export function useCampaign() {
-  const table = useTableDetail();
-  return table?.kind === 'no_referee' ? table.campaign : undefined;
+  return useTableDetail()?.campaign;
 }
 
 export function useDeparture() {
@@ -27,7 +26,7 @@ export function useDeparture() {
       : state && !state.may_ask
         ? 'You have no living character in the party.'
         : pending,
-    offered: state?.going_on?.can === true,
+    offered: state?.going_on?.can === true && (table?.kind === 'no_referee' || state.may_ask),
     reason: state ? blocked(state, away, pending) : null,
   };
 }
