@@ -289,6 +289,8 @@ Your screen reader announces the account once. The account stays on the tab unti
 
 While you wait, the action bar shows who can act, as in "Waiting for Sam (Wren)." If the referee plays Wren because the seat is empty, you see "Waiting for the referee (Wren)." The referee sees the players' names when only their characters can act. The board, the story and the **Party** list show each move and action. When the game plays a turn, the **Party** list updates after the board shows it.
 
+In a game with no referee, if Sam takes your turn while you're idle, you see "Sam gives Wren's orders." [Move the pointer, press a key, click or tap](play-with-no-referee.md#step-away) to get your orders back.
+
 You can read any member's card even if all your characters die or you have no character in the battle. Select a name in the **Party** list.
 
 ### What you can't see

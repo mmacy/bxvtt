@@ -132,10 +132,12 @@ Open **Friends** and select **Step away** beside your name. Your friends can giv
 
 When you play with friends, the game also marks you as away if it loses contact with all your browsers for 30 seconds.
 
-If your friends have to wait for you, the usual limit is 2 minutes without input before the game marks you as away. On a grid, the limit depends on initiative.
+If your friends have to wait for you, the usual limit is 2 minutes without input. On a grid, the limit depends on initiative.
 
 - With **individual initiative**, the limit is **1 minute** without input on your turn. Time you spend waiting for your turn doesn't count. If you choose **Act last**, you get a full minute when your turn comes around again.
 - With **side initiative**, you have **2 minutes** without input. If the party acts in phases, the wait doesn't start while someone can still act in an earlier phase.
+
+At the limit, the game checks each tab where you have the game open. The check can take up to 30 seconds. If the game hears about a recent click, tap, keystroke or pointer movement before the check ends, the count starts again from that action. Otherwise the game marks you as away.
 
 On a grid, select **Give orders** on an absent friend's turn. You give orders for all their characters. If you're the only player who can stand in, you get their orders automatically. If your friend is present but the round waits five minutes for one character, **Give orders** applies only to that character.
 
@@ -143,7 +145,7 @@ The same time limits apply on your friend's turns. Your friends see your name an
 
 When a friend takes over during a round, you see their name and your character's card. Only your friend sees the choices on the card.
 
-If a friend takes over while you're idle, press a key, click, tap, or move the pointer. You get your choices back without giving an order. Between rounds, your choices stay on screen and you return without declaring an action. In either case, you can use the choices one second after you return.
+If a friend takes over while you're idle, reloading the page or reconnecting leaves your friend in charge. Once the page shows you're away, press a key, click, tap, or move the pointer. You get your choices back without giving an order. Between rounds, your choices stay on screen and you return without declaring an action. In either case, you can use the choices one second after you return.
 
 If a friend takes over after you select **Step away** or the round waits five minutes for your character, select **Take over** on that character's turn. You get all your characters' orders back. The five-minute wait starts over for each character.
 
