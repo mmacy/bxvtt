@@ -95,7 +95,7 @@ test('a person alone marches along the road, goes into a dungeon, camps, and com
     await expect(button(page, 'Direction, South')).toBeVisible();
     await button(page, /^March/).click();
     await at('0406');
-    await expect(place(page).getByRole('button', { name: 'Enter The Sunken Vault' })).toBeVisible();
+    await expect(place(page).getByRole('button', { name: 'Enter the Sunken Vault' })).toBeVisible();
   });
 
   await test.step('the party enters the dungeon by key, walks out of it, and stands on its hex again', async () => {
@@ -183,9 +183,9 @@ test('a player on a phone reads the hex, marches, and comes back to dropped good
   await send(sam.client, table.id, { command_type: 'set_out' });
 
   const bar = page.locator('[data-hex-place] [aria-expanded]');
-  await expect(bar).toHaveAccessibleName('Alder Open country · Hex 0404 2 things here');
+  await expect(bar).toHaveAccessibleName('Alder, Open country, hex 0404, 2 things here');
   await bar.click();
-  await expect(page.getByRole('button', { name: 'Enter The Long Hall' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enter the Long Hall' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Enter town' })).toBeVisible();
   // Nothing on the phone runs off the screen, and the page passes the accessibility rules with the block open.
   expect(await layoutProblems(page)).toEqual([]);
@@ -200,7 +200,7 @@ test('a player on a phone reads the hex, marches, and comes back to dropped good
     await expect.poll(async () => (await travelOf(sam, table.id)).at).toBe(hex);
   };
   await march('South', '0405');
-  await expect(bar).toHaveAccessibleName('Swamp Hex 0405');
+  await expect(bar).toHaveAccessibleName('Swamp, hex 0405');
   // A long text about the hours left leaves the choices under it on the screen.
   await expect(line(page)).toContainText('5 hours 20 minutes left');
   expect(await layoutProblems(page)).toEqual([]);
@@ -217,10 +217,10 @@ test('a player on a phone reads the hex, marches, and comes back to dropped good
     item_ids: [],
     coins: { gp: 5 },
   });
-  await expect(bar).toHaveAccessibleName('Swamp Hex 0405 1 thing here');
+  await expect(bar).toHaveAccessibleName('Swamp, hex 0405, 1 thing here');
   await march('North', '0404');
   await march('South', '0405');
-  await expect(bar).toHaveAccessibleName('Swamp Hex 0405 1 thing here');
+  await expect(bar).toHaveAccessibleName('Swamp, hex 0405, 1 thing here');
   // The referee sees the same map.
   await expect(map(ruth.page)).toBeVisible();
 });

@@ -33,13 +33,18 @@ describe('the march', () => {
     expect(button('March')).toHaveAttribute('aria-disabled', 'true');
     expect(within(line()).getAllByText('No direction chosen.')).toHaveLength(1);
     await user.keyboard('9');
-    expect(line()).toHaveTextContent('6 hours toward Crow Tor');
+    expect(line()).toHaveTextContent('6 hours · toward Crow Tor');
     expect(button('Direction, Northeast')).toBeInTheDocument();
     expect(
       within(line()).getByRole('img', {
         name: "Day's march. 4 hours marched, 4 hours left. 4 hours more by forced march. 6 hours at this pace.",
       }),
     ).toBeInTheDocument();
+    // A screen reader hears what each order comes to. The line over the actions has it for the eye.
+    expect(button('March')).toHaveAccessibleDescription(
+      /^6 hours at this pace\. The crossing won't fit in today/,
+    );
+    expect(button('Force march')).toHaveAccessibleDescription(/fits in a forced march\.$/);
     await user.keyboard('g');
     expect(sent(api)).toEqual([{ command_type: 'travel', direction: 'northeast', forced: false }]);
   });
@@ -64,6 +69,7 @@ describe('the march', () => {
     const ids = march.getAttribute('aria-describedby')?.split(' ') ?? [];
     const reason = ids.map((id) => document.getElementById(id)).find((part) => line().contains(part)) ?? null;
     expect(reason?.textContent).toBeTruthy();
+    expect(march).not.toHaveAccessibleDescription(/at this pace/);
     expect(button('Force march')).not.toHaveAttribute('aria-disabled', 'true');
     await user.keyboard('g');
     expect(sent(api)).toEqual([]);
@@ -114,6 +120,23 @@ describe('the march', () => {
     expect(button('Direction, South')).toBeInTheDocument();
   });
 
+  it('lists G by what it does next', async () => {
+    const { user } = await travel(TRAVEL.barrow);
+    const labelled = async (label: string) => {
+      await user.keyboard('?');
+      const list = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      const keys = within(list)
+        .getAllByText(label)
+        .map((term) => term.closest('div')?.querySelector('dd')?.textContent);
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      return keys;
+    };
+    expect(await labelled('Direction')).toEqual(['G']);
+    await user.keyboard('9');
+    expect(await labelled('March')).toEqual(['G']);
+  });
+
   it("starts the menu on the last march's direction", async () => {
     const table = await travel(TRAVEL.barrow);
     answer(table, { ...TRAVEL.barrow, crossed_percent: 33 }, [
@@ -138,7 +161,7 @@ describe('the march', () => {
     });
     hold(api);
     await user.keyboard('9');
-    expect(line()).toHaveTextContent('6 hours toward Crow Tor');
+    expect(line()).toHaveTextContent('6 hours · toward Crow Tor');
     expect(button('March')).toHaveAttribute('aria-disabled', 'true');
     await user.keyboard('g');
     expect(sent(api)).toEqual([]);

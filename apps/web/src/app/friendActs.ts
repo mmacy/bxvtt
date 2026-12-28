@@ -65,7 +65,7 @@ function actOf(entry: GameEntry, ctx: TextContext, onMap: boolean): string | nul
     case 'travel':
       // The direction is the one that the friend chose.
       for (const event of entry.events)
-        if (event.event_type === 'march_ended') return `marched the party ${event.direction}`;
+        if (event.event_type === 'march_ended') return `ordered a march ${event.direction}`;
       return null;
     case 'declare_tactical_round':
       for (const event of entry.events)

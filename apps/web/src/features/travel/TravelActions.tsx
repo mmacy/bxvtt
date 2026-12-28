@@ -3,7 +3,6 @@ import {
   canSendCommand,
   formatShortcut,
   noCharacterReason,
-  somethingInFront,
   useAction,
   useAlone,
   useFeed,
@@ -31,8 +30,8 @@ import {
   type MenuEntry,
 } from '@/ui';
 import { useDirection } from './direction';
-import { FORCED_REASON, MARCH_REASON } from './MarchLine';
-import { lastHeading, orderText } from './march';
+import { FORCED_ORDER, FORCED_REASON, MARCH_ORDER, MARCH_REASON } from './MarchLine';
+import { lastHeading } from './march';
 import { aimText, closedText } from './moves';
 import { useOrderRefusal } from './orders';
 import { useMarch } from './useMarch';
@@ -188,25 +187,30 @@ export function TravelActions() {
     if (chosen === null || pendingType !== null || (force ? forced : march) !== null) return;
     void send({ command_type: 'travel', direction: chosen.direction, forced: force });
   };
-  // A key of the page does nothing under a dialog, whose list of keys still shows it.
-  const key = (run: () => void) => () => {
-    if (!somethingInFront()) run();
-  };
   const runMarch = () => (chosen === null ? openDirections() : go(false));
-  useShortcut({ id: 'travel.march', keys: 'g', label: 'March', group: 'Travel', run: key(runMarch) });
+  useShortcut({
+    id: 'travel.march',
+    keys: 'g',
+    label: chosen === null ? 'Direction' : 'March',
+    group: 'Travel',
+    onPage: true,
+    run: runMarch,
+  });
   useShortcut({
     id: 'travel.light',
     keys: 't',
     label: 'Light',
     group: 'Travel',
-    run: key(() => openMore(true)),
+    onPage: true,
+    run: () => openMore(true),
   });
   useShortcut({
     id: 'travel.more',
     keys: 'm',
     label: 'More',
     group: 'Travel',
-    run: key(() => openMore(false)),
+    onPage: true,
+    run: () => openMore(false),
   });
   useAction({
     id: 'travel.march',
@@ -244,7 +248,7 @@ export function TravelActions() {
           variant="primary"
           shortcut="G"
           loading={pendingType === 'travel'}
-          tooltip={chosen === null ? undefined : orderText(chosen, false)}
+          aria-describedby={march === null ? MARCH_ORDER : undefined}
           disabled={march !== null}
           disabledBy={MARCH_REASON}
           onClick={() => go(false)}
@@ -256,7 +260,7 @@ export function TravelActions() {
         <Button
           size="sm"
           variant="secondary"
-          tooltip={chosen === null ? undefined : orderText(chosen, true)}
+          aria-describedby={forced === null ? FORCED_ORDER : undefined}
           disabled={forced !== null}
           disabledBy={shared ? MARCH_REASON : FORCED_REASON}
           onClick={() => go(true)}

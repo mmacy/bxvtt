@@ -55,8 +55,19 @@ export function hexPlace(view: PlayerView | null): HexPlace | null {
   };
 }
 
-/** What stands with the heading: "Hex 0302", or "Hills · Hex 0302" where the heading is a name. */
-export function hexEyebrow(place: HexPlace): string {
+/**
+ * What stands with the heading: "Hex 0302", or "Hills · Hex 0302" where the heading is a name. It's `null` for a hex that the
+ * map lacks, whose heading is the address.
+ */
+export function hexEyebrow(place: HexPlace): string | null {
+  if (!place.named && place.terrain === null) return null;
   const address = `Hex ${place.at}`;
   return place.named && place.terrain !== null ? `${place.terrain.label} · ${address}` : address;
+}
+
+/** The hex in a few words, for a screen reader: "Alder, Open country, hex 0404", with the terrain once. */
+export function hexName(place: HexPlace): string {
+  if (!place.named && place.terrain === null) return place.heading;
+  const terrain = place.named && place.terrain !== null ? [place.terrain.label] : [];
+  return [place.heading, ...terrain, `hex ${place.at}`].join(', ');
 }

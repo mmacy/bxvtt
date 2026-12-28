@@ -53,7 +53,7 @@ describe('the hex beside the map', () => {
     expect(block().getByRole('heading', { name: /Hills/ })).toBeInTheDocument();
     expect(block().getByText('Hex 0202')).toBeInTheDocument();
     expect(within(block().getByRole('list', { name: 'In sight' })).getByText('Crow Tor')).toBeInTheDocument();
-    await user.click(block().getByRole('button', { name: 'Enter The Barrow' }));
+    await user.click(block().getByRole('button', { name: 'Enter the Barrow' }));
     expect(sent(api)).toEqual([
       { command_type: 'enter_dungeon', dungeon_id: TRAVEL.barrow.entrances[0]?.dungeon_id },
     ]);
@@ -88,12 +88,23 @@ describe('the hex beside the map', () => {
     });
   });
 
-  it('keeps its acts off during an encounter', async () => {
+  it('keeps its acts off during an encounter, and says why', async () => {
     await travel({ ...TRAVEL.barrow, moves: [] }, 'encounter');
-    expect(block().getByRole('button', { name: 'Enter The Barrow' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    const enter = block().getByRole('button', { name: 'Enter the Barrow' });
+    expect(enter).toHaveAttribute('aria-disabled', 'true');
+    expect(enter).toHaveAccessibleDescription('The party is in an encounter.');
+  });
+
+  it('gives the address of a hex that the map lacks once', async () => {
+    const hexes = TRAVEL.barrow.chart.hexes.filter(({ at }) => at !== TRAVEL.barrow.at);
+    await travel({ ...TRAVEL.barrow, chart: { ...TRAVEL.barrow.chart, hexes } });
+    expect(block().getAllByText(/0202/)).toHaveLength(1);
+  });
+
+  it('stands in a column named for the place, and not for a room', async () => {
+    await travel(TRAVEL.barrow);
+    expect(screen.getByRole('complementary', { name: 'Place and story' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Collapse the place and story' })).toBeInTheDocument();
   });
 });
 
@@ -102,12 +113,12 @@ describe('the bar over the map on a phone', () => {
     onPhone();
     const { user, api } = await travel(TRAVEL.barrow);
     hold(api);
-    const bar = screen.getByRole('button', { name: 'Hills Hex 0202 1 thing here' });
+    const bar = screen.getByRole('button', { name: 'Hills, hex 0202, 1 thing here' });
     expect(bar).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: 'Enter The Barrow' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Enter the Barrow' })).toBeNull();
     await user.click(bar);
     expect(bar).toHaveAttribute('aria-expanded', 'true');
-    await user.click(screen.getByRole('button', { name: 'Enter The Barrow' }));
+    await user.click(screen.getByRole('button', { name: 'Enter the Barrow' }));
     await waitFor(() => expect(sent(api)).toHaveLength(1));
   });
 });

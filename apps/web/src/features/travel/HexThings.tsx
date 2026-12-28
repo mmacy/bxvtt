@@ -1,12 +1,10 @@
-import { encounterAudience, capitalizeFirst } from '@bxvtt/shared/text';
+import { nameInSentence } from '@bxvtt/shared/text';
 import { useId } from 'react';
 import {
-  somethingInFront,
   useAction,
   useCanSend,
   useCombatStage,
   useLegalCommand,
-  usePlayerTextContext,
   usePlayerView,
   useShortcut,
   useShownGame,
@@ -22,15 +20,11 @@ import { useOrderRefusal } from './orders';
 import { hexEyebrow, hexPlace, type HexPlace } from './place';
 import styles from './travel.module.css';
 
-/**
- * Why nothing on the hex can be done now: the creatures the party has met. It reads the encounter on screen, and it's
- * `null` while the party travels.
- */
+/** Why nothing on the hex can be done now, or `null` while the party travels. It reads what is on screen. */
 function useBlocked(): string | null {
   const mode = useShownMode();
-  const met = encounterAudience(usePlayerTextContext());
-  if (mode !== 'encounter' && mode !== 'battle' && mode !== 'tactical') return null;
-  return `${capitalizeFirst(met.text)} ${met.plural ? 'are' : 'is'} here.`;
+  if (mode === 'encounter') return 'The party is in an encounter.';
+  return mode === 'battle' || mode === 'tactical' ? 'The party is in battle.' : null;
 }
 
 /** The terrain's name as a button that opens its rules. */
@@ -50,7 +44,9 @@ export function TerrainButton({ terrain }: { terrain: NonNullable<HexPlace['terr
 
 /** The line over the heading: the hex's address, after the terrain's name where the heading isn't the terrain. */
 export function HexEyebrow({ place }: { place: HexPlace }) {
-  if (!place.named || place.terrain === null) return <p className={styles.eyebrow}>{hexEyebrow(place)}</p>;
+  const eyebrow = hexEyebrow(place);
+  if (eyebrow === null) return null;
+  if (!place.named || place.terrain === null) return <p className={styles.eyebrow}>{eyebrow}</p>;
   return (
     <p className={styles.eyebrow}>
       <TerrainButton terrain={place.terrain} />
@@ -115,7 +111,7 @@ export function HexThings({ place }: { place: HexPlace }) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      aria-label={`Enter ${entrance.name}`}
+                      aria-label={`Enter ${nameInSentence(entrance.name)}`}
                       loading={pendingType === 'enter_dungeon'}
                       disabled={reason !== null}
                       disabledReason={reason}
@@ -148,7 +144,7 @@ export function HexThings({ place }: { place: HexPlace }) {
             {landmarks.map((landmark) => (
               <li key={landmark.name} className={styles.landmark}>
                 <span>{landmark.name}</span>
-                <span className={styles.directions}>{landmark.directions}</span>
+                <span className={styles.directions}>· {landmark.directions}</span>
               </li>
             ))}
           </ul>
@@ -177,10 +173,8 @@ function HexKey({
     ...definition,
     keys: keys ?? '',
     enabled: keys !== undefined,
-    // The list of keys is a dialog too and shows only the shortcuts that are enabled, so this one stays enabled.
-    run: () => {
-      if (!somethingInFront()) run();
-    },
+    onPage: true,
+    run,
   });
   useAction({ ...definition, icon, ...(keys !== undefined && { shortcut: keys }), run });
   return null;
@@ -217,7 +211,7 @@ export function HexKeys() {
         <HexKey
           key={entrance.dungeon_id}
           id={`enter.${entrance.dungeon_id}`}
-          label={`Enter ${entrance.name}`}
+          label={`Enter ${nameInSentence(entrance.name)}`}
           icon="door"
           keys={place.entrances.length === 1 ? 'u' : undefined}
           run={() => void send({ command_type: 'enter_dungeon', dungeon_id: entrance.dungeon_id })}
