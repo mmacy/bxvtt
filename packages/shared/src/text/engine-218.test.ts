@@ -644,7 +644,7 @@ describe('osrlib 2.18.0 feed lines', () => {
           narrative: '“It is quiet at last.”',
           speaker: 'the abbot',
         }),
-      ).toBe('Quest complete: Silence the bell. From the abbot: “It is quiet at last.”');
+      ).toBe('Silence the bell is complete.\nFrom the abbot\n“It is quiet at last.”');
     });
 
     it('leaves the line as it was with no speaker or no narrative', () => {

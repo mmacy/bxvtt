@@ -1,0 +1,40 @@
+.space {
+  padding: var(--space-4) var(--space-6) 0;
+}
+
+/* An open expedition's notice stays in sight while the page under it scrolls. */
+.stays {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  background: var(--color-bg-stage);
+}
+
+.stays .space {
+  padding-block: var(--space-2);
+}
+
+.stays.underBar {
+  top: calc(var(--control-sm) + 2 * var(--space-2) + var(--border-hair));
+}
+
+/* The notice lines up with the page below it. Its buttons go under the sentence where both don't fit on a line. */
+.notice {
+  flex-wrap: wrap;
+  max-width: var(--page-max);
+  margin-inline: auto;
+}
+
+.notice > :last-child {
+  flex-wrap: wrap;
+}
+
+.notice > :nth-child(2) {
+  flex: 1 1 14rem;
+}
+
+@container town (max-width: 900px) {
+  .space {
+    padding-inline: var(--space-4);
+  }
+}

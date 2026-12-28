@@ -319,6 +319,12 @@ export const GameEntry = FeedEntryBase.extend({
    */
   returned_from_kind: z.enum(['player_character', 'retainer', 'companion']).optional(),
   /**
+   * On an entry that leaves the party in town after an arrival there, the members and companions who were dead then, from
+   * the player view after the command. Missing on every other entry, and on every entry written before the server recorded
+   * it. Both copies of an entry carry the same value.
+   */
+  dead_on_arrival: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
+  /**
    * The places the command put on the party's map for the first time, with their names and texts as the player
    * view after the command showed them. See {@link Arrival}. Missing on an entry whose command reached no new
    * place, and on every entry written before the server recorded arrivals, which the server doesn't fill in. Both

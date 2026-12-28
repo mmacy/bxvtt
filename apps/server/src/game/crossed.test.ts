@@ -18,6 +18,7 @@ const PARTY = new Set([
   'close_door',
   'wedge_door',
   'rest',
+  'end_expedition',
 ]);
 
 const entryOf = ({ command_type }: Command): CatalogOrder => ({
@@ -172,6 +173,15 @@ describe('a late act never does what the person did not choose', () => {
     const use = by('use_item', WREN, { item_id: 'item-1' });
     expect(crossed.stillFits(live(3, calm), 1, entryOf(use), use)).toBe(false);
   });
+});
+
+it('never settles an expedition that is not the one the person saw', () => {
+  const end: Command = { command_type: 'end_expedition' };
+  const leave = by('leave_behind', ODO);
+  // Who is in town and what the party has spent decide what the end brings.
+  expect(goesOn(leave, end, town)).toBe(false);
+  expect(goesOn(by('purchase_equipment', ODO, { items: [] }), end, town)).toBe(false);
+  expect(goesOn(end, end, town)).toBe(false);
 });
 
 it('goes on with a late act that a friend did not change', () => {

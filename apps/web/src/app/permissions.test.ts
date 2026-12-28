@@ -273,7 +273,7 @@ describe('a full party', () => {
 
   it('stops a referee from adding a member, after the reasons that come first', () => {
     const ruth = full('referee');
-    for (const type of ['add_member', 'join_party'])
+    for (const type of ['add_member', 'join_party', 'rejoin'])
       if (!ruth.game.commands.some((command) => command.command_type === type))
         ruth.game.commands.push({
           command_type: type,
@@ -281,12 +281,16 @@ describe('a full party', () => {
           class: 'referee',
           member_field: null,
         });
-    for (const type of ['add_member', 'join_party'])
+    for (const type of ['add_member', 'join_party', 'rejoin'])
       expect(canSendCommand(ruth, type)).toEqual({ allowed: false, reason: 'The party is full.' });
     expect(canSendCommand(ruth, 'advance_time').allowed).toBe(true);
     expect(canSendCommand({ ...ruth, lens: false }, 'join_party').reason).toMatch(
       /^Turn on the referee lens/,
     );
+    expect(canSendCommand({ ...ruth, lens: false }, 'rejoin').reason).toBe('The referee lens is off.');
+    // Nobody comes back to a fallen party, however many members it has.
+    ruth.game.view.party_fallen = true;
+    expect(canSendCommand(ruth, 'rejoin').reason).toBe('No one who fell with the party is standing.');
   });
 });
 

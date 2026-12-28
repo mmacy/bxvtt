@@ -146,6 +146,7 @@ describe('the adventures that belong to a person', () => {
       town: { name: 'Ashby', description: 'A village of potters.' },
       added_at: expect.any(String),
       ignored_fields: 2,
+      wins_on_return: false,
       check: null,
     });
     const { id } = one.adventure;
@@ -161,6 +162,48 @@ describe('the adventures that belong to a person', () => {
     const bobs = await bob.client.addPlayableAdventure(file);
     expect(bobs.added).toBe(true);
     expect(bobs.adventure.id).not.toBe(id);
+  });
+
+  it('says that an adventure is won back in town, as the game reads the file and not as the file is written', async () => {
+    const quests = (more: object = {}) => ({
+      quests: [
+        {
+          id: 'kiln_out',
+          name: 'Put out the kiln',
+          concludes_adventure: true,
+          objectives: [
+            {
+              id: 'vault',
+              name: 'Reach the vault',
+              when: {
+                pattern: {
+                  pattern_type: 'area_entered',
+                  dungeon_id: 'kiln',
+                  level_number: 1,
+                  area_id: 'vault',
+                },
+              },
+            },
+          ],
+          ...more,
+        },
+      ],
+    });
+    const add = async (name: string, schema_version: number, more: Record<string, unknown>) =>
+      (await alice.client.addPlayableAdventure({ ...adventureFile(name, more), schema_version })).adventure;
+    // A file of schema 6 or later that leaves `wins_on` out is won on the return, and an older one on the spot.
+    const later = await add('Won at home', 6, quests());
+    expect(later.wins_on_return).toBe(true);
+    expect((await add('Won on the spot', 5, quests())).wins_on_return).toBe(false);
+    expect((await add('Won below', 6, quests({ wins_on: 'completion' }))).wins_on_return).toBe(false);
+    expect((await add('Won by nobody', 6, {})).wins_on_return).toBe(false);
+
+    // A file from before the server kept the answer gets it from the hourly cleanup.
+    const { db, personalAdventures } = server.server.ctx;
+    db.run('UPDATE personal_adventures SET wins_on_return = NULL WHERE id = ?', later.id);
+    expect((await alice.client.getPlayableAdventure(later.id)).wins_on_return).toBe(false);
+    await personalAdventures.refreshInfo();
+    expect((await alice.client.getPlayableAdventure(later.id)).wins_on_return).toBe(true);
   });
 
   it('shows the credit as the author wrote it, and no count of levels or rooms', async () => {
@@ -369,6 +412,7 @@ describe('the adventures that belong to a person', () => {
       document_version: '',
       town: { name: 'Hollin', description: '' },
       ignored_fields: 0,
+      wins_on_return: false,
     });
     // The second dungeon of the same setting gets a name of its own.
     const setting = 'temple';

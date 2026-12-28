@@ -143,13 +143,25 @@ function memberRemoved(event: EventOf<'member_removed'>, entry: Entry, ctx: Text
           ? `The party leaves ${name} behind.`
           : `The party dismisses ${name}.`,
       };
+    // **Leave in town** gives both reasons. Its entry says whether the character can come back, unless it was written
+    // before the server recorded that.
     case 'left_behind':
-      return { ...base, text: `The party leaves ${name} behind.` };
-    case 'retired':
-      // With no referee, a character retires by **Leave in town**.
       return {
         ...base,
-        text: ctx.noReferee === true ? `${name} stays in ${ctx.townName ?? 'town'}.` : `${name} retires.`,
+        text:
+          ctx.waitsInTown === true
+            ? `The party leaves ${name} in ${ctx.townName ?? 'town'}.`
+            : `The party leaves ${name} behind.`,
+      };
+    case 'retired':
+      return {
+        ...base,
+        text:
+          ctx.waitsInTown === undefined
+            ? `${name} leaves the party.`
+            : ctx.waitsInTown
+              ? `${name} waits in ${ctx.townName ?? 'town'}.`
+              : `${name} leaves the party for good.`,
       };
     case 'deserted': {
       const deserting = eventAbout(entry, 'control_changed', event.character_id);
@@ -177,7 +189,11 @@ function memberAdded(event: EventOf<'member_added'>, ctx: TextContext): Parts {
   const { name, level } = event;
   const base = { category: 'system', tone: 'good', icon: 'party', ids: [event.character_id] } as const;
   // Someone who waited in town is nobody new.
-  if (event.returned === true) return { ...base, text: `${name} returns to the party.` };
+  if (event.returned === true) {
+    // bxapi makes a retainer a player character when the employer is gone for good.
+    const promoted = ctx.returnedFromKind === 'retainer' && event.kind === 'player_character';
+    return { ...base, text: `${name} returns to the party${promoted ? ' as a player character' : ''}.` };
+  }
   if (event.kind !== 'companion') {
     const className = memberClass(event.character_id, ctx) ?? classWords(event.class_id);
     return {

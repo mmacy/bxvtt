@@ -151,7 +151,7 @@ export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
         <Button
           size="sm"
           variant="secondary"
-          aria-label={`Add back for ${entry.name}`}
+          aria-label={`Add back ${entry.name}`}
           loading={busy === entry.id}
           disabled={addDisabled}
           disabledReason={addReason}
@@ -174,7 +174,7 @@ export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
         <Button
           size="sm"
           variant="secondary"
-          aria-label={`Add back for ${entry.name}`}
+          aria-label={`Add back ${entry.name}`}
           loading={busy === entry.id}
           disabled={full !== null}
           disabledReason={full}
@@ -224,11 +224,7 @@ export function WaitingToJoin({ party, mode, onPlayAs }: WaitingToJoinProps) {
           <SectionLabel>Waiting to join</SectionLabel>
           {banner}
           {nothingToPlay && !hasOwnRow && (
-            <p className={styles.empty}>
-              {mode === 'town'
-                ? 'You have no living character in this game.'
-                : 'You have no living character in this game. Offer one and the referee can add it.'}
-            </p>
+            <p className={styles.empty}>You have no living character in the party.</p>
           )}
           <EntryList label="Waiting to join" entries={waiting} buttons={waitingButtons} />
         </section>
@@ -253,44 +249,67 @@ interface EntryListProps {
 /** The rows of one list: each character's token, name, class, and owner, and the buttons for the viewer. */
 function EntryList({ label, entries, buttons }: EntryListProps) {
   const me = useTableUser();
-  const members = useMembers();
   if (entries.length === 0) return null;
   return (
     <ul className={styles.list} aria-label={label}>
-      {entries.map((entry) => {
-        const owner = members.find((m) => m.user_id === entry.owner_user_id);
-        const yours = entry.owner_user_id === me?.id;
-        return (
-          <li key={entry.id} className={styles.row}>
-            <TokenPortrait
-              name={entry.name}
-              characterClass={tokenClass(entry.class_id)}
-              color={owner?.color}
-              size={40}
-              decorative
-            />
-            <span className={styles.body}>
-              <span className={party.topLine}>
-                <span className={party.name}>{entry.name}</span>
-                {yours ? (
-                  <span className={styles.owner}>
-                    <YoursBadge />
-                  </span>
-                ) : owner ? (
-                  <span className={styles.owner}>
-                    <Avatar name={owner.name} color={owner.color} size="xs" decorative />
-                    <span className={styles.ownerName}>{owner.name}</span>
-                  </span>
-                ) : null}
-              </span>
-              <span className={party.meta}>
-                Level {entry.level} {classLabel(entry.class_id)}
-              </span>
-            </span>
-            <span className={styles.actions}>{buttons(entry, yours)}</span>
-          </li>
-        );
-      })}
+      {entries.map((entry) => (
+        <li key={entry.id} className={styles.row}>
+          <WaitingPerson
+            name={entry.name}
+            classId={entry.class_id}
+            userId={entry.owner_user_id}
+            line={`Level ${entry.level} ${classLabel(entry.class_id)}`}
+          />
+          <span className={styles.actions}>{buttons(entry, entry.owner_user_id === me?.id)}</span>
+        </li>
+      ))}
     </ul>
+  );
+}
+
+/** Someone outside the party on a row of their own: the token, the name, whose they are, and a line about them. */
+export function WaitingPerson({
+  name,
+  classId,
+  userId,
+  line,
+  children,
+}: {
+  name: string;
+  classId: string;
+  /** Who plays them, or `null` for nobody. */
+  userId: string | null;
+  line: string;
+  children?: ReactNode;
+}) {
+  const me = useTableUser();
+  const owner = useMembers().find((member) => member.user_id === userId);
+  return (
+    <>
+      <TokenPortrait
+        name={name}
+        characterClass={tokenClass(classId)}
+        color={owner?.color}
+        size={40}
+        decorative
+      />
+      <span className={styles.body}>
+        <span className={party.topLine}>
+          <span className={party.name}>{name}</span>
+          {userId !== null && userId === me?.id ? (
+            <span className={styles.owner}>
+              <YoursBadge />
+            </span>
+          ) : owner ? (
+            <span className={styles.owner}>
+              <Avatar name={owner.name} color={owner.color} size="xs" decorative />
+              <span className={styles.ownerName}>{owner.name}</span>
+            </span>
+          ) : null}
+        </span>
+        <span className={party.meta}>{line}</span>
+        {children}
+      </span>
+    </>
   );
 }

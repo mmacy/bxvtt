@@ -309,7 +309,7 @@ describe('the line beside the actions', () => {
   });
 
   describe('for a friend who comes while the party is out of town', () => {
-    const WHEN = 'You can add a character when the party is back in town.';
+    const WHEN = 'You can add a character only in town.';
     const reasons = (container: HTMLElement) => {
       const bar = container.querySelector<HTMLElement>('[role="toolbar"][aria-label="Party actions"]');
       if (bar === null) throw new Error('No action bar.');
@@ -390,7 +390,8 @@ describe('the line beside the actions', () => {
       // The store has nobody to buy for, and the hiring page nobody to make an offer.
       for (const section of ['outfitter', 'retainers'] as const) {
         act(() => useTownUi.getState().setSection(section));
-        expect(screen.queryByText('You have no living character in the party.')).toBeNull();
+        // The card that adds one says it, and no place in town does.
+        expect(screen.getAllByText('You have no living character in the party.')).toHaveLength(1);
         expect(new Set(Object.values(offReasons()))).toEqual(
           new Set(['You have no character in the party.']),
         );
@@ -1020,7 +1021,7 @@ describe('who plays a character', () => {
     seats(town.snapshot, () => town.ruth);
     const { unmount } = play(town.snapshot);
     expect(screen.getByRole('region', { name: 'Your characters' })).toHaveTextContent(
-      'You have no character in the party.',
+      'You have no living character in the party.',
     );
     expect(screen.getByRole('button', { name: 'Add a character' })).toBeInTheDocument();
     unmount();
@@ -1029,7 +1030,7 @@ describe('who plays a character', () => {
     seats(dungeon.snapshot, () => dungeon.ruth);
     play(dungeon.snapshot);
     expect(screen.getByRole('region', { name: 'Your characters' })).toHaveTextContent(
-      'You can add a character when the party is back in town.',
+      'You can add a character only in town.',
     );
     expect(screen.queryByRole('button', { name: 'Add a character' })).toBeNull();
   });

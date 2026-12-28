@@ -693,7 +693,7 @@ describe('standing in for a person who is away', () => {
     await bob.client.leaveTable(id);
     await cass.client.setAway(id, true);
     expect(await refusal(send(cass, id, unequip(ODO)))).toBe(STEPPED);
-    expect(await refusal(send(cass, id, REST))).toBe(STEPPED);
+    expect(await refusal(send(cass, id, REST))).toBe('You stepped away.');
     await alice.client.setAway(id, true);
     expect(await refusal(send(alice, id, unequip(ODO)))).toBe(STEPPED);
     await must(alice, id, unequip(WREN));

@@ -40,8 +40,8 @@ function AfterClose({ step }: { step: RefObject<(() => void) | null> }) {
 /**
  * The dialog that confirms leaving. It names the dungeon, or lists several to choose from. Then it lists what the checklist
  * lists, the casters who can prepare spells first, and each friend who has a place in town open. **Set out** rests the
- * party and prepares the spells when that option is on, ends the last trip when it is still open, and sends `enter_dungeon`. A refusal of any step appears inside
- * the dialog, and the party stays in town.
+ * party and prepares the spells when that option is on, and sends `enter_dungeon`. A refusal of any step appears inside the
+ * dialog, and the party stays in town.
  */
 export function LeaveDialog() {
   const open = useTownUi((s) => s.leaveOpen);
@@ -112,14 +112,6 @@ export function LeaveDialog() {
       setRunning(null);
       if (!prepared.ok) {
         setError(prepared.message);
-        return;
-      }
-    }
-    // A trip stays open when something other than the party's own journey brought it to town.
-    if (view?.expedition_open === true) {
-      const ended = await send({ command_type: 'end_expedition' }, { display: 'inline' });
-      if (ended.status !== 'accepted') {
-        setError(ended.message);
         return;
       }
     }

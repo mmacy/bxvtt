@@ -68,8 +68,10 @@ export function ServicesPanel() {
 /**
  * The "ready for the dungeon?" checklist, with a button that sends you shopping for what is missing, and one for the
  * temple. The banner above it has the spells to prepare, so the checklist has no line for them.
+ *
+ * @param told - The dead whom the return card names, whom the checklist doesn't name again.
  */
-export function ChecklistPanel() {
+export function ChecklistPanel({ told }: { told: readonly { id: string }[] }) {
   const party = useParty();
   const services = useTownServices();
   const setSection = useTownUi((s) => s.setSection);
@@ -81,16 +83,23 @@ export function ChecklistPanel() {
   const store = usePlaceInText('outfitter');
   const hunger = useHungerRule();
   const checklist = useMemo(
-    () => readinessChecklist(party, undefined, { supplies, hunger }),
-    [party, supplies, hunger],
+    () =>
+      readinessChecklist(
+        party,
+        undefined,
+        { supplies, hunger },
+        told.map(({ id }) => id),
+      ),
+    [party, supplies, hunger, told],
   );
+  const dead = party.some((member) => member.conditions.includes('dead'));
   const missing = gaps(checklist).length;
   const baseId = useId();
   const shop = (search: string) => {
     setSearch(search);
     setSection('outfitter');
   };
-  const meta = missing > 0 ? `${missing} to check` : spells ? undefined : 'Ready';
+  const meta = missing > 0 ? `${missing} to check` : spells || dead ? undefined : 'Ready';
   return (
     <Panel title="Ready for the dungeon?" meta={meta}>
       <ul className={styles.checklist}>

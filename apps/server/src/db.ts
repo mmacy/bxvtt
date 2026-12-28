@@ -449,11 +449,16 @@ CREATE TABLE adventure_checks (
 `;
 
 /**
- * The column that layout version 26 added: `seats.waits`, which is 1 for a character who waits in town, outside the party.
- * The row keeps who played the character and which stored character it is until the character rejoins the party.
+ * The columns that layout version 26 added:
+ *
+ * - `seats.waits` is 1 for a character who waits in town, outside the party. The row keeps who played the character and
+ *   which stored character it is until the character comes back.
+ * - `personal_adventures.wins_on_return` is 1 when a quest of the adventure wins it only once the party is back in town,
+ *   0 when none does, and NULL until the server has read the quests from bxapi.
  */
 const WAITING_SEATS = `
 ALTER TABLE seats ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE personal_adventures ADD COLUMN wins_on_return INTEGER;
 `;
 
 /** The SQL that upgrades a database from the version before each key to that version. */

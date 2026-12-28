@@ -268,9 +268,7 @@ test.describe('the character sheet', () => {
     // Bea has no character in the game, so the party panel says so and offers one.
     const waiting = bea.page.getByRole('heading', { name: 'Waiting to join' });
     await expect(waiting).toBeVisible();
-    await expect(
-      bea.page.getByText('You have no living character in this game. Offer one and the referee can add it.'),
-    ).toBeVisible();
+    await expect(bea.page.getByText('You have no living character in the party.')).toBeVisible();
     // Sam has a living character, so he doesn't see the section, but he can offer another character too.
     await openTable(sam.page, path);
     await partyTab(sam.page);
@@ -365,14 +363,14 @@ test.describe('the character sheet', () => {
     await expect(alice.page.getByRole('button', { name: 'Add a character' })).toBeVisible();
     await expect(left(sam.page).getByRole('button')).toHaveCount(0);
     await expect(left(alice.page).getByRole('button', { name: 'Withdraw Clarence' })).toBeVisible();
-    await expect(left(alice.page).getByRole('button', { name: 'Add back for Clarence' })).toBeVisible();
-    await expect(left(ruth.page).getByRole('button', { name: 'Add back for Clarence' })).toBeVisible();
+    await expect(left(alice.page).getByRole('button', { name: 'Add back Clarence' })).toBeVisible();
+    await expect(left(ruth.page).getByRole('button', { name: 'Add back Clarence' })).toBeVisible();
     await expect(left(ruth.page).getByRole('button', { name: 'Remove Clarence' })).toBeVisible();
     await screenshot(ruth.page, 'left-the-party-referee');
 
     // The referee adds the character back with the keyboard. It joins at the back in Alice's seat, the entry
     // leaves the list, and focus goes to the new member's name in the marching order.
-    await left(ruth.page).getByRole('button', { name: 'Add back for Clarence' }).press('Enter');
+    await left(ruth.page).getByRole('button', { name: 'Add back Clarence' }).press('Enter');
     const game = await waitForGame(
       alice.client,
       tableId,
@@ -422,9 +420,7 @@ test.describe('the character sheet', () => {
     await expect(sam.page.getByRole('heading', { name: 'Marching order' })).toBeFocused();
     await expect(order.getByRole('button', { name: 'Flarg', exact: true })).toHaveCount(0);
     await expect(
-      sam.page
-        .getByRole('list', { name: 'Left the party' })
-        .getByRole('button', { name: 'Add back for Flarg' }),
+      sam.page.getByRole('list', { name: 'Left the party' }).getByRole('button', { name: 'Add back Flarg' }),
     ).toBeVisible();
 
     // Sam adds Tinks at once, in his seat, with no word from the referee.

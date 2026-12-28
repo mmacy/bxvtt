@@ -40,6 +40,7 @@ export {
   noCharacterReason,
   orderableMemberIds,
   orderedMemberIds,
+  mayBringBack,
   partyFullReason,
   seatedMemberIds,
 } from './permissions';

@@ -10,7 +10,8 @@ import { SignIns } from './sign-ins';
 import { SYSTEM_CLOCK } from './util';
 
 /** Takes a new database back to layout version 25, before anyone waited in town. */
-const UNDO_VERSION_26 = 'ALTER TABLE seats DROP COLUMN waits;';
+const UNDO_VERSION_26 = `ALTER TABLE seats DROP COLUMN waits;
+  ALTER TABLE personal_adventures DROP COLUMN wins_on_return;`;
 
 /** Takes a new database back to layout version 24, before the checks of adventures. */
 const UNDO_VERSION_25 = `${UNDO_VERSION_26}

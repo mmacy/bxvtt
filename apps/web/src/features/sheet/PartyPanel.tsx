@@ -70,6 +70,7 @@ import { DeprivedPill } from './DeprivedPill';
 import { deprivedGroups } from './deprivation';
 import { MarchingWidth } from './MarchingWidth';
 import { AddCharacter } from './AddCharacter';
+import { InTown, useOwnInTown } from './InTown';
 import { NewCharacter, NoCharacterCard, useNeedsCharacter } from './NewCharacter';
 import { ChooseClassDialog, useClassChoice } from './ChooseClass';
 import { useNewLevels } from './newLevel';
@@ -138,6 +139,7 @@ export function PartyPanel() {
     member.preparable_spells.length > 0;
   const noReferee = useNoReferee();
   const needsCharacter = useNeedsCharacter(useMySeats(), party);
+  const ownInTown = useOwnInTown() && noReferee;
   const promotions = useOfferedPromotions();
   const classChoice = useClassChoice();
   const newLevel = useNewLevels();
@@ -309,7 +311,10 @@ export function PartyPanel() {
         </section>
       )}
 
-      {noReferee && shownMode !== null && !ended && needsCharacter && <NoCharacterCard mode={shownMode} />}
+      {ownInTown && <InTown own />}
+      {noReferee && shownMode !== null && !ended && needsCharacter && (
+        <NoCharacterCard mode={shownMode} second={ownInTown} />
+      )}
       {!ended && <FriendsWithoutCharacters />}
       <WaitingToJoin
         party={party}
@@ -499,6 +504,7 @@ export function PartyPanel() {
           );
         })}
       </ol>
+      {!ownInTown && <InTown />}
       {!noReferee && shownMode !== null && <AddCharacter mode={shownMode} />}
       {noReferee && shownMode === 'town' && !needsCharacter && <NewCharacter />}
       {dialog?.kind === 'promote' && (

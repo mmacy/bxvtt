@@ -156,6 +156,57 @@ describe('placing the party in an area', () => {
   }, 15_000);
 });
 
+describe('placing the party in town', () => {
+  const inTown = async (change: (snapshot: Snapshot) => void) => {
+    const api = refereeApi();
+    api.getAdventureDocument.mockResolvedValue(adventure() as unknown as Record<string, unknown>);
+    api.sendCommand.mockResolvedValue(commandResult(standingAt(KITCHEN, change)));
+    const rendered = renderWithTable(<SectionAlone section={QuickActions} />, {
+      snapshot: standingAt(KITCHEN, change),
+      api,
+    });
+    await rendered.user.click(screen.getByRole('button', { name: /Place the party/ }));
+    await rendered.user.click(await screen.findByRole('radio', { name: 'Town' }));
+    return { ...rendered, api };
+  };
+  const place = (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Place party' }));
+  const open = (snapshot: Snapshot, party_fallen = false) => {
+    if (snapshot.game) Object.assign(snapshot.game.view, { expedition_open: true, party_fallen });
+  };
+
+  it('ends the expedition only when the referee says so', async () => {
+    const { user, api } = await inTown(open);
+    const box = screen.getByRole('checkbox', { name: 'End the expedition' });
+    expect(box).not.toBeChecked();
+    await place(user);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(1));
+    await user.click(box);
+    await place(user);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalledTimes(2));
+    expect(api.sendCommand.mock.calls.map(([, command]) => command)).toEqual([
+      { command_type: 'place_party', location: { kind: 'town' } },
+      { command_type: 'place_party', location: { kind: 'town' }, ends_expedition: true },
+    ]);
+  }, 15_000);
+
+  it('offers no end of an expedition that is over, or of a fallen party', async () => {
+    const over = await inTown(() => {});
+    expect(screen.queryByRole('checkbox', { name: 'End the expedition' })).toBeNull();
+    over.unmount();
+    await inTown((snapshot) => open(snapshot, true));
+    expect(screen.queryByRole('checkbox', { name: 'End the expedition' })).toBeNull();
+  }, 15_000);
+
+  it('rescues a fallen party with no warning about a finished game', async () => {
+    const { user, api } = await inTown((snapshot) => {
+      if (snapshot.game) snapshot.game.mode = 'game_over';
+    });
+    await place(user);
+    await waitFor(() => expect(api.sendCommand).toHaveBeenCalled());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  }, 15_000);
+});
+
 describe('Place party here in the key', () => {
   it('offers only the monsters after the party arrives from elsewhere', async () => {
     const { user } = renderActions([14, 22], KITCHEN, undefined, <RefereePanel />);

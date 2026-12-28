@@ -31,6 +31,7 @@ import {
   rulingOnLasting,
   rulingOnMember,
   rulingOnOrder,
+  REJOIN,
   SELL_TREASURE,
   type AskedOrder,
   type AwayPerson,
@@ -40,7 +41,14 @@ import {
   type Role,
   type TableSettings,
 } from '@bxvtt/shared/protocol';
-import { commandInfo, commandModesSentence, sessionModeNow, sessionModeWhen } from '@bxvtt/shared/text';
+import {
+  commandInfo,
+  commandModesSentence,
+  describeRejectionsText,
+  emptyContext,
+  sessionModeNow,
+  sessionModeWhen,
+} from '@bxvtt/shared/text';
 
 /** A command's entry in bxapi's command catalog, as far as the permission checks read it. */
 export interface CatalogCommand {
@@ -90,6 +98,8 @@ const ADVENTURE_OVER = 'The adventure is over.';
 
 /** Why someone who stepped away from a game with no referee can't give the orders of a member who isn't theirs. */
 const STEPPED_AWAY = deny('You stepped away, so you can give orders only for your own characters.');
+/** The same for an order that is the whole party's. */
+const STEPPED_AWAY_FROM_PARTY = deny('You stepped away.');
 
 function noGame(ctx: PermissionContext): Permission {
   return ctx.noReferee === true ? NOT_BEGUN : NO_GAME;
@@ -180,7 +190,7 @@ function permissionOf(
   if (ruling.allowed) return ALLOWED;
   switch (ruling.because) {
     case 'stepped_away':
-      return STEPPED_AWAY;
+      return memberId === '' ? STEPPED_AWAY_FROM_PARTY : STEPPED_AWAY;
     case 'played':
       return othersMember(ctx, game, ruling.playerId, memberId);
     case 'no_member':
@@ -297,10 +307,8 @@ function inParty(game: GameState, memberId: string): boolean {
  * Whether the user may act for the whole party: a referee, the caller, or a seated member when anyone may.
  *
  * @param ctx - The permission context.
- * @param phrase - The action as an infinitive phrase from the text catalog, such as `rest`, so the reason can
- *   name it. Without it, the reason says "act for the party".
  */
-export function canActForParty(ctx: PermissionContext, phrase = 'act for the party'): Permission {
+export function canActForParty(ctx: PermissionContext): Permission {
   const game = ctx.game;
   if (game === null) return noGame(ctx);
   if (isReferee(ctx)) return ALLOWED;
@@ -314,7 +322,7 @@ export function canActForParty(ctx: PermissionContext, phrase = 'act for the par
   }
   if (callerId === null) return deny('The party has no caller.');
   const caller = userName(ctx, callerId);
-  return deny(caller === null ? `Only the caller can ${phrase}.` : `${caller} is the caller.`);
+  return deny(caller === null ? "You aren't the caller." : `${caller} is the caller.`);
 }
 
 /**
@@ -332,13 +340,41 @@ export function addMemberUnavailable(mode: string): string {
  * full party, and no rejection in the player view says so ahead of time. Give a reason from the game's mode first.
  *
  * @param game - The game state.
+ * @param characterRef - The adventure's character who would join, whose place isn't counted twice.
  */
-export function partyFullReason(game: GameState): string | null {
-  return partyIsFull(game) ? 'The party is full.' : null;
+export function partyFullReason(game: GameState, characterRef?: string): string | null {
+  return partyIsFull(game, characterRef) ? 'The party is full.' : null;
 }
 
-/** The referee commands that add a member at once. */
-const ADDS_MEMBER: readonly string[] = ['add_member', 'join_party'];
+/** The referee's commands with a button of their own outside the referee panel, where the lens is what the reason names. */
+const LENS_IS_OFF: ReadonlySet<string> = new Set(['leave_behind', REJOIN, 'leave_adventure', 'place_party']);
+
+/** The commands that add a member at once, and the roll that comes before one of them and costs a day. */
+const ADDS_MEMBER: readonly string[] = ['add_member', 'join_party', REJOIN, 'roll_recruit', 'enrol_recruit'];
+
+/**
+ * Why nobody can join the party now, for a command that adds a member and that the user may send. bxapi brings nobody back
+ * to a fallen party, and the player view has no refusals for that command.
+ */
+function joiningBlocked(game: GameState, commandType: string): Permission {
+  if (!ADDS_MEMBER.includes(commandType)) return ALLOWED;
+  if (commandType === REJOIN && game.view.party_fallen)
+    return deny(describeRejectionsText([{ code: 'party.fallen', params: {} }], emptyContext()));
+  const full = partyFullReason(game);
+  return full === null ? ALLOWED : deny(full);
+}
+
+/**
+ * Whether bringing back a character who waits in town is the user's to do, whatever stops it now. With a referee it's the
+ * referee's. With no referee it's for the person who played the character, or anyone here when nobody did.
+ *
+ * @param ctx - The permission context.
+ * @param characterId - The character who waits in town.
+ */
+export function mayBringBack(ctx: PermissionContext, characterId: string): boolean {
+  if (ctx.game === null) return false;
+  return ctx.noReferee === true ? mayActInGame(ctx, ctx.game, REJOIN, characterId).allowed : isReferee(ctx);
+}
 
 /** Why a command that isn't in `game.commands` can't be sent, from the command catalog when it has loaded. */
 function notLegal(ctx: PermissionContext, game: GameState, commandType: string): Permission {
@@ -382,12 +418,13 @@ export function canSendCommand(
       return deny("In a battle, declare each character's action on the battle board.");
     case 'referee':
       if (!isReferee(ctx)) return deny(`Only a referee can ${phrase}.`);
-      if (!ctx.lens) return deny(`Turn on the referee lens to ${phrase}.`);
-      if (ADDS_MEMBER.includes(commandType)) {
-        const full = partyFullReason(game);
-        if (full !== null) return deny(full);
-      }
-      return ALLOWED;
+      if (!ctx.lens)
+        return deny(
+          LENS_IS_OFF.has(commandType)
+            ? 'The referee lens is off.'
+            : `Turn on the referee lens to ${phrase}.`,
+        );
+      return joiningBlocked(game, commandType);
     case 'member':
       if (memberId === undefined) {
         if (ctx.noReferee === true) return mayActInGame(ctx, game);
@@ -405,9 +442,11 @@ export function canSendCommand(
         (command.member_field !== null || commandType === SELL_TREASURE)
       )
         return mayOrderInGame(ctx, game, commandType, memberId);
-      return ctx.noReferee === true
-        ? mayActInGame(ctx, game, commandType, memberId)
-        : canActForParty(ctx, phrase);
+      if (ctx.noReferee === true) {
+        const permission = mayActInGame(ctx, game, commandType, memberId);
+        return permission.allowed ? joiningBlocked(game, commandType) : permission;
+      }
+      return canActForParty(ctx);
   }
 }
 
@@ -451,5 +490,5 @@ export function canResolveRound(ctx: PermissionContext, options: { early?: boole
   if (options.early) {
     return isReferee(ctx) ? ALLOWED : deny('Not everyone has declared.');
   }
-  return canActForParty(ctx, commandInfo('resolve_battle_round').phrase);
+  return canActForParty(ctx);
 }

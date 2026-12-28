@@ -7,6 +7,9 @@ import { SettleBanner } from './SettleBanner';
 import { SpellBanner } from './SpellAdvice';
 import styles from './TownStage.module.css';
 
+/** Nobody died on the way home, as one value that never changes. */
+const NOBODY: readonly { id: string }[] = [];
+
 /**
  * The town square, in one column: what the party's return brought, what keeps the party in town, the places in town, and
  * the ready checklist.
@@ -29,7 +32,7 @@ export function Square({
       <SettleBanner />
       <SpellBanner />
       <ServicesPanel />
-      <ChecklistPanel />
+      <ChecklistPanel told={homecoming?.dead ?? NOBODY} />
     </div>
   );
 }

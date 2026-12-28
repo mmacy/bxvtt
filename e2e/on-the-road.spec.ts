@@ -74,9 +74,5 @@ test('the page stays whole while the party travels, fights in the wilderness, an
   });
   await expect(sam.page.getByRole('heading', { name: 'Alder' })).toBeVisible();
   await shot('town');
-  await send(sam.client, table.id, { command_type: 'leave_adventure' });
-  for (const page of pages)
-    await expect(page.getByRole('heading', { name: 'The party has left the adventure' })).toBeVisible();
-  await shot('left');
   expectNoRawText(await readFeedLines(sam.page), "Sam's story");
 });

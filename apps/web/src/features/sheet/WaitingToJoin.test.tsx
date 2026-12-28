@@ -122,7 +122,7 @@ describe('Waiting to join, for a player', () => {
       game: { ...game, view: { ...game.view, party: [...game.view.party, tinks] } },
     } as unknown as CommandResult);
     const { user, store } = renderWithTable(<PartyPanel />, { snapshot, api });
-    expect(screen.getByText('You have no living character in this game.')).toBeInTheDocument();
+    expect(screen.getByText('You have no living character in the party.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add a character' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add a character' });
     await user.click(await within(dialog).findByRole('radio', { name: /Tinks/ }));
@@ -159,9 +159,7 @@ describe('Waiting to join, for a player', () => {
       items: [{ id: 'chr_Tinks', name: 'Tinks', class_id: 'elf', level: 1 }],
     } as never);
     const { user, store } = renderWithTable(<PartyPanel />, { snapshot, api });
-    expect(
-      screen.getByText('You have no living character in this game. Offer one and the referee can add it.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('You have no living character in the party.')).toBeInTheDocument();
     api.addToRoster.mockImplementation(() => {
       const table = {
         ...snapshot.table,
@@ -268,11 +266,9 @@ describe('Waiting to join, while a battle plays back', () => {
 
   it('says nothing of a player whose last member dies until the round that kills them plays back', () => {
     killSamsMembers();
-    expect(screen.queryByText(/You have no living character in this game/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/You have no living character in the party/)).not.toBeInTheDocument();
     act(() => useCombatStage.getState().setPlaying(false));
-    expect(
-      screen.getByText('You have no living character in this game. Offer one and the referee can add it.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('You have no living character in the party.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Offer a character' })).toBeEnabled();
   });
 
@@ -444,7 +440,7 @@ describe('Left the party', () => {
     const { user, store } = renderWithTable(<PartyPanel />, { snapshot, api });
     const list = screen.getByRole('list', { name: 'Left the party' });
     expect(screen.getByRole('list', { name: 'Waiting to join' })).not.toHaveTextContent('Clarence');
-    await user.click(within(list).getByRole('button', { name: 'Add back for Clarence' }));
+    await user.click(within(list).getByRole('button', { name: 'Add back Clarence' }));
     expect(api.addGameMember).toHaveBeenCalledWith(
       store.getState().tableId,
       'chr_Clarence',
@@ -459,8 +455,8 @@ describe('Left the party', () => {
     snapshot.table.roster.push(leftEntry(snapshot, snapshot.user?.id ?? ''));
     renderWithTable(<PartyPanel />, { snapshot });
     expect(screen.getByRole('button', { name: 'Withdraw Clarence' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add back for Clarence' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/You have no living character in this game/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add back Clarence' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/You have no living character in the party/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Offer a character' })).toBeInTheDocument();
   });
 
@@ -472,7 +468,7 @@ describe('Left the party', () => {
     const { user, store } = renderWithTable(<PartyPanel />, { snapshot, api });
     const list = screen.getByRole('list', { name: 'Left the party' });
     expect(within(list).getByRole('button', { name: 'Withdraw Clarence' })).toBeInTheDocument();
-    await user.click(within(list).getByRole('button', { name: 'Add back for Clarence' }));
+    await user.click(within(list).getByRole('button', { name: 'Add back Clarence' }));
     expect(api.addGameMember).toHaveBeenCalledWith(
       store.getState().tableId,
       'chr_Clarence',
@@ -486,7 +482,7 @@ describe('Left the party', () => {
     if (!ruth) throw new Error('The fixture needs Ruth.');
     snapshot.table.roster.push(waitingEntry(snapshot, ruth.user_id, 'Pip'));
     renderWithTable(<PartyPanel />, { snapshot });
-    expect(screen.getByText(/You have no living character in this game/)).toBeInTheDocument();
+    expect(screen.getByText(/You have no living character in the party/)).toBeInTheDocument();
   });
 
   it('disables Add back in a battle with the reason', () => {
@@ -496,7 +492,7 @@ describe('Left the party', () => {
     snapshot.table.roster.length = snapshot.table.roster.length - 1;
     snapshot.table.roster.push(leftEntry(snapshot, sam.user_id));
     renderWithTable(<PartyPanel />, { snapshot });
-    const add = screen.getByRole('button', { name: 'Add back for Clarence' });
+    const add = screen.getByRole('button', { name: 'Add back Clarence' });
     expect(add).toHaveAttribute('aria-disabled', 'true');
     expect(add).toHaveAccessibleDescription("You can't add a party member during a battle.");
   });
@@ -509,7 +505,7 @@ describe('Left the party', () => {
     const api = createFakeApi();
     api.addGameMember.mockResolvedValue(refused(snapshot, 'party.add.under_effects', { name: 'Clarence' }));
     const { user } = renderWithTable(<PartyPanel />, { snapshot, api });
-    await user.click(screen.getByRole('button', { name: 'Add back for Clarence' }));
+    await user.click(screen.getByRole('button', { name: 'Add back Clarence' }));
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't add Clarence");
   });
 });
@@ -595,7 +591,7 @@ describe('A full party', () => {
     const snapshot = fill(seatlessPlayer());
     snapshot.table.roster.push(leftEntry(snapshot, snapshot.user?.id ?? ''));
     renderWithTable(<PartyPanel />, { snapshot });
-    const add = screen.getByRole('button', { name: 'Add back for Clarence' });
+    const add = screen.getByRole('button', { name: 'Add back Clarence' });
     expect(add).toHaveAttribute('aria-disabled', 'true');
     expect(add).toHaveAccessibleDescription(FULL);
   });

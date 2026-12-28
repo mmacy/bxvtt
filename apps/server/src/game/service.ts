@@ -2181,6 +2181,11 @@ export class GameService {
         ? previous.away.find((character) => character.id === backId)?.kind
         : undefined;
     const returnField = kindBefore === undefined ? {} : { returned_from_kind: kindBefore };
+    const lastPlace = forPlayers.events.findLast((event) => event.event_type === 'location_entered');
+    const homeField =
+      lastPlace?.event_type === 'location_entered' && lastPlace.location_kind === 'town'
+        ? { dead_on_arrival: dead.map(({ id, name }) => ({ id, name })) }
+        : {};
     if (actorId !== null) this.ctx.away.memberActed(live.tableId, actorId);
     const standInField = {
       ...(meta.forUserId == null ? {} : { for_user_id: meta.forUserId }),
@@ -2216,6 +2221,7 @@ export class GameService {
         ...deadField,
         ...leftField,
         ...returnField,
+        ...homeField,
         ...standInField,
       },
       referee: {
@@ -2247,6 +2253,7 @@ export class GameService {
         ...deadField,
         ...leftField,
         ...returnField,
+        ...homeField,
       },
     });
     if (actsForParty(meta.commandType, meta.class) && meta.userId !== null)

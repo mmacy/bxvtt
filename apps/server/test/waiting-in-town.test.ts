@@ -158,7 +158,7 @@ describe('a character who waits in town, in a game with no referee', () => {
       /^forbidden: Bob plays/,
     );
     expect(await refusal(bob.client.deleteCharacter(odoId))).toBe(
-      `game_active: Odo waits in town in ${name}.`,
+      `game_active: Odo waits in town at the table “${name}”.`,
     );
     odoId = kept;
   });
@@ -218,6 +218,26 @@ describe('a character who waits in town, in a game with no referee', () => {
 });
 
 describe('a fallen party in town with no referee', () => {
+  it('has the names of the dead with the arrival, and with no other entry', async () => {
+    const id = await begin();
+    const entries = async () =>
+      (await alice.client.getFeed(id)).entries.filter((entry): entry is GameEntry => entry.kind === 'game');
+    expect(
+      (await entries()).some((entry) => 'dead_on_arrival' in entry && entry.dead_on_arrival?.length),
+    ).toBe(false);
+    await fall(id);
+    const home = (await entries()).findLast((entry) => entry.dead_on_arrival !== undefined);
+    expect(home?.events.some((event) => event.event_type === 'location_entered')).toBe(true);
+    expect(home?.dead_on_arrival).toEqual([
+      { id: WREN, name: 'Wren' },
+      { id: ODO, name: 'Odo' },
+    ]);
+    const [blow] = (await entries()).filter((entry) =>
+      entry.events.some(({ event_type }) => event_type === 'death'),
+    );
+    expect(blow?.dead_on_arrival).toBeUndefined();
+  });
+
   it('ends its game, whoever asks, and only once it has fallen', async () => {
     const id = await begin();
     const offers = (game: GameState) => game.commands.map((command) => command.command_type);

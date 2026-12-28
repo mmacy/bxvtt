@@ -1,4 +1,4 @@
-import type { PlayerView, Ruleset } from '../bxapi';
+import type { PlayerView, RefereeView, Ruleset } from '../bxapi';
 
 /** The parts of the player view that list the party. */
 export type MarchingView = Pick<PlayerView, 'party'> &
@@ -33,16 +33,32 @@ export function marchingMembers(view: MarchingView): MarchingMember[] {
 
 /**
  * Whether the party has as many members as the game allows, so nobody else can join it. A companion who joins when the
- * encounter ends counts already, as bxapi counts them, but the player view doesn't list one, so bxapi alone refuses then.
+ * encounter ends counts already, once however often the join was scheduled, as bxapi counts them. Only a referee's state
+ * lists one. A companion who is scheduled to leave still counts.
  *
  * @param game - The game state. Its `max_party_size` is `null` when the server hasn't read the limit from bxapi, and then
  *   the answer is `false`, and bxapi refuses a member too many.
+ * @param characterRef - The adventure's character who would join, whose place isn't counted twice.
  */
-export function partyIsFull(game: {
-  view: Pick<PlayerView, 'marching_order'>;
-  max_party_size?: number | null;
-}): boolean {
-  return game.max_party_size != null && game.view.marching_order.length >= game.max_party_size;
+export function partyIsFull(
+  game: {
+    view: Pick<PlayerView, 'marching_order'>;
+    max_party_size?: number | null;
+    referee?: Partial<Pick<RefereeView, 'held_commands' | 'joined_characters'>> | null;
+  },
+  characterRef?: string,
+): boolean {
+  if (game.max_party_size == null) return false;
+  const joined = game.referee?.joined_characters ?? {};
+  const joining = new Set(
+    (game.referee?.held_commands ?? []).flatMap((command) =>
+      command.command_type === 'join_party' && !Object.hasOwn(joined, command.character_ref)
+        ? [command.character_ref]
+        : [],
+    ),
+  );
+  if (characterRef !== undefined) joining.delete(characterRef);
+  return game.view.marching_order.length + joining.size >= game.max_party_size;
 }
 
 /**

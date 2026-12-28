@@ -8,6 +8,9 @@ import {
   useApiAction,
   useCanSend,
   useCompany,
+  useGame,
+  useGameMode,
+  useIsReferee,
   useMembers,
   useNoReferee,
   usePermissionContext,
@@ -153,19 +156,36 @@ function useLeaveInTown(person: CompanyEntry, ask: () => void): MenuEntry | null
   };
 }
 
-/** Asks before a member stays in town for good. The sheet closes after they leave. */
+/**
+ * Asks before a member stays in town, and says what the party loses while they're there. A character whom a fallen party
+ * leaves can't come back. The sheet closes after they leave.
+ */
 function LeaveInTownDialog({ person, onClose }: { person: Named; onClose: () => void }) {
-  const town = usePlayerView()?.town_name || 'town';
+  const view = usePlayerView();
+  const onReturn = useGame()?.ruleset?.xp_award_timing === 'on_return';
+  const { name } = person;
+  const town = view?.town_name || 'town';
+  const fallen = view?.party_fallen === true;
+  const description = fallen
+    ? `${name} leaves the party for good.`
+    : [
+        `${name} keeps everything except items the adventure still needs.`,
+        ...(view?.expedition_open === true && onReturn
+          ? [
+              `If the expedition ends before ${name} returns, they get no XP from it and their treasure earns none.`,
+            ]
+          : []),
+      ].join(' ');
   const closeSheet = useTableUi((s) => s.closeCharacterSheet);
   const { send } = useSendCommand();
   return (
     <ConfirmDialog
       open
       onOpenChange={(next) => !next && onClose()}
-      title={`Leave ${person.name} in ${town}?`}
-      description={`${person.name} leaves the game with everything they carry, except what the party still needs.`}
+      title={`Leave ${name} in ${town}?`}
+      description={description}
       confirmLabel="Leave in town"
-      tone="danger"
+      tone={fallen ? 'danger' : 'primary'}
       onConfirm={async () => {
         const result = await send({ command_type: 'leave_behind', character_id: person.id });
         if (result.status !== 'accepted') return;
@@ -173,6 +193,40 @@ function LeaveInTownDialog({ person, onClose }: { person: Named; onClose: () => 
         focusWhenSettled(marchingOrderHeading);
       }}
     />
+  );
+}
+
+/**
+ * **Leave in town** in a sheet's header, for a referee in town. It shows for everyone whom the game can leave there, a
+ * retainer or a companion who is turned to stone included.
+ */
+export function RefereeLeaveInTown({ person }: { person: CompanyEntry }) {
+  const noReferee = useNoReferee();
+  const referee = useIsReferee();
+  const mode = useGameMode();
+  const ctx = useTextContext();
+  const permission = useCanSend('leave_behind', person.id);
+  const rejections = usePlayerView()?.town_leave_behind_rejections?.[person.id];
+  const [asking, setAsking] = useState(false);
+  if (noReferee || !referee || mode !== 'town' || rejections === undefined) return null;
+  const reason =
+    permission.reason ??
+    (rejections.length === 0
+      ? null
+      : describeRejectionsText(rejections.slice(0, 1), ctx, { command: 'leave_behind' }));
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={reason !== null}
+        disabledReason={reason}
+        onClick={() => setAsking(true)}
+      >
+        Leave in town
+      </Button>
+      {asking && <LeaveInTownDialog person={person} onClose={() => setAsking(false)} />}
+    </>
   );
 }
 

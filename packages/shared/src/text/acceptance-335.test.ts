@@ -76,18 +76,18 @@ describe('people who come and go in town', () => {
     expect(read([rolled])).toEqual(['The party spends a day finding a new character.']);
   });
 
-  it('says that a character stays in town, by its name when it has one', () => {
+  it('says whether a character who stays in town can come back, and only that they left when nothing says so', () => {
     const left = event('member_removed', 'session.member.removed', {
       character_id: 'character-0002',
       name: 'Elska Brandt',
       reason: 'retired',
     });
-    expect(read([left])).toEqual(['Elska Brandt stays in town.']);
-    expect(read([left], { ...ctx, townName: 'Hollin Ferry' })).toEqual([
-      'Elska Brandt stays in Hollin Ferry.',
+    expect(read([left], { ...ctx, waitsInTown: true })).toEqual(['Elska Brandt waits in town.']);
+    expect(read([left], { ...ctx, waitsInTown: true, townName: 'Hollin Ferry' })).toEqual([
+      'Elska Brandt waits in Hollin Ferry.',
     ]);
-    // A table with a referee has no **Leave in town**.
-    expect(read([left], { ...ctx, noReferee: false })).toEqual(['Elska Brandt retires.']);
+    expect(read([left], { ...ctx, waitsInTown: false })).toEqual(['Elska Brandt leaves the party for good.']);
+    expect(read([left])).toEqual(['Elska Brandt leaves the party.']);
   });
 });
 

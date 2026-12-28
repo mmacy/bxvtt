@@ -195,7 +195,7 @@ function refusalOf(
 ): ApiError {
   switch (ruling.because) {
     case 'stepped_away':
-      return new ApiError('forbidden', STEPPED_AWAY.orders);
+      return new ApiError('forbidden', memberId === '' ? STEPPED_AWAY.party : STEPPED_AWAY.orders);
     case 'played':
       return othersMember(ctx, live, ruling.playerId, memberId);
     case 'no_member':
@@ -215,6 +215,7 @@ function requireInParty(ctx: Context, live: OrdersGame, user: User, memberId: st
 
 /** What a person who stepped away can't do until they come back. */
 const STEPPED_AWAY = {
+  party: 'You stepped away.',
   orders: 'You stepped away, so you can give orders only for your own characters.',
   restore: 'You stepped away, so you have no say in restoring a save.',
 } as const;
@@ -338,7 +339,9 @@ export function checkMayRemoveMember(
  * @param tableName - The table's name, when the request came from outside it.
  */
 export function waitsInTown(name: string, tableName = ''): string {
-  return tableName.trim() === '' ? `${name} waits in town.` : `${name} waits in town in ${tableName}.`;
+  return tableName.trim() === ''
+    ? `${name} waits in town.`
+    : `${name} waits in town at the table “${tableName}”.`;
 }
 
 /**
@@ -381,10 +384,7 @@ export function checkMayActForParty(ctx: Context, live: OrdersGame, user: User, 
   }
   if (settings.caller_user_id === null) throw new ApiError('forbidden', 'The party has no caller.');
   const caller = personName(ctx, settings.caller_user_id);
-  throw new ApiError(
-    'forbidden',
-    caller === null ? 'Only the caller can act for the party.' : `${caller} is the caller.`,
-  );
+  throw new ApiError('forbidden', caller === null ? "You aren't the caller." : `${caller} is the caller.`);
 }
 
 /**

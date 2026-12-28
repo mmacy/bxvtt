@@ -6,7 +6,7 @@
  * - In a game with no referee, no player character stands. The server says who does, and any of them can take over.
  */
 import { describeRejections, joinList, memberName } from '@bxvtt/shared/text';
-import { useState } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import {
   canSendCommand,
   useCanSend,
@@ -72,30 +72,35 @@ function useRaisable(): string[] {
     .map((person) => person.name);
 }
 
-/** Who is left, what the party can still do, and the buttons for it. It draws nothing at any other time. */
+/**
+ * Who is left, what the party can still do, and the buttons for it. It draws nothing at any other time, or in a town where
+ * the party is fallen, whose own notice has the same buttons.
+ */
 export function LastStanding() {
   const shown = useLastStanding();
   const noReferee = useNoReferee();
-  if (!shown) return null;
+  const fallen = usePlayerView()?.party_fallen === true;
+  const inTown = useGameMode() === 'town';
+  if (!shown || (fallen && inTown)) return null;
   return noReferee ? <NobodyPlays /> : <OnlyOneLeft />;
 }
 
-/** In a game with no referee: a retainer or a companion becomes a player character, and the game goes on. */
-function NobodyPlays() {
-  const last = useGame()?.last_standing ?? null;
-  const inTown = useGameMode() === 'town';
+/**
+ * In a game with no referee where no player character stands, a button for each retainer or companion whom someone can go
+ * on as. Render `dialog` where it stays while the dialog is open.
+ */
+export function usePlayAs(): { buttons: ReactElement[]; dialog: ReactNode } {
+  const last = useGame()?.last_standing ?? [];
   const ctx = useTextContext();
   const reasons = usePlayerView()?.promote_rejections;
   const promotions = usePromotions();
   const permissions = usePermissionContext();
-  const openSaves = useTableUi((s) => s.setSavesOpen);
   const [asking, setAsking] = useState<{ memberId: string; open: boolean } | null>(null);
-  if (last === null) return null;
   const reasonFor = (id: string) =>
     describeRejections(reasons?.[id] ?? [], ctx)[0] ??
     canSendCommand(permissions, 'promote_retainer', id).reason;
-  const actions = [
-    ...last.map((id) => (
+  return {
+    buttons: last.map((id) => (
       <Button
         key={id}
         size="sm"
@@ -107,6 +112,38 @@ function NobodyPlays() {
         Play as {memberName(id, ctx)}
       </Button>
     )),
+    dialog: asking !== null && (
+      <PromoteDialog
+        key={asking.memberId}
+        memberId={asking.memberId}
+        open={asking.open}
+        onOpenChange={(open) => setAsking({ ...asking, open })}
+      />
+    ),
+  };
+}
+
+/** Opens the temple's page when the party can pay it to raise someone, or `null` when it can't or the page is open. */
+export function useTempleButton(): ReactElement | null {
+  const raisable = useRaisable();
+  const onTemple = useTownUi((s) => s.section === 'temple');
+  const setSection = useTownUi((s) => s.setSection);
+  const place = usePlaceInText('temple');
+  if (raisable.length === 0 || onTemple) return null;
+  return (
+    <Button key="temple" size="sm" variant="primary" onClick={() => setSection('temple')}>
+      {`Go to ${place}`}
+    </Button>
+  );
+}
+
+/** In a game with no referee: a retainer or a companion becomes a player character, and the game goes on. */
+function NobodyPlays() {
+  const inTown = useGameMode() === 'town';
+  const openSaves = useTableUi((s) => s.setSavesOpen);
+  const { buttons, dialog } = usePlayAs();
+  const actions = [
+    ...buttons,
     <Button key="saves" size="sm" variant="secondary" onClick={() => openSaves(true)}>
       Restore a save
     </Button>,
@@ -121,14 +158,7 @@ function NobodyPlays() {
         title={NO_CHARACTER_STANDS}
         actions={actions}
       />
-      {asking !== null && (
-        <PromoteDialog
-          key={asking.memberId}
-          memberId={asking.memberId}
-          open={asking.open}
-          onOpenChange={(open) => setAsking({ ...asking, open })}
-        />
-      )}
+      {dialog}
     </>
   );
 }
@@ -145,9 +175,7 @@ function OnlyOneLeft() {
   const temple = view?.town_service_kinds.includes('temple') === true;
   const mayTravel = useCanSend('travel_to_town').allowed;
   const { send, pendingType } = useSendCommand();
-  const onTemple = useTownUi((s) => s.section === 'temple');
-  const setSection = useTownUi((s) => s.setSection);
-  const place = usePlaceInText('temple');
+  const templeButton = useTempleButton();
   const showPerson = useRefereePerson((s) => s.show);
   const openSaves = useTableUi((s) => s.setSavesOpen);
   if (last === null) return null;
@@ -176,11 +204,7 @@ function OnlyOneLeft() {
         Return to town
       </Button>
     ),
-    retainer && inTown && !lost && !onTemple && (
-      <Button key="temple" size="sm" variant="primary" onClick={() => setSection('temple')}>
-        {`Go to ${place}`}
-      </Button>
-    ),
+    retainer && inTown && templeButton,
     referee && lens && (
       <Button key="person" size="sm" variant="secondary" onClick={() => showPerson(last.id)}>
         {retainer ? 'Set terms' : 'Referee panel'}

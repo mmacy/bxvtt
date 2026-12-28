@@ -1,4 +1,4 @@
-import type { ReviewSummary } from '@bxvtt/shared/bxapi';
+import type { Adventure, ReviewSummary } from '@bxvtt/shared/bxapi';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -68,13 +68,18 @@ const INCLUDED_MS = 5_000;
  * @param info - bxapi's info.
  * @param id - The ID that starts a game of the adventure.
  * @param source - Where the adventure comes from.
- * @param own - When the person added it, and how many fields of the file the game ignores.
+ * @param own - When the person added it, how many fields of the file the game ignores, and whether the party wins only once
+ *   it's back in town.
  */
 function playable(
   info: AdventureInfo,
   id: string,
   source: PlayableSource,
-  own: { addedAt: string | null; ignoredFields: number } = { addedAt: null, ignoredFields: 0 },
+  own: { addedAt: string | null; ignoredFields: number; winsOnReturn: boolean } = {
+    addedAt: null,
+    ignoredFields: 0,
+    winsOnReturn: false,
+  },
 ): DescribedAdventure {
   const { party, town } = info;
   const { size, author, based_on, license_notice, document_version }: Partial<AdventureInfo> = info;
@@ -101,6 +106,7 @@ function playable(
     town: { name: town.name, description: town.description },
     added_at: own.addedAt,
     ignored_fields: own.ignoredFields,
+    wins_on_return: own.winsOnReturn,
   };
 }
 
@@ -116,7 +122,11 @@ function fromRow(row: Row): DescribedAdventure {
     json<AdventureInfo>(row, 'info_json'),
     str(row, 'id'),
     str(row, 'source') as PlayableSource,
-    { addedAt: str(row, 'added_at'), ignoredFields: num(row, 'ignored_fields') },
+    {
+      addedAt: str(row, 'added_at'),
+      ignoredFields: num(row, 'ignored_fields'),
+      winsOnReturn: row.wins_on_return === 1,
+    },
   );
 }
 
@@ -481,11 +491,17 @@ export class PersonalAdventures {
   /**
    * Reads bxapi's info again for each stored adventure whose copy has no `size`, because bxapi 0.24.0 or earlier wrote it.
    * bxapi recomputes the info when a host converts its database. An adventure that bxapi no longer has keeps its copy,
-   * and the log says so once while the server runs.
+   * and the log says so once while the server runs. It also reads how each file that a person added is won, where the
+   * server doesn't know.
    */
   async refreshInfo(): Promise<void> {
     const { bxapi, db, engine, log } = this.ctx;
     if (engine.tooOld) return;
+    for (const row of db.all(
+      "SELECT id FROM personal_adventures WHERE source = 'added' AND wins_on_return IS NULL AND removed_at IS NULL",
+    )) {
+      if (!(await this.readEnding(str(row, 'id')))) return;
+    }
     for (const [table, key] of [
       ['personal_adventures', 'id'],
       ['adventures', 'id'],
@@ -514,6 +530,29 @@ export class PersonalAdventures {
           this.unreadable.add(id);
         }
       }
+    }
+  }
+
+  /**
+   * Records whether an adventure is won only once the party is back in town. It reads the quests as bxapi plays them,
+   * because a document can leave the field out, and its default depends on the document's version.
+   *
+   * @param id - The adventure's ID.
+   * @returns `false` when bxapi didn't answer, so another adventure would fail too.
+   */
+  private async readEnding(id: string): Promise<boolean> {
+    const { bxapi, db, log } = this.ctx;
+    try {
+      const { quests } = await bxapi.get<Adventure>(`/v1/adventures/${encodeURIComponent(id)}/parsed`);
+      const wins = quests.some((quest) => quest.concludes_adventure && quest.wins_on === 'return');
+      db.run('UPDATE personal_adventures SET wins_on_return = ? WHERE id = ?', wins ? 1 : 0, id);
+      return true;
+    } catch (error) {
+      const answered = error instanceof BxapiProblem;
+      if (!answered || !this.unreadable.has(id))
+        log.warn({ err: error, adventure: id }, "could not read an adventure's quests; will try later");
+      if (answered) this.unreadable.add(id);
+      return answered;
     }
   }
 
@@ -615,6 +654,8 @@ export class PersonalAdventures {
       await this.ctx.janitor.remove('adventure', id);
       throw error;
     }
+    // The page of an adventure that the person rolled says nothing of its end, which has no quest.
+    if (source === 'added') await this.readEnding(id);
     if (stored.review) this.ctx.adventureChecks.keep(id, stored.review.combat_mode, stored.review.summary);
     const adventure = this.owned(user.id, id);
     if (adventure === null) notFound('adventure', id);

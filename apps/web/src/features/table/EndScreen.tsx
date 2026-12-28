@@ -18,11 +18,14 @@ import {
   personAt,
   reportError,
   useApiAction,
+  useCanSend,
   useCompany,
   useFeed,
   useGame,
+  useGameMode,
   useIsReferee,
   useNoReferee,
+  useSendCommand,
   useTableDetail,
   useTableId,
   useTableUi,
@@ -70,15 +73,18 @@ interface GameOutcome {
   quests: string[];
   failed: string[];
   closing: string | null;
+  /** Whether an event says that the party fell. An old log can have an end with no cause. */
+  fell: boolean;
 }
 
 /** Reads the quests that ended, in order, and the adventure's closing words, from a list of events. */
 function outcomeOf(
-  events: Iterable<{ event_type?: unknown; name?: unknown; narrative?: unknown }>,
+  events: Iterable<{ event_type?: unknown; name?: unknown; narrative?: unknown; cause?: unknown }>,
 ): GameOutcome {
   const quests: string[] = [];
   const failed: string[] = [];
   let closing: string | null = null;
+  let fell = false;
   for (const event of events) {
     if (event.event_type === 'quest_completed' || event.event_type === 'quest_failed') {
       const names = event.event_type === 'quest_completed' ? quests : failed;
@@ -87,9 +93,11 @@ function outcomeOf(
       }
     } else if (event.event_type === 'adventure_completed') {
       if (typeof event.narrative === 'string' && event.narrative.trim() !== '') closing = event.narrative;
+    } else if (event.event_type === 'game_over' && event.cause === 'party_fallen') {
+      fell = true;
     }
   }
-  return { quests, failed, closing };
+  return { quests, failed, closing, fell };
 }
 
 /** How many pages of the event log the end screen reads at most, 500 events each. */
@@ -228,14 +236,32 @@ function EndSaves({ title, children }: { title: string; children?: ReactNode }) 
   );
 }
 
-/** The referee's way back: restore one of the newest saves, see every save, or return the table to its lobby. */
+/**
+ * The referee's way back: restore one of the newest saves, see every save, place a fallen party in town to rescue it, or
+ * return the table to its lobby.
+ */
 function RefereeChoices() {
   const tableId = useTableId();
+  const fallen = useGameMode() === 'game_over';
+  const place = useCanSend('place_party');
+  const { send, pendingType } = useSendCommand();
   const { run, pending } = useApiAction();
   const [ending, setEnding] = useState(false);
   return (
     <>
       <EndSaves title="Restore a save">
+        {fallen && (
+          <Button
+            variant="ghost"
+            icon="town"
+            loading={pendingType === 'place_party'}
+            disabled={!place.allowed}
+            disabledReason={place.reason}
+            onClick={() => void send({ command_type: 'place_party', location: { kind: 'town' } })}
+          >
+            Place in town
+          </Button>
+        )}
         <Button variant="ghost" icon="home" loading={pending && ending} onClick={() => setEnding(true)}>
           Return to lobby
         </Button>
@@ -387,7 +413,7 @@ function EndParty() {
 }
 
 /**
- * The end of a game: how it ended, how long the party played in game time, who fell, the quests the party
+ * The end of a game: how it ended, how long the party played in game time, who died or turned to stone, the quests the party
  * completed, the party, and what comes next. The referee chooses that at a table with one. In a game with no referee,
  * everyone has the same choices, and the screen leaves the party to the party panel and names only what there is to name.
  */
@@ -397,7 +423,11 @@ export function EndScreen() {
   const referee = useIsReferee();
   const noReferee = useNoReferee();
   const tableId = useTableId();
-  const { quests, failed, closing } = useGameOutcome(tableId, game?.session_id ?? null, game?.revision ?? 0);
+  const { quests, failed, closing, fell } = useGameOutcome(
+    tableId,
+    game?.session_id ?? null,
+    game?.revision ?? 0,
+  );
   // When the battle board a keyboard user was on goes as the game ends, focus moves to the result rather than to
   // the page (N-4).
   const title = useRef<HTMLHeadingElement>(null);
@@ -408,7 +438,10 @@ export function EndScreen() {
   }, [shown]);
   if (game === null) return null;
   const victory = game.mode === 'victory';
-  const fallen = company.filter((person) => person.dead).map((person) => person.name);
+  const dead = company.filter((person) => person.dead).map((person) => person.name);
+  const stone = company
+    .filter((person) => !person.dead && (person.member ?? person.companion).conditions.includes('petrified'))
+    .map((person) => person.name);
   return (
     <div className={styles.end}>
       <div className={styles.endCard}>
@@ -418,7 +451,9 @@ export function EndScreen() {
             ? 'Victory'
             : game.mode === 'left'
               ? 'The party has left the adventure'
-              : 'The party has fallen'}
+              : fell || game.view.party_fallen
+                ? 'The party has fallen'
+                : 'Game over'}
         </h2>
         {victory && closing !== null && <p className={styles.endClosing}>{closing}</p>}
 
@@ -432,10 +467,16 @@ export function EndScreen() {
                 : `, ending at ${formatGameClock(game.view.clock_rounds, { startHour: game.start_hour })}`}
             </dd>
           </div>
-          {(!noReferee || fallen.length > 0) && (
+          {(!noReferee || dead.length > 0) && (
             <div className={styles.endFact}>
-              <dt>Fallen</dt>
-              <dd>{fallen.length === 0 ? 'Nobody' : joinList(fallen)}</dd>
+              <dt>Dead</dt>
+              <dd>{dead.length === 0 ? 'Nobody' : joinList(dead)}</dd>
+            </div>
+          )}
+          {stone.length > 0 && (
+            <div className={styles.endFact}>
+              <dt>Turned to stone</dt>
+              <dd>{joinList(stone)}</dd>
             </div>
           )}
           {(!noReferee || quests.length > 0) && (

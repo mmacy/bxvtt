@@ -187,6 +187,16 @@ export interface TextContext {
    */
   deadMembers?: readonly string[];
   /**
+   * Whether the character whom the party left behind waits in town and can come back. `describeGameEntry` sets it from the
+   * entry's `waits_in_town`, and it's absent when the entry doesn't say.
+   */
+  waitsInTown?: boolean;
+  /**
+   * What a character who comes back was when they left, such as `retainer`. `describeGameEntry` sets it from the entry's
+   * `returned_from_kind`.
+   */
+  returnedFromKind?: string;
+  /**
    * The `command_type` of the command whose events are being described, for an event that doesn't say who caused it, such
    * as the end of an encounter. `describeGameEntry` sets it from the entry.
    */

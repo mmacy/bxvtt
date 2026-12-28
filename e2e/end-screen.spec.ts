@@ -30,7 +30,7 @@ import {
 const shot = (page: Page, name: string) => page.screenshot({ path: `${SCREENS_DIR}/end-${name}.png` });
 
 /**
- * One of the end screen's facts, such as "Fallen": the definition at the same place in the list as its term. The
+ * One of the end screen's facts, such as "Dead": the definition at the same place in the list as its term. The
  * end screen lists its facts as terms and definitions, in pairs.
  */
 async function fact(page: Page, term: string): Promise<Locator> {
@@ -72,7 +72,7 @@ test('after a victory, the end screen tells the story and the referee restores a
     await expect(page.getByRole('main')).toContainText('The Toll at Crookback Bridge');
     await expectSiteInfo(page);
     await expect(await fact(page, 'Game time')).toContainText(/ending at Day \d+, \d\d:\d\d/);
-    await expect(await fact(page, 'Fallen')).toHaveText('Nobody');
+    await expect(await fact(page, 'Dead')).toHaveText('Nobody');
     await expect(await fact(page, 'Quests completed')).toHaveText('Open the Kingsway');
     await expect(page.getByRole('list', { name: 'The party' }).getByRole('listitem')).toHaveCount(2);
   }
@@ -149,7 +149,7 @@ test('a wolf attacks before anyone can act, and the member it kills is dead on t
   await send(ruth.client, tableId, { command_type: 'complete_quest', quest_id: 'open_the_kingsway' });
   for (const { page } of actors) {
     await expect(page.getByRole('heading', { name: 'Victory', level: 2 })).toBeVisible({ timeout: 20_000 });
-    await expect(await fact(page, 'Fallen')).toHaveText('Flarg');
+    await expect(await fact(page, 'Dead')).toHaveText('Flarg');
     const party = page.getByRole('list', { name: 'The party' }).getByRole('listitem');
     await expect(party).toHaveCount(3);
     await expect(party.filter({ hasText: 'Flarg' })).toContainText('Dead');
@@ -171,7 +171,7 @@ test('after a total party kill, the end screen names the fallen and the referee 
   for (const actor of [ruth, sam, ann]) {
     const { page } = actor;
     await expect(page.getByRole('heading', { name: 'The party has fallen', level: 2 })).toBeVisible();
-    await expect(await fact(page, 'Fallen')).toHaveText('Flarg and Mazpar');
+    await expect(await fact(page, 'Dead')).toHaveText('Flarg and Mazpar');
     await expect(await fact(page, 'Quests completed')).toHaveText('None');
     const party = page.getByRole('list', { name: 'The party' }).getByRole('listitem');
     await expect(party).toHaveCount(2);
@@ -240,9 +240,11 @@ test('after a victory, the end screen tells how the adventure ends in its own wo
   await openTable(sam.page, setup.path);
   await expect(sam.page.getByRole('heading', { name: 'Victory', level: 2 })).toBeVisible();
   const closing = 'By evening the first carts are rolling over Crookback Bridge';
-  // The feed has the closing text, from the quest's completion.
-  await expect(await openFeed(sam.page)).toContainText(closing);
   await expect(sam.page.getByRole('main')).toContainText(closing);
+  // The screen has the closing words, so the story beside it says only that the party won.
+  const story = await openFeed(sam.page);
+  await expect(story).toContainText('The party wins the adventure.');
+  await expect(story).not.toContainText(closing);
 });
 
 // R-301: each save row's button names its save. R-302: the confirmation shows the save's label as written.
@@ -287,7 +289,7 @@ test('a victory in the table’s second adventure counts only that game’s ques
   await openTable(ruth.page, setup.path);
   await ruth.page.getByRole('button', { name: 'Return to lobby' }).click();
   const back = ruth.page.getByRole('alertdialog', { name: 'Return to lobby?' });
-  await expect(back).toContainText('A new game returns characters to the sheets they were made with.');
+  await expect(back).toContainText('Characters start a new game with their original sheets.');
   await back.getByRole('button', { name: 'Return to lobby' }).click();
   // The Victory heading is gone while the dialog is still open, so wait for the lobby itself before the next game
   // starts. Starting it earlier gets `game_active`.

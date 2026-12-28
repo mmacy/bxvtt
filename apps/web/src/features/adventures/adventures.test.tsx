@@ -38,6 +38,7 @@ const reeds = {
   town: { name: 'Sallow End', description: 'Nine houses on stilts.' },
   added_at: null,
   ignored_fields: 0,
+  wins_on_return: false,
   check: null,
 } satisfies PlayableAdventure;
 const nobody: User = {

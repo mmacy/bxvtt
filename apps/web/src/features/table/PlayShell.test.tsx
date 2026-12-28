@@ -289,7 +289,14 @@ describe('PlayShell at the end of a game', () => {
       // The round that ends the game comes at the next revision, with its own entry.
       end: () =>
         act(() =>
-          result.store.setState({ game: { ...game, mode: 'game_over', revision: game.revision + 1 } }),
+          result.store.setState({
+            game: {
+              ...game,
+              mode: 'game_over',
+              revision: game.revision + 1,
+              view: { ...game.view, party_fallen: true },
+            },
+          }),
         ),
     };
   }

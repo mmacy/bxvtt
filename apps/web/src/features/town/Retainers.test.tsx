@@ -135,7 +135,7 @@ describe('the square', () => {
     gameOf(snapshot).view.town_settle_rejections = [];
     const { user } = setup(snapshot, 'square');
     expect(screen.getByText('Settle up before you leave town')).toBeInTheDocument();
-    expect(screen.getByText('Ysolde Fenn is owed 3 gp.')).toBeInTheDocument();
+    expect(screen.getByText('The party owes Ysolde Fenn 3 gp.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Settle up' }));
     expect(screen.getByRole('heading', { name: 'Settle up' })).toBeInTheDocument();
   });
@@ -145,11 +145,11 @@ describe('the square', () => {
     addRetainer(snapshot, 'Brenna', { owed: 300 });
     gameOf(snapshot).view.town_settle_rejections = [];
     const withHall = setup(snapshot, 'square');
-    expect(screen.queryByText('Ysolde Fenn is owed 3 gp.')).not.toBeInTheDocument();
+    expect(screen.queryByText('The party owes Ysolde Fenn 3 gp.')).not.toBeInTheDocument();
     withHall.unmount();
     offer(snapshot, [{ kind: 'outfitter', name: "Pell's counter", description: '' }]);
     const { user } = setup(snapshot, 'square');
-    expect(screen.getByText('Ysolde Fenn is owed 3 gp.')).toBeInTheDocument();
+    expect(screen.getByText('The party owes Ysolde Fenn 3 gp.')).toBeInTheDocument();
     expect(screen.queryByText('Settle up before you leave town')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Settle up' }));
     expect(screen.getByRole('heading', { level: 2, name: 'Retainers' })).toHaveFocus();

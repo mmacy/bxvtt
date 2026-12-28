@@ -17,12 +17,15 @@ import { addMemberUnavailable, describeProblem, getApi, useTableStoreApi, useTex
 /**
  * The characters that wait for the referee: offered by their owner, and neither in the party nor removed from it.
  * A roster entry with no `member_id` field comes from a fixture that predates the field, and the server always
- * sends one, so only an explicit `null` waits. An entry with no `left_game` field hasn't left.
+ * sends one, so only an explicit `null` waits. An entry with no `left_game` field hasn't left. A character who stayed in
+ * town belongs to the game, and the referee brings them back from the party panel's own list.
  *
  * @param roster - The table's roster.
  */
 export function waitingEntries(roster: readonly RosterEntry[]): RosterEntry[] {
-  return roster.filter((entry) => entry.member_id === null && entry.left_game !== true);
+  return roster.filter(
+    (entry) => entry.member_id === null && entry.left_game !== true && entry.away_member_id == null,
+  );
 }
 
 /**
