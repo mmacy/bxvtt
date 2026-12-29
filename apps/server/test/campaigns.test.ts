@@ -1450,7 +1450,7 @@ it('27. the party starts afresh on another map', async () => {
   const offer = choiceOf(await campaign(), elsewhere);
   expect(offer?.losses).toEqual([
     { code: 'leaves', adventure: expect.any(String), resumes: false },
-    { code: 'starts_over', adventure: expect.any(String) },
+    { code: 'starts_over', adventure: expect.any(String), cause: 'other_map' },
     { code: 'chart' },
     { code: 'place', next: true },
   ]);

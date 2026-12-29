@@ -475,6 +475,7 @@ async function begin(act: Visit, open: Call) {
             kind: 'game',
             command_type: 'resume_adventure',
             session_id: session.id,
+            adventure_name: parts.view.adventure_name,
             revision: resumed.revision,
             clock_rounds: parts.view.clock_rounds,
             start_hour: parts.view.start_hour ?? null,

@@ -17,6 +17,7 @@ export function lossLine(loss: CampaignLoss): string {
     case 'award':
       return 'The party loses any XP still due for this expedition.';
     case 'starts_over':
+      if (loss.cause) return `The party can't return to ${loss.adventure}. ${mapReasons[loss.cause]}`;
       return `${loss.adventure} starts over if the party returns.`;
     case 'unsold':
       return `The party gives up its chance to sell ${joinList(loss.names)}.`;

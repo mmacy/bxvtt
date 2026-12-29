@@ -47,6 +47,11 @@ export interface TakenSave {
   afterSeq: number;
 }
 
+function partyNames(view: PlayerView) {
+  const names = new Map([...view.party, ...view.companions].map((member) => [member.id, member.name]));
+  return view.marching_order.flatMap((id) => names.get(id) ?? []);
+}
+
 /** Converts a `saves` row. */
 function toEntry(row: Row): SaveEntry {
   return {
@@ -182,9 +187,14 @@ export class SaveService {
           : !!this.ctx.tables.game(tableId)?.record.sessions?.includes(entry.session_id);
         entry.restore = t?.campaign_id && !entry.current ? 'new_game' : link;
         entry.lobby_return = row.lobby_return === 1;
+        const setAside = link === 'visit' && row.campaign_id !== t?.campaign_id;
+        if (setAside && row.seats_json) {
+          const snapshot = json<SeatSnapshot>(row, 'seats_json');
+          entry.party =
+            snapshot.party ?? snapshot.seats.filter((seat) => !seat.waits).map((seat) => seat.name);
+        }
         entry.last_for_visit =
-          link === 'visit' &&
-          row.campaign_id !== t?.campaign_id &&
+          setAside &&
           !this.ctx.db.get(
             'SELECT 1 FROM saves WHERE campaign_id=? AND run=? AND id<>?',
             row.campaign_id ?? null,
@@ -261,7 +271,12 @@ export class SaveService {
       info,
       tableId: live.tableId,
       sessionId: live.sessionId,
-      seats: snapshotSeats(this.ctx.db, live.tableId, live.sessionId),
+      seats: snapshotSeats(
+        this.ctx.db,
+        live.tableId,
+        live.sessionId,
+        info.campaign ? partyNames(live.view) : undefined,
+      ),
       startHour: live.view.start_hour ?? null,
       startedOn: record?.started_on ?? null,
       startedUnread: record?.started_unread === true,

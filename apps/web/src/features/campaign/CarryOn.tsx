@@ -185,7 +185,13 @@ export function CarryOn() {
         <Button onClick={() => void retry()}>Try again</Button>
       </div>
     );
-  const reason = away ? 'You stepped away.' : pending;
+  const reason = away
+    ? 'You stepped away.'
+    : state.may_ask
+      ? pending
+      : state.asker
+        ? `${state.asker} can ask.`
+        : 'You have no living character in the party.';
   const groups = lookup.groups.filter((g) => g.candidates.some((c) => c.starter));
   const starters = groups.flatMap((g) => g.candidates.filter((c) => c.starter).map((c) => c.id));
   return (
@@ -218,7 +224,9 @@ export function CarryOn() {
           </Button>
         </div>
       )}
-      {open && <Selection state={state} game={game} lookup={lookup} close={() => setOpen(false)} />}
+      {open && state.may_ask && (
+        <Selection state={state} game={game} lookup={lookup} close={() => setOpen(false)} />
+      )}
     </section>
   );
 }
