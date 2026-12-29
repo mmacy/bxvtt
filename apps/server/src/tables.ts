@@ -33,6 +33,7 @@ import {
   ReorderRosterRequest,
   SetRosterPlayerRequest,
   StartAgainRequest,
+  TableQuery,
   UpdateMemberRequest,
   UpdateTableRequest,
 } from '@bxvtt/shared/protocol';
@@ -45,7 +46,7 @@ import type { Row } from './db';
 import { json, num, str, strOrNull } from './db';
 import type { NewTableSettings } from './rulesets';
 import { newTableSettings } from './rulesets';
-import { ApiError, missingGameNumber, notFound, parseBody } from './errors';
+import { ApiError, missingGameNumber, notFound, parseBody, parseQuery } from './errors';
 import { requireHostKey } from './host-key';
 import { newId, newInviteCode, normalizeInviteCode, now } from './ids';
 import { cached, between } from './campaigns/party';
@@ -1298,10 +1299,14 @@ export function registerTableRoutes(app: FastifyInstance, ctx: Context): void {
     const { tableId } = TableParams.parse(request.params);
     const user = ctx.auth.user(request);
     tables.requireMember(tableId, user);
-    if (ctx.campaigns)
+    const list = parseQuery(TableQuery, request).campaign === 'adventures';
+    const game = tables.game(tableId)?.record;
+    const checkSurvivors =
+      game?.mode === 'game_over' && (!game.carry_on || game.carry_on.answer.status === 'unknown');
+    if (ctx.campaigns && (tables.row(tableId)?.campaign_id || list || checkSurvivors))
       return ctx.game.locked(tableId, async () => {
         tables.requireMember(tableId, user);
-        await ctx.campaigns?.load(tableId);
+        await ctx.campaigns?.load(tableId, list ? user.id : undefined);
         return tables.detailFor(tableId, user.id);
       });
     return tables.detailFor(tableId, user.id);

@@ -124,7 +124,7 @@ export function CampaignGame({ end, children }: { end: End | undefined; children
   const canRead =
     table?.kind === 'no_referee' &&
     campaign &&
-    (campaign.going_on?.can || campaign.lasting || campaign.question || problem);
+    (campaign.going_on || campaign.lasting || campaign.question || problem);
   return (
     <Changed.Provider value={!!agreed && !campaign?.question?.agreed}>
       {campaign?.act?.status === 'failed' && <FailedAct state={campaign} act={campaign.act} />}

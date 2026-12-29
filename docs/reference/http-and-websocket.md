@@ -301,6 +301,8 @@ Both routes answer a visitor with no token, so anyone can read the rules referen
 
 Read `TableDetail.campaign` or the snapshot's `campaign` for the choices this member can make. Replace that state on each `campaign` frame. Use `ServerMessage` for the full union of frames and `TableList` for `GET /api/tables`. At `phase: "between"` the party has no active session. Read `campaign.party`, `waiting` and `map` instead. Check `unavailable` before showing the party.
 
+When `campaign.adventures_pending` is true, request `GET /tables/{t}?campaign=adventures` when you open the list or the referee chooses **Go on**. The SDK call is `getTable(id, { campaign: 'adventures' })`. Wait for the full list before you show the losses or confirm a choice.
+
 The [route table](../architecture.md#going-on-to-another-adventure) lists paths and permissions. Send the current [protocol header](#an-order-names-its-game) and send the value of `campaign.game_number` as `game_number` in the body of each order, even between adventures. Use the version of the choice the member saw.
 
 1. For `POST /tables/{t}/campaign/go-on`, send `adventure` with the destination's `listing.id` and its `version`. To leave without choosing the next adventure, omit `adventure` and use `going_on.version`. A referee always omits the destination. Without a referee the first departure needs one.

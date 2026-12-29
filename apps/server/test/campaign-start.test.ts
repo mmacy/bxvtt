@@ -13,7 +13,10 @@ import {
 
 it('two browsers start, play, restore and win without going on', async () => {
   const file = await readFile(new URL('../../../adventures/the-toll-bridge.json', import.meta.url), 'utf8');
-  const server = await startServer({}, { 'toll.json': file });
+  const server = await startServer(
+    {},
+    { 'toll.json': file, 'other.json': file.replace('Crookback Bridge', 'Another bridge') },
+  );
   try {
     const ben = await createUser(server, 'Ben'),
       cy = await createUser(server, 'Cy');
@@ -23,6 +26,8 @@ it('two browsers start, play, restore and win without going on', async () => {
     for (const u of [ben, cy]) await u.client.addToRoster(id, (await createCharacter(u, u.name)).id);
     const log = recordBxapi(server);
     const tabs = [await connect(server, ben, id), await connect(server, cy, id)];
+    await ben.client.getTable(id);
+    expect(log.calls).toEqual([]);
     const started = await ben.client.startGame(id, { adventure_id, seed: 5 });
     expect(started.game_number).toBe(1);
     await ben.client.sendCommand(id, { command_type: 'seek_retainers' });
@@ -47,18 +52,13 @@ it('two browsers start, play, restore and win without going on', async () => {
     );
     tabs.forEach((tab) => tab.close());
     log.stop();
-    const previews = log.posts('/commands/preview');
-    expect(previews.length).toBeGreaterThan(0);
-    for (const p of previews) expect(p.body).toBe(JSON.stringify({ command_type: 'leave_adventure' }));
+    expect(log.posts('/commands/preview')).toEqual([]);
     expect(ctx.db.all('SELECT * FROM acts')).toEqual([]);
     expect(ctx.db.all('SELECT * FROM campaigns')).toEqual([]);
     expect(detail.game_number).toBe(2);
     expect(detail.campaign?.game_number).toBe(2);
     const trace = {
-      calls: log.calls
-        .filter((c) => !previews.includes(c))
-        .map((c) => c.method + ' ' + c.path.replace(/(adv|sav|ses|chr)_[\w-]+/g, '$1'))
-        .sort(),
+      calls: log.calls.map((c) => c.method + ' ' + c.path.replace(/(adv|sav|ses|chr)_[\w-]+/g, '$1')).sort(),
       detail: fields(detail),
       messages: tabs.map((tab) => [...new Set(tab.messages.map((m) => m.type + ' ' + fields(m)))].sort()),
     };

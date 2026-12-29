@@ -1042,6 +1042,8 @@ export class GameService {
    */
   async pushStateLocked(tableId: string): Promise<void> {
     const live = await this.current(tableId);
+    // Campaign choices and both projections use the same commands.
+    if (live) await this.refreshLegal(live);
     if (this.ctx.campaigns) await this.ctx.campaigns.refresh(tableId, live, true);
     this.ctx.activities.review(tableId, live);
     this.orderQuestions.review(tableId, live);
@@ -1049,8 +1051,6 @@ export class GameService {
       this.ctx.hub.broadcast(tableId, { type: 'game', game: null });
       return;
     }
-    // The projections below read copies of the game, so the commands are read into the game itself first.
-    await this.refreshLegal(live);
     const player = await this.project({ ...live, referee: null, refereeRevision: -1 }, 'player');
     let referee: GameState | null = null;
     if (this.ctx.hub.hasReferee(tableId)) {

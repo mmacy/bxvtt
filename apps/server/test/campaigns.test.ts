@@ -76,7 +76,7 @@ const bx = () => ctx().bxapi;
 const row = () => db().get('SELECT * FROM acts ORDER BY rowid DESC LIMIT 1') ?? {};
 const sweep = () => ctx().janitor.sweep();
 const campaign = async (user = ben): Promise<CampaignState> => {
-  const state = (await user.client.getTable(id)).campaign;
+  const state = (await user.client.getTable(id, { campaign: 'adventures' })).campaign;
   if (!state) throw Error('missing campaign');
   return state;
 };
@@ -176,6 +176,18 @@ async function cleaned() {
     }
   }
 }
+it('tells a player to refresh the adventure list after playing another turn', async () => {
+  await play();
+  const tab = await connect(server, ben, id);
+  tabs.push(tab);
+  expect((await campaign()).adventures.length).toBeGreaterThan(0);
+  tab.messages.length = 0;
+  await ben.client.sendCommand(id, { command_type: 'seek_retainers' });
+  const { campaign: update } = await received(tab, 'campaign');
+  expect(update.adventures_pending).toBe(true);
+  expect(update.adventures).toEqual([]);
+});
+
 it('3. both players go on after a win', async () => {
   await play([ben, cy]);
   const tab = await connect(server, cy, id);
@@ -570,9 +582,9 @@ it.each([null, 12])('10. a missing file stays off the list until retry, Retry-Af
     return raw(method, url, options);
   });
   await play([ben, cy], 'sample:alder');
-  calls.mockClear();
   const ids = async (user: TestUser) => (await campaign(user)).adventures.map((a) => a.listing.id);
   const before = await ids(ben);
+  calls.mockClear();
   expect(await ids(cy)).not.toContain(adventure.id);
   await ask(ben, 'sample:vale');
   await answer(cy, 'refuse');
@@ -602,6 +614,7 @@ it('32. the campaign map matches the session and parsed file when a default is o
   expect(calls.mock.calls.filter(([, p]) => p === '/v1/campaigns/' + party?.id + '/document')).toHaveLength(
     1,
   );
+  expect(choiceOf(await campaign(), 'sample:third')?.listing.id).toBe('sample:third');
   const files = db().all('SELECT bxapi_id,map_hash FROM campaign_adventures');
   expect(files).toHaveLength(2);
   for (const file of files) {
@@ -630,7 +643,6 @@ it('32. the campaign map matches the session and parsed file when a default is o
       .update(JSON.stringify(originalFile.payload.setting, [...keys].sort()))
       .digest('hex'),
   ).not.toBe(hash);
-  expect(choiceOf(await campaign(), 'sample:third')?.listing.id).toBe('sample:third');
   expect(choiceOf(await campaign(), 'sample:third')).not.toHaveProperty('fits');
   for (const file of files) expect(file.map_hash).toBe(hash);
   const state = await campaign();
@@ -1369,9 +1381,9 @@ it.each([
 ] as const)('25. the complete conversion from %s to %s keeps the %s', async (source, dest, keep) => {
   await play([ben], source);
   const title = ctx().tables.detail(id, 'player').name;
-  const map = dest === barrow || keep === 'adventure' ? null : storedId(dest);
   const spy = vi.spyOn(bx(), 'raw');
   await ask(ben, dest);
+  const map = dest === barrow || keep === 'adventure' ? null : storedId(dest);
   const sent = spy.mock.calls.filter(([m, p]) => m === 'POST' && p.endsWith('/campaign'));
   expect(sent).toHaveLength(1);
   expect(sent[0]?.[2]?.body).toStrictEqual({
@@ -1926,11 +1938,13 @@ it.each([
 it.each(['request', 'replacement'])('10. a %s bypasses the wait for a refused sample', async (how) => {
   await play();
   const file = join(dir, 'adventures', 'retry.json');
-  await writeFile(file, vale(true) + '   ');
+  const text = vale(true) + '   ';
+  await writeFile(file, text);
   const raw = bx().raw.bind(bx());
   let uploads = 0;
   vi.spyOn(bx(), 'raw').mockImplementation(async (m, p, o) => {
-    if (m === 'POST' && p === '/v1/adventures' && ++uploads === 1) return problem(507, 'storage_full');
+    if (m === 'POST' && p === '/v1/adventures' && o?.rawBody?.startsWith(text) && ++uploads === 1)
+      return problem(507, 'storage_full');
     return raw(m, p, o);
   });
   const adventure = 'sample:retry';
@@ -2378,7 +2392,7 @@ it('Stage 2.11. a timed out lookup stays unknown until the next load', async () 
   await fallOnVale();
   expect((await ben.client.listTables()).items.find((t) => t.id === id)?.carry_on).toBe('unknown');
   spy.mockRestore();
-  expect((await campaign()).carry_on?.status).toBe('ready');
+  expect((await ben.client.getTable(id)).campaign?.carry_on?.status).toBe('ready');
 });
 it('Stage 2.14. return saves once and the roster can restore the visit', async () => {
   await refereeGame();

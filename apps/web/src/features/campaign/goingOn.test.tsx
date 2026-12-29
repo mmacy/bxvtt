@@ -86,6 +86,23 @@ function open(campaign = state, list = true) {
   return { ...result, post, update };
 }
 
+it('loads the destinations when a player opens the list', async () => {
+  const snapshot = fixtureSnapshot('exploring', 'player');
+  snapshot.table.kind = 'no_referee';
+  snapshot.table.campaign = { ...state, adventures: [], adventures_pending: true };
+  const api = createFakeApi();
+  api.getTable.mockResolvedValue({ ...snapshot.table, campaign: state });
+  const game = <CampaignGame end={undefined}>{null}</CampaignGame>;
+  const play = renderWithTable(game, { snapshot, api });
+  expect(api.getTable).not.toHaveBeenCalled();
+  play.unmount();
+  renderWithTable(game, { snapshot, api, route: adventuresPath(snapshot.table.id) });
+  expect(screen.getByText('Loading')).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Begin The Old Well' })).toBeEnabled();
+  expect(screen.queryByText('Loading')).toBeNull();
+  expect(api.getTable).toHaveBeenCalledWith(snapshot.table.id, { campaign: 'adventures' });
+});
+
 it('keeps a refused proposal open and shows the new losses before another press', async () => {
   const { user, post, snapshot } = open();
   await user.click(screen.getByRole('button', { name: 'Begin The Old Well' }));

@@ -4,6 +4,8 @@ import { ListedAdventure } from './adventures';
 
 const number = z.int().nonnegative();
 const version = z.string().min(1).max(128);
+export const TableQuery = z.object({ campaign: z.literal('adventures').optional() });
+export type TableQuery = z.infer<typeof TableQuery>;
 export const GoOnRequest = z.strictObject({
   game_number: number,
   adventure: z.string().min(1).max(512).optional(),
@@ -163,6 +165,7 @@ export const CampaignState = z.strictObject({
     .nullable()
     .optional(),
   question: Question.nullable(),
+  adventures_pending: z.literal(true).optional(),
   adventures: z.array(Adventure),
 });
 export type CampaignState = z.infer<typeof CampaignState>;
