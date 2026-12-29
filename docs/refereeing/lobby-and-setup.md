@@ -25,18 +25,18 @@ You enter the lobby as the table's referee. The server requires at least one ref
 
 ## Leave or delete a table
 
-Open the **Table menu** in the lobby header or in the play screen's top bar to leave or delete the table. The menu has the same items in both places, apart from the ones that need a running game (see [The table screen and town](../playing/table-and-town.md)). Every member sees **Leave table**, and only referees see **Delete table**.
+Open the **Table menu** in the lobby header or in the play screen's top bar to leave or delete the table. Every member sees **Leave table**, and only referees see **Delete table**.
 
-- **Delete table:** Deletes the table for everyone, with its saved games, chat, notes, and uploaded adventures. You can't recover them, but every member keeps their characters. Members who have the table open return to their table list, which tells them that a referee deleted the table.
-- **Leave table:** Takes you off the table and your characters out of the party. If you're the only referee and other members remain, you can't leave until you make another member a referee in **People at the table** (in the lobby, so return to the lobby first during play). If you're the last member, leaving also deletes the table, and the dialog says so before you confirm.
+- **Delete table:** Deletes the table for everyone, with the party and its progress in every adventure, saved games, chat, notes, and uploaded adventures. You can't recover them, but every member keeps their characters. Members who have the table open return to their table list, which tells them that a referee deleted the table.
+- **Leave table:** Removes you from the table. Your characters leave the roster. Characters already in play stay with the party. If you're the only referee and other members remain, you can't leave until you make another member a referee in **People at the table** (in the lobby, so return to the lobby first during play). If you're the last member, leaving also deletes the table, and the dialog says so before you confirm.
 
-If the game service loses a table's game, for example after its data was reset, the table list shows **Can't load** for the table, and opening it shows that its game can't be loaded instead of the table menu. A referee gets **Return to lobby**, which ends the lost game and keeps the table's saves, and **Try again**, for when the server host restores the game service's data. From the lobby you can start a new game, continue from a save, or delete the table from its table menu. Players get **Try again** and **Leave table**.
+If the table list shows **Can't load**, open the table and select **Try again** after the host recovers the game. If the party has gone on or carried on, you can [restore or undo the visit](between-adventures.md#undo-a-visit). Otherwise, **Return to lobby** ends a missing game and leaves the saves on the roster. Players can try again or leave the table.
 
 Each person can be the referee of up to 50 tables that they created. When you reach the limit, delete a table you no longer use to make room. A table that you hand to another referee and leave stops counting toward your limit.
 
 ## Choose an adventure
 
-Under **Adventure**, choose one of the [included adventures](../adventures/included-adventures.md#ready-to-play-adventures) or add a file. Only referees see the list before play.
+Under **Adventure**, choose one of the [included adventures](../adventures/included-adventures.md#ready-to-play-adventures) or add a file. Only referees see the full list. Between adventures, you can [show choices to players](between-adventures.md#choose-what-the-players-see).
 
 A **Map** badge marks an adventure with a named wilderness map. Look for the home town and its description. You can start even if the card lists no dungeons. The party may have to find an entrance on the road.
 
@@ -144,7 +144,7 @@ A player's roll keeps the rules in effect when the player made it: how the score
 
 ### Rules of play
 
-These rules decide how the game plays. Changes on this tab apply to the next new game. A game in progress and a restored save keep the rules they started with.
+These rules decide how the game plays. Changes on this tab apply to the next new game. [Between adventures](between-adventures.md#assign-characters-and-set-the-rules), you can change all but **Experience awards** and **Hunger and thirst** for the next visit. A game in progress and a restored save keep the rules they started with.
 
 The **Preset** badge shows **Default rules** or **Custom**. To discard your changes to the rules of play, select **Use default rules** and confirm. Your choices under **Creating characters** stay the same. The **Start game** panel shows **Default rules** or **Custom rules**.
 
@@ -223,8 +223,10 @@ When you start a game, bxvtt assigns each character's seat to the member who cre
 
 ## Start a new game or continue from a save
 
+These choices apply when you have the roster. If you see the party from your last adventure instead, [start or resume an adventure](between-adventures.md).
+
 1. Arrange the **Party** list into your group's starting marching order by dragging rows or clicking the forward and back buttons.
 2. Read the notes under **Start game** in the side column. Blocking notes (such as no characters in the party or no adventure chosen) keep the button unavailable, and warnings (such as an online player without a character) let you start anyway.
 3. Choose how to enter play.
    - **Start game** begins the selected adventure with each roster character as you created them.
-   - **Continue from a save** opens a saved game with its adventure, dungeons, seats and progress, even if you played a different adventure here since then.
+   - **Continue from a save** opens a saved game with its adventure, dungeons, seats and progress, even if you played a different adventure here since then. **Current visit** marks a save that [brings back a party you set aside](between-adventures.md#set-the-party-aside).

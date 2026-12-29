@@ -1,8 +1,9 @@
 import type { CampaignState } from '@bxvtt/shared/protocol';
 import { useState } from 'react';
 import { describeProblem, underTitle, useGame, useGiveOrder, useTableId, useTableStoreApi } from '@/app';
-import { ConfirmDialog } from '@/ui';
+import { Button, ConfirmDialog, Dialog } from '@/ui';
 import { returnToLobbyConfirm } from '@/features/table/returnToLobby';
+import { LoadAdventures } from './LoadAdventures';
 import { Lines } from './Question';
 import { useCampaign, useCampaignOrder } from './useCampaign';
 
@@ -39,6 +40,20 @@ export function GoOn({ state, close }: { state: CampaignState; close: () => void
   const [error, setError] = useState('');
   const choice = state.going_on;
   if (!choice) return null;
+  if (state.adventures_pending || choice.leave.length)
+    return (
+      <Dialog
+        open
+        size="sm"
+        title="Go on with this party?"
+        onOpenChange={(open) => {
+          if (!open) close();
+        }}
+        footer={<Button onClick={close}>Cancel</Button>}
+      >
+        {state.adventures_pending ? <LoadAdventures gameNumber={state.game_number} /> : choice.leave[0]}
+      </Dialog>
+    );
   return (
     <ConfirmDialog
       open

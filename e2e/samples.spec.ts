@@ -1,6 +1,6 @@
 /**
- * What the two sample adventures give a game with no referee: the places and people of each town, a trade and a price in
- * the dungeon, a calm group's line, and a trap's own words. One person plays each sample, and three friends share one.
+ * What the Bell and the Toll give a game with no referee: the places and people of each town, a trade and a price in
+ * the dungeon, a calm group's line, and a trap's own words. One person plays each of the two, and three friends share one.
  */
 import type { Command, GameState } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';

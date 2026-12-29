@@ -30,7 +30,9 @@ With **Hunger and thirst** on, the food badge turns amber at one day. **Short** 
 
 ### Open the table menu
 
-At a table with a referee, open the **Table menu** in the top bar for **Save game** (`Ctrl+S`, or `Cmd+S` on macOS), **Saves**, **Table settings** (referees also see **Copy invite link**), **Rules reference** (`B`), **Keyboard shortcuts** (`?`), **Command palette** (`Ctrl+K` or `Cmd+K`), **Sound and motion**, **Home**, and **Leave table**. Referees also see **Seats** (to assign who controls each character), **Return to lobby**, and **Delete table**. The lobby's **Table menu** has the same items in the same order, except **Save game**, **Seats**, and **Return to lobby**, which apply only while a game runs. See [Leave or delete a table](../refereeing/lobby-and-setup.md#leave-or-delete-a-table) for what leaving and deleting do.
+At a table with a referee, open the **Table menu** for **Saves**, **Table settings**, **Rules reference** (`B`), **Keyboard shortcuts** (`?`), **Command palette** (`Ctrl+K` or `Cmd+K`), **Sound and motion**, **Home** and **Leave table**. During play you can also select **Save game** (`Ctrl+S`, or `Cmd+S` on macOS).
+
+The referee can assign **Seats**, copy the invite link and [leave an adventure or return to the lobby](../refereeing/between-adventures.md). Between adventures the referee can start a **New party**. See [Leave or delete a table](../refereeing/lobby-and-setup.md#leave-or-delete-a-table) for what leaving and deleting do.
 
 ### Sound and motion
 
@@ -115,7 +117,7 @@ To take a character out of the party, open its sheet and select **Retire** for a
 
 A stored character you retire or remove stays on the table's roster under **Left the party**, which shows to everyone. In town, its owner can select **Add back** to return it to the party, or **Withdraw** to take it off the roster. **Add back** returns the character as you first created them. A retainer who became a player character isn't on the roster, so they can't rejoin.
 
-To sit out a trip without losing your character's progress, ask the referee to select **Leave in town** on your sheet. Your character appears under **Waiting in town** in the **Party** tab. Only the referee can select **Bring back**. If the party has fallen, anyone it leaves in town is gone for good.
+To sit out a trip without losing your character's progress, ask the referee to select **Leave in town** on your sheet. Your character appears under **Waiting in town** in the **Party** tab. Only the referee can select **Bring back**. You can [wait through another adventure](going-on.md#bring-someone-back). If the party has fallen, anyone it leaves in town is gone for good.
 
 #### When the party is full
 

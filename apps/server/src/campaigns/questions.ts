@@ -102,8 +102,7 @@ export class TableQuestions {
   private time() {
     return this.ctx.config.clock.now();
   }
-  private waiting(table: string, q: Open) {
-    const here = this.ctx.away.here(table);
+  private waiting(table: string, q: Open, here = this.ctx.away.here(table)) {
     const ids = here.filter(
       (user) => user !== q.user && q.agreed.get(user) !== membership(this.ctx, table, user),
     );
@@ -113,10 +112,9 @@ export class TableQuestions {
   unanswered(table: string): [string, number][] {
     return [...(this.open.get(table)?.since ?? [])];
   }
-  private card(table: string, user: string): CampaignQuestion | null {
+  private card(table: string, user: string, here: string[]): CampaignQuestion | null {
     const q = this.open.get(table);
-    if (!q || !this.ctx.away.here(table).includes(user) || membership(this.ctx, table, q.user) !== q.askedAs)
-      return null;
+    if (!q || !here.includes(user) || membership(this.ctx, table, q.user) !== q.askedAs) return null;
     const own = user === q.user;
     if (!own && !q.confirmed) return null;
     const { listing, version, losses, added_by } = q.choice;
@@ -139,7 +137,7 @@ export class TableQuestions {
         : {}),
       asker: personName(this.ctx, q.user) ?? '',
       ends_at: now(q.expires),
-      waiting: this.waiting(table, q).map((id) => personName(this.ctx, id) ?? ''),
+      waiting: this.waiting(table, q, here).map((id) => personName(this.ctx, id) ?? ''),
       title: listing.name,
       added_by: added_by?.name ?? null,
       version,
@@ -151,15 +149,30 @@ export class TableQuestions {
   }
   state(table: string, user: string): CampaignState {
     const ctx = this.ctx;
+    const row = ctx.tables.row(table);
+    const game_number = ctx.tables.gameNumber(table);
+    if (!row?.session_id && !row?.campaign_id)
+      return {
+        game_number,
+        lasting: false,
+        visit: null,
+        going_on: null,
+        may_ask: false,
+        asker: null,
+        question: null,
+        act: null,
+        carry_on: null,
+        adventures: [],
+      };
     const live = ctx.game.held(table);
-    const eligible = mayAsk(ctx, table, live);
+    const here = ctx.away.present(table);
+    const eligible = mayAsk(ctx, table, live, here);
     const may = eligible.includes(user);
     const record = unresolved(ctx, table);
     const asker = record ? str(record, 'asked_by') : '';
     const mine = record && membership(ctx, table, user) === record.asked_as;
-    const canRetry = may || (!ctx.tables.isRefereed(table) && !!mine && ctx.away.here(table).includes(user));
-    const visible =
-      record && (ctx.tables.isRefereed(table) ? may : mine || ctx.away.here(table).includes(user));
+    const canRetry = may || (!ctx.tables.isRefereed(table) && !!mine && here.includes(user));
+    const visible = record && (ctx.tables.isRefereed(table) ? may : mine || here.includes(user));
     const act: CampaignState['act'] = visible
       ? {
           id: str(record, 'id'),
@@ -181,9 +194,10 @@ export class TableQuestions {
           may_retry: record.status === 'failed' && canRetry,
         }
       : null;
-    const row = ctx.tables.row(table);
-    const offers = (this.offers.get(table) ?? new Offers(ctx, table, this.maps)).forUser(user, live);
-    const question = this.card(table, user);
+    const saved = this.offers.get(table);
+    const current = saved?.number === game_number ? saved : undefined;
+    const offers = (current ?? new Offers(ctx, table, this.maps)).forUser(user, live);
+    const question = this.card(table, user, here);
     // Only mark a listing the reader already has. Other voters never get a private file's ID.
     if (question?.kind === 'go_on' || question?.kind === 'visit') {
       const id = this.open.get(table)?.body.adventure;
@@ -191,7 +205,7 @@ export class TableQuestions {
     }
     return {
       ...(row?.campaign_id && !row.session_id ? between(ctx, str(row, 'campaign_id')) : {}),
-      game_number: ctx.tables.gameNumber(table),
+      game_number,
       ...offers,
       may_ask: may,
       asker: may || !eligible[0] ? null : personName(ctx, eligible[0]),
@@ -206,7 +220,7 @@ export class TableQuestions {
       ({ userId }) => {
         const tell =
           q &&
-          this.ctx.away.here(table).includes(userId) &&
+          !this.ctx.away.isAway(table, userId) &&
           (q.user === userId ||
             (q.confirmed &&
               (ended?.reason !== 'failed' || q.agreed.get(userId) === membership(this.ctx, table, userId))));
@@ -258,7 +272,8 @@ export class TableQuestions {
   }
   filesChanged(user: string) {
     for (const table of this.ctx.tables.tableIdsOf(user)) {
-      if (this.ctx.tables.isRefereed(table)) continue;
+      if (this.ctx.tables.isRefereed(table) || !this.offers.get(table)?.hasList(this.ctx.game.held(table)))
+        continue;
       void this.ctx.game
         .locked(table, async () => {
           if (!this.ctx.tables.roleOf(table, user)) return;
@@ -300,7 +315,9 @@ export class TableQuestions {
     ]);
   }
   changed(table: string) {
-    if (this.queued.has(table) || !this.ctx.tables.row(table)) return;
+    const row = this.ctx.tables.row(table);
+    if (this.queued.has(table) || !row || (!row.session_id && !row.campaign_id && !this.open.has(table)))
+      return;
     this.queued.add(table);
     void this.ctx.game
       .locked(table, async () => {
@@ -312,7 +329,7 @@ export class TableQuestions {
       })
       .catch((err: unknown) => this.ctx.log.warn({ err, table }, 'could not update campaign'));
   }
-  async load(table: string) {
+  async recover(table: string) {
     const pending = unresolved(this.ctx, table);
     if (pending?.status === 'pending' && pending.campaign_id && !pending.recovered) {
       try {
@@ -322,9 +339,19 @@ export class TableQuestions {
       }
     }
     await reconcile(this.ctx, table);
+  }
+  async load(table: string, listFor?: string) {
+    if (this.ctx.tables.phase(table) === 'lobby') return;
+    if (this.ctx.tables.row(table)?.campaign_id) await this.recover(table);
     const live = await this.ctx.game.current(table).catch(() => null);
+    await this.prepare(table, live, listFor !== undefined);
+    // The HTTP list replaces the last socket update in this member's browser.
+    if (listFor !== undefined) this.sent.delete(table + '/' + listFor);
+  }
+  async prepare(table: string, live: LiveGame | null, list = false) {
     if (live) await lookup(this.ctx, live, true);
-    if (!this.open.has(table)) await this.rebuild(table, live);
+    if (this.open.has(table)) return;
+    if (list || !this.offers.get(table)?.hasList(live)) await this.rebuild(table, live, list);
   }
   async refresh(table: string, live: LiveGame | null, push = false) {
     if (this.open.has(table)) {
@@ -336,12 +363,17 @@ export class TableQuestions {
     await this.rebuild(table, live);
     if (push) this.push(table);
   }
-  private async rebuild(table: string, live: LiveGame | null) {
+  private async rebuild(table: string, live: LiveGame | null, requested = false) {
+    if (this.ctx.tables.phase(table) === 'lobby') {
+      this.offers.delete(table);
+      return;
+    }
     const offers = new Offers(this.ctx, table, this.maps);
     try {
-      await offers.read(live);
+      await offers.read(live, undefined, requested || !!this.offers.get(table)?.hasList(live));
       this.offers.set(table, offers);
     } catch (err) {
+      if (requested) throw readError(err);
       this.ctx.log.warn({ table, err }, 'could not read campaign');
     }
   }
@@ -679,8 +711,7 @@ export function registerCampaignRoutes(app: FastifyInstance, ctx: Context, quest
     app.post(base + '/campaign/' + path, async (request) => {
       const { tableId } = request.params as { tableId: string };
       const user = ctx.auth.user(request);
-      const body = parseBody(schema, request);
-      return locked(tableId, user, () => questions.ask(tableId, user.id, body, kind));
+      return locked(tableId, user, () => questions.ask(tableId, user.id, parseBody(schema, request), kind));
     });
   }
   app.get(base + '/campaign/carry-on', async (request) => {
@@ -694,8 +725,8 @@ export function registerCampaignRoutes(app: FastifyInstance, ctx: Context, quest
   app.post(base + '/campaign/carry-on/preview', async (request) => {
     const { tableId } = request.params as { tableId: string };
     const user = ctx.auth.user(request);
-    const body = parseBody(CarryPreviewRequest, request);
     return locked(tableId, user, async () => {
+      const body = parseBody(CarryPreviewRequest, request);
       requireIdle(ctx, tableId);
       if (ctx.tables.isRefereed(tableId)) ctx.tables.requireReferee(tableId, user);
       ctx.game.checkNumber(tableId, body.game_number);

@@ -34,6 +34,22 @@ const ADVENTURE_ID = 'sample:mill';
 /** The seed of each session. No other number at the table is like it, so the scan can look for it as text. */
 const SEED = 715_202_612_239;
 
+const CAMPAIGN_ROUTES = {
+  'POST /api/tables/:tableId/acts/:actId/retry': 'member',
+  'POST /api/tables/:tableId/campaign/go-on': 'agreement',
+  'POST /api/tables/:tableId/questions/:questionId/answers': 'member',
+  'DELETE /api/tables/:tableId/campaign': 'referee',
+  'GET /api/tables/:tableId/campaign/adventures/:adventure/journal': 'member',
+  'GET /api/tables/:tableId/campaign/carry-on': 'member',
+  'POST /api/tables/:tableId/campaign/carry-on': 'agreement',
+  'POST /api/tables/:tableId/campaign/carry-on/preview': 'member',
+  'POST /api/tables/:tableId/campaign/visits': 'agreement',
+  'POST /api/tables/:tableId/campaign/undo': 'agreement',
+  'POST /api/tables/:tableId/saves/:saveId/new-game': 'member',
+  'PUT /api/tables/:tableId/campaign/adventures/:adventure': 'referee',
+  'PUT /api/tables/:tableId/campaign/seats/:memberId': 'member',
+};
+
 /**
  * Who may use each route of one table in a game with no referee: any member, the member who started the game alone, or
  * nobody, because the route is a referee's. A new route fails the test until someone adds it here. A route that opens to
@@ -177,6 +193,7 @@ const OTHER_ROUTES: Record<string, 'answers' | 'frames'> = {
 /** Whether each kind of frame must reach a member during the play below. A new kind doesn't compile until it's here. */
 const FRAMES: Record<ServerMessage['type'], boolean> = {
   snapshot: true,
+  campaign: true,
   presence: true,
   table: true,
   game: true,
@@ -740,7 +757,7 @@ describe.each([
     await startAgain();
 
     expect([...server.server.routes].sort()).toEqual(
-      [...Object.keys(ROUTES), ...Object.keys(OTHER_ROUTES)].sort(),
+      [...Object.keys(ROUTES), ...Object.keys(OTHER_ROUTES), ...Object.keys(CAMPAIGN_ROUTES)].sort(),
     );
     const path = (route: string) =>
       (route.split(' ')[1] ?? '')
@@ -1049,42 +1066,15 @@ it.each(['opening_digest', 'opened', 'published', 'placed'])(
   },
 );
 
-it('Stage 2.30. exposes the campaign routes only with the switch on', async () => {
-  const flags = await import('../src/campaigns/switch');
-  const flag = vi.spyOn(flags, 'CAMPAIGNS_ENABLED', 'get').mockReturnValue(true);
-  const enabled = await startServer();
+it('requires the protocol version on every campaign order', async () => {
+  const server = await startServer();
   try {
-    const extra = enabled.server.routes.filter((r) => !(r in ROUTES) && !(r in OTHER_ROUTES));
-    const member = await createUser(enabled, 'Cy');
+    const member = await createUser(server, 'Cy');
     const table = await member.client.createTable({ kind: 'no_referee', adventure_id: 'builtin-barrow' });
-    for (const path of ['campaign/go-on', 'questions/q/answers', 'acts/a/retry']) {
-      const response = await enabled.server.app.inject({
-        method: 'POST',
-        url: '/api/tables/' + table.id + '/' + path,
-        headers: { authorization: 'Bearer ' + member.token },
-        payload: {},
-      });
-      expect(response.json()).toMatchObject({
-        code: 'bad_request',
-        detail: expect.stringContaining('protocol version'),
-      });
-    }
-    const permissions = {
-      'DELETE /api/tables/:tableId/campaign': 'referee',
-      'GET /api/tables/:tableId/campaign/adventures/:adventure/journal': 'member',
-      'GET /api/tables/:tableId/campaign/carry-on': 'member',
-      'POST /api/tables/:tableId/campaign/carry-on': 'agreement',
-      'POST /api/tables/:tableId/campaign/carry-on/preview': 'member',
-      'POST /api/tables/:tableId/campaign/visits': 'agreement',
-      'POST /api/tables/:tableId/campaign/undo': 'agreement',
-      'POST /api/tables/:tableId/saves/:saveId/new-game': 'member',
-      'PUT /api/tables/:tableId/campaign/adventures/:adventure': 'referee',
-      'PUT /api/tables/:tableId/campaign/seats/:memberId': 'member',
-    };
-    for (const route of Object.keys(permissions)) {
+    for (const route of Object.keys(CAMPAIGN_ROUTES)) {
       const [method, path] = route.split(' ');
       if (method === 'GET' || !path) continue;
-      const response = await enabled.server.app.inject({
+      const response = await server.server.app.inject({
         method: method as 'POST' | 'PUT' | 'DELETE',
         url: path.replace(':tableId', table.id),
         headers: { authorization: 'Bearer ' + member.token },
@@ -1095,16 +1085,7 @@ it('Stage 2.30. exposes the campaign routes only with the switch on', async () =
         detail: expect.stringContaining('protocol version'),
       });
     }
-    expect(extra.sort()).toEqual(
-      [
-        ...Object.keys(permissions),
-        'POST /api/tables/:tableId/acts/:actId/retry',
-        'POST /api/tables/:tableId/campaign/go-on',
-        'POST /api/tables/:tableId/questions/:questionId/answers',
-      ].sort(),
-    );
   } finally {
-    await enabled.close();
-    flag.mockRestore();
+    await server.close();
   }
 });

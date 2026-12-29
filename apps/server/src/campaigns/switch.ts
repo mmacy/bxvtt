@@ -1,1 +1,1 @@
-export const CAMPAIGNS_ENABLED: boolean = false;
+export const CAMPAIGNS_ENABLED: boolean = true;

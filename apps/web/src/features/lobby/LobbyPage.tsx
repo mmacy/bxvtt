@@ -28,6 +28,7 @@ import {
 import { lobbyBookRoom, useWindowSize } from '@/ui/layout/bookRoom';
 import { ProfileMenu, RulesReference } from '@/features/home';
 import { SavesDialog } from '@/features/referee';
+import { LoadAdventures } from '@/features/campaign/LoadAdventures';
 import { BetweenParty, PartyUnavailable } from '@/features/campaign/Between';
 import { NewParty, PlayerAdventures } from './CampaignLobby';
 import { AdventurePicker } from './AdventurePicker';
@@ -128,7 +129,7 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
   const [reload, setReload] = useState(0);
   const loadAdventures = useCallback(async () => {
     if (campaign && tableId) {
-      const detail = await getApi().getTable(tableId);
+      const detail = await getApi().getTable(tableId, { campaign: 'adventures' });
       store.getState().receiveTable(detail);
     }
     setReload((n) => n + 1);
@@ -301,7 +302,11 @@ export function LobbyPage({ banner }: { banner?: ReactNode }) {
                 <BetweenParty state={campaign} />
               </Panel>
               <div className={styles.campaignStack}>
-                {referee ? (
+                {campaign.adventures_pending ? (
+                  <Panel title="Adventures">
+                    <LoadAdventures gameNumber={campaign.game_number} />
+                  </Panel>
+                ) : referee ? (
                   <>
                     {picker}
                     <Panel title="Start game">

@@ -99,7 +99,7 @@ export const BELL_MARKERS = [
 export const TOLL_MARKERS = ["For the miller's reward, the party must take the strongbox from Mag's chest"];
 
 /** The sample adventure documents the server offers every table. */
-const SAMPLE_ADVENTURES = ['the-drowned-bell.json', 'the-toll-bridge.json'];
+const SAMPLE_ADVENTURES = ['the-drowned-bell.json', 'the-toll-bridge.json', 'the-second-ram.json'];
 
 /**
  * Collects every non-empty `referee_notes` string in a JSON value.
@@ -123,7 +123,7 @@ function collectNotes(value: unknown, notes: string[]): void {
 }
 
 /**
- * The text of every feature's referee notes in the two sample adventures, read from the built documents in
+ * The text of every feature's referee notes in the sample adventures, read from the built documents in
  * `adventures/`. The referee reads these in the area key, and a player must never receive them.
  */
 export const SAMPLE_REFEREE_NOTES: string[] = SAMPLE_ADVENTURES.flatMap((file) => {

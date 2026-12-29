@@ -7,7 +7,7 @@ sidebar_position: 1
 
 # HTTP API, WebSocket, and SDK
 
-Every request body, response payload, and WebSocket message between the browser and the bxvtt server is validated with a zod schema in `@bxvtt/shared/protocol` and exposed through the typed client SDK in `@bxvtt/shared/client`.
+Use the schemas in `@bxvtt/shared/protocol` for HTTP and WebSocket messages. The SDK in `@bxvtt/shared/client` provides typed methods for common requests. Use `BxvttClient.request` for the [campaign routes](#campaigns-and-visits).
 
 ## End-to-end TypeScript SDK example
 
@@ -167,22 +167,22 @@ Until the user calls one of them, `renameSave` and `deleteSave` answer `403 forb
 
 ### A game that can't be loaded
 
-A table in play needs its `bxapi` session for its game state, so the server can't send a WebSocket `snapshot` while `bxapi` can't load the session. It sends an `error` frame and closes the socket, and the two causes differ in both:
+For an unreachable service, or a missing game at a refereed table outside a campaign visit, the server sends an `error` frame and closes the socket.
 
 - **`bxapi_unavailable`, closed with `try_again_later`:** The server can't reach `bxapi` right now. This ends by itself when `bxapi` answers again, and `TableConnection` keeps reconnecting.
 - **`game_missing`, closed with `game_missing`:** `bxapi` answered that it has no such session, for example because its database was reset. Waiting doesn't help, so `TableConnection` stops with the close reason `game_missing`, and calling `connect()` again tries once more. The server doesn't tell a closed connection about a restored save, so read `getTable` from time to time and call `connect()` when `game.missing` is no longer `true`. The server records it, and `GameSummary.missing` is `true` in `GET /tables` and `GET /tables/{t}` until a referee ends the game or `bxapi` has the session again. Game requests answer `410 game_missing`. A server that holds the game in memory learns of the loss with the next action, and then closes every connection of the table with `resync`, so open screens reconnect and hear why.
 
-In a game with no referee, `game_missing` doesn't close the socket. The server sends a `snapshot` with `game: null` and `table.game.missing: true`, so the members stay connected and can restore a save. When `bxapi` has the session again, or a restore replaces it, every member receives the new `table` and `game`.
+In a game with no referee or during a campaign visit at either kind of table, `game_missing` doesn't close the socket. The server sends a `snapshot` with `game: null` and `table.game.missing: true`, so the members stay connected and can restore a save. When `bxapi` has the session again, or a restore replaces it, every member receives the new `table` and `game`.
 
-The same applies to a game with no referee that `bxapi` has but can't read, for example after an update of its rules engine. `bxapi` answers `session_unreadable`, game requests answer `502 game_unreadable`, and `table.game.unreadable` is `true`. A table with a referee gets `bxapi_unavailable` on the WebSocket and `502 bxapi_error` over HTTP, and has no mark.
+The same applies in both cases when `bxapi` has the session but can't read it, for example after an update of its rules engine. `bxapi` answers `session_unreadable`, game requests answer `502 game_unreadable`, and `table.game.unreadable` is `true`. Outside a campaign visit, a table with a referee gets `bxapi_unavailable` on the WebSocket and `502 bxapi_error` over HTTP, and has no mark.
 
-Both causes reach every member with the same code and `detail`, and neither names the session or `bxapi`'s answer. The table routes that don't need the session still work in both cases: `GET /tables/{t}`, `POST /tables/{t}/leave`, `DELETE /tables/{t}` (a session that `bxapi` doesn't have counts as deleted, and one it can't reach is deleted later), and `DELETE /tables/{t}/game`, which returns the table to its lobby with its saves. The lobby opens even after a full reset of `bxapi` that also took the saves and the roster's characters. A deleted table stops counting toward its creator's table limit at once.
+A referee can use `DELETE /tables/{t}/game` to return to the roster after losing a standalone session. During a visit this route needs a readable game to save. Restore a current save or undo the visit instead. See [Campaigns and visits](#campaigns-and-visits).
 
 ### Tables, members, roster, and characters
 
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
-| `GET /tables` | `listTables()` | User | `TableList` (includes `online_count`). A game with no referee has a `card`: its adventure ID, its people, its party with the dead marked, the place, the clock, and when the user last played. |
+| `GET /tables` | `listTables()` | User | `TableList` includes `online_count`. Between adventures a game with no referee has `card.adventure_id: null`. |
 | `POST /tables` | `createTable(body)` | User (`host_key` required when configured) | `RefereeTableDetail` (a `TableDetail` with `invite_code`). A body with `kind: "no_referee"` and an `adventure_id` from `GET /adventures` in place of `name` creates a [game with no referee](../architecture.md#games-with-no-referee). The table starts with the user's default settings, if any. See [Table settings files and defaults](#table-settings-files-and-defaults). |
 | `GET /tables/{t}` | `getTable(tableId)` | Table member | `TableDetail`, with `invite_code` for a referee, and for every member of a game with no referee who has a name. In a game with no referee where someone [came back through a friend](../architecture.md#games-with-no-referee), `earlier_profiles` has the `user_id`, `name`, and `color` of each earlier profile, and the `member_user_id` of the member who has its place. Show the earlier profile's name on what it wrote. |
 | `PATCH /tables/{t}` | `updateTable(tableId, body)` | Referee. In a game with no referee, any member before the start, and only `ruleset`, `ability_score_rerolls`, and `sub_par_restart`. | `TableDetail`. See [Table rules](#table-rules) for the ruleset settings. |
@@ -247,7 +247,7 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `DELETE /tables/{t}/adventures/{id}` | `deleteAdventure(tableId, id)` | Referee | `204` |
 | `POST /tables/{t}/game` | `startGame(tableId, body)` | Referee, or any member with a character on the roster of a game with no referee | `GameState`. The game plays by the table's `settings.ruleset`, and the body takes no `ruleset`. `GameState.ruleset` holds the ruleset the game plays by, and `GameState.max_party_size` the most members a party can have. In a game with no referee, `GameState.last_standing` states [who is left](../architecture.md#from-gathering-to-finished) when no player character stands. |
 | `GET /tables/{t}/game` | `getGame(tableId)` | Table member | `GameState` |
-| `DELETE /tables/{t}/game` | `endGame(tableId)` | Referee | `204` |
+| `DELETE /tables/{t}/game` | `endGame(tableId)` | Referee | `204`. Returns to the roster. During a visit, makes a save with `lobby_return: true` and leaves the visit open. |
 | `POST /tables/{t}/game/commands` | `sendCommand(tableId, cmd, expectedRevision?, walk?)` | Command permission class | `CommandResult` |
 | `POST /tables/{t}/game/members` | `addGameMember(tableId, characterId, expectedRevision?)` | Referee, or a player for their own character in town. Nobody in a game with no referee. | `CommandResult`. See [Adding a character to a running game](#adding-a-character-to-a-running-game). |
 | `POST /tables/{t}/game/members/{member_id}/remove` | `removeGameMember(tableId, memberId, giveTo, expectedRevision?)` | Referee, or the player who gives the member's orders, with limits. Nobody in a game with no referee. | `CommandResult`. See [Removing a member from a running game](#removing-a-member-from-a-running-game). |
@@ -297,12 +297,41 @@ Both routes answer a visitor with no token, so anyone can read the rules referen
 
 `GET /api/tables/{t}/game/rules/spells/{spell_id}` proxies `bxapi`'s `GET /v1/sessions/{id}/rules/spells/{spell_id}` for the table's game, so it returns a spell that the adventure bundles, which `GET /api/rules/spells/{id}` doesn't have. Any member of the table, player or referee, may read it. It answers for a spell that the player view names in `spell_names`, and answers `404 not_found` for any other spell, and for an ID that no catalog has. An adventure's author chooses the IDs of its spells, so an ID can contain any characters. The ID of a spell that the party brought from another adventure has that adventure's key in front, such as `@mines/glow`. Encode the whole ID, so the slash is `%2F`. A non-member gets the same `404` as for a table that doesn't exist. The response has `Cache-Control: private, no-cache` and an `ETag`, and a matching `If-None-Match` gets `304`.
 
+### Campaigns and visits
+
+Read `TableDetail.campaign` or the snapshot's `campaign` for the choices this member can make. Replace that state on each `campaign` frame. Use `ServerMessage` for the full union of frames and `TableList` for `GET /api/tables`. At `phase: "between"` the party has no active session. Read `campaign.party`, `waiting` and `map` instead. Check `unavailable` before showing the party.
+
+When `campaign.adventures_pending` is true, request `GET /tables/{t}?campaign=adventures` when you open the list or the referee chooses **Go on**. The SDK call is `getTable(id, { campaign: 'adventures' })`. Wait for the full list before you show the losses or confirm a choice.
+
+The [route table](../architecture.md#going-on-to-another-adventure) lists paths and permissions. Send the current [protocol header](#an-order-names-its-game) and send the value of `campaign.game_number` as `game_number` in the body of each order, even between adventures. Use the version of the choice the member saw.
+
+1. For `POST /tables/{t}/campaign/go-on`, send `adventure` with the destination's `listing.id` and its `version`. To leave without choosing the next adventure, omit `adventure` and use `going_on.version`. A referee always omits the destination. Without a referee the first departure needs one.
+2. If `question` appears, send `POST /tables/{t}/questions/{id}/answers` with the question's `version` and `answer` set to `agree`, `refuse` or, for the asker, `withdraw`. A change can clear earlier answers. If `confirmed` becomes false, the asker must confirm the revised choice with the original route.
+3. If `act.status` is `pending`, wait for the result. For `failed` with `may_retry`, send the displayed `attempt` to `POST /tables/{t}/acts/{id}/retry`. Read the updated state before another order.
+4. Between adventures, use `POST /tables/{t}/campaign/visits` with the chosen `adventure` and `version` to begin or resume.
+
+When a `starts_over` loss includes `cause`, the party can't return to the adventure. The party has no map (`no_map`), the adventure has no place on the map (`unplaced`) or the adventure uses another map (`other_map`). When the party resumes an adventure, `GameEntry.adventure_name` gives its title at the time. Older entries can omit it.
+
+After a fall, send the selected `character_ids` and `revision` to `POST /tables/{t}/campaign/carry-on/preview`. Show the losses or rejections. To confirm, add the returned `version` and post to `/tables/{t}/campaign/carry-on`. To undo an eligible visit, check `visit.may_undo` and send `visit.version` as `version` to `POST /tables/{t}/campaign/undo`.
+
+Use `SaveEntry.current` to group saves. Check `restore` before offering an action.
+
+| Value | Action |
+| --- | --- |
+| `game` | Restore a standalone game. |
+| `visit` | Restore the party in its open visit. |
+| `new_game` | With no referee, post to `/tables/{t}/saves/{save_id}/new-game` with a fresh `request_id` and any required `host_key`. Repeat the same ID for a retry. At a refereed table, return to the roster before restoring. |
+| `apart` | Restore a separate game. It can't go on while the original party exists. |
+| `busy` | Wait for campaign deletion to finish. |
+
+For a party the referee set aside, show `SaveEntry.adventure_name` and the names in `party` when present. Check `last_for_visit` before deleting a save. It marks the last way back to a party the referee set aside.
+
 ### Reading an adventure before a game
 
 `GET /api/tables/{t}/adventures/{id}/document` returns an adventure that the table can play, before a game starts, so a referee can read it. `{id}` is an `id` from `GET /api/tables/{t}/adventures`. The response is the adventure as `osrlib` reads it, with no envelope:
 
-- **A built-in or uploaded adventure, or a sample that a table has played:** The server returns `bxapi`'s `GET /v1/adventures/{id}/parsed`, which fills in every field that the document leaves out with its default.
-- **A sample that no table has played yet:** `bxapi` doesn't have the sample yet, so the server returns the `payload` of the sample's file. The file can leave out any field that has a default, such as `referee_sections`, `roster`, a level's `name`, an area's `referee_notes`, or a wandering table's `dice`, even though the `Adventure` type lists the field as present. Read a missing field as its default: `""`, `[]`, or `"1d20"` for `dice`.
+- **A built-in or uploaded adventure, or a sample bxvtt has uploaded:** The server returns `bxapi`'s `GET /v1/adventures/{id}/parsed`, which fills in every field that the document leaves out with its default.
+- **A sample bxvtt hasn't uploaded:** `bxapi` doesn't have the sample yet, so the server returns the `payload` of the sample's file. The file can leave out any field that has a default, such as `referee_sections`, `roster`, a level's `name`, an area's `referee_notes`, or a wandering table's `dice`, even though the `Adventure` type lists the field as present. Read a missing field as its default: `""`, `[]`, or `"1d20"` for `dice`.
 
 A player gets `403 referee_required`, and a non-member gets the same `404 not_found` as for a table that doesn't exist. A rolled dungeon gets `404 not_found` with `resource: "adventure document"`, because a referee reads a rolled dungeon's stocking instead, and an unread dungeon asks the referee to confirm first.
 
@@ -407,6 +436,7 @@ Clients send `auth` as their first frame within 10 seconds of connecting. `Table
 | Server to client | `rejoin_requests` | Pending rejoin requests for the table (referees, and every member of a game with no referee). |
 | Server to client | `activities` | In a game with no referee, replace your list with `activities`. It includes everyone's orders and the other players' walks and visits in town. |
 | Server to client | `walk_stopped` | `walk_id` of the recipient's walk, and `user_id` of the person who stopped it. |
+| Server to client | `campaign` | Replace the member's `campaign` state. Optional `ended` identifies a question and why it ended. See [Campaigns and visits](#campaigns-and-visits). |
 | Server to client | `restore_question` | `question`, the open `RestoreQuestion` or `null`, and `ended`, which states how the last one ended. Games with no referee only. See [Restoring by agreement](#restoring-by-agreement). |
 | Server to client | `order_questions` | `questions`, every open `OrderQuestion` that the recipient asked or has to answer, oldest first, and `ended`, which states how one ended or is `null`. Only those two people receive it, in games with no referee. See [Asking a friend for an order](#asking-a-friend-for-an-order). |
 | Server to client | `notice` | `code` (`table_changed`, `game_restored`, `game_started`, or `game_ended`) and `detail`. In a game with no referee that has one member, the browser that asked for a restore doesn't receive `game_restored`. |
@@ -437,14 +467,14 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **403:** `forbidden`, `referee_required`, `name_required`, `host_key_required`, `referee_command`, `adventure_read_only`
 - **404:** `not_found`, `invite_invalid`, `return_link_invalid`
 - **405:** `method_not_allowed`
-- **409:** `last_referee`, `game_active`, `no_game`, `duplicate_character`, `roster_empty`, `revision_conflict` (includes `revision` and, in a game with no referee, `acted_first`), `walk_stopped` (includes `stopped_by` or `acted_first`; see [What people see of each other](#what-people-see-of-each-other)), `stale_version`, `not_in_battle`, `not_a_declarer`, `declarations_incomplete`, `use_declarations` (also for a direct `declare_tactical_round`), `ability_roll_used` (also for a roll that a later character or a sub-par restart closed), `ability_roll_locked` (includes `class_id`), `ability_rerolls_used` (includes `ability_score_rerolls` and `roll_id`), `ability_roll_superseded` (includes `roll_id`), `hit_points_not_rolled`, `gold_not_rolled`, `version_unsupported`, `session_busy`, `rejoin_member_online`, `rejoin_pending`, `rejoin_not_pending`, `rejoin_no_approver`, `restore_pending` (a question about restoring a save is already open)
+- **409:** `last_referee`, `game_active`, `no_game`, `duplicate_character`, `roster_empty`, `revision_conflict` (includes `revision` and, in a game with no referee, `acted_first`), `walk_stopped` (includes `stopped_by` or `acted_first`; see [What people see of each other](#what-people-see-of-each-other)), `stale_version`, `not_in_battle`, `not_a_declarer`, `declarations_incomplete`, `use_declarations` (also for a direct `declare_tactical_round`), `ability_roll_used` (also for a roll that a later character or a sub-par restart closed), `ability_roll_locked` (includes `class_id`), `ability_rerolls_used` (includes `ability_score_rerolls` and `roll_id`), `ability_roll_superseded` (includes `roll_id`), `hit_points_not_rolled`, `gold_not_rolled`, `version_unsupported`, `session_busy`, `campaign_refused`, `campaign_conflict`, `campaign_busy`, `hand_off_refused`, `session_in_campaign`, `question_pending`, `rejoin_member_online`, `rejoin_pending`, `rejoin_not_pending`, `rejoin_no_approver`, `restore_pending` (a question about restoring a save is already open)
 - **410:** `game_missing` (`bxapi` no longer has the table's game; see [A game that can't be loaded](#a-game-that-cant-be-loaded))
 - **413:** `content_too_large`
 - **415:** `unsupported_media_type`
 - **422:** `validation_error` (includes `errors`, each with `path` and `message`; an error about a command's dice also has a `type`, `dice_invalid` or `dice_out_of_range`, and the second has `ctx` with the `highest` roll, the `limit`, and the `minimum`, and `diceIssueText` from `@bxvtt/shared/text` words both), `unknown_command`, `content_invalid` (when `bxapi` refuses an adventure that a referee checks, uploads, or starts a game from, or a save that a referee restores, `detail` says who fixes the file, and `engine_detail` contains `bxapi`'s own message, cut to 1,000 characters; an invalid `AdventureValidation` has the same two members, and its list of problems is described in [Checking an adventure file](#checking-an-adventure-file)), `character_invalid` (includes `rejections` or `field`/`index`/`id`), `party_invalid`
 - **429:** `rate_limited` (includes `retry_after`, the seconds to wait, which the `Retry-After` header also has)
-- **500:** `internal_error`
-- **502:** `bxapi_error`, `game_unreadable` (`bxapi` has the game but can't read it, in a game with no referee; see [A game that can't be loaded](#a-game-that-cant-be-loaded)), `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)
+- **500:** `internal_error`, `campaign_unreadable`
+- **502:** `bxapi_error`, `game_unreadable` (`bxapi` has the game but can't read it in a game with no referee or during a campaign visit. See [A game that can't be loaded](#a-game-that-cant-be-loaded)), `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)
 - **503:** `restore_not_saved` (the server couldn't save the current moment before a restore, so nothing changed), `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` is older than 0.28.0 or runs an `osrlib` older than 4.1.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
 - **507:** `bxapi_storage_full` (includes `used_bytes` and `max_bytes`)
 
@@ -701,14 +731,16 @@ Every order needs the number, as `game_number`. An order without it gets `400 ba
 | `PUT …/game/declarations/{member_id}`, `POST …/game/declarations/resolve`, `POST …/game/declarations/hold-for-away` | Body |
 | `PUT …/game/tactical/declarations/{member_id}`, `PUT …/game/tactical/guards/{member_id}`, `POST …/game/tactical/round` | Body |
 | `POST …/order-questions` | Body |
+| Orders under `…/campaign`, `POST …/questions/{id}/answers`, `POST …/acts/{id}/retry`, `POST …/saves/{id}/new-game` | Body |
+| `PATCH /api/tables/{t}` with `settings.ruleset` for a lasting party at a refereed table | Body |
 | `POST …/game`, which starts a game, with the lobby's number | Body |
 | `DELETE …/game/declarations/{member_id}`, `DELETE …/game/tactical/declarations/{member_id}` | Query string |
 | `PATCH /api/tables/{t}` with `settings.auto_resolve: true` at a table with a referee, with the number of the game or of the lobby | Body |
 | `DELETE …/game`, which returns the table to its lobby, and `POST …/saves/{save_id}/restore`, with the number of the game or of the lobby | Query string |
 
-An `end_expedition` command, and a `place_party` command with `ends_expedition`, needs `expected_revision` too, and gets `422 validation_error` without it. On other orders `expected_revision` is optional. A `PATCH` that doesn't turn `auto_resolve` on ignores `game_number`. An answer to a question has the question's ID in place of a number, and a request to stop a walk has the walk's ID.
+An `end_expedition` command, and a `place_party` command with `ends_expedition`, needs `expected_revision` too, and gets `422 validation_error` without it. On other orders `expected_revision` is optional. An answer to a restore or order question has the question's ID in place of a number, and a request to stop a walk has the walk's ID.
 
-`BxvttClient` sends the version with every request, and `TableConnection` sends it in the messages that need it. `BxvttClient` adds `game_number` to every order in the table: the highest number it has heard for that table, or none before it has heard one. Call `getGame` or `getTable` before the first order. To name the game or the lobby that a person acted in, wrap the call in `orderIn(gameNumber, () => ...)`. It learns the number from every `GameState` and `TableDetail` in a response, including the `game` in the `result` that `answerOrder` returns, and from the WebSocket when you pass it to the connection: `new TableConnection({ token, tableId, client })`. A client that reads the game only over HTTP isn't told when someone restores a save, or ends the game and starts another, so its next order gets a `revision_conflict`. Call `getGame` again before you send another order. Until then, the client still sends the old number. After `endGame`, the client has the number of the game that ended until it hears of the lobby from `getTable` or the WebSocket, so call `getTable` before you start or restore a game over HTTP alone.
+`BxvttClient` sends the version with every request, and `TableConnection` sends it in the messages that need it. With `request`, supply `game_number` yourself. The typed order methods use the highest number the SDK has received for that table. Call `getGame` or `getTable` before the first order. To name the game or the lobby that a person acted in, wrap the call in `orderIn(gameNumber, () => ...)`. It learns the number from every `GameState` and `TableDetail` in a response, including the `game` in the `result` that `answerOrder` returns, and from the WebSocket when you pass it to the connection: `new TableConnection({ token, tableId, client })`. A client that reads the game only over HTTP isn't told when someone restores a save, or ends the game and starts another, so its next order gets a `revision_conflict`. Call `getGame` again before you send another order. Until then, the client still sends the old number. After `endGame`, the client has the number of the game that ended until it hears of the lobby from `getTable` or the WebSocket, so call `getTable` before you start or restore a game over HTTP alone.
 
 ### Asking a friend for an order
 
@@ -737,7 +769,7 @@ A question also ends when the server restarts, and no frame says so.
 
 ### Restoring by agreement
 
-In a game with no referee, `askToRestore` either restores the save or asks the others who are present. [Restoring by agreement](../architecture.md#restoring-by-agreement) in the architecture document states the rules. `RestoreAnswer` has two members, and one of them is always `null`:
+For a [restorable save](#campaigns-and-visits) in a game with no referee, `askToRestore` either restores the save or asks the others who are present. [Restoring by agreement](../architecture.md#restoring-by-agreement) in the architecture document states the rules. `RestoreAnswer` has two members, and one of them is always `null`:
 
 - **`game`:** the restored `GameState`. It's set when nobody else is present or the game is finished.
 - **`question`:** the `RestoreQuestion` that the server opened.

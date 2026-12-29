@@ -17,6 +17,7 @@ import { ConnectionBanner } from '@/features/table/ConnectionBanner';
 import { RejoinPrompt } from '@/features/table/RejoinPrompt';
 import { Button, Dialog, Link, PageLayout, SectionLabel } from '@/ui';
 import { BetweenMenu, BetweenParty, BetweenSummary, PartyUnavailable } from './Between';
+import { LoadAdventures } from './LoadAdventures';
 import { AdventureCard } from './AdventureCard';
 import { GoingOnQuestion, Lines } from './Question';
 import { blocked, destinations } from './choices';
@@ -50,6 +51,7 @@ export function NextAdventure({
   const [sending, setSending] = useState(false);
   const saves = useTableUi((s) => s.savesOpen);
   const setSaves = useTableUi((s) => s.setSavesOpen);
+  const choices = destinations(state.adventures);
   const choice = state.adventures.find((a) => a.listing.id === selection);
   const proposal = selection === null ? state.going_on : choice;
   const reason = blocked(state, away, pending, choice);
@@ -122,7 +124,12 @@ export function NextAdventure({
               <SectionLabel level={2} id="adventures">
                 Adventures
               </SectionLabel>
-              {destinations(state.adventures).map(({ choice: a, date }) => (
+              {state.adventures_pending ? (
+                <LoadAdventures gameNumber={state.game_number} />
+              ) : !choices.length && !state.lasting ? (
+                <p>No adventures</p>
+              ) : null}
+              {choices.map(({ choice: a, date }) => (
                 <AdventureCard
                   key={a.listing.id}
                   choice={a}
@@ -136,31 +143,35 @@ export function NextAdventure({
                   }}
                 />
               ))}
-              {!between && state.lasting && state.going_on?.can && !state.question?.departure_only && (
-                <div>
-                  <Button
-                    disabled={!!reason}
-                    disabledReason={reason}
-                    onClick={() => {
-                      onProblem(null);
-                      select(null);
-                    }}
-                  >
-                    Leave adventure
-                  </Button>
-                  {problem?.adventure === '' && (
-                    <p role="alert" className={styles.problem}>
-                      {problem.text}
-                    </p>
-                  )}
-                </div>
-              )}
+              {!state.adventures_pending &&
+                !between &&
+                state.lasting &&
+                state.going_on?.can &&
+                !state.question?.departure_only && (
+                  <div>
+                    <Button
+                      disabled={!!reason}
+                      disabledReason={reason}
+                      onClick={() => {
+                        onProblem(null);
+                        select(null);
+                      }}
+                    >
+                      Leave adventure
+                    </Button>
+                    {problem?.adventure === '' && (
+                      <p role="alert" className={styles.problem}>
+                        {problem.text}
+                      </p>
+                    )}
+                  </div>
+                )}
             </section>
             {between && <BetweenParty state={state} />}
           </div>
         )}
       </div>
-      {proposal && (
+      {!state.adventures_pending && proposal && (
         <Dialog
           open
           size="sm"

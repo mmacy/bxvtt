@@ -91,6 +91,7 @@ import type {
   RefereeTableDetail,
   TableDefaultsResponse,
   TableDetail,
+  TableQuery,
   TableList,
   TableSettingsFile,
   UpdateTableRequest,
@@ -515,9 +516,10 @@ export class BxvttClient {
    * game with no referee.
    *
    * @param tableId - The table ID.
+   * @param query - Request the adventure list when a member chooses where to go next.
    */
-  getTable(tableId: string): Promise<TableDetail> {
-    return this.request('GET', `/api/tables/${enc(tableId)}`);
+  getTable(tableId: string, query: TableQuery = {}): Promise<TableDetail> {
+    return this.request('GET', `/api/tables/${enc(tableId)}`, { query });
   }
 
   /**

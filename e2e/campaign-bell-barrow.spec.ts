@@ -1,11 +1,9 @@
 import type { Command } from '@bxvtt/shared/protocol';
-import { campaignServer } from './support/campaign';
 import { fightOn } from './support/combat';
 import { expect, test, type Actor } from './support/fixtures';
 import { lightTorchOf, openGame, widenParty } from './support/game';
 import { ADVENTURES, CLASSES, createCharacter, enterDungeon, send, WITHOUT_A_MAP } from './support/table';
 
-const origin = campaignServer(8683);
 const bell = 'The Drowned Bell';
 const barrow = 'The Barrow of the Forgotten King';
 
@@ -93,7 +91,7 @@ async function winBell(player: Actor) {
 test('a party without a referee wins the Bell and resumes the barrow after a visit to the Bell', async ({
   crew,
 }) => {
-  const player = await crew.person('Cy', { origin });
+  const player = await crew.person('Cy');
   const { page, client } = player;
   const id = await winBell(player);
   await openGame(page, id);

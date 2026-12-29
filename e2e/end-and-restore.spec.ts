@@ -103,7 +103,8 @@ test('a person alone wins, reads the journal, and chooses another adventure', as
   await expect(page.getByRole('dialog').getByRole('tab', { name: 'Journal', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  await page.getByRole('link', { name: 'Choose another adventure' }).click();
+  await expect(page.getByRole('button', { name: 'Go on with this party' })).toBeVisible();
+  await page.getByRole('link', { name: 'New characters' }).click();
   await expect(page).toHaveURL(/\/#adventures$/);
   await expect(page.getByRole('heading', { name: 'Adventures' })).toBeInViewport();
 });
@@ -128,7 +129,7 @@ test('friends start the adventure again together', async ({ crew }) => {
   await ana.page.getByRole('button', { name: 'Start again' }).click();
   await expect(ana.page.getByRole('heading', { level: 1, name: 'The party' })).toBeVisible();
 
-  await expect(ben.page.getByText('Ana started The Toll at Crookback Bridge again.')).toBeVisible();
+  await expect(ben.page.getByText('Ana starts The Toll at Crookback Bridge again.')).toBeVisible();
   await expect(ben.page.getByRole('button', { name: 'Start again' })).toHaveCount(0);
   await ben.page.getByRole('link', { name: 'Join' }).click();
   await expect(ben.page.getByRole('heading', { level: 1, name: 'The party' })).toBeVisible();

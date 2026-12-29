@@ -1,4 +1,4 @@
-// Deletes from bxapi what a throwaway bxvtt server stored there: its sessions, saves, uploaded adventures, and
+// Deletes from bxapi what a throwaway bxvtt server stored there: its sessions, saves, campaigns, adventures, and
 // characters. The end-to-end suite and the screenshot script run it after they stop their server and before they
 // remove its data directory. Without it, every run leaves its games in the shared development bxapi.
 //
@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 const PATHS = {
   save: '/v1/saves/',
   session: '/v1/sessions/',
+  campaign: '/v1/campaigns/',
   adventure: '/v1/adventures/',
   character: '/v1/characters/',
 };
@@ -28,7 +29,9 @@ const QUERIES = {
     'SELECT session_id AS id FROM table_sessions',
     "SELECT id FROM bxapi_garbage WHERE kind = 'session'",
   ],
+  campaign: ['SELECT id FROM campaigns'],
   adventure: [
+    'SELECT id FROM personal_adventures',
     'SELECT id FROM adventures',
     'SELECT adventure_id AS id FROM samples',
     "SELECT id FROM bxapi_garbage WHERE kind = 'adventure'",

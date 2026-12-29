@@ -498,11 +498,14 @@ Some adventures require you to end the expedition after you complete the quest. 
 
 If the party falls in town, you can still try a rescue. See [End an expedition](play-with-no-referee.md#end-an-expedition) or [A fallen party in town](../refereeing/running-the-game.md#a-fallen-party-in-town). When nobody stands and the game ends, you see **The party has fallen**. An older game can show **Game over** instead.
 
-The end screen shows game time, completed and failed quests, and separate lists for **Dead** and **Turned to stone**. At a table with a referee, it also shows the party. The referee can restore a save or select **Return to lobby**. After a loss, the referee can select **Place in town** with the lens on to try a rescue.
+The end screen shows game time and lists the quests you completed or failed. Look under **Dead** and **Turned to stone** for the names of fallen characters.
 
-In a game with no referee, the screen leaves the roster to the party panel, and everyone gets the same choices:
+- **After a win**, select [**Go on**](going-on.md) to choose the next adventure for this party. **New characters** takes you to the adventures on **Home**. If you can't go on, that button reads **Choose another adventure**. **Read the journal** opens the journal of the adventure you won.
+- **After a fall**, [**Carry on**](going-on.md#carry-on-after-a-fall) lets characters who waited in town take over if anyone can. To try again from a save, choose **Restore**. The end screen lists up to three recent saves from this visit. Open **Saves** in the **Game menu** for the rest.
+- **Start again** opens a new game for the same people. You gather a new party for the adventure where you fell, even if you began in another one. The old game stays on **Home**. If a friend has already started again, choose **Join**.
 
-- **After a victory:** **Choose another adventure** takes you to the adventures on the home page, and **Read the journal** opens the journal of the game you won.
-- **After a loss:** **Start again** opens the party page for the same adventure, with the same people in the game. When a friend has already started it again, **Join** takes you to their game. To play on from an earlier moment instead, select **Restore** beside a save.
+With a referee, the end screen also shows the party. The [referee chooses what happens next](../refereeing/between-adventures.md). After a loss, the referee can turn on the lens and select **Place in town** to try a rescue.
 
 ![The party has fallen: the names of the dead, the Start again and Home buttons, and two saves with a Restore button each](../images/end-of-game.webp)
+
+![The party has fallen with a character waiting in town. You can carry on, start again or restore a save.](../images/fallen.webp)

@@ -72,7 +72,8 @@ const ROWS: Row[] = [
   ['wait', 'party', { until_pursuit_ends: true }, 'party', 'party'],
   ...['seek_retainers', 'settle_retainers', 'part_ways', 'approach'].map(party),
   ...['set_out', 'travel', 'enter_town', 'leave_dungeon', 'end_expedition'].map(party),
-  party('resume_adventure'),
+  // These parties are in town. Only a returning party can resume.
+  ['resume_adventure', 'party', null, 'refused', 'refused'],
   ['leave_adventure', 'party', null, 'refused', 'refused'],
   ['carry_on', 'party', null, 'refused', 'refused'],
   // At a table with a referee, the referee adds and removes members with commands of their own (mmacy/bxvtt#335, item 5).
@@ -447,8 +448,6 @@ describe('a command that the server knows nothing certain about', () => {
 });
 
 it('Stage 2.30. only a player of a living member may ask while one is here', async () => {
-  const flags = await import('../src/campaigns/switch');
-  const flag = vi.spyOn(flags, 'CAMPAIGNS_ENABLED', 'get').mockReturnValue(true);
   const game = await startServer();
   try {
     const a = await createUser(game, 'Ana'),
@@ -476,6 +475,5 @@ it('Stage 2.30. only a player of a living member may ask while one is here', asy
     });
   } finally {
     await game.close();
-    flag.mockRestore();
   }
 });

@@ -20,6 +20,8 @@ What the game reports is in plain type, one line for each thing that happens. Th
 
 A game opens with a divider that shows the adventure's name and who started the game, such as "Ruth started the game." When you play alone, no line names you. The adventure's description follows, when the adventure has one. When the party moves, the story names where it went. A line for entering a dungeon or changing level names the level and its dungeon, such as "The party descends to the Crypts in the priory on Corvane's Holm.", and a level with no name reads by its number, such as "The party descends to level 2 of the Old Saltworks." Each line names the level as the party knew it when the line was written, so an older line keeps its words.
 
+When you [go on to another adventure](going-on.md), the story starts a new section. If you resume an adventure, look for the time the party spent away. With no referee, open **Adventures** in the **Game menu** and choose **Read the journal** beside an earlier adventure to read its entries.
+
 The first time the party reaches a dungeon, a level, or a room, the text that the adventure gives the place follows the line, under the place's name. The room you are in now is the exception: its text is at the top of the column, and it joins the story when the party moves on. A return to a place shows the line alone.
 
 The adventure's line about the monsters the party meets follows the line for their first meeting in the same way. While the encounter or the room at the top of the column shows the line, the story leaves it out.

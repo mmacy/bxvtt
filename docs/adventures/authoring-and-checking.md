@@ -81,7 +81,7 @@ node adventures/tools/check.mjs adventures/my-crypt.json
 
 ### Put an adventure on a wilderness map
 
-Include the map in the adventure file you add to bxvtt. Put the hex map and its towns in `payload.setting`. If you have a separate setting document, copy its `payload` there. Use `payload.placement` to choose the home town and put the dungeon entrances on the map. Give the checker the whole adventure file.
+Include the map in the adventure file you add to bxvtt. Put the hex map and its towns in `payload.setting`. If you have a separate setting document, copy its `payload` there. Use `payload.placement` to choose the home town and put the dungeon entrances on the map. Give the checker the whole adventure file. To [share a map across adventures](shared-adventures.md#share-a-wilderness-map), use the same setting in each document and give each adventure its own placement.
 
 In **The Old Crypt** above, remove `travel_turns` from `town` and add these fields beside `town` and `dungeons`. The party starts in Oakhaven and knows Mill Road. It discovers the entrance when it reaches hex `0301`.
 

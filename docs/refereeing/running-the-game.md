@@ -461,13 +461,13 @@ Pick the lightest tool that corrects the error:
 
 ## Save, restore, and return to the lobby
 
-Any table member can create a manual save (`Ctrl+S` / `Cmd+S`, or **Saves** in the **Table menu**, up to 100 manual saves per table). When **Save automatically** is on, the server also retains the newest 10 autosaves whenever the party enters a dungeon, arrives in a town, changes dungeon levels, meets monsters, or enters battle while it explores or travels. That last autosave restores the moment before the action that started it.
+Any table member can make a save. Press `Ctrl+S` (`Cmd+S` on macOS) or open **Saves** in the **Table menu**. By default, you can keep 100 manual saves per table. Once the party goes on, the limit applies to each visit. When **Save automatically** is on, the server also retains the newest 10 autosaves whenever the party enters a dungeon, arrives in a town, changes dungeon levels, meets monsters, or enters battle while it explores or travels. That last autosave restores the moment before the action that started it.
 
-As a referee, you can restore saves from three places:
+Once the party goes on, you can restore only saves under **this visit** while you play. Earlier saves open from the roster. Between adventures you can read the list in **Saves**, but you have no current game to save or restore.
 
 1. During play, open **Saves** in the **Table menu**. Select **Restore** beside a save. Leave **Save current game first** checked to save this moment before you restore.
-2. On the end screen, select **Restore** beside one of the three most recent saves. Select **All** followed by the number of saves, such as **All 12 saves**, to browse older ones.
-3. In the lobby, select **Continue from a save** under **Start game**.
+2. On the end screen, select **Restore** beside one of the three newest saves for this game or visit. Select **All saves** or the button with the total, such as **All 12 saves**, for older saves.
+3. In the lobby with the roster, select **Continue from a save**. **Current visit** marks a save that brings back a party you set aside.
 
 The restored game opens for everyone, even if another referee still sees the error from a game that won't load. **Set out** uses the saved adventure. It opens the road on a wilderness map or offers the saved adventure’s dungeons when there’s no map. The browser closes [choices about the previous game](../playing/table-and-town.md).
 
@@ -483,4 +483,6 @@ The notice offers the temple when the party can pay to raise someone. You can al
 
 ### Returning to the lobby resets roster characters
 
-Create a named save (`Ctrl+S` / `Cmd+S` or **Saves** in the **Table menu**) before ending an ongoing campaign session. Selecting **Return to lobby** in the **Table menu** (or on the end screen) ends the active session and brings everyone back to the lobby. Stored characters on the lobby roster retain their initial level-1 state as created; that session's saves store all experience, treasure, learned spells, and deaths from play. When you want to keep playing an ongoing campaign, always use **Continue from a save** in the lobby, or **Restore** on the end screen, rather than starting a fresh game from the lobby.
+**Return to lobby** brings back the roster with the original character sheets. Before the party goes on, save the game yourself if you want to return with the experience, treasure, spells and losses from play. After the party goes on or carries on, **Return to lobby** makes a save for you. [Restore it from the roster](between-adventures.md#set-the-party-aside) to continue that visit.
+
+To take the party straight into another adventure, choose [**Go on** or **Leave adventure**](between-adventures.md#take-the-party-on). If the party falls, **Carry on** lets you choose who takes over from among those waiting in town.

@@ -280,6 +280,7 @@ test.describe('first run and lobby', () => {
     for (const name of [
       'The Barrow of the Forgotten King',
       'The Toll at Crookback Bridge',
+      'The Second Ram',
       'The Drowned Bell',
     ]) {
       await adventures.getByRole('radio', { name: new RegExp(`^${name}`) }).check();
@@ -546,7 +547,7 @@ test.describe('first run and lobby', () => {
     await expect(lobbySaves).toBeVisible();
     await lobbySaves.getByRole('button', { name: 'Restore In the chapel' }).click();
     const confirm = ruth.page.getByRole('alertdialog', { name: 'Restore “In the chapel”?' });
-    await expect(confirm).toContainText('with the saved party rather than the lobby roster');
+    await expect(confirm).toContainText('You play the party in the save.');
     await confirm.getByRole('button', { name: 'Restore' }).click();
 
     // Both people leave the lobby for the saved moment: exploring the priory, where the party stood.

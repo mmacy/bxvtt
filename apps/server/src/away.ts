@@ -429,6 +429,11 @@ export class AwayService {
    */
   here(tableId: string): string[] {
     this.update(tableId);
+    return this.present(tableId);
+  }
+
+  /** Reads the last presence without starting an idle check or writing to the feed. */
+  present(tableId: string): string[] {
     return this.members(tableId)
       .map((member) => member.id)
       .filter((id) => !this.isAway(tableId, id));

@@ -36,6 +36,21 @@ function game({ alone = true, mode = 'exploring', finished = false } = {}): Snap
     kind: 'no_referee',
     name: 'The Drowned Bell',
     phase: finished ? 'finished' : 'playing',
+    campaign: {
+      game_number: snapshot.game.game_number ?? 1,
+      lasting: false,
+      visit: null,
+      going_on: null,
+      may_ask: true,
+      asker: null,
+      act: null,
+      carry_on:
+        mode === 'game_over'
+          ? { status: 'nobody', revision: snapshot.game.revision, looking: false, groups: [], leaving: [] }
+          : null,
+      question: null,
+      adventures: [],
+    },
     members: alone ? [me] : [me, { ...me, user_id: 'usr_ben', name: 'Ben' }],
   };
   snapshot.game.mode = mode as typeof snapshot.game.mode;
@@ -85,7 +100,7 @@ describe('the end of a game with no referee', () => {
     const snapshot = game({ alone: false, mode: 'game_over', finished: true });
     snapshot.table.next_game = { table_id: 'tbl_next', user_id: 'usr_ben' };
     renderWithTable(<EndScreen />, { snapshot, api: api() });
-    expect(screen.getByText('Ben started The Drowned Bell again.')).toBeInTheDocument();
+    expect(screen.getByText('Ben starts The Drowned Bell again.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Join' })).toHaveAttribute('href', '/tables/tbl_next');
     expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
   });
@@ -96,7 +111,7 @@ describe('the end of a game with no referee', () => {
     expect(screen.queryByText(/victory|fallen/i)).toBeNull();
   });
 
-  it('offers a victorious party the adventures and the journal, and no saves', async () => {
+  it('offers the adventures and the journal when a victorious party has no destination', async () => {
     const snapshot = game({ mode: 'victory', finished: true });
     const { user } = renderWithTable(<EndScreen />, { snapshot, api: api() });
     expect(screen.getByRole('link', { name: 'Choose another adventure' })).toHaveAttribute(
@@ -209,7 +224,7 @@ describe('restoring a save during a game with no referee', () => {
       api: api(),
     });
     expect(await screen.findByRole('button', { name: /^Restore.*At the font/ })).toHaveAccessibleDescription(
-      'Ben has already asked to restore a save.',
+      'Ben already asked to restore a save.',
     );
   });
 

@@ -12,26 +12,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-28
+
+**Back up both databases together before you update.** From 0.30.0, bxvtt still uses layout 28 and bxapi 0.28.0 still uses layout 6. Neither file needs conversion. [Going on](hosting/campaigns.md#what-going-on-costs-the-host) can take room for an extra save and session while the party leaves.
+
 ### Added
 
-- **Save replay (`scripts/replay-saves.sh`).** After a bxapi update, the host can replay every save. The script lists the table name, save ID and outcome for each replay that differs or stops.
-- **The Bell and the barrow (`e2e`).** A browser test plays both adventures without a referee. It checks that the Bell stays won and the party returns to the barrow with its map.
-- **[The Second Ram](adventures/included-adventures.md#the-second-ram) (adventures).** A party of 4 to 6 characters of levels 1 to 2 sets out from Staddon to find a false wool stamp in Aske's Wood. The adventure shares the Kingsway with The Toll at Crookback Bridge. You can play either one without a referee.
-- **Campaigns with a referee (switched off).** The referee can take the party on to another adventure, show adventures to the players and assign seats in the lobby. **Return to lobby** saves the visit and brings back the roster. **New party** ends the campaign and keeps the saves. The story marks where each visit begins.
-- **Later adventures (switched off).** With the campaign screens on, you can leave an adventure and choose the next one later. Everyone present can vote to resume an adventure, carry on with characters who waited in town or undo a visit the game can't load or close. A save from an earlier visit starts a separate game.
-- **Going on with the party (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`).** The campaign screens stay switched off. With them on, a table with no referee can choose another adventure after a win or during play. Everyone present sees what the party gives up and decides whether to go on. The party can read the journal of its previous adventure.
+- **[Go on with this party](playing/going-on.md) (`@bxvtt/web`, `@bxvtt/server`, `@bxvtt/shared`).** Choose **Go on** after a win or **Leave adventure** in the **Game menu** during play. Everyone present sees what the party gives up and decides together. You can suggest an adventure you added. Your friends see who added it.
+- **[Between adventures](playing/going-on.md#choose-later) (`@bxvtt/web`, `@bxvtt/server`).** After the first change, choose **Adventures** to read an earlier journal, resume an adventure or leave and choose later. On a shared map the party can continue on the same hex. Home and invitations show where the party is.
+- **[Carry on](playing/going-on.md#carry-on-after-a-fall) (`@bxvtt/web`, `@bxvtt/server`).** If the party falls, characters who waited in town can take over. Choose who goes on and check who leaves for good. **Start again** gathers a new party for the adventure where you fell.
+- **[Saves](playing/going-on.md#which-saves-bring-the-party-back) (`@bxvtt/web`, `@bxvtt/server`).** Restore a save from this visit. With no referee, **New game** opens an earlier save in a separate game. If a visit won't load or close, the group can agree to **Undo visit**.
+- **[Referee's lobby](refereeing/between-adventures.md) (`@bxvtt/web`, `@bxvtt/server`).** Show adventures to players, assign characters and change rules between adventures. **Return to lobby** saves an open visit and brings back the roster. **New party** gives up the party's progress across adventures and leaves its saves.
+- **[Campaigns and visits](reference/http-and-websocket.md#campaigns-and-visits) (`@bxvtt/server`, `@bxvtt/shared`).** Table details and snapshots include `campaign`. The server sends each member a `campaign` frame when their choices change. Request `?campaign=adventures` on the table when you open the list or choose **Go on**. Between adventures, `phase` is `between` and `card.adventure_id` is `null` for a game with no referee.
+- **[The Second Ram](adventures/included-adventures.md#the-second-ram) (`adventures`).** A party of 4 to 6 characters of levels 1 to 2 sets out from Staddon to find a false wool stamp in Aske's Wood. The adventure shares the Kingsway with The Toll at Crookback Bridge. You can play either one without a referee.
+- **[Replay saves](hosting/campaigns.md#replay-a-save) (`scripts/replay-saves.sh`).** After a bxapi update, the host can replay every save. The script lists the table name, save ID and outcome for each replay that differs or stops.
+- **Two pairs of adventures (`e2e`).** Browser tests take a party from the Bell to the barrow and back, and another between the Toll and The Second Ram on the Kingsway.
 
 ### Fixed
 
-- **Campaign saves (switched off).** After you return to the lobby, you can restore the party from an autosave even if another party makes ten newer autosaves or goes on to another adventure.
-- **Parties in saves (switched off).** When you set a party aside, you see the adventure and the party members' names beside each save that brings them back. You see the same names before you delete the last save.
-- **Going on (switched off).** Before you agree to change maps, you see why the party can't return to the adventure it leaves.
-- **Carry on (switched off).** If you can't ask to carry on after a fall, the button names a player who can.
-- **Story (switched off).** When the party resumes an adventure, the story shows its title if known.
-- **Fleeing through a door (`@bxvtt/shared`).** The story reports when the door closes without saying the party crossed it. The players' guide explains how pursuers can catch the party before the spike goes in.
-- **Adventure rumours (`@bxvtt/web`).** Friends can read **Why go** on the invitation. During play with no referee, **Game menu** includes **Adventure page** for adventures you can open from Home.
+- **The last save (`@bxvtt/server`).** When you set a party aside, the server keeps the last save that brings it back. Another party's autosaves can no longer replace it. Check the adventure and the characters' names beside the save and before you delete it.
+- **Changing maps (`@bxvtt/web`, `@bxvtt/server`).** Before you agree to change maps, everyone sees why the party can't return to the adventure it leaves.
+- **Carry on (`@bxvtt/web`).** If you can't ask to carry on after a fall, the button names a player who can.
+- **Story (`@bxvtt/web`, `@bxvtt/server`).** When the party resumes an adventure, the story keeps its title even after another game takes its place.
+- **Adventure credit (`adventures`).** The Toll at Crookback Bridge lists Slophaus Games and the AI assistants that helped produce it.
+- **Fleeing through a door (`@bxvtt/shared`).** The story reports when the door closes. Pursuers can catch the party before anyone drives in the spike.
+- **Adventure rumours (`@bxvtt/web`).** Friends can read **Why go** on the invitation. During play with no referee, **Game menu** includes **Adventure page** for adventures you can open from **Home**.
 - **Hex map (`@bxvtt/web`).** When you open a hex on a phone, the terrain appears once. Select its name to read the rules.
-- **Tactical board test (`@bxvtt/web`).** The test moves a goblin into view instantly and checks that the button at the edge of the board disappears. It no longer depends on two clocks that can disagree in CI.
+- **Tactical board test (`@bxvtt/web`).** The test moves a goblin into view immediately and checks that the button at the edge of the board disappears. It no longer depends on two clocks agreeing in CI.
 
 ## [0.30.0] - 2026-12-28
 
@@ -1467,7 +1474,8 @@ This release needs a `bxapi` built on `osrlib` 2.8, which is `bxapi` `main` from
 - **Bundled adventures, authoring builder, and automated verifier (`adventures/`):** Every server offers two original `osrlib` modules compiled from `adventures/src/*.mjs` (*The Drowned Bell*, a 3-level, 36-area campaign dungeon, and *The Toll at Crookback Bridge*, a 1-level, 13-area single-session module) alongside `bxapi`'s built-in *The Barrow of the Forgotten King*, plus per-table custom `.json` upload validation (up to 8 MiB) and live `adventures/` directory scanning. Zero-dependency scripts in `adventures/tools/` provide an ASCII grid compiler (`LevelBuilder` in `build.mjs`) and an automated static and live `bxapi` verifier (`check.mjs`) that checks schema validity, entrance reachability, level transitions, keyed encounters, triggers, and quests. See [Included and custom adventures](adventures/included-adventures.md) and [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Design system, verification suites, and documentation site:** `@bxvtt/web` builds on a token-driven UI kit (`apps/web/src/ui`, with component galleries at `/kit` and `/kit/table`) using Radix UI primitives, self-hosted Fraunces, Atkinson Hyperlegible Next, and Rokkitt variable fonts, custom B/X class, equipment, and die SVGs, full keyboard navigation, code-split client bundles, and in-memory Brotli and gzip asset serving. Automated checks cover TypeScript, ESLint, Prettier, Vitest unit and live-`bxapi` server integration suites (including scans ensuring player responses never include referee data), multi-browser Playwright end-to-end game and `axe-core` accessibility suites (`e2e/`), GitHub Actions CI against production bundles, and a Docusaurus 3.10 documentation site (`website/` and `docs/`) with light and dark torch-ember themes.
 
-[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/mmacy/bxvtt/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/mmacy/bxvtt/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/mmacy/bxvtt/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/mmacy/bxvtt/compare/v0.27.0...v0.28.0

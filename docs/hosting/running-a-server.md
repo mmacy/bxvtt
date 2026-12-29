@@ -52,9 +52,9 @@ Each server maintains a separate SQLite database:
 | Process | Default file path | Environment variable | Stored data |
 | --- | --- | --- | --- |
 | `bxvtt` | `.data/bxvtt.db` (bxvtt creates the directory with mode `0700`) | `BXVTT_DATA_DIR` | Users, hashes of tokens and return links, tables, roles, seats, chat feed, notes, map annotations, and pending battle declarations. |
-| `bxapi` | `bxapi.db` (in the directory where `bxapi` starts) | `BXAPI_DATABASE` | Characters, uploaded adventures, active sessions, and saved games. |
+| `bxapi` | `bxapi.db` (in the directory where `bxapi` starts) | `BXAPI_DATABASE` | Characters, uploaded adventures, campaigns, active sessions and saved games. |
 
-Back up and restore both databases together. bxvtt stores the IDs of games, saves, characters and adventures in bxapi. The examples use the default paths. If you set `BXVTT_DATA_DIR` or `BXAPI_DATABASE`, use your own paths in the backup and restore commands. After you [convert layout 5](#convert-layout-5), use `bxapi-layout-6.db`.
+Back up and restore both databases together. bxvtt stores the IDs that connect its tables to campaigns, games, saves, characters and adventures in bxapi. A mismatched pair can cost a table its party. [Move both databases together](campaigns.md#move-the-service-to-another-server) to preserve those IDs. The examples use the default paths. If you set `BXVTT_DATA_DIR` or `BXAPI_DATABASE`, use your own paths in the backup and restore commands. After you [convert layout 5](#convert-layout-5), use `bxapi-layout-6.db`.
 
 ### Back up databases
 
@@ -96,7 +96,7 @@ With a fixed hostname, both you and your players can sign in directly at `https:
 
 ## Manage bxapi storage quotas
 
-All tables on your server share one bxapi client and its 1 GiB quota (`BXAPI_MAX_CLIENT_BYTES=1073741824`). bxapi counts ability rolls, characters, sessions, saves, uploaded adventures and maps with their info, campaigns with their info and links, and the responses it stores for 24 hours to answer retries. Conversion counts the bytes again. Allow disk space for one extra document per client, SQLite tables and indexes, and backups.
+All tables on your server share one bxapi client and its 1 GiB quota (`BXAPI_MAX_CLIENT_BYTES=1073741824`). bxapi counts ability rolls, characters, sessions, saves, uploaded adventures and maps with their info, campaigns with their info and links, and the responses it stores for 24 hours to answer retries. [Going on to another adventure](campaigns.md#what-going-on-costs-the-host) can need room for a temporary save and session as well as the next game. Allow disk space for one extra document per client, SQLite tables and indexes, and backups.
 
 bxvtt runs an automatic cleanup job at startup and every hour to delete `bxapi` sessions from ended games or replaced saves, plus resources from deleted tables and deleted characters. It keeps a session that `bxapi` can't read, such as after an engine update, until somebody deletes its table. When people restore a save of such a game, the server's log states the session's ID and its table. When storage passes 80% of `max_bytes`, bxvtt logs a warning every 10 minutes (authenticated callers can also inspect `bxapi.meta.storage` via `GET /api/health`).
 
@@ -121,9 +121,11 @@ An adventure file made of invalid values can make `bxapi` use gigabytes of memor
 
 ## Update bxapi and bxvtt
 
-**Back up both databases before you start the new server.** A source install makes no automatic backup. On its first start after 0.29.0, bxvtt 0.30.0 upgrades `bxvtt.db` in place from layout 26 through 27 to 28. It adds tables for campaigns and copies pins and drawings to each adventure the table, its current game or its saves identify. Campaigns stay off. [Going back to 0.29.0](#go-back-to-bxvtt-0290) requires the backup.
+**Back up both databases before you start the new server.** A source install makes no automatic backup. From bxvtt 0.30.0, you can use both databases as they are. Check [storage for parties that go on](campaigns.md#what-going-on-costs-the-host) before play.
 
-Both releases use bxapi 0.28.0 and osrlib 4.1.0. If you already run that version, use your existing bxapi checkout, settings and layout 6 file. Skip the bxapi commands in step 4 and the conversion in step 5. If you use Podman, follow the [container instructions](containers.md#update-from-bxvtt-0290).
+From 0.29.0, bxvtt upgrades `bxvtt.db` in place from layout 26 through 27 to 28. It adds tables for campaigns and copies pins and drawings to each adventure the table, its current game or its saves identify. [Going back to 0.29.0](#go-back-to-bxvtt-0290) requires the backup.
+
+bxvtt uses bxapi 0.28.0 and osrlib 4.1.0. If you already run that version, use your existing bxapi checkout, settings and layout 6 file. Skip the bxapi commands in step 4 and the conversion in step 5. If you use Podman, follow the [container instructions](containers.md#update-from-bxvtt-0300).
 
 1. Stop bxvtt, then stop every bxapi process that uses the database.
 2. [Back up both databases](#back-up-databases). Use the filename you pass to bxapi, often `bxapi-layout-5.db` on bxvtt 0.28.0. Allow space for the backup. Converting layout 5 also needs space for a second copy of the bxapi database.

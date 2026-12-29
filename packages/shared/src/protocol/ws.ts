@@ -354,6 +354,7 @@ export const RemovedMessage = z.object({
 
 /** Every message the server sends. */
 export const ServerMessage = z.discriminatedUnion('type', [
+  CampaignMessage,
   SnapshotMessage,
   PresenceMessage,
   TableMessage,
@@ -377,11 +378,7 @@ export const ServerMessage = z.discriminatedUnion('type', [
 ]);
 /** Every message the server sends. */
 export type ServerMessage = z.infer<typeof ServerMessage>;
-/** The server can also send campaign updates when the campaign routes are on. */
-export const CampaignServerMessage = z.discriminatedUnion('type', [
-  ...ServerMessage.options,
-  CampaignMessage,
-]);
+export const CampaignServerMessage = ServerMessage;
 export type CampaignServerMessage = z.infer<typeof CampaignServerMessage>;
 /** A server message of one type. */
 export type ServerMessageOf<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>;
