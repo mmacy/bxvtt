@@ -253,6 +253,8 @@ export const GameEntry = FeedEntryBase.extend({
   command_type: z.string().nullable(),
   revision: z.number().int(),
   session_id: z.string(),
+  /** The title at the time the party resumes an adventure. */
+  adventure_name: z.string().optional(),
   events: z.array(z.custom<GameEvent>()),
   messages: z.array(z.string()),
   /**

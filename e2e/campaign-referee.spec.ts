@@ -275,6 +275,40 @@ test('the referee starts again, then takes the winning party into the barrow', a
   await expect(row).toHaveCount(0);
 });
 
+test('the referee can tell two parties apart in the saves and the last save warning', async ({ crew }) => {
+  const ref = await crew.person('Ana', { origin });
+  const { page, client } = ref;
+  const { path, table, game } = await setupTable({
+    referee: ref,
+    party: [
+      { owner: ref, name: 'Wren', classId: 'fighter' },
+      { owner: ref, name: 'Pim', classId: 'cleric' },
+    ],
+  });
+  const pim = game?.view.party[1];
+  if (!pim) throw new Error('Missing Pim');
+  await send(client, table.id, { command_type: 'leave_behind', character_id: pim.id });
+  await openTable(page, path);
+  await leave(page);
+  await begin(page, barrow);
+  await roster(page);
+  await begin(page, abbey);
+  await leave(page);
+  await begin(page, bell);
+  await roster(page);
+  await button(page, 'Continue from a save').click();
+  const rows = page.getByRole('listitem').filter({ hasText: 'Current visit' });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.getByText(barrow + ' · Wren', { exact: true })).toBeVisible();
+  const second = rows.filter({ hasText: bell + ' · Wren and Pim' });
+  await second.getByRole('button', { name: /More actions/ }).click();
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText(bell + ' · Wren and Pim');
+  await expect(dialog).toContainText('You lose the party and its progress in every adventure.');
+  await confirm(page, 'Cancel');
+});
+
 test("the referee sees what deleting another party's last save costs", async ({ crew }) => {
   const ref = await crew.person('Ana', { origin });
   const { page } = ref;
@@ -347,7 +381,8 @@ test('the party keeps its place in the Vale, except in a separate game from an o
     await menu(page, 'Leave adventure');
     await expect(page.getByRole('alertdialog')).not.toContainText(/chart|place on the map/);
     await confirm(page, 'Go on');
-    await expect(page.getByText('The Vale', { exact: true })).toBeVisible();
+    const rules = page.getByRole('region', { name: 'Rules of play' });
+    await expect(rules.getByText('The Vale', { exact: true })).toBeVisible();
     await expect(page.getByText(road ? /Wilderness, hex 0404/ : /Alder/).first()).toBeVisible();
     if (road) continue;
     await begin(page, 'Across the Marsh', true);

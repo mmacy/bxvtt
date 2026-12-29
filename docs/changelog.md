@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **Campaign saves (switched off).** After you return to the lobby, you can restore the party from an autosave even if another party makes ten newer autosaves or goes on to another adventure.
+- **Parties in saves (switched off).** When you set a party aside, you see the adventure and the party members' names beside each save that brings them back. You see the same names before you delete the last save.
+- **Going on (switched off).** Before you agree to change maps, you see why the party can't return to the adventure it leaves.
+- **Carry on (switched off).** If you can't ask to carry on after a fall, the button names a player who can.
+- **Story (switched off).** When the party resumes an adventure, the story shows its title if known.
 - **Fleeing through a door (`@bxvtt/shared`).** The story reports when the door closes without saying the party crossed it. The players' guide explains how pursuers can catch the party before the spike goes in.
 - **Adventure rumours (`@bxvtt/web`).** Friends can read **Why go** on the invitation. During play with no referee, **Game menu** includes **Adventure page** for adventures you can open from Home.
 - **Hex map (`@bxvtt/web`).** When you open a hex on a phone, the terrain appears once. Select its name to read the rules.

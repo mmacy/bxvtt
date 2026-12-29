@@ -276,6 +276,8 @@ export function clearLeftGame(db: Database, tableId: string): void {
 
 /** The seats of a game and the characters that had left it, as a save records them. */
 export interface SeatSnapshot {
+  /** The party in the player view, including members without seats. */
+  party?: string[];
   /** The records of the party, and of the characters who waited in town. */
   seats: SeatRecord[];
   /** The stored characters whose members a referee had removed from the game. */
@@ -288,10 +290,12 @@ export interface SeatSnapshot {
  * @param db - The database.
  * @param tableId - The table ID.
  * @param sessionId - The session ID.
+ * @param party - The names of the members on this visit.
  * @returns The JSON that goes in `saves.seats_json`.
  */
-export function snapshotSeats(db: Database, tableId: string, sessionId: string): string {
+export function snapshotSeats(db: Database, tableId: string, sessionId: string, party?: string[]): string {
   const snapshot: SeatSnapshot = {
+    party,
     seats: readSeatRecords(db, tableId, sessionId),
     left: db
       .all('SELECT character_id FROM roster WHERE table_id = ? AND left_game = 1', tableId)
@@ -482,7 +486,7 @@ function parseSnapshot(json: string | null): SeatSnapshot | null {
   try {
     const parsed = JSON.parse(json) as Partial<SeatSnapshot>;
     return Array.isArray(parsed.seats) && Array.isArray(parsed.left)
-      ? { seats: parsed.seats, left: parsed.left }
+      ? { seats: parsed.seats, left: parsed.left, party: parsed.party }
       : null;
   } catch {
     return null;

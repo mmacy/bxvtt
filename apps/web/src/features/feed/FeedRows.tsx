@@ -105,11 +105,11 @@ function UnreadDivider() {
   );
 }
 
-function SessionDivider({ entry }: { entry: SystemEntry | null }) {
+function SessionDivider({ entry, adventure }: { entry: SystemEntry | null; adventure?: string }) {
   const view = useFeedView();
   const fresh = useFresh(entry?.seq);
   const noReferee = view.ctx.noReferee === true;
-  let title = noReferee ? 'Play continues' : 'New session';
+  let title = adventure || 'Play continues';
   let icon: 'play' | 'undo' | 'flag' = 'play';
   if (entry?.code === 'game_started') {
     const name = entry.params.adventure_name;
@@ -852,7 +852,7 @@ export const FeedRowView = memo(function FeedRowView({ row }: { row: FeedRow }) 
     case 'unread':
       return <UnreadDivider />;
     case 'session':
-      return <SessionDivider entry={row.entry} />;
+      return <SessionDivider entry={row.entry} adventure={row.adventure} />;
     case 'system':
       return <SystemRow entry={row.entry} />;
     case 'messages':
