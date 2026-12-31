@@ -38,6 +38,7 @@ export const WRITES: Record<
   'POST /api/tables/:tableId/game': 'order',
   'DELETE /api/tables/:tableId/game': 'order',
   'POST /api/tables/:tableId/game/commands': 'order',
+  'POST /api/tables/:tableId/game/payment/preview': PREVIEW,
   'POST /api/tables/:tableId/game/members': 'order',
   'POST /api/tables/:tableId/game/members/:memberId/remove': 'order',
   'PUT /api/tables/:tableId/game/seats/:memberId': 'order',

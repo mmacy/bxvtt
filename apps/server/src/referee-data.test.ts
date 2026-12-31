@@ -57,8 +57,8 @@ const OTHER_MAPS =
   'remove_trap_rejections rolls saves scores search_rejections state take_items_rejections thief_skills ' +
   'town_dismiss_rejections town_enrol_recruit_rejections town_healing_caster_levels town_healing_mode_names ' +
   'town_healing_mode_rejections town_healing_prices town_healing_rejections town_leave_behind_rejections ' +
-  'town_offer_rejections town_sell_rejections towns turn_undead_rejections turns valuable_authored_ids valuable_names ' +
-  'valuable_values_gp wake_member_rejections xp_gained';
+  'town_offer_rejections town_rejoin_rejections town_sell_rejections towns turn_undead_rejections turns ' +
+  'valuable_authored_ids valuable_names valuable_values_gp wake_member_rejections xp_gained';
 
 /** The parts of a member that bxapi sends as objects with no description of their fields. */
 const UNDESCRIBED = ['inventory', 'memorized_spells', 'shield', 'wielded', 'worn_armour'];
@@ -66,6 +66,7 @@ const UNDESCRIBED = ['inventory', 'memorized_spells', 'shield', 'wielded', 'worn
 describe('assertNoRefereeData', () => {
   it.each([
     ['a referee state', { game: { referee: { view: {} } } }, 'game.referee'],
+    ['quests that could win the adventure', { view: { winning_quests: ['bell'] } }, 'view.winning_quests'],
     ['the unread flag, whatever it says', { game: { started_unread: false } }, 'game.started_unread'],
     ['counts of referee text', { items: [{ referee_text: { rooms: 3 } }] }, 'items.0.referee_text'],
     ['a stocking', { stocking: { levels: [] } }, 'stocking'],

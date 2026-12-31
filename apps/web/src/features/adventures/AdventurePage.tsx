@@ -206,12 +206,7 @@ function AdventureView({ adventure }: { adventure: PlayableAdventure }) {
         </RouterLink>
         {adventure.description.trim() !== '' && <p className={styles.lede}>{adventure.description}</p>}
         {adventure.check !== null && <Check check={adventure.check} />}
-        {adventure.wins_on_return && (
-          <p>
-            This adventure has a quest that ends the game only when the party is home with no expedition under
-            way. Send the party home in the quest&apos;s closing words. Players get no other prompt.
-          </p>
-        )}
+        {adventure.wins_on_return && <p>A quest requires the party to return to town to win.</p>}
         <WhyGo hooks={adventure.hooks} />
         {town.name.trim() !== '' && (
           <section className={styles.block} aria-labelledby="town-title">

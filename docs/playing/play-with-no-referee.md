@@ -126,6 +126,12 @@ Select the avatars in the top bar to open **Friends**. The list shows each perso
 
 The tools beside the map are the ones you share: **Measure**, **Ping**, **Draw**, and **Erase**. Select a tool again to put it away.
 
+### Paying together
+
+The cart shows who pays and how much. When a purchase, a temple service, a search for retainers, or an offer takes coins or goods from a friend's character, that friend sees the cost on a card. Press `Q` to focus the card. **Pay** agrees to the price. **Not now** stops the order and nobody pays. The person who asked can select **Cancel** while they wait.
+
+If several friends pay, the game asks each in turn. A friend who gives no input for two minutes while the question is open counts as [away](#step-away). The order goes ahead when everyone still here agrees. A change to the game can cancel the question before anyone pays.
+
 ### Who plays each character
 
 A character whose player left the game shows **No player** in the **Party** tab. Select **Play this character** under the name to become their player. To give a character of yours to a friend, open the character's sheet, open the menu beside the name, and select **Give to** followed by the friend's name. When a friend has no living character, the **Party** tab says so and has a **Give a character** button. The game asks before it gives a character away.

@@ -7,6 +7,8 @@
  * events first, and joins an attack with the damage it dealt.
  */
 
+import type { PendingVictory } from '../protocol/feed';
+import { victoryRequirement } from './expedition';
 import {
   itemNounByName,
   magicItemCategory,
@@ -68,6 +70,7 @@ import {
   formatElapsed,
   formatElapsedIn,
   formatGameClock,
+  formatCopper,
   formatGold,
   formatInteger,
   formatRealTime,
@@ -425,12 +428,24 @@ const NPC_PARTY_LEVELS: Record<string, string> = { basic: 'low-level', expert: '
  * alone.
  */
 function paymentText(
-  event: { character_id: string; payers?: readonly string[]; payments_gp?: readonly number[] },
+  event: {
+    character_id: string;
+    payers?: readonly string[];
+    payments_gp?: readonly number[];
+    payments_cp?: readonly number[];
+  },
   ctx: TextContext,
 ): string {
-  const { payers = [], payments_gp: payments = [] } = event;
+  const { payers = [] } = event;
   if (payers.every((payer) => payer === event.character_id)) return '';
-  return ` ${joinList(payers.map((payer, index) => `${memberName(payer, ctx)} pays ${formatGold(payments[index] ?? 0)}`))}.`;
+  const shares = payers.map((payer, index) => {
+    const cp = event.payments_cp?.[index];
+    const gp = event.payments_gp?.[index];
+    const amount = cp !== undefined ? formatCopper(cp) : gp !== undefined ? formatGold(gp) : null;
+    const name = memberName(payer, ctx);
+    return amount === null ? `${name} pays` : `${name} pays ${amount}`;
+  });
+  return ` ${joinList(shares)}.`;
 }
 
 /**
@@ -1889,11 +1904,15 @@ function describeKnown(
             icon: 'door',
             ids,
           };
+        case 'exploration.door.locked':
         case 'exploration.door.stuck':
           return {
-            text: who
-              ? `${who} can't force the door to the ${side} open.`
-              : `The door to the ${side} holds fast.`,
+            text:
+              event.code === 'exploration.door.locked'
+                ? 'The door is locked.'
+                : who
+                  ? `${who} can't force the door to the ${side} open.`
+                  : 'The door is stuck.',
             refereeDetail: place,
             category: 'door',
             tone: 'bad',
@@ -3199,7 +3218,7 @@ function describeKnown(
         icon: 'quest',
       };
     case 'adventure_completed':
-      // The quest's own line and the closing words came with `quest_completed`, perhaps many commands ago.
+      // The Victory screen shows the closing words.
       return {
         text: 'The party wins the adventure.',
         category: 'quest',
@@ -4119,6 +4138,8 @@ function roomLevelDetail(
 const ESCAPES: ReadonlySet<string> = new Set(['encounter.pursuit.escaped', 'encounter.pursuit.blocked']);
 
 export interface DescribeEventsOptions {
+  /** The return requirement when this command completes the last quest away from home. */
+  victoryPending?: PendingVictory;
   /** Join an attack with the damage it dealt. Defaults to true. */
   mergeAttacks?: boolean;
   /**
@@ -4173,6 +4194,8 @@ export interface DescribeEventsOptions {
 export interface RecordedEvent {
   /** Tells one command from another: the same for every event of a command. */
   command: number;
+  /** The entry's `victory_pending`. */
+  victoryPending?: PendingVictory;
   /** The entry's `waits_in_town`. */
   waitsInTown?: boolean;
   /** The entry's `returned_from_kind`. */
@@ -4186,22 +4209,32 @@ export interface RecordedEvent {
 }
 
 /**
- * The events as they read beside the end screen, which has the adventure's closing words. A quest that won the
- * adventure with the same words in the same command loses them here. A quest that completed in an earlier command keeps
- * its words, and so does another quest with the same words.
+ * Leave the closing words to the Victory screen. When several quests end together and victory waits for a
+ * return, the player view doesn't say which quest ends the adventure. Leave their texts in the journal and
+ * give the requirement once, after the last quest.
  */
-function withoutClosingWords(
+function questEndings(
   events: ReadonlyArray<GameEvent | LooseEvent>,
   options: DescribeEventsOptions,
 ): ReadonlyArray<GameEvent | LooseEvent> {
   const { recorded, entry } = options;
   return events.map((event, index) => {
-    if (event.event_type !== 'quest_completed' || typeof event.narrative !== 'string') return event;
+    if (event.event_type !== 'quest_completed') return event;
     const command = recorded?.[index]?.command;
     const inCommand =
       recorded === undefined
         ? (entry ?? events)
         : events.filter((_, other) => command !== undefined && recorded[other]?.command === command);
+    const pending = recorded?.[index]?.victoryPending ?? options.victoryPending;
+    if (pending) {
+      const last = inCommand.findLast((other) => other.event_type === 'quest_completed');
+      const narrative =
+        last?.event_type === 'quest_completed' && last.quest_id === event.quest_id
+          ? victoryRequirement(pending)
+          : null;
+      return { ...event, speaker: null, narrative };
+    }
+    if (typeof event.narrative !== 'string') return event;
     const won = inCommand.some(
       (other) =>
         other.event_type === 'adventure_completed' &&
@@ -4225,6 +4258,17 @@ export function confusedTurnLine(turn: ConfusedTurn, ctx: TextContext): EventLin
     eventType: 'tactical_turn',
     visibility: 'player',
   };
+}
+
+/** What the party learned when bxapi accepted `open_door` but the door stayed shut. */
+export function blockedDoorText(events: readonly GameEvent[], ctx: TextContext): string | null {
+  const blocked = events.find(
+    (event) =>
+      isPlayerVisible(event) &&
+      event.event_type === 'door' &&
+      (event.code === 'exploration.door.stuck' || event.code === 'exploration.door.locked'),
+  );
+  return blocked ? describeEvent(blocked, ctx).text : null;
 }
 
 /** True when an event is visible to players. */
@@ -4390,7 +4434,7 @@ export function describeEvents(
   ctx: TextContext,
   options: DescribeEventsOptions = {},
 ): EventLine[] {
-  const events = withoutClosingWords(told, options);
+  const events = questEndings(told, options);
   const merge = options.mergeAttacks ?? true;
   const dropRedundant = options.dropRedundant ?? true;
   const collapse = options.collapseChecks ?? true;
@@ -5019,6 +5063,8 @@ export interface GameEntryLike {
   mode_change?: ModeChangeLike;
   /** The members who were dead when the command changed the marching order. */
   dead_members?: readonly string[];
+  /** What remains for victory when this command completes the last quest. */
+  victory_pending?: PendingVictory;
   /** Whether the character whom the party left behind waits in town. */
   waits_in_town?: boolean;
   /** What a character who comes back was when they left. */
@@ -5061,6 +5107,7 @@ export function describeGameEntry(
   const counts = options.groupCounts ?? entryGroupCounts(entry.names);
   const described = describeEvents(entry.events, context, {
     ...options,
+    ...(entry.victory_pending === undefined ? {} : { victoryPending: entry.victory_pending }),
     ...(counts === undefined ? {} : { groupCounts: counts }),
     ...(entry.messages === undefined ? {} : { messages: entry.messages }),
     ...(entry.confused_turns === undefined ? {} : { confusedTurns: entry.confused_turns }),

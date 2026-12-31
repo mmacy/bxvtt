@@ -231,7 +231,7 @@ function openSession(tableId: string, token: string): Entry {
       const { table, user, baseTextContext } = store.getState();
       const { ended } = message;
       const asked = orderQuestions.find((question) => question.id === ended.id);
-      const memberId = asked?.command.character_id ?? null;
+      const memberId = asked?.payment === undefined ? (asked?.command.character_id ?? null) : null;
       const news =
         table === null ? null : orderEndNotice(ended, memberId, table, user?.id ?? null, baseTextContext);
       if (news !== null) {

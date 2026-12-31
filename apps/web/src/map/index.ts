@@ -8,9 +8,6 @@ export { DungeonMap, type DungeonMapHandle, type DungeonMapProps } from './Dunge
 export { Minimap, type MinimapProps } from './Minimap';
 export { LevelView, levelHeightForNames, type LevelViewHandle, type LevelViewProps } from './LevelView';
 export {
-  DARKNESS_EFFECT_KINDS,
-  DEFAULT_LIGHT_RADIUS_FEET,
-  LIGHT_EFFECT_KINDS,
   currentLevelKey,
   describeTrap,
   doorNow,
@@ -21,7 +18,7 @@ export {
   fromRefereeView,
   playerLevelKeys,
   refereeLevelKeys,
-  refereeLight,
+  mapLight,
   type Bounds,
   type EdgeKind,
   type FeatureKind,

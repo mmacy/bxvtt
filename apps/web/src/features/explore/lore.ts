@@ -1,6 +1,5 @@
 /**
- * What the table has learned this session that the player view doesn't state: whether a door turned out to be
- * locked or stuck, what the listeners heard at it, who failed to pick a lock, and what each member's light is. It
+ * What the browser remembers about doors, listeners, failed lock picks and each member's light. It
  * words the lines a door's menu shows, and never decides who a menu offers, because bxapi's rejection maps say who
  * it would refuse (`refusals.ts`). It comes from bxapi's events in the feed and from the refusals of this user's
  * own commands. This browser keeps it in session storage, so a reload keeps it for as long as the tab is open.
@@ -50,7 +49,7 @@ export function emptyLore(sessionId: string | null = null): Lore {
 
 const HISTORY_LIMIT = 400;
 
-function isDirection(value: unknown): value is Direction {
+export function isDirection(value: unknown): value is Direction {
   return value === 'north' || value === 'east' || value === 'south' || value === 'west';
 }
 

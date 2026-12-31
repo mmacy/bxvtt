@@ -96,6 +96,11 @@ export function playerView(fields: Partial<PlayerView> = {}): PlayerView {
     town_leave_behind_rejections: {},
     town_roll_recruit_rejections: [],
     town_enrol_recruit_rejections: {},
+    town_rejoin_rejections: {},
+    expedition_members: [],
+    award_survivors: [],
+    victory_pending: false,
+    fallen_members: [],
     ...fields,
   };
 }

@@ -84,6 +84,8 @@ Dungeon actions advance the game clock in the top bar, which reads the day and t
 
 Each level has a kind of light, and the adventure's clock decides whether it is day. A level open to the sky is lit by day and dark at night, so the party needs its own light at night. A level with daylight is lit at every hour. The sun or moon beside the clock in the top bar shows whether it is day or night now.
 
+In the dark, the ring around the party shows how far its light reaches. If several lights burn, the map shows the one that reaches farthest. A spell or a glowing sword can light the way. A torch in a pack gives no light.
+
 On a level that daylight lights:
 
 - **The map:** Every square the party has explored shows at full brightness, with no darkness around the party and no ring around its light. At dusk the map darkens over about a second to what the party's light shows, or to darkness when nothing burns, and at dawn the darkness fades out again. If you reduce motion (see [Sound and motion](table-and-town.md#sound-and-motion)), it changes at once.
@@ -130,7 +132,7 @@ Step toward a closed door to open it (see [Move, turn, and track time](#move-tur
 - **Listen at door** to spend a turn listening for monsters beyond. A character who already listened at this door is unavailable, with the reason. The door's row says whether someone heard a noise. When nobody has, it names the characters who listened, as in "Sorrel heard nothing at the door." Something can still be beyond a quiet door. The line goes when the door opens.
 - **Wedge shut with a spike** or **Wedge open with a spike** using iron spikes.
 
-In a game with no referee, a door that the game refuses to open gets a **Stuck** or **Locked** badge in the room's list. Everyone in the game sees the badge until the door opens or the party learns otherwise.
+When the party finds a door stuck or locked, the door stays shut. Everyone sees what the party learned, even after a reload. In a game with no referee, the room lists **Stuck**, **Locked** or both beside the door.
 
 A thief who picks a door with no lock learns that it isn't locked, and **Pick lock** leaves that door's menu. A door that a party member holds shut with *hold portal* shows a **Held** badge in its row and a band across its line on the map, and a door the party knows is wizard locked shows a **Wizard locked** badge and a keyhole in the magic colour. **Open door** and **Force door** stay in the menu of a held door, because a character far above the caster can still force it, and the game says when it refuses. **Pick lock** leaves the menu of a door the party knows is wizard locked. A trap the referee disarms shows as **Trap disarmed**, and a trap the referee arms again is forgotten until a search finds it. A door the party knows belongs to a trapped room shows a trap mark on its line, **Trapped**, **Trap sprung**, or **Trap disarmed** in its row, and a line in its tooltip. The game doesn't say which side of the door is trapped, so the mark sits on the door itself. When the room's own **Trapped** or **Trap sprung** badge already shows the same state, the door's row leaves its badge out.
 

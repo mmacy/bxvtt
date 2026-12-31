@@ -102,6 +102,8 @@
       "follows": null,
       "rounds": 2160,
       "arrives_today": false,
+      "can_lose_way": false,
+      "forced_may_owe_rest": false,
       "arrives_today_forced": true,
       "rejections": [],
       "forced_rejections": []
@@ -113,6 +115,8 @@
       "follows": null,
       "rounds": 2160,
       "arrives_today": false,
+      "can_lose_way": false,
+      "forced_may_owe_rest": false,
       "arrives_today_forced": true,
       "rejections": [],
       "forced_rejections": []
@@ -124,6 +128,8 @@
       "follows": null,
       "rounds": 2160,
       "arrives_today": false,
+      "can_lose_way": false,
+      "forced_may_owe_rest": false,
       "arrives_today_forced": true,
       "rejections": [],
       "forced_rejections": []
@@ -135,6 +141,8 @@
       "follows": null,
       "rounds": 2160,
       "arrives_today": false,
+      "can_lose_way": false,
+      "forced_may_owe_rest": false,
       "arrives_today_forced": true,
       "rejections": [],
       "forced_rejections": []
@@ -146,6 +154,8 @@
       "follows": null,
       "rounds": 2160,
       "arrives_today": false,
+      "can_lose_way": false,
+      "forced_may_owe_rest": false,
       "arrives_today_forced": true,
       "rejections": [],
       "forced_rejections": []
@@ -157,6 +167,8 @@
       "follows": null,
       "rounds": 2160,
       "arrives_today": false,
+      "can_lose_way": false,
+      "forced_may_owe_rest": false,
       "arrives_today_forced": true,
       "rejections": [],
       "forced_rejections": []

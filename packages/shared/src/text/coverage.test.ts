@@ -254,11 +254,12 @@ describe('event coverage', () => {
       .map((code) => [type, code] as const),
   );
 
-  it('covers the number of codes that osrlib defines', () => {
+  it('covers every event type and code pair that osrlib defines', () => {
     const silent = [...SILENT_EVENT_TYPES].flatMap(
       (type) => (codes.events as Record<string, { codes: string[] }>)[type]?.codes ?? [],
     );
-    expect(cases.length + silent.length + SILENT_EVENT_CODES.size).toBe(257);
+    // Two event types use combat.initiative.rolled.
+    expect(cases.length + silent.length + SILENT_EVENT_CODES.size).toBe(258);
   });
 
   it('lists as silent only event codes that osrlib defines, and writes no feed line for them', () => {

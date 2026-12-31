@@ -47,7 +47,7 @@ export function routeOptions(store: TableStore): RouteOptions {
   const here = partyLevel(game.view);
   if (here === null) return {};
   const level = levelKey(here.level.dungeon_id, here.level.level_number);
-  const doors = knownDoors(current?.doors ?? {}, game.door_marks);
+  const doors = knownDoors(current?.doors ?? {}, game.door_marks, game.view.explored);
   return {
     history: current?.history.map((entry) => entry.location),
     doors: (edge) => doors[`${level}:${edge}`],

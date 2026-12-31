@@ -39,6 +39,7 @@ type OrderMethod =
   | 'holdForAway'
   | 'openTacticalRound'
   | 'orderIn'
+  | 'previewPayment'
   | 'removeGameMember'
   | 'resolveRound'
   | 'restoreSave'

@@ -679,6 +679,104 @@ describe('leaving town', () => {
 });
 
 describe('the outfitter', () => {
+  it('shows the shares before buying and keeps the cart until the friend agrees', async () => {
+    const snapshot = fixtureSnapshot('town', 'player');
+    snapshot.table = { ...snapshot.table, kind: 'no_referee' };
+    const friend = snapshot.table.members.find((member) => member.user_id !== snapshot.user.id);
+    const { api, user, store } = setup(snapshot);
+    const { game, tableId } = store.getState();
+    if (!game || friend === undefined) throw new Error('No game.');
+    const buyer = 'character-0001';
+    const payment = {
+      payers: [buyer, 'character-0002'],
+      payments_cp: [300, 700],
+      item_ids: [[], []],
+      rejections: [],
+    };
+    const command = { command_type: 'purchase_equipment' as const, character_id: buyer, item_ids: ['sword'] };
+    const question = { id: 'orq_1', player_id: friend.user_id, user_id: snapshot.user.id };
+    api.previewPayment.mockResolvedValue(payment);
+    const pending = { ...accepted(game), accepted: false, game, revision: game.revision };
+    api.sendCommand.mockResolvedValue({ ...pending, pending_payment: question.id });
+    await user.click(screen.getByRole('button', { name: CARD.outfitter }));
+    await user.click(await screen.findByRole('button', { name: 'Add Sword to the cart' }));
+    expect(await screen.findByText('Brenna pays 3 gp and Wren pays 7 gp.')).toBeInTheDocument();
+    expect(api.previewPayment).toHaveBeenCalledWith(tableId, command);
+    expect(api.sendCommand).not.toHaveBeenCalled();
+    const buy = screen.getByRole('button', { name: 'Buy for Brenna' });
+    await user.click(buy);
+    // The connection drops, but the new snapshot still asks the friend.
+    await act(async () => {
+      store.getState().setStatus('reconnecting');
+      store.getState().setStatus('open');
+      store.getState().receive({
+        ...snapshot,
+        order_questions: [{ ...question, command, payment, asked_at: '2026-12-23T12:00:00Z' }],
+      });
+    });
+    expect(store.getState().pendingCommand).toBe('purchase_equipment');
+    act(() =>
+      store.getState().receive({
+        type: 'order_questions',
+        questions: [],
+        ended: { ...question, payment: true, reason: 'refused', rejections: [] },
+      }),
+    );
+    await waitFor(() => expect(store.getState().pendingCommand).toBeNull());
+    expect(useTownUi.getState().carts[buyer]).toEqual({ sword: 1 });
+    expect(screen.queryByRole('region', { name: "Brenna's purchase" })).toBeNull();
+    const next = { ...question, id: 'orq_2' };
+    // A quick answer can reach this browser before the request returns.
+    api.sendCommand.mockImplementationOnce(async () => {
+      useTownUi.getState().setLots(buyer, 'rope', 1);
+      store.getState().receive({
+        type: 'order_questions',
+        questions: [],
+        ended: { ...next, payment: true, reason: 'answered', rejections: [], payment_result: accepted(game) },
+      });
+      return { ...pending, pending_payment: next.id };
+    });
+    await user.click(buy);
+    expect(api.sendCommand).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('region', { name: "Brenna's purchase" })).toBeInTheDocument();
+    expect(useTownUi.getState().carts[buyer]).toEqual({ rope: 1 });
+  });
+
+  it.each(['snapshot', 'closed connection'])(
+    'releases the cart after a %s before the purchase request returns',
+    async (event) => {
+      const snapshot = fixtureSnapshot('town', 'player');
+      snapshot.table = { ...snapshot.table, kind: 'no_referee' };
+      const { api, user, store } = setup(snapshot);
+      const game = store.getState().game;
+      if (!game) throw new Error('No game.');
+      api.previewPayment.mockResolvedValue({
+        payers: ['character-0002'],
+        payments_cp: [1000],
+        item_ids: [[]],
+        rejections: [],
+      });
+      api.sendCommand.mockImplementationOnce(async () => {
+        if (event === 'closed connection') store.getState().setStatus('closed');
+        else store.getState().receive({ ...snapshot, order_questions: [] });
+        return {
+          ...accepted(game),
+          accepted: false,
+          game,
+          revision: game.revision,
+          pending_payment: 'orq_1',
+        };
+      });
+      await user.click(screen.getByRole('button', { name: CARD.outfitter }));
+      await user.click(await screen.findByRole('button', { name: 'Add Sword to the cart' }));
+      await screen.findByText('Wren pays 10 gp.');
+      await user.click(screen.getByRole('button', { name: 'Buy for Brenna' }));
+      expect(api.sendCommand).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(store.getState().pendingCommand).toBeNull());
+      expect(useTownUi.getState().carts['character-0001']).toEqual({ sword: 1 });
+    },
+  );
+
   it('shows every coin a shopper carries, because a price can be paid from any of them', async () => {
     const snapshot = fixtureSnapshot('town', 'player');
     for (const member of snapshot.game?.view.party ?? []) givePurse(snapshot, member.name, { pp: 22 });
@@ -708,6 +806,7 @@ describe('the outfitter', () => {
     // Another member's coin paid, so Brenna's purse is as it was.
     api.sendCommand.mockResolvedValue(accepted(game, [bought]));
     await user.click(screen.getByRole('button', { name: 'Buy for Brenna' }));
+    expect(api.previewPayment).not.toHaveBeenCalled();
     expect(await screen.findByRole('region', { name: "Brenna's purchase" })).toBeInTheDocument();
     expect(screen.queryByText('→')).not.toBeInTheDocument();
   });

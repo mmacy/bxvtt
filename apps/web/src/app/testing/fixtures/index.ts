@@ -72,6 +72,7 @@ function restViews(view: PlayerView): RestView[] {
       ends_hour: Math.floor(ends / 360) % 24,
       counts_as_sleep: kind !== 'turn',
       clears_fatigue: false,
+      clears_rest_owed: false,
       clears_exhaustion: false,
       heals: [],
       healing_dice: null,

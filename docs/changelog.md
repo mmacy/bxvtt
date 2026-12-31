@@ -12,6 +12,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-31
+
+### Added
+
+- In a [game with friends and no referee](playing/play-with-no-referee.md#paying-together), the cart shows who pays. A friend can agree or decline before a purchase, healing, a search for retainers, or an offer takes their character's coins or goods. See [#361](https://github.com/mmacy/bxvtt/issues/361).
+- The SDK adds `previewPayment`. Check `CommandResult.pending_payment` before you treat a command as refused. The buyer receives the result in an `order_questions` message. See [Payments](reference/http-and-websocket.md#payments).
+
+### Changed
+
+- bxvtt requires [bxapi 0.29.0](https://github.com/mmacy/bxapi/releases/tag/v0.29.0) and osrlib 4.3.0 or later. [Back up both databases](hosting/running-a-server.md#update-bxapi-and-bxvtt) before you update. You can reuse the layout 6 database from bxapi 0.28.0 without conversion.
+- The party remembers a stuck door or a lock as soon as it finds one. A door can have both marks. The party stays in place when it discovers either obstacle.
+- The story shows what each member pays down to the copper piece when the party shares a purchase or the cost of looking for retainers.
+
+### Fixed
+
+- The map draws the light ring at the reach of the widest light on a living party member, including a spell or a glowing sword. A campfire keeps the supply bar from warning that the party has no light. See [#173](https://github.com/mmacy/bxvtt/issues/173).
+- When the party needs to return to town to win, the story, party panel and journal say so. The closing words appear once on the victory screen. See [#428, findings F2 and F3](https://github.com/mmacy/bxvtt/issues/428#issuecomment-8149360665).
+
 ## [0.31.0] - 2026-12-28
 
 **Back up both databases together before you update.** From 0.30.0, bxvtt still uses layout 28 and bxapi 0.28.0 still uses layout 6. Neither file needs conversion. [Going on](hosting/campaigns.md#what-going-on-costs-the-host) can take room for an extra save and session while the party leaves.
@@ -1474,7 +1492,8 @@ This release needs a `bxapi` built on `osrlib` 2.8, which is `bxapi` `main` from
 - **Bundled adventures, authoring builder, and automated verifier (`adventures/`):** Every server offers two original `osrlib` modules compiled from `adventures/src/*.mjs` (*The Drowned Bell*, a 3-level, 36-area campaign dungeon, and *The Toll at Crookback Bridge*, a 1-level, 13-area single-session module) alongside `bxapi`'s built-in *The Barrow of the Forgotten King*, plus per-table custom `.json` upload validation (up to 8 MiB) and live `adventures/` directory scanning. Zero-dependency scripts in `adventures/tools/` provide an ASCII grid compiler (`LevelBuilder` in `build.mjs`) and an automated static and live `bxapi` verifier (`check.mjs`) that checks schema validity, entrance reachability, level transitions, keyed encounters, triggers, and quests. See [Included and custom adventures](adventures/included-adventures.md) and [Author and validate adventures](adventures/authoring-and-checking.md).
 - **Design system, verification suites, and documentation site:** `@bxvtt/web` builds on a token-driven UI kit (`apps/web/src/ui`, with component galleries at `/kit` and `/kit/table`) using Radix UI primitives, self-hosted Fraunces, Atkinson Hyperlegible Next, and Rokkitt variable fonts, custom B/X class, equipment, and die SVGs, full keyboard navigation, code-split client bundles, and in-memory Brotli and gzip asset serving. Automated checks cover TypeScript, ESLint, Prettier, Vitest unit and live-`bxapi` server integration suites (including scans ensuring player responses never include referee data), multi-browser Playwright end-to-end game and `axe-core` accessibility suites (`e2e/`), GitHub Actions CI against production bundles, and a Docusaurus 3.10 documentation site (`website/` and `docs/`) with light and dark torch-ember themes.
 
-[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/mmacy/bxvtt/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/mmacy/bxvtt/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/mmacy/bxvtt/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/mmacy/bxvtt/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/mmacy/bxvtt/compare/v0.28.0...v0.29.0

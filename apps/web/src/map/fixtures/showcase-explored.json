@@ -3183,6 +3183,7 @@
       }
     },
     "emptied_caches": ["vault:1:offering_bowl"],
+    "party_light": "carried",
     "effects": [
       {
         "character_id": "character-0001",
@@ -3207,6 +3208,8 @@
       {
         "character_id": "character-0001",
         "kind": "light",
+        "light_source": "torch",
+        "light_radius_feet": 30,
         "remaining_rounds": 300
       }
     ],

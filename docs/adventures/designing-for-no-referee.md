@@ -108,7 +108,7 @@ Keep monsters that can kill on one failed saving throw off the wandering monster
 
 - Give each place you want the party to visit a quest or an objective. Players use the quest list to decide where to go next.
 - Trace the shortest route to victory. If it skips the best room, change the main quest.
-- If the party [wins on return](authoring-and-checking.md#win-the-adventure), tell the players to go home and name the home town in the quest's closing words. With the default rules, a visit to another town ends the expedition, but the party still has to go home.
+- If the party [wins on return](authoring-and-checking.md#win-the-adventure), write the closing words for the homecoming. The story and **Quests** tell the players where to return. With the default rules, a visit to another town ends the expedition, but the party still has to go home.
 - If the party wins on completion, give any reward before the game ends. If the party must collect a reward in town, make that visit an objective of the last quest.
 - In the closing text, tell the players how their success changes life for the people who asked for help.
 

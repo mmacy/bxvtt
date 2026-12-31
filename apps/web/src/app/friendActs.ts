@@ -4,6 +4,7 @@
  */
 import type { ActedFirst, FeedEntry, GameEntry, TableDetail } from '@bxvtt/shared/protocol';
 import {
+  blockedDoorText,
   dungeonName,
   extendContextWithEntryNames,
   memberName,
@@ -94,6 +95,10 @@ export function friendActText(
   ctx: TextContext,
   onMap = false,
 ): string | null {
+  if (entry.command_type === 'open_door') {
+    const blocked = blockedDoorText(entry.events, ctx);
+    if (blocked) return `${name} tried to open a door. ${blocked}`;
+  }
   // The story's line says where the stairs took the party.
   const act = entry.command_type === 'use_stairs' ? null : actOf(entry, ctx, onMap);
   return act === null ? null : `${name} ${act}.`;

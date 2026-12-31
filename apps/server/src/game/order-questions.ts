@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import type { PaymentPreview } from '@bxvtt/shared/bxapi';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type {
@@ -15,6 +17,7 @@ import type {
 import {
   AnswerOrderRequest as AnswerOrderRequestSchema,
   AskOrderRequest as AskOrderRequestSchema,
+  PaymentOrder,
   orderedBy,
 } from '@bxvtt/shared/protocol';
 import type { Context } from '../context';
@@ -31,17 +34,43 @@ import type { LiveGame } from './service';
 const SWEEP_MS = 1000;
 
 /** An open question, in memory. */
-interface OpenQuestion {
+interface Question {
   id: string;
   askerId: string;
   /** Who gives the member's orders. */
   playerId: string;
-  command: AskedOrder;
   askedAt: number;
   /** The game and the {@link situationOf} that the question is about. */
   sessionId: string;
   gameNumber: number;
   situation: string;
+}
+
+interface PaymentQuestion extends Question {
+  command: Command;
+  order: PaymentOrder;
+  payment: {
+    buyer: User;
+    revision: number;
+    price: PaymentPreview;
+    players: (string | null)[];
+    agreed: string[];
+    answer: 'agree' | 'away' | 'sending' | null;
+  };
+}
+
+/** Only the server can open a payment question. It knows the price and who agreed to it. */
+export type OpenQuestion = (Question & { command: AskedOrder; payment?: undefined }) | PaymentQuestion;
+
+/** What the members this person plays would pay. */
+function share({ payment: { price, players }, playerId }: PaymentQuestion): PaymentPreview {
+  const theirs = (_: unknown, index: number) => players[index] === playerId;
+  return {
+    payers: price.payers.filter(theirs),
+    payments_cp: price.payments_cp.filter(theirs),
+    item_ids: price.item_ids.filter(theirs),
+    rejections: [],
+  };
 }
 
 /**
@@ -88,8 +117,8 @@ function isAskedOrder(command: Command, asked: AskedOrder): boolean {
  *
  * Each person has at most one open question. It ends when the friend answers or gives the order without the card, when the
  * person who asked takes it back, asks something else, leaves, or is away, and when it no longer fits the game: see
- * {@link situationOf}. It ends too when the friend is away, because then anyone gives the order themselves.
- * {@link AwayService} counts an open question as the game waiting for the friend.
+ * {@link situationOf}. {@link AwayService} counts an open question as the game waiting for the friend. If the friend
+ * goes away, anyone can give an order to talk or search. A payment proceeds without the absent friend's answer.
  */
 export class OrderQuestions {
   /** The open questions of each game, oldest first. */
@@ -135,7 +164,12 @@ export class OrderQuestions {
       )
         throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
       const mine = this.of(tableId).find((question) => question.askerId === user.id);
-      if (mine !== undefined && mine.playerId === playerId && isAskedOrder(command, mine.command))
+      if (
+        mine !== undefined &&
+        !mine.payment &&
+        mine.playerId === playerId &&
+        isAskedOrder(command, mine.command)
+      )
         return describe(mine);
       if (mine !== undefined) this.end(tableId, mine, 'withdrawn');
       const question: OpenQuestion = {
@@ -155,9 +189,118 @@ export class OrderQuestions {
   }
 
   /**
-   * Takes an answer to an open question. After `agree`, it sends the order as the member's player's. An order that fails to
-   * reach the game leaves the question open, so the player can answer again. When the game refuses the order, only the
-   * player and the people who asked for it learn why.
+   * Returns the question ID if a friend still has to agree to the payment. The server checks the price and seats under
+   * the table lock on every answer. Each friend approves all their members' shares together.
+   */
+  payment(
+    live: LiveGame,
+    user: User,
+    command: Command,
+    price: PaymentPreview,
+    previous: PaymentQuestion | null,
+  ): string | null {
+    const { tableId, sessionId } = live;
+    const seats = readSeats(this.ctx.db, tableId, sessionId);
+    const players = price.payers.map((id) => orderedBy(live.view, seats, id));
+    const { away } = this.ctx;
+    away.update(tableId);
+    const agreed = previous?.payment.agreed.slice() ?? [];
+    if (previous) {
+      const { payment, playerId } = previous;
+      // Someone may have cancelled the question while bxapi checked the price.
+      if (
+        !this.of(tableId).includes(previous) ||
+        !isDeepStrictEqual(payment.price, price) ||
+        !isDeepStrictEqual(payment.players, players) ||
+        payment.revision !== live.revision ||
+        away.isAway(tableId, user.id)
+      ) {
+        this.end(tableId, previous, 'over');
+        throw this.cancelled.refusal(tableId, playerId, previous.id);
+      }
+      if (payment.answer === 'agree') agreed.push(playerId);
+    }
+    const playerId = players.find(
+      (id) => id !== null && id !== user.id && !agreed.includes(id) && !away.isAway(tableId, id),
+    );
+    if (!playerId) {
+      if (previous) previous.payment.answer = 'sending';
+      return null;
+    }
+    const mine = this.of(tableId).find((each) => each.askerId === user.id);
+    if (mine && !previous) {
+      if (
+        mine.payment &&
+        isDeepStrictEqual(mine.command, command) &&
+        isDeepStrictEqual(mine.payment.price, price) &&
+        isDeepStrictEqual(mine.payment.players, players)
+      )
+        return mine.id;
+      this.end(tableId, mine, 'withdrawn');
+    }
+    const question: PaymentQuestion = {
+      id: previous?.id ?? newId('orq'),
+      askerId: user.id,
+      playerId,
+      command,
+      askedAt: this.ctx.config.clock.now(),
+      sessionId,
+      gameNumber: live.number,
+      situation: situationOf(live.view),
+      order: PaymentOrder.parse(command),
+      payment: { buyer: user, revision: live.revision, price, players, agreed, answer: null },
+    };
+    this.open.set(tableId, [...this.of(tableId).filter((each) => each !== previous), question]);
+    if (previous && previous.playerId !== playerId)
+      this.ctx.hub.send(
+        tableId,
+        () => ({
+          type: 'order_questions',
+          questions: this.forPerson(tableId, previous.playerId),
+          ended: null,
+        }),
+        previous.playerId,
+      );
+    this.send(tableId, question, null);
+    return question.id;
+  }
+
+  /** The buyer still gives the order. The payer authorizes only the share on the card. */
+  private async pay(
+    tableId: string,
+    question: PaymentQuestion,
+    answer: 'agree' | 'away',
+    requestId: string,
+  ): Promise<null> {
+    const { payment, command, gameNumber } = question;
+    if (payment.answer !== null) throw new ApiError('forbidden', NOT_OFFERED);
+    payment.answer = answer;
+    try {
+      const result = await this.ctx.game.command(
+        tableId,
+        payment.buyer,
+        'player',
+        {
+          command,
+          game_number: gameNumber,
+          expected_revision: payment.revision,
+        },
+        requestId,
+        null,
+        question,
+      );
+      if (result.pending_payment) return null;
+      this.end(tableId, question, 'answered', [], result);
+      return null;
+    } catch (error) {
+      this.end(tableId, question, 'over');
+      throw error;
+    }
+  }
+
+  /**
+   * A friend answers `agree` to talk or search, or `pay` to approve a purchase. When every payer here agrees,
+   * the buyer gives the order.
    *
    * @param tableId - The game's table ID.
    * @param user - The person who answers.
@@ -165,7 +308,7 @@ export class OrderQuestions {
    * @param answer - The answer.
    * @param requestId - The request ID, for bxapi's log.
    * @param signInId - The sign-in of the person's browser.
-   * @returns What the order did, or `null` after any other answer.
+   * @returns What the order to talk or search did, or `null` after any other answer.
    * @throws ApiError `not_found` when the question isn't open or isn't about the person, `forbidden` when the answer isn't
    *   theirs to give, and whatever refuses the order itself.
    */
@@ -183,12 +326,17 @@ export class OrderQuestions {
     // The screens offer the asker only a way to take it back, and nobody else that way.
     if ((answer === 'withdraw') !== (user.id === question.askerId))
       throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
-    if (answer !== 'agree') {
+    if (question.payment?.answer === 'sending') throw this.cancelled.refusal(tableId, user.id, question.id);
+    if (answer === 'refuse' || answer === 'withdraw') {
       if (answer === 'withdraw')
         this.cancelled.add(questionId, { tableId, askerId: user.id, playerId: question.playerId });
       this.end(tableId, question, answer === 'refuse' ? 'refused' : 'withdrawn');
       return null;
     }
+    // An older page offers Search for every question except a parley. Its answer can't authorize a payment.
+    if ((answer === 'pay') !== (question.payment !== undefined))
+      throw new ApiError('forbidden', NOT_OFFERED, { reason: 'not_offered' });
+    if (question.payment) return this.pay(tableId, question, 'agree', requestId);
     const { command, gameNumber } = question;
     const result = await this.ctx.game.command(
       tableId,
@@ -197,12 +345,13 @@ export class OrderQuestions {
       { command, game_number: gameNumber },
       requestId,
       signInId,
-      questionId,
+      question,
     );
     // An accepted order has ended the question already. The game refused this one, and would refuse the same order again.
     if (!result.accepted)
       for (const each of this.of(tableId))
-        if (isAskedOrder(command, each.command)) this.end(tableId, each, 'answered', result.rejections);
+        if (!each.payment && isAskedOrder(command, each.command))
+          this.end(tableId, each, 'answered', result.rejections);
     return result;
   }
 
@@ -256,7 +405,8 @@ export class OrderQuestions {
    */
   given(tableId: string, command: Command): void {
     for (const question of this.of(tableId))
-      if (isAskedOrder(command, question.command)) this.end(tableId, question, 'answered');
+      if (!question.payment && isAskedOrder(command, question.command))
+        this.end(tableId, question, 'answered');
   }
 
   /**
@@ -271,6 +421,22 @@ export class OrderQuestions {
     const seats = live === null ? [] : readSeats(this.ctx.db, tableId, live.sessionId);
     const situation = live === null ? null : situationOf(live.view);
     for (const question of questions) {
+      if (question.payment) {
+        const { payment } = question;
+        if (
+          payment.answer !== 'sending' &&
+          (live === null ||
+            live.ended ||
+            live.sessionId !== question.sessionId ||
+            live.number !== question.gameNumber ||
+            live.revision !== payment.revision ||
+            payment.price.payers.some(
+              (id, index) => orderedBy(live.view, seats, id) !== payment.players[index],
+            ))
+        )
+          this.end(tableId, question, 'over');
+        continue;
+      }
       const { command, playerId, sessionId } = question;
       const stands =
         live !== null &&
@@ -293,7 +459,8 @@ export class OrderQuestions {
   memberMoved(tableId: string, userId: string): void {
     for (const question of this.of(tableId)) {
       if (question.askerId === userId) this.end(tableId, question, 'withdrawn');
-      else if (question.playerId === userId) this.end(tableId, question, 'over');
+      else if (question.playerId === userId || question.payment?.players.includes(userId))
+        this.end(tableId, question, 'over');
     }
   }
 
@@ -317,6 +484,7 @@ export class OrderQuestions {
     question: OpenQuestion,
     reason: OrderQuestionEnd['reason'],
     rejections: Rejection[] = [],
+    result?: CommandResult,
   ): void {
     const questions = this.of(tableId);
     if (!questions.includes(question)) return;
@@ -324,14 +492,35 @@ export class OrderQuestions {
     if (left.length === 0) this.open.delete(tableId);
     else this.open.set(tableId, left);
     const { id, askerId, playerId } = question;
-    this.send(tableId, question, { id, user_id: askerId, player_id: playerId, reason, rejections });
+    this.send(
+      tableId,
+      question,
+      {
+        id,
+        user_id: askerId,
+        player_id: playerId,
+        reason,
+        rejections,
+        ...(question.payment ? { payment: true } : {}),
+      },
+      result,
+    );
   }
 
   /** Sends the two people of a question the questions that each of them has now. */
-  private send(tableId: string, { askerId, playerId }: OpenQuestion, ended: OrderQuestionEnd | null): void {
+  private send(
+    tableId: string,
+    { askerId, playerId }: OpenQuestion,
+    ended: OrderQuestionEnd | null,
+    result?: CommandResult,
+  ): void {
     this.ctx.hub.send(tableId, ({ userId }) =>
       userId === askerId || userId === playerId
-        ? { type: 'order_questions', questions: this.forPerson(tableId, userId), ended }
+        ? {
+            type: 'order_questions',
+            questions: this.forPerson(tableId, userId),
+            ended: result && ended && userId === askerId ? { ...ended, payment_result: result } : ended,
+          }
         : null,
     );
   }
@@ -341,11 +530,18 @@ export class OrderQuestions {
     for (const [tableId, questions] of [...this.open]) {
       try {
         for (const question of questions) {
+          if (question.payment?.answer != null) continue;
           const { askerId, playerId } = question;
           if (tables.roleOf(tableId, askerId) === null || away.isAway(tableId, askerId))
             this.end(tableId, question, 'withdrawn');
           else if (tables.roleOf(tableId, playerId) === null) this.end(tableId, question, 'over');
-          else if (away.isAway(tableId, playerId)) this.end(tableId, question, 'away');
+          else if (away.isAway(tableId, playerId)) {
+            if (!question.payment) this.end(tableId, question, 'away');
+            else
+              void this.pay(tableId, question, 'away', newId('req')).catch((error: unknown) => {
+                this.ctx.log.warn({ err: error, table: tableId }, 'could not finish a purchase');
+              });
+          }
         }
       } catch (error) {
         this.ctx.log.error({ err: error, table: tableId }, 'could not look at a question about an order');
@@ -355,8 +551,12 @@ export class OrderQuestions {
 }
 
 /** A question as its two people see it. */
-function describe({ id, askerId, playerId, command, askedAt }: OpenQuestion): OrderQuestion {
-  return { id, user_id: askerId, player_id: playerId, command, asked_at: now(askedAt) };
+function describe(question: OpenQuestion): OrderQuestion {
+  const { id, askerId, playerId, askedAt } = question;
+  const base = { id, user_id: askerId, player_id: playerId, asked_at: now(askedAt) };
+  return question.payment
+    ? { ...base, command: question.order, payment: share(question) }
+    : { ...base, command: question.command };
 }
 
 /** The path parameters of a table route. */

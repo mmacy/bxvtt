@@ -251,8 +251,8 @@ describe('the size and the credit', () => {
     expect(screen.queryByRole('region', { name: 'About' })).toBeNull();
   });
 
-  it('say when an added adventure is won only at home, and nothing when it is won on the spot', async () => {
-    const line = /ends the game only when the party is home/;
+  it('shows when an added adventure has a quest that requires a return to town', async () => {
+    const line = /requires the party to return to town/;
     api.getPlayableAdventure.mockResolvedValue({ ...reeds, source: 'added', wins_on_return: true });
     renderAt(PAGE);
     expect(await screen.findByText(line)).toBeInTheDocument();

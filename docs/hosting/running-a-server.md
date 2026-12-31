@@ -121,15 +121,15 @@ An adventure file made of invalid values can make `bxapi` use gigabytes of memor
 
 ## Update bxapi and bxvtt
 
-**Back up both databases before you start the new server.** A source install makes no automatic backup. From bxvtt 0.30.0, you can use both databases as they are. Check [storage for parties that go on](campaigns.md#what-going-on-costs-the-host) before play.
+**Back up both databases before you start the new server.** A source install makes no automatic backup. From bxvtt 0.30.0 or 0.31.0, you can use both databases as they are. Check [storage for parties that go on](campaigns.md#what-going-on-costs-the-host) before play.
 
 From 0.29.0, bxvtt upgrades `bxvtt.db` in place from layout 26 through 27 to 28. It adds tables for campaigns and copies pins and drawings to each adventure the table, its current game or its saves identify. [Going back to 0.29.0](#go-back-to-bxvtt-0290) requires the backup.
 
-bxvtt uses bxapi 0.28.0 and osrlib 4.1.0. If you already run that version, use your existing bxapi checkout, settings and layout 6 file. Skip the bxapi commands in step 4 and the conversion in step 5. If you use Podman, follow the [container instructions](containers.md#update-from-bxvtt-0300).
+bxvtt uses bxapi 0.29.0 and osrlib 4.3.0. If you already run that version, use your existing bxapi checkout, settings and layout 6 file. Skip the bxapi commands in step 4 and the conversion in step 5. If you use Podman, follow the [container instructions](containers.md#update-from-bxvtt-0300).
 
 1. Stop bxvtt, then stop every bxapi process that uses the database.
 2. [Back up both databases](#back-up-databases). Use the filename you pass to bxapi, often `bxapi-layout-5.db` on bxvtt 0.28.0. Allow space for the backup. Converting layout 5 also needs space for a second copy of the bxapi database.
-3. If bxapi 0.24.0 wrote the file, [convert it to layout 5](#convert-the-database-of-bxapi-0240) before you install bxapi 0.28.0.
+3. If bxapi 0.24.0 wrote the file, [convert it to layout 5](#convert-the-database-of-bxapi-0240) before you install bxapi 0.29.0.
 4. Update bxvtt and install the bxapi release in `.bxapi-version`. Start in the bxvtt checkout with bxapi beside it.
 
    ```sh
@@ -143,7 +143,7 @@ bxvtt uses bxapi 0.28.0 and osrlib 4.1.0. If you already run that version, use y
    uv sync --locked
    ```
 
-5. If you have layout 5, [convert it to layout 6](#convert-layout-5). For bxapi 0.26.0 or 0.27.0, use the same file without conversion. To go back to bxapi 0.26.0, restore the backup. That version can't read schema 7 saves.
+5. If you have layout 5, [convert it to layout 6](#convert-layout-5). For bxapi 0.26.0, 0.27.0 or 0.28.0, use the same file without conversion. To go back to bxapi 0.26.0, restore the backup. That version can't read schema 7 saves.
 6. Start bxapi with the file you chose, then start bxvtt. [Check the server](#start-and-stop-the-servers) and open your games.
 7. Ask everyone to reload every bxvtt page they had open during the update.
 
@@ -173,7 +173,7 @@ BXAPI_DATABASE=bxapi-layout-6.db BXAPI_ALLOW_ANONYMOUS=true BXAPI_RATE_LIMIT_PER
 
 ### Go back to bxvtt 0.28.0
 
-You lose changes at the tables since the backup and everything played on layout 6. bxapi 0.25.1 can't import saves that bxapi 0.28.0 writes.
+You lose changes at the tables since the backup and everything played on layout 6. bxapi 0.25.1 can't import saves that bxapi 0.29.0 writes.
 
 1. Stop bxvtt, then bxapi. Keep the layout 6 file and its SQLite logs together.
 2. Restore only `bxvtt.db` from the backup you took before updating. Move its `-wal` and `-shm` files aside before copying. Leave the original layout 5 file and its logs in place.
@@ -206,7 +206,7 @@ bxvtt is running, but it cannot reach `bxapi` at `BXAPI_URL` (`http://127.0.0.1:
 
 ### "The game service is out of date"
 
-bxvtt can reach bxapi. Check the startup log for the installed and required versions of bxapi and osrlib. With containers, [check whether the conversion failed](containers.md#if-the-backup-or-the-conversion-fails). With a source checkout, [update bxapi and bxvtt](#update-bxapi-and-bxvtt). After you restart both servers, check the bxvtt startup log for `"api":"0.28.0"` (bxapi) and `"engine":"4.1.0"` (osrlib).
+bxvtt can reach bxapi. Check the startup log for the installed and required versions of bxapi and osrlib. With containers, [check whether the conversion failed](containers.md#if-the-backup-or-the-conversion-fails). With a source checkout, [update bxapi and bxvtt](#update-bxapi-and-bxvtt). After you restart both servers, check the bxvtt startup log for `"api":"0.29.0"` (bxapi) and `"engine":"4.3.0"` (osrlib).
 
 ### `EADDRINUSE: address already in use 127.0.0.1:8660`
 

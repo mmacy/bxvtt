@@ -165,6 +165,7 @@ export {
 export type { ActionDefinition, ShortcutDefinition } from './shortcuts';
 export { useFocusAfterAnswer, useFocusRescue } from './focusRescue';
 export { useAskFriend, useOrderQuestions } from './orderQuestions';
+export { paymentText } from './payment';
 export { levelClassLine, memberClassName, shortClassLine, tokenClass } from './display';
 export type { ClassedPerson } from './display';
 export {

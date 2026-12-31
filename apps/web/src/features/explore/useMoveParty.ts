@@ -2,11 +2,9 @@
  * The one way the party steps a square, for every control that moves it: the arrow keys, a click on the map, the
  * map's context menu, the command palette, and the scene panel's passages.
  *
- * A step toward a closed door opens the door with `open_door`, and the party stays, so whatever the opened door brings
- * arrives before the choice to go in. The next step goes through. bxapi decides whether the door opens: a stuck, locked,
- * held, or gated door refuses, and its refusal shows where a blocked step's does, while the party stays where it is. The
- * client never guesses at a door's state beyond what the player view states. A step toward a door whose trap the party
- * has seen spring sends nothing and says so.
+ * A step toward a closed door sends `open_door`. The party stays in place. bxapi can accept the command when
+ * the party discovers a lock or a stuck door. The next step goes through only if the player view shows the door
+ * open. If the party has seen a trap spring on the door, a step sends nothing and reports the trap.
  */
 import type { PlayerView } from '@bxvtt/shared/protocol';
 import { directionLabel } from '@bxvtt/shared/text';

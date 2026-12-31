@@ -17,6 +17,7 @@ const EDDA = 'character-0010';
 const person = (id: string, name: string, more: Partial<AwayView> = {}): AwayView => ({
   id,
   name,
+  town_name: 'Hollin Ferry',
   class_id: 'thief',
   class_name: 'Thief',
   kind: 'player_character',

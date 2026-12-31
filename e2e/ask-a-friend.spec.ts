@@ -195,11 +195,12 @@ test('a friend talks when they are asked, on a phone, and the question ends when
   await card(ben.page, talk).getByRole('button', { name: /^Talk/ }).click();
   await expect(card(ben.page, talk)).toHaveCount(0);
   await expect(line(ana.page)).not.toContainText('Waiting for');
-  const { entries } = await ana.client.getFeed(tableId, { limit: 5 });
-  expect(entries.findLast((entry) => entry.kind === 'game')).toMatchObject({
-    command_type: 'parley',
-    user_id: ben.id,
-  });
+  await expect
+    .poll(async () => {
+      const { entries } = await ana.client.getFeed(tableId, { limit: 5 });
+      return entries.findLast((entry) => entry.kind === 'game');
+    })
+    .toMatchObject({ command_type: 'parley', user_id: ben.id });
 });
 
 test('the question ends when the friend steps away, and then anyone gives the order', async ({ crew }) => {

@@ -106,7 +106,7 @@ import {
   MapOptions,
   levelLightMark,
 } from './MapChrome';
-import { partyLight, shortTimeLeft } from './party';
+import { shortTimeLeft } from './party';
 import { NewPinDialog, PinDetailDialog } from './PinDialogs';
 import { PinsPanel, type PinsPanelProps } from './PinsPanel';
 import { PointMenu } from './PointMenu';
@@ -246,7 +246,7 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
   const map = useMemo(() => {
     if (view === null || viewedKey === null) return null;
     const built = source
-      ? buildRefereeLevel(source, viewedKey, text)
+      ? buildRefereeLevel(source, view, viewedKey, text)
       : buildPlayerLevel(view, viewedKey, doors, playerText);
     return withPlacement(built, placedX === null || placedY === null ? null : { x: placedX, y: placedY });
   }, [view, source, viewedKey, doors, text, playerText, placedX, placedY]);
@@ -258,21 +258,21 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
     [mapDungeon, mapLevel],
   );
   const partyShown = map?.party != null;
-  // Daylight on the level shown: no darkness outside the party's light and no light ring (the engine states the
-  // level's light and the hour, not whether the party is lit). A referee's keyed map draws as it always does.
+  // In daylight the player map draws the whole level without a light ring.
   // During a battle's playback, day or night is the moment the board shows, so the map never runs ahead of it.
   const shownDaytime = useShownClock()?.daytime;
+  const partyDaylit = usePartyDaylit(shownDaytime);
   const daylit =
     view !== null &&
     map !== null &&
     map.layer === 'player' &&
-    isDaylit(
-      viewLevelLight(view, map.dungeonId, map.levelNumber),
-      shownDaytime ?? view.daytime,
-      effectsOnLiving(view.effects, view.party),
-    );
-  // The light chip follows the moment a battle's playback shows, as the darkness and the top bar do.
-  const partyDaylit = usePartyDaylit(shownDaytime);
+    (partyShown
+      ? partyDaylit
+      : isDaylit(
+          viewLevelLight(view, map.dungeonId, map.levelNumber),
+          shownDaytime ?? view.daytime,
+          effectsOnLiving(view.effects, view.party),
+        ));
   const offLevel = partyLevel !== null && viewedKey !== null && viewedKey !== partyLevel.key;
   const annotations = useMapAnnotations(levelRef);
   const pinLabels = useMemo(
@@ -639,9 +639,9 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
   useEffect(() => setHint(hint), [hint, setHint]);
   useEffect(() => () => setHint(null), [setHint]);
   // Light and darkness on the party's level.
-  const light = useMemo(() => (view ? partyLight(view) : { lights: [], darkness: false }), [view]);
+  const partyLightNow = usePartyLight();
   // The dark closes in around the party on the player's map unless daylight lights the level.
-  const dark = !daylit && (light.lights.length === 0 || light.darkness);
+  const dark = !daylit && !partyLightNow.lit;
 
   // Feedback beside the party.
   const message = useMapFeedback((s) => s.message);
@@ -673,7 +673,6 @@ export function MapStage({ covered: underBoard = false }: { covered?: boolean })
         );
   const lightMenu = actions ? lightEntries(actions) : [];
   // The words come from the app layer, so the map's chip and the party panel say the same thing.
-  const partyLightNow = usePartyLight();
   const unlit = isUnlit(partyLightNow, partyDaylit);
   // On a daylit level the bar shows only a light that burns.
   const lightShown = partyShown && (unlit || partyLightNow.darkness || partyLightNow.lights.length > 0);

@@ -3982,10 +3982,13 @@
     "can_travel_to_town": true,
     "piles": {},
     "emptied_caches": [],
+    "party_light": "carried",
     "effects": [
       {
         "character_id": "character-0001",
         "kind": "light",
+        "light_source": "torch",
+        "light_radius_feet": 30,
         "remaining_rounds": 359
       }
     ],

@@ -348,12 +348,17 @@ describe('the supply badges', () => {
 });
 
 describe('the light badge on a hex', () => {
-  function render(daytime: boolean, value: SuppliesView) {
+  function render(daytime: boolean, value: SuppliesView, party_light: 'campfire' | null = null) {
     const snapshot = onHex(fixtureSnapshot('exploring', 'player'), '0404');
     if (snapshot.game === null) throw new Error('The fixture has no game.');
-    snapshot.game.view = { ...snapshot.game.view, supplies: value, daytime, effects: [] };
+    snapshot.game.view = { ...snapshot.game.view, supplies: value, daytime, party_light, effects: [] };
     return renderWithTable(<TopBarSupplies />, { snapshot });
   }
+
+  it('leaves out the warning while a campfire lights the party', () => {
+    render(false, supplies({ light_reserve_rounds: 0 }), 'campfire');
+    expect(screen.queryByText('No light')).toBeNull();
+  });
 
   it('warns of no light by night and not by day', () => {
     const none = supplies({ light_reserve_rounds: 0 });

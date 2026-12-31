@@ -44,19 +44,19 @@ export function lightTime(rounds: number): string {
  * or not anyone can light it now, which the tone and the tooltip say.
  *
  * @param supplies - The player view's `supplies`.
- * @param daylit - Whether daylight lights the party's level or hex.
+ * @param ambient - Whether daylight or a campfire lights the party.
  * @param unlit - Whether the party stands in a dungeon or on a hex with no light, from `isUnlit`.
  */
-export function lightBadge(supplies: SuppliesView, daylit = false, unlit = false): SupplyBadge | null {
+export function lightBadge(supplies: SuppliesView, ambient = false, unlit = false): SupplyBadge | null {
   if (supplies.light_permanent) return { text: 'Permanent', tone: 'neutral' };
   const burning = supplies.light_burning_rounds;
   const reserve = supplies.light_reserve_rounds;
   const total = burning + (supplies.light_reserve_usable ? reserve : 0);
-  if (daylit && total === 0) return null;
+  if (ambient && total === 0) return null;
   const spare = unlit && reserve > 0;
   const text = spare ? `${lightTime(reserve)} spare` : total === 0 ? 'No light' : lightTime(total);
   const stranded = !supplies.light_reserve_usable && reserve > 0;
-  const tone: BadgeTone = daylit
+  const tone: BadgeTone = ambient
     ? 'neutral'
     : total === 0 && !spare
       ? 'danger'
@@ -192,8 +192,9 @@ function SupplyBadges({ popover = false }: { popover?: boolean }) {
   const inTown = view.mode === 'town';
   const water = waterBadge(supplies, hunger);
   const inDungeon = view.location.kind === 'dungeon';
-  const unlit = view.location.kind !== 'town' && isUnlit(partyLightFrom(view.effects, view.party), daylit);
-  const badge = lightBadge(supplies, daylit, unlit);
+  const ambient = daylit || view.party_light === 'campfire';
+  const unlit = view.location.kind !== 'town' && isUnlit(partyLightFrom(view.effects, view.party), ambient);
+  const badge = lightBadge(supplies, ambient, unlit);
   // The map's chip already says "No light" beside the map, and a phone's party panel covers the map.
   const light =
     inDungeon && unlit && noLightOnMap && !popover && supplies.light_reserve_rounds === 0 ? null : badge;

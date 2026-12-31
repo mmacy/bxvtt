@@ -65,7 +65,9 @@ it('two browsers start, play, restore and win without going on', async () => {
     const before = JSON.parse(
       await readFile(new URL('./fixtures/before-campaigns.json', import.meta.url), 'utf8'),
     ) as typeof trace;
-    // The recording predates game numbers and campaign choices.
+    // The recording predates payment questions, game numbers and campaign choices.
+    before.calls.push('POST /v1/sessions/ses/payment/preview');
+    before.calls.sort();
     before.detail = [...before.detail.split(','), 'game_number', 'campaign'].sort().join(',');
     before.messages = before.messages.map((messages) => [
       'campaign campaign,type',

@@ -1408,6 +1408,7 @@ describe('the conditions of a monster that dies', () => {
       id,
       status: 'alive' as const,
       helpless: helpless.includes(id),
+      conditions: helpless.includes(id) ? ['asleep'] : [],
     }));
     const counts: Record<string, number> = helpless.length > 0 ? { asleep: helpless.length } : {};
     return trackFromView(

@@ -501,9 +501,11 @@ function ThingsList({ things, blocked = null }: { things: Things; blocked?: stri
         const lore = doorLore[doorLoreKey(key, x, y, door.direction)];
         const entries = doorEntries(ctx, door.direction, door, lore);
         // In a game with no referee the badge says that the door is stuck or locked.
-        const mark = !noReferee || door.open ? null : lore?.locked ? 'locked' : lore?.stuck ? 'stuck' : null;
+        const marks =
+          noReferee && !door.open ? (['stuck', 'locked'] as const).filter((mark) => lore?.[mark]) : [];
+        const marked = marks.length > 0;
         const known = doorLoreText(
-          mark === null ? lore : { ...lore, locked: undefined, stuck: undefined },
+          !marked ? lore : { ...lore, locked: undefined, stuck: undefined },
           ctx.view.party,
         );
         // The header's badge shows the room's trap, so the door's row shows the same state only once.
@@ -516,15 +518,19 @@ function ThingsList({ things, blocked = null }: { things: Things; blocked?: stri
           >
             <span className={styles.sceneLine}>
               {/* The strings give a screen reader the mark and the door as one name. */}
-              {mark && <span className={styles.srOnly}>{`${doorStateLabel(mark)} door to the ${name}`}</span>}
-              <span aria-hidden={mark ? true : undefined}>{`Door to the ${name}`}</span>
-              {mark && (
-                <span aria-hidden="true">
+              {marked && (
+                <span
+                  className={styles.srOnly}
+                >{`${capitalizeFirst(marks.join(' and '))} door to the ${name}`}</span>
+              )}
+              <span aria-hidden={marked || undefined}>{`Door to the ${name}`}</span>
+              {marks.map((mark) => (
+                <span key={mark} aria-hidden="true">
                   <Badge tone="warning">{doorStateLabel(mark)}</Badge>
                 </span>
-              )}
+              ))}
               {/* A stuck or a locked door is shut, and a spike in it is another fact. */}
-              {(mark === null || door.wedged) && (
+              {(!marked || door.wedged) && (
                 <Badge tone="neutral">
                   {door.open
                     ? door.wedged

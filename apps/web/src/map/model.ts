@@ -248,11 +248,20 @@ export interface LevelMap {
   bounds: Bounds;
 }
 
-/** Light effect kinds and darkness effect kinds, as osrlib's `LIGHT_EFFECT_KINDS` lists them. */
-export const LIGHT_EFFECT_KINDS: ReadonlySet<string> = new Set(['light', 'continual_light']);
-export const DARKNESS_EFFECT_KINDS: ReadonlySet<string> = new Set(['darkness', 'continual_darkness']);
-/** A torch's radius, which osrlib also uses when a light source doesn't state one. */
-export const DEFAULT_LIGHT_RADIUS_FEET = 30;
+/**
+ * The light that reaches the party on the map. Even a dead bearer's light keeps its radius
+ * in the view, as does a light that magical darkness hides.
+ */
+export function mapLight(view: PlayerView): LevelMap['light'] {
+  if (view.party_light !== 'carried') return null;
+  const dead = new Set(view.party.filter((member) => member.conditions.includes('dead')).map(({ id }) => id));
+  let radiusFeet = 0;
+  for (const effect of view.effects) {
+    if (effect.light_radius_feet == null || dead.has(effect.character_id)) continue;
+    radiusFeet = Math.max(radiusFeet, effect.light_radius_feet);
+  }
+  return radiusFeet > 0 ? { radiusFeet } : null;
+}
 
 /** Extra knowledge a client can add to a player map, such as stairs the party has used. */
 export interface PlayerMapExtras {
@@ -274,8 +283,6 @@ export interface PlayerMapExtras {
 }
 
 export interface PlayerMapOptions {
-  /** The light radius to hint when the party has light. The player view doesn't state it. */
-  lightRadiusFeet?: number;
   extras?: PlayerMapExtras;
   /**
    * Names a dropped pile's coins and contents, one entry per thing, from the player view's item names. Without it,
@@ -396,11 +403,6 @@ export function fromPlayerView(
   }
 
   const party = partyOn(view.location, dungeonId, levelNumber);
-  // A dead member's torch stays among the effects until it goes out, and lights nothing for the party.
-  const dead = new Set(view.party.filter((member) => member.conditions.includes('dead')).map(({ id }) => id));
-  const lit = hasLight(
-    view.effects.filter((effect) => !dead.has(effect.character_id)).map((effect) => effect.kind),
-  );
   const bounds = boundsOf(cells) ?? { minX: 0, minY: 0, maxX: 1, maxY: 1 };
   let width = bounds.maxX;
   let height = bounds.maxY;
@@ -423,7 +425,7 @@ export function fromPlayerView(
     areas,
     entrance: null,
     party,
-    light: party && lit ? { radiusFeet: options.lightRadiusFeet ?? DEFAULT_LIGHT_RADIUS_FEET } : null,
+    light: party ? mapLight(view) : null,
     wandering: null,
     knownBounds: boundsOf(cells),
     bounds,
@@ -469,7 +471,7 @@ function playerAreas(
 
 export interface RefereeMapOptions {
   dungeonId: string;
-  /** The party's light, from `refereeLight`, or `null` when it has none. */
+  /** The party's light, from `mapLight`, or `null` when it has none. */
   light?: { radiusFeet: number } | null;
   /** Names the items in caches and piles. Without it, an item reads by its ID with spaces. */
   itemPhrase?: ItemPhrase;
@@ -835,16 +837,10 @@ export function fromLevelSpec(level: LevelSpec, options: { dungeonId: string }):
   };
 }
 
-/** The parts of a `RefereeView` that `fromReferee` and `refereeLight` read. */
+/** The parts of a `RefereeView` that `fromReferee` reads. */
 export interface RefereeMapSource {
   adventure: { dungeons: DungeonSpec[] };
   dungeon_state: DungeonState;
-  /** `RefereeView.ledger`. Only each effect's target and kind and its radius parameters are read. */
-  ledger?: {
-    effects: { target_ref: string; definition: { kind: string; params: Record<string, unknown> } }[];
-  };
-  /** `RefereeView.party`. Only the member ids are read. */
-  party?: { members: { id?: string | null }[] };
 }
 
 /** Every level key in a referee view's adventure, the party's level first. */
@@ -864,7 +860,7 @@ export function refereeLevelKeys(source: RefereeMapSource): string[] {
 export function fromReferee(
   source: RefereeMapSource,
   key?: string,
-  options: Pick<RefereeMapOptions, 'itemPhrase'> = {},
+  options: Pick<RefereeMapOptions, 'light' | 'itemPhrase'> = {},
 ): LevelMap | null {
   const wanted = key ?? refereeLevelKeys(source)[0];
   if (wanted === undefined) return null;
@@ -875,40 +871,9 @@ export function fromReferee(
   if (!dungeon || !level) return null;
   return fromRefereeView(level, source.dungeon_state, {
     dungeonId: dungeon.id,
-    light: refereeLight(source),
+    light: options.light,
     itemPhrase: options.itemPhrase,
   });
-}
-
-/**
- * The party's light from the referee view's effects ledger: the largest radius of any light effect
- * on a party member, or `null` when no member has light or darkness puts it out.
- */
-export function refereeLight(source: RefereeMapSource): { radiusFeet: number } | null {
-  const ledger = source.ledger;
-  if (!ledger) return null;
-  const members = new Set(
-    (source.party?.members ?? []).map((member) => member.id).filter((id) => id != null),
-  );
-  const onParty = ledger.effects.filter((effect) => members.size === 0 || members.has(effect.target_ref));
-  if (!hasLight(onParty.map((effect) => effect.definition.kind))) return null;
-  let radius = 0;
-  for (const effect of onParty) {
-    if (!LIGHT_EFFECT_KINDS.has(effect.definition.kind)) continue;
-    const params = effect.definition.params;
-    const raw = params['light_radius_feet'] ?? params['radius_feet'];
-    radius = Math.max(radius, typeof raw === 'number' ? raw : DEFAULT_LIGHT_RADIUS_FEET);
-  }
-  return { radiusFeet: radius || DEFAULT_LIGHT_RADIUS_FEET };
-}
-
-// ---------------------------------------------------------------------------------------------
-
-function hasLight(kinds: string[]): boolean {
-  return (
-    kinds.some((kind) => LIGHT_EFFECT_KINDS.has(kind)) &&
-    !kinds.some((kind) => DARKNESS_EFFECT_KINDS.has(kind))
-  );
 }
 
 function partyOn(

@@ -2,7 +2,7 @@
 import { describeEvents, formatGold } from '@bxvtt/shared/text';
 import type { MemberView, Rejection } from '@bxvtt/shared/bxapi';
 import { useCallback, useState } from 'react';
-import { useParty, useSendCommand, useTableStoreApi, useTextContext } from '@/app';
+import { useNoReferee, useParty, useSendCommand, useTableStoreApi, useTextContext } from '@/app';
 import { cartLines, purchaseItemIds } from './cartLines';
 import type { ShopItem } from './equipment';
 import { COIN_KEYS } from './exchange';
@@ -67,6 +67,7 @@ const PAUSE_MS = 300;
  */
 export function usePurchase(items: readonly ShopItem[]) {
   const party = useParty();
+  const noReferee = useNoReferee();
   const store = useTableStoreApi();
   const ctx = useTextContext();
   const { send, pending } = useSendCommand();
@@ -74,7 +75,7 @@ export function usePurchase(items: readonly ShopItem[]) {
   const [problems, setProblems] = useState<PurchaseProblem[]>([]);
 
   const buyFor = useCallback(
-    async (memberId: string, firstReport: number): Promise<void> => {
+    async (memberId: string, firstReport: number): Promise<'stop' | void> => {
       // Each purchase draws on every purse, so one that follows another reads the party as it is by then.
       const partyNow = (): readonly MemberView[] => store.getState().game?.view.party ?? [];
       const member = partyNow().find((candidate) => candidate.id === memberId);
@@ -93,7 +94,17 @@ export function usePurchase(items: readonly ShopItem[]) {
           messages: result.result.messages,
           only: 'player',
         }).map((line) => line.text);
-        useTownUi.getState().clearCart(member.id);
+        // Keep anything added while a friend considered the price.
+        const current = useTownUi.getState();
+        if (current.sessionId !== state.sessionId) return 'stop';
+        const cart = current.carts[member.id];
+        if (!noReferee || cart === state.carts[member.id]) current.clearCart(member.id);
+        else {
+          for (const { item, lots } of lines) {
+            const id = item.summary.id;
+            current.setLots(member.id, id, (cart?.[id] ?? 0) - lots);
+          }
+        }
         setReports((previous) => [
           {
             id: nextReportId++,
@@ -114,7 +125,7 @@ export function usePurchase(items: readonly ShopItem[]) {
       } else {
         // A receipt from before this try would read as this purchase's, whoever it is for.
         setReports((previous) => previous.filter((report) => report.id >= firstReport));
-        if (result.message === null) return;
+        if (result.message === null) return noReferee ? 'stop' : undefined;
         const { message } = result;
         const rejections = result.status === 'refused' ? result.rejections : [];
         const lacked = lackedGold({ rejections });
@@ -130,7 +141,7 @@ export function usePurchase(items: readonly ShopItem[]) {
         ]);
       }
     },
-    [items, send, ctx, store],
+    [items, send, ctx, store, noReferee],
   );
 
   const buy = useCallback(
@@ -138,12 +149,14 @@ export function usePurchase(items: readonly ShopItem[]) {
       // A refusal is about the last try, so it goes with the next one, whoever buys.
       setProblems([]);
       const firstReport = nextReportId;
+      const { carts } = useTownUi.getState();
       for (const [index, id] of memberIds.entries()) {
         if (index > 0) await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
-        await buyFor(id, firstReport);
+        if (noReferee && useTownUi.getState().carts[id] !== carts[id]) continue;
+        if ((await buyFor(id, firstReport)) === 'stop') break;
       }
     },
-    [buyFor],
+    [buyFor, noReferee],
   );
 
   const dismiss = useCallback((memberId: string) => {

@@ -168,6 +168,7 @@ export function setDoor(
     unlocked: false,
     unstuck: false,
     opened_by_party: false,
+    known_stuck: false,
     known_not_locked: false,
     known_held: false,
     known_wizard_locked: false,
@@ -296,6 +297,7 @@ export function playerViewFrom(
     expedition_open: false,
     party_fallen: false,
     piles: {},
+    party_light: lit ? 'carried' : 'none',
     effects: lit
       ? [
           {
@@ -303,6 +305,7 @@ export function playerViewFrom(
             kind: 'light',
             remaining_rounds: 300,
             light_source: 'torch',
+            light_radius_feet: 30,
             in_hand: true,
             modifier_handle: '',
             label: '',
@@ -328,5 +331,10 @@ export function playerViewFrom(
     town_leave_behind_rejections: {},
     town_roll_recruit_rejections: [],
     town_enrol_recruit_rejections: {},
+    town_rejoin_rejections: {},
+    expedition_members: [],
+    award_survivors: [],
+    victory_pending: false,
+    fallen_members: [],
   };
 }

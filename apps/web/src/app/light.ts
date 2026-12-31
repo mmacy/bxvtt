@@ -14,11 +14,6 @@ import { useShownGame } from './shownGame';
 
 /** What the party panel and the map say when no light burns. */
 export const NO_LIGHT_TEXT = 'The party has no light.';
-/**
- * The badge the light chip and the top bar will show while daylight lights the party (T-12). Unused until the player
- * view states whether the party is lit (osrlib-python#699); then it replaces the `isDaylit` test for the warnings.
- */
-export const DAYLIGHT_BADGE_TEXT = 'Daylight';
 /** What they say when magical darkness is on a member. */
 export const DARKNESS_TEXT = 'Magical darkness covers the party.';
 
@@ -187,11 +182,7 @@ export function viewLevelLight(
   return levelLight(level?.light);
 }
 
-/**
- * Whether daylight lights a level: a `daylight` level, or an `open_sky` level while the view's `daytime` is true,
- * when no darkness effect is in the view's `effects`. The engine doesn't state whether the party is lit
- * (osrlib-python#699), so the map draws the level's light and no text claims the party is lit.
- */
+/** Daylight for another level, a stored view, or the moment shown during playback. */
 export function isDaylit(
   light: LevelLight,
   daytime: boolean | null | undefined,
@@ -214,11 +205,15 @@ export function partyLevelDaylit(
   daytime: boolean | null | undefined = view.daytime,
 ): boolean {
   const location = view.location;
-  const effects = effectsOnLiving(view.effects, view.party);
+  if (view.party_light != null && daytime === view.daytime) return view.party_light === 'daylight';
   if (location.kind === 'wilderness') return daytime === true;
   if (location.kind !== 'dungeon' || location.dungeon_id == null || location.level_number == null)
     return false;
-  return isDaylit(viewLevelLight(view, location.dungeon_id, location.level_number), daytime, effects);
+  return isDaylit(
+    viewLevelLight(view, location.dungeon_id, location.level_number),
+    daytime,
+    effectsOnLiving(view.effects, view.party),
+  );
 }
 
 /**

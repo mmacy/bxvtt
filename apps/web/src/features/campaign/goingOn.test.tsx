@@ -240,6 +240,7 @@ it('names who can ask to carry on even when the waiting character is yours', asy
   game.view.away = [
     {
       id: candidate.id,
+      town_name: 'Hollin Ferry',
       name: candidate.name,
       class_id: 'cleric',
       class_name: 'Cleric',

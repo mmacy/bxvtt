@@ -2,8 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Command, DoorMark, GameEvent, PlayerView, Rejection } from '@bxvtt/shared/protocol';
 
 /**
- * The marks on doors that wouldn't open, in a game with no referee. bxvtt doesn't know the rules for doors, so a mark
- * comes only from bxapi's refusal, and it says what the refusal said.
+ * Earlier saves can have door marks from refusals that predate bxapi's player view observations.
+ * The server adds the observations when it sends the game to a player.
  */
 
 /** The refusals that mark a door. */
@@ -86,6 +86,7 @@ export function markRefusedDoor(
   const door: DoorMark = { dungeon_id, level_number, edge, mark };
   const shown = edgeOf(view, door);
   if (shown?.kind !== 'door' || shown.door_open === true) return marks;
+  if (mark === 'locked' ? shown.door_locked : shown.door_stuck) return marks;
   if (marks.some((each) => isDeepStrictEqual(each, door))) return marks;
   return [...marks.filter((each) => !sameDoor(each, door)), door];
 }

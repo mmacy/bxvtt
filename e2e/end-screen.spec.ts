@@ -4,9 +4,11 @@
  * one, which takes every page back into play.
  */
 import type { Locator, Page } from '@playwright/test';
+import { AdventureDocument } from '@bxvtt/shared/protocol';
+import { adventureFile, REEDS_DUNGEON } from './support/adventure';
 import { describeViolations, seriousViolations } from './support/a11y';
 import { expect, test } from './support/fixtures';
-import { tollWithoutMap } from './support/game';
+import { openGame, startGameWithNoReferee, tollWithoutMap } from './support/game';
 import {
   battleBoard,
   combatTable,
@@ -224,6 +226,48 @@ test('after a total party kill, the end screen names the fallen and the referee 
   }
   const restored = await ruth.client.getGame(tableId);
   expect(restored.view.party.every((member) => member.current_hp > 0)).toBe(true);
+});
+
+test('a friend sees the way home until victory and reads the ending once', async ({ crew }) => {
+  const starter = await crew.person('Sam');
+  const jo = await crew.person('Jo');
+  const { page } = jo;
+  const closing = 'The lantern goes dark.';
+  const pattern = { pattern_type: 'dungeon_entered', dungeon_id: REEDS_DUNGEON };
+  const quest = {
+    id: 'lantern',
+    name: 'Find the lantern',
+    objectives: [{ id: 'reach', name: 'Reach the chapel', when: { pattern } }],
+    narrative: { completion: closing },
+    concludes_adventure: true,
+    wins_on: 'return',
+  };
+  const file = AdventureDocument.parse(JSON.parse(adventureFile({ quests: [quest] })));
+  const { tableId } = await startGameWithNoReferee({
+    starter,
+    friends: [jo],
+    adventure: { ...file, schema_version: 7 },
+  });
+  await enterDungeon(starter.client, tableId, REEDS_DUNGEON);
+  const instruction = 'The party must return to Sallow End to win.';
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await openGame(page, tableId);
+    const story = await openFeed(page);
+    await expect(story).toContainText(instruction);
+    await expect(story).not.toContainText(closing);
+    await page.getByRole('tab', { name: /^Journal/ }).click();
+    await page.getByRole('radio', { name: 'Quests' }).click();
+    const quests = page.getByRole('region', { name: 'Quests', exact: true });
+    await expect(quests.getByText(instruction)).toBeVisible();
+    await expect(quests).not.toContainText('No active quests');
+  }
+  await send(starter.client, tableId, { command_type: 'travel_to_town' });
+  await expect(page.getByRole('main')).toContainText(closing);
+  const story = await openFeed(page);
+  await expect(story).toContainText('The party wins the adventure.');
+  await expect(story).not.toContainText(closing);
+  await expect(page.getByRole('region', { name: 'Quests', exact: true })).not.toContainText(instruction);
 });
 
 // R-303: the victory screen tells the ending in the adventure's own words.

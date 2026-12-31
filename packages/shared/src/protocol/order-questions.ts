@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { GameNumber, MemberId, Timestamp, UserId } from './common';
+import type { PaymentPreview } from '../bxapi';
 import { CommandResult, type Rejection } from './game';
 
 /**
- * Questions to a friend in a `no_referee` game. Talking and searching are the named member's own order, so a person who
- * wants a friend's character to do it asks the friend. The friend's answer sends the command as the friend's own.
+ * In a game with no referee you can ask a friend to have their character talk or search. The friend gives the order.
+ * When you spend a friend's coins or goods the server asks them to agree, and you still give the order.
  */
 
 /** The orders that a person can ask a friend for, with the fields of the commands that bxapi takes. */
@@ -19,21 +20,49 @@ export const AskedOrder = z.discriminatedUnion('command_type', [
 /** An order that a person asks a friend for. */
 export type AskedOrder = z.infer<typeof AskedOrder>;
 
+/**
+ * What the payer can read about a purchase. Keep only the fields the card needs. The server
+ * holds the original command and never takes a replacement from the person who answers.
+ */
+export const PaymentOrder = z.discriminatedUnion('command_type', [
+  z.object({
+    command_type: z.literal('purchase_equipment'),
+    character_id: MemberId,
+    item_ids: z.array(z.string()),
+  }),
+  z.object({
+    command_type: z.literal('purchase_healing'),
+    character_id: MemberId,
+    service: z.string(),
+    spell_mode: z.string().nullish(),
+  }),
+  z.object({ command_type: z.literal('seek_retainers') }),
+  z.object({ command_type: z.literal('use_feature'), feature_id: z.string(), use_id: z.string().nullish() }),
+]);
+export type PaymentOrder = z.infer<typeof PaymentOrder>;
+
 /** An open question. Only the person who asked and the person who is asked receive it. */
-export const OrderQuestion = z.strictObject({
+const Question = z.strictObject({
   id: z.string(),
   /** Who asked. */
   user_id: UserId,
   /** Who gives the member's orders, and so answers. */
   player_id: UserId,
-  command: AskedOrder,
   asked_at: Timestamp,
 });
+/** A friend can give an order or agree to pay their share of a purchase or service. */
+export const OrderQuestion = z.union([
+  Question.extend({ command: AskedOrder, payment: z.undefined().optional() }),
+  Question.extend({ command: PaymentOrder, payment: z.custom<PaymentPreview>((value) => value != null) }),
+]);
 /** An open question to a friend. */
 export type OrderQuestion = z.infer<typeof OrderQuestion>;
 
 /** How an {@link OrderQuestion} ended. */
 export const OrderQuestionEnd = z.strictObject({
+  payment: z.literal(true).optional(),
+  /** Only the person who placed the order receives the result of a payment. */
+  payment_result: CommandResult.optional(),
   id: z.string(),
   user_id: UserId,
   player_id: UserId,
@@ -71,13 +100,13 @@ export type AskOrderResponse = z.infer<typeof AskOrderResponse>;
 
 /**
  * Body of `POST /api/tables/{table_id}/order-questions/{question_id}/answer`. The person who asked sends `withdraw`, and
- * the member's player sends `agree` or `refuse`.
+ * the member's player sends `agree` for an order, `pay` for a payment, or `refuse` for either.
  */
-export const AnswerOrderRequest = z.strictObject({ answer: z.enum(['agree', 'refuse', 'withdraw']) });
+export const AnswerOrderRequest = z.strictObject({ answer: z.enum(['agree', 'pay', 'refuse', 'withdraw']) });
 /** Body of an answer to an {@link OrderQuestion}. */
 export type AnswerOrderRequest = z.infer<typeof AnswerOrderRequest>;
 
-/** Response of an answer. After `agree`, `result` is what the command did, as for any command, and otherwise `null`. */
+/** Only an agreement to talk or search returns a command result here. The buyer receives a payment result in `order_questions`. */
 export const AnswerOrderResponse = z.object({ result: CommandResult.nullable() });
 /** Response of an answer to an {@link OrderQuestion}. */
 export type AnswerOrderResponse = z.infer<typeof AnswerOrderResponse>;

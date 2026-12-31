@@ -9,7 +9,7 @@ const ctx = {
 };
 
 describe('what the party pays for together', () => {
-  const line = (payers: string[], payments_gp: number[]) =>
+  const line = (payers: string[], payments_gp: number[], payments_cp?: number[]) =>
     describeEvents(
       [
         {
@@ -21,6 +21,7 @@ describe('what the party pays for together', () => {
           character_id: 'character-0001',
           payers,
           payments_gp,
+          payments_cp,
         } as GameEvent,
       ],
       ctx,
@@ -36,6 +37,12 @@ describe('what the party pays for together', () => {
     );
     // It reads without opening the line, and once.
     expect(line(['character-0002'], [10])?.detail).toBeUndefined();
+  });
+
+  it('shows exact shares when a purchase splits a gold piece', () => {
+    expect(line(['character-0001', 'character-0002'], [], [1251, 1249])?.text).toContain(
+      'Wren pays 12 gp, 5 sp, and 1 cp and Odo pays 12 gp, 4 sp, and 9 cp.',
+    );
   });
 
   it('counts the units of a lot, which the event lists one by one', () => {

@@ -240,6 +240,15 @@ beforeAll(async () => {
   });
   await ruth.client.startGame(table.id, { adventure_id: BARROW, seed: SEED });
   games.refereed = await withGem(table.id);
+  // These orders name the actors but omit the goods or service. Let every authorized order reach
+  // the same stop below without asking bxapi to price an incomplete command.
+  const { bxapi } = server.server.ctx;
+  const post = bxapi.post.bind(bxapi);
+  vi.spyOn(bxapi, 'post').mockImplementation((path, body, options) =>
+    path.endsWith('/payment/preview')
+      ? Promise.resolve({ payers: [], payments_cp: [], item_ids: [], rejections: [] })
+      : post(path, body, options),
+  );
   vi.spyOn(server.server.ctx.game, 'executeLocked').mockImplementation((_live, command) => {
     sent.push(command.command_type);
     return Promise.reject(new Error('The test stops every command here.'));

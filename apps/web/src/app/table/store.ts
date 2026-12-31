@@ -19,6 +19,7 @@ import type {
   MapPing,
   Notes,
   OrderQuestion,
+  OrderQuestionEnd,
   PersonActivity,
   Presence,
   Role,
@@ -87,6 +88,8 @@ export interface TableData {
   exitRequested: boolean;
   /** Whether the first snapshot has arrived. */
   ready: boolean;
+  /** A fresh snapshot can replace questions while a command is in flight. */
+  snapshotNumber: number;
   user: User | null;
   /** The user's role at the table, from the snapshot and then from each `table` message. */
   role: Role | null;
@@ -103,6 +106,8 @@ export interface TableData {
   restoreQuestion: RestoreQuestion | null;
   /** The open questions about an order that this user asked a friend or has to answer, oldest first. */
   orderQuestions: readonly OrderQuestion[];
+  /** A friend can answer before the request that opened the question returns. */
+  paymentEnd: OrderQuestionEnd | null;
   /** The game for this user's role, or `null` in the lobby. */
   game: GameState | null;
   /**
@@ -213,6 +218,7 @@ export function initialTableData(tableId: string): TableData {
     removedBy: null,
     exitRequested: false,
     ready: false,
+    snapshotNumber: 0,
     user: null,
     role: null,
     table: null,
@@ -222,6 +228,7 @@ export function initialTableData(tableId: string): TableData {
     activities: [],
     restoreQuestion: null,
     orderQuestions: [],
+    paymentEnd: null,
     game: null,
     gameNumber: null,
     declarations: null,
@@ -409,6 +416,7 @@ export function reduceServerMessage(
       const feed = catchingUp ? mergeFeed(state.feed, message.feed.entries) : [...message.feed.entries];
       return {
         ready: true,
+        snapshotNumber: state.snapshotNumber + 1,
         user: message.user,
         role: message.role,
         rejoinRequests: message.rejoin_requests ?? [],
@@ -503,7 +511,14 @@ export function reduceServerMessage(
     case 'restore_question':
       return { restoreQuestion: message.question };
     case 'order_questions':
-      return { orderQuestions: message.questions };
+      return {
+        orderQuestions: message.questions,
+        ...(state.pendingCommand !== null &&
+        message.ended?.payment &&
+        message.ended.user_id === state.user?.id
+          ? { paymentEnd: message.ended }
+          : {}),
+      };
   }
 }
 

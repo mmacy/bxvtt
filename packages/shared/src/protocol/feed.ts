@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { RollResult } from '../bxapi';
 import { LIMITS, Timestamp, UserId } from './common';
-import type { GameEvent } from './game';
+import type { GameEvent, PlayerView } from './game';
+import type { Ruleset } from './rulesets';
 
 /**
  * Who can read a feed entry: `everyone` at the table, `referees` only, or the `users` named in `to` (a
@@ -242,6 +243,31 @@ export const StoodIn = z.object({
 /** A declaration that one person made for a member whom another person plays. */
 export type StoodIn = z.infer<typeof StoodIn>;
 
+/** What the party still needs for victory, from the players' view and the game's ruleset. */
+const PendingVictory = z.object({
+  winning_town: z.enum(['home', 'any']),
+  town_name: z.string(),
+  in_town: z.boolean(),
+  expedition_open: z.boolean(),
+  party_fallen: z.boolean(),
+});
+export type PendingVictory = z.infer<typeof PendingVictory>;
+
+/** Outside town, the player view names home. In town it names the place the party reached. */
+export function pendingVictory(
+  view: PlayerView | null,
+  ruleset: Ruleset | null | undefined,
+): PendingVictory | null {
+  if (!view?.victory_pending || view.mode === 'game_over' || view.mode === 'left') return null;
+  return {
+    winning_town: view.travel != null && ruleset?.winning_town === 'any' ? 'any' : 'home',
+    town_name: view.town_name,
+    in_town: view.location.kind === 'town',
+    expedition_open: view.expedition_open,
+    party_fallen: view.party_fallen,
+  };
+}
+
 /**
  * The result of an accepted command. `events` and `messages` are projected for the reader: a player's copy
  * holds only player events. `command_type` is `null` in a player's copy of a referee command, and of any
@@ -323,6 +349,8 @@ export const GameEntry = FeedEntryBase.extend({
    * was dead, and on every entry written before the server recorded it. Both copies of an entry carry the same value.
    */
   dead_members: z.array(z.string()).optional(),
+  /** Only the command that sets the player view's `victory_pending` records the requirement. */
+  victory_pending: PendingVictory.optional(),
   /**
    * On a `leave_behind`, whether the character waits in town and can come back, from the player view after the command. A
    * character whom a fallen party leaves doesn't. The `member_removed` event doesn't say. Missing on every other entry,

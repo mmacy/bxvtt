@@ -346,7 +346,10 @@ describe('the stuck doors on the ways a party repeats', () => {
       const [level] = way;
       for (const [cell, direction] of doors) {
         await game.place(level, cell, direction);
-        expect(await game.refused({ command_type: 'open_door', direction })).toBe('exploration.door.stuck');
+        const discovery = await game.send({ command_type: 'open_door', direction });
+        expect(discovery.events).toContainEqual(
+          expect.objectContaining({ code: 'exploration.door.stuck', direction }),
+        );
       }
       await game.enter(...way);
       if (game.mode !== 'exploring') {
