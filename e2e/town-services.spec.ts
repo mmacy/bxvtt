@@ -53,8 +53,11 @@ test('a town has the places that its author gave it, and no control for anything
   await page.getByRole('button', { name: 'Add Plate mail to the cart' }).click();
   const buy = page.getByRole('button', { name: /^Buy for / });
   // The line beside the total is the reason, so no tooltip says it again.
-  for (let lots = 60; (await buy.isEnabled()) && lots <= funds + 60; lots += 60)
+  for (let lots = 60; lots <= funds + 60; lots += 60) {
+    await expect(buy).not.toHaveAttribute('aria-busy', 'true');
+    if (await buy.isDisabled()) break;
     await page.getByRole('button', { name: /^Add one .*plate mail/i }).click();
+  }
   await expect(buy).toHaveAccessibleDescription(/^The party can pay [\d,]+ gp\.$/);
   await buy.hover();
   await expect(page.getByRole('tooltip')).toHaveCount(0);

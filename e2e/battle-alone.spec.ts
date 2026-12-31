@@ -23,9 +23,7 @@ async function partyInThePriory(starter: Actor, size: number, seed: number) {
   return table.id;
 }
 
-test('the keyboard plays a battle: A and Enter for each member, then Enter for each round', async ({
-  crew,
-}) => {
+test('the keyboard repeats available attacks and lets the others choose again', async ({ crew }) => {
   const wren = await crew.person('Wren', { suggestActions: false });
   const { client, page } = wren;
   const tableId = await partyInThePriory(wren, 4, 7);
@@ -50,11 +48,18 @@ test('the keyboard plays a battle: A and Enter for each member, then Enter for e
   }
   game = await waitForGame(client, tableId, (next) => next.revision > revision, 'round 1 to resolve');
 
-  // One key repeats everyone's action.
+  // The two who threw their daggers need new actions.
   await expect(board.getByRole('heading', { name: 'Round 2' })).toBeVisible();
-  await expect(board.getByRole('button', { name: /^Declare all/ })).toBeFocused();
+  await expect(board.getByRole('button', { name: 'Declare all 2' })).toBeFocused();
   const second = game.revision;
   await page.keyboard.press('Enter');
+  await expect(board.getByText('2 of 4 declared')).toBeVisible();
+  await board.getByRole('button', { name: 'Actions for Sunniva' }).press('Enter');
+  for (const member of game.view.party.slice(2)) {
+    const choices = board.getByRole('region', { name: `Declare for ${member.name}` });
+    await expect(choices.locator('button:focus')).toBeVisible();
+    await page.keyboard.press('Enter');
+  }
   game = await waitForGame(client, tableId, (next) => next.revision > second, 'round 2 to resolve');
 
   for (let round = 3; round <= 20 && game.mode === 'battle'; round += 1)

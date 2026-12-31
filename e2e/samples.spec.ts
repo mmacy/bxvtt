@@ -177,6 +177,7 @@ test('alone in The Drowned Bell: the town, a drink for Wat, a trade with the Dra
     await button(page, 'Approach').click();
     await expect(encounter(page).getByText(DRAIN_FOLK)).toBeVisible();
     await button(page, 'Part ways').click();
+    await expect(encounter(page)).toHaveCount(0);
   });
 
   await test.step('traps have their own words, found and sprung, and the bell tolls until the prior rests', async () => {
@@ -343,6 +344,9 @@ test('three friends in The Drowned Bell: who may act, and what the others read',
 
   const drink = (page: Page) => people(page).getByRole('button', { name: 'Buy Wat a drink, 5 sp' });
   await drink(ben.page).click();
+  await ana.page
+    .getByRole('button', { name: /^Pay\. Ben wants to buy Wat a drink\. Sunniva pays 5 sp\./ })
+    .click();
   await expect(line(ana.page)).toHaveText(/Ben.*Wat drinks before he talks\./);
   await expect(drink(cy.page)).toHaveAttribute('aria-disabled', 'true');
   await expect(drink(cy.page)).toHaveAccessibleDescription(/You have no character in the party\.$/);
