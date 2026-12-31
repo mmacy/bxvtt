@@ -4,7 +4,7 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
-import { force, openGame } from './support/game';
+import { force, openGame, takeCoins } from './support/game';
 import { homeFromTheBarrow, PLACES } from './support/homecoming';
 import { partyActions, restCard, scenePanel } from './support/map';
 
@@ -99,6 +99,35 @@ test('a person alone comes home hurt, heals, sells, buys, rests, readies a spell
   // The button that set out went with the town, so the stage has focus.
   await expect(main(page)).toBeFocused();
   expect((await member('Edda'))?.memorized_spells).toHaveLength(1);
+});
+
+test('a friend can cancel a request for temple fees before the patient receives healing', async ({
+  crew,
+}) => {
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const started = await homeFromTheBarrow('hurt', ana, [ben]);
+  const { tableId, game } = started;
+  const payer = game.view.party[1];
+  if (payer === undefined) throw new Error('The party is too small.');
+  await ana.client.setSeat(tableId, payer.id, ben.id);
+  await force(ana, started, [
+    ...takeCoins(game.view.party),
+    { command_type: 'grant_coins', character_id: payer.id, coins: { gp: 5 } },
+  ]);
+  for (const { page } of [ana, ben]) await openGame(page, tableId);
+  await ana.page.getByRole('button', { name: `Go to ${PLACES.temple}`, exact: true }).click();
+  const buy = ana.page.getByRole('button', { name: 'Buy cure light wounds for Yorick' });
+  await buy.click();
+  const card = ben.page.getByRole('group', { name: /Ana wants to buy cure light wounds for Yorick/ });
+  await expect(card).toContainText(`${payer.name} pays 5 gp.`);
+  await ana.page.locator('[data-status-line]').getByRole('button', { name: 'Cancel' }).click();
+  await expect(card).toHaveCount(0);
+  const hitPoints = async () => (await ana.client.getGame(tableId)).view.party[0]?.current_hp;
+  expect(await hitPoints()).toBe(6);
+  await buy.click();
+  await card.getByRole('button', { name: /^Pay/ }).click();
+  await expect.poll(hitPoints).toBe(7);
 });
 
 test('a party that is sick and can’t pay the temple rests, readies a spell, and sets out as it is', async ({

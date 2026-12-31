@@ -97,20 +97,27 @@ describe('the marks on doors that would not open', () => {
     return id;
   };
 
-  it('reach everyone in the game from the refusal, and stay after the server starts again', async () => {
+  it('reach everyone in the game on discovery, and stay after the server starts again', async () => {
     const id = await begin();
     const bobs = await connect(server, bob, id);
     expect(await marksOf(bob, id)).toEqual([]);
-    const refused = await open(id, 'south');
-    expect([refused.accepted, refused.game.door_marks]).toEqual([false, [STUCK]]);
+    const discovery = await open(id, 'south');
+    expect(discovery.accepted).toBe(true);
+    expect(discovery.game.door_marks).toEqual([STUCK]);
+    expect(viewHere(discovery.game)?.level.edges[STUCK.edge]).toMatchObject({
+      door_open: false,
+      door_stuck: true,
+    });
     const heard = () => bobs.messages.findLast((message) => message.type === 'game')?.game?.door_marks;
     await waitFor(() => heard()?.length === 1);
     expect(heard()).toEqual([STUCK]);
-    // The same refusal again changes nothing, so nobody hears of it twice.
+    // A second try tells the party nothing new.
     const before = bobs.messages.filter((message) => message.type === 'game').length;
-    await open(id, 'south');
+    expect((await open(id, 'south')).accepted).toBe(false);
     await step(id, 'east');
-    expect((await open(id, 'south')).game.door_marks).toEqual([STUCK, LOCKED]);
+    const lock = await open(id, 'south');
+    expect(lock.accepted).toBe(true);
+    expect(lock.game.door_marks).toEqual([STUCK, LOCKED]);
     await waitFor(() => heard()?.length === 2);
     expect(bobs.messages.filter((message) => message.type === 'game')).toHaveLength(before + 2);
     // The game as the server reads it from bxapi and its database.
@@ -165,15 +172,16 @@ describe('the marks on doors that would not open', () => {
     await bob.client.leaveTable(id);
     const { game } = await alice.client.askToRestore(id, save.id);
     expect(game?.door_marks).toEqual([STUCK]);
-    // A save from before the server recorded marks has none.
+    // The player view alone preserves the discovery.
     server.server.ctx.db.run('UPDATE saves SET door_marks_json = NULL WHERE id = ?', save.id);
-    expect((await alice.client.askToRestore(id, save.id)).game?.door_marks).toEqual([]);
+    expect((await alice.client.askToRestore(id, save.id)).game?.door_marks).toEqual([STUCK]);
   });
 
   it('are not part of a game with a referee', async () => {
     const id = await begin(true);
     const { accepted, game } = await open(id, 'south');
-    expect(accepted).toBe(false);
+    expect(accepted).toBe(true);
+    expect(viewHere(game)?.level.edges[STUCK.edge]?.door_stuck).toBe(true);
     expect(game).not.toHaveProperty('door_marks');
     expect(JSON.stringify(server.server.ctx.tables.game(id)?.record)).not.toContain('door_marks');
   });

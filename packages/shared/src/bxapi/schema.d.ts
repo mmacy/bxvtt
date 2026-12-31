@@ -1957,8 +1957,10 @@ export interface paths {
          *       `town_healing_funds_gp` is the most the party can pay for equipment too, and a higher price gets
          *       `items.purchase.insufficient_funds`. The `item_acquired` event lists one id per unit in `item_ids`.
          *       One `"torch"` in the command buys six torches for 1 gp, so the event lists `"torch"` six times and
-         *       `item_quantities` has `{"torch": 6}`. When another purse contributes, `payers` and `payments_gp`
-         *       list who paid and how much, in the same order.
+         *       `item_quantities` has `{"torch": 6}`. When another purse contributes, `payers` and `payments_cp`
+         *       list who paid and how much in copper pieces, in the same order. Use `payments_gp` only when every share
+         *       is a whole number of gold pieces. For the exact shares before you buy, send the command to
+         *       `POST /v1/sessions/{session_id}/payment/preview`.
          *     - **Town services:** A town can lack a shop, a treasure buyer, a money changer, a temple, or a hiring hall. The
          *       view's `town_service_kinds` lists the ones it has, and a command that needs another gets
          *       `town.service.not_offered`. `town_service` in `GET /v1/rules/commands` is the kind that each command needs.
@@ -1996,6 +1998,10 @@ export interface paths {
          *       Set `reversed` to `true`, here and on a battle `use_item` or `cast` declaration, to use the reverse of a
          *       reversible spell, with the reverse's usage key as `mode` or `spell_mode`. osrlib refuses a spell with no
          *       reverse with `magic.cast.not_reversible`.
+         *     - **Opening a door (`open_door`, `force_door`).** Check the `door` event before you move. The first
+         *       `open_door` that discovers a stuck or locked door succeeds with `exploration.door.stuck` or
+         *       `exploration.door.locked` and leaves the door shut. A `force_door` that discovers a lock also succeeds
+         *       without forcing the door. A repeat that finds the same obstacle gets a rejection with the same code.
          *     - **Fleeing through a door (`evade`):** Set `through` to the direction of an open door from the party's cell.
          *       Add `spike` set to `true` to wedge the door with an iron spike, or `door_spell` (`"hold_portal"` or
          *       `"wizard_lock"`) with the `caster_id` of a member who has it memorized. osrlib refuses a direction with no
@@ -2179,7 +2185,9 @@ export interface paths {
          *       `town_leave_behind_rejections` tell you what osrlib would refuse. They don't count the server's limits.
          *       Check the length of the view's `away` list. With 100 or more entries, `leave_behind` gets 422
          *       `party_invalid` in preview and execution. Send `rejoin` with a `character_id` from `away` to bring a member back,
-         *       even in a later run. On a map, return to the town where they wait. When `party_fallen` is `true`, departures
+         *       even in a later run. Read `waits_in_town` on `member_removed` to see who can come back and `previous_kind`
+         *       on `member_added` to see whether a returning retainer changed roles.
+         *       On a map, return to the town where they wait. When `party_fallen` is `true`, departures
          *       are permanent, the waiting limit doesn't apply, and `rejoin` gets `party.fallen`.
          *       An `enrol_recruit` or a `rejoin` for a party that already has `max_party_size` members gets 422 `party_invalid`.
          *     - **Winning.** Show victory on `session.adventure.completed`. With `wins_on` set to `"return"`, the party
@@ -2595,6 +2603,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sessions/{session_id}/payment/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a payment
+         * @description Show who would pay and what each member would give.
+         *
+         *     Send a `purchase_equipment`, `purchase_healing`, `seek_retainers`, or `use_feature` command exactly as you'd
+         *     send it to `POST /v1/sessions/{session_id}/commands`. The same role checks apply.
+         *
+         *     Check `rejections` first. A refusal and a free service both have empty payment lists. Otherwise, for each
+         *     member in `payers`, read the same index in `payments_cp` for the cost in copper pieces after change and in
+         *     `item_ids` for the goods they'd give. The preview includes a buyer who pays alone. It covers the price of
+         *     the command and excludes separate tolls, wages and anything a trap or trigger takes.
+         *
+         *     The server holds the session lock while osrlib tries the command on a copy. The session, its dice, event log
+         *     and revision stay unchanged. A later command can change the price or who pays.
+         */
+        post: operations["preview_payment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sessions/{session_id}/commands/preview": {
         parameters: {
             query?: never;
@@ -2705,9 +2744,15 @@ export interface paths {
          *     - `town_sell_rejections`: in town, why `sell_treasure` would refuse each gem or piece of jewellery, keyed by its
          *       instance ID.
          *     - `travel` shows the map as the party knows it, or `null` without a map. Use `travel.moves` for the next
-         *       step. `travel.at` shows where the party believes it is. On a map, `can_travel_to_town` is always `false`.
-         *     - `expedition_open` tells you whether the party still has a trip to settle. `away` lists the characters
-         *       waiting in town. Check `party_fallen` before you offer `rejoin` or `carry_on`.
+         *       step. Check each move's `can_lose_way` and `forced_may_owe_rest` for risks before marching and
+         *       `travel.day.days_until_rest` for how many marching days remain. `travel.at` shows where the party believes
+         *       it is. On a map, `can_travel_to_town` is always `false`.
+         *     - `expedition_open` tells you whether the party still has a trip to settle. `expedition_members` lists
+         *       participants and `award_survivors` lists who would share a positive award on return. Check `victory_pending`
+         *       for a quest victory that awaits a safe return. After a fall, `fallen_members` lists who fell.
+         *     - `away` lists the characters waiting in town with their `town_id`, `town_name`, and level when known.
+         *       In town, `town_rejoin_rejections` gives osrlib's reasons for refusing `rejoin` by character ID. Check
+         *       `party_fallen` before you offer `rejoin` or `carry_on`.
          *     - `dungeons`: IDs and names of dungeons the party has entered. `can_travel_to_town` states whether
          *       `travel_to_town` is currently usable from the party's position. It's `false` for a party that can't walk,
          *       such as an overloaded one, and `exploration.move.cannot_move` refuses the step, the stairs, the trip, and
@@ -2721,7 +2766,8 @@ export interface paths {
          *       `set_trap_state` disarmed. An edge's `trap_state` marks a known room trap beyond that edge, which can be a
          *       door or an open side, and shows `"sprung"` over `"found"` over `"removed"` when the edge has two. A door's
          *       `door_held` and `door_wizard_locked` are `true` while a *hold portal* or a *wizard lock* that the party knows
-         *       of is on it. A cache's `guarded` is `true` while monsters that the party has met in its area guard it.
+         *       of is on it. `door_stuck` and `door_locked` record obstacles the party has discovered. A `false` value
+         *       leaves that obstacle uncertain. A cache's `guarded` is `true` while monsters the party met in its area guard it.
          *       Feature cache contents, hidden caches and transitions that the party hasn't found, and destinations that the
          *       party hasn't learned stay omitted. A feature's `uses` lists the acts the party can choose with `use_feature`.
          *       Each has an opaque `use:` handle in `id`, a `label` such as `"Pull the lever"`, a `price` or `null`, the
@@ -2832,11 +2878,14 @@ export interface paths {
          *       `resolve_battle_round`. Pass a
          *       group's `id` as `target_group_id` for attacks, `close`, thrown splash items, and spells whose usage names a
          *       group (such as `fire_ball` and `sleep`). Each group also has `members` with individual `"monster-NNNN"` or
-         *       `"npc-NNNN"` IDs, coarse `status` values, and `helpless`, which is `true` in a battle when the players can see
+         *       `"npc-NNNN"` IDs, coarse `status` values, visible `conditions`, and `helpless`, which is `true` when players see
          *       that the creature is asleep, paralysed, or turned to stone. A group that no member can see has empty
          *       `visible_conditions` and `condition_counts`. In `battle` mode, use an `"alive"` member's `id` in `targets`
          *       for a `single` or `up_to_n` spell or scroll, or for an `attack`. In `tactical` mode, choose targets from
-         *       `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview`.
+         *       `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview`. A group's `waiting_or_unseen` means
+         *       it has no visible figure and could still be waiting to enter. On a hex, `grid_at_feet` gives the distance
+         *       at which combat moves to the grid and `tactical.monster_entry` shows the first entry square when known.
+         *       In `encounter` mode, `round_commands` lists the play commands that take at least one round.
          *       `turn_undead_rejections` gives, for each member, the
          *       rejections a turning by that member would get now. `engage_rejections` gives the rejections an
          *       `engage_battle` would get now, such as `encounter.engage.nobody_able_to_act`. `ready_items` lists, for each
@@ -2879,6 +2928,8 @@ export interface paths {
          *       `"active"`, or `"failed"` once the party can no longer complete it, so show the two apart. A completed quest
          *       leaves the list. Each journal entry has a `speaker`, the attribution the author wrote, or `null`, and a quest's
          *       `speaker` is `""` when the author gave none.
+         *     - `party_light` shows what lights the party now (`daylight`, `campfire`, `carried`, or `none`). A light
+         *       effect's `light_radius_feet` still gives its range when darkness suppresses it.
          *     - `supplies`: how long the party's light and food last, in rounds and days, so a client can show "light left"
          *       and "food left" without counting items. `light_reserve_usable` says whether the party has what a
          *       `light_source` for a carried torch or lantern needs. The party eats and drinks from what it carries together,
@@ -2888,13 +2939,14 @@ export interface paths {
          *       names every living member who isn't petrified when none of them carries a waterskin, and it's empty when any
          *       of them carries one. `supplies` leaves out what a companion the referee controls carries, but counts the
          *       companion among the members who eat and drink. So the party's food can last longer than `food_days` says, and a
-         *       companion's waterskin can water members whom `water_short_ids` names.
+         *       companion's waterskin can water members whom `water_short_ids` names. In town, meals use no packed rations.
          *     - `rests`: what each `kind` of `rest` would do if the party took it now: how long it lasts, the hour it ends,
          *       whether it counts as sleep, whom it heals, and whether monsters can interrupt it. It's empty when the party
-         *       can't rest. The hour at any `clock_rounds` is `(start_hour + clock_rounds // 360) % 24`.
+         *       can't rest. `clears_rest_owed` tells you whether the rest settles a day off owed after marching.
+         *       The hour at any `clock_rounds` is `(start_hour + clock_rounds // 360) % 24`.
          *     - `town_healing_prices`: gold-piece prices for temple services accepted by `purchase_healing`.
-         *       `town_healing_funds_gp` is the whole gold pieces the party can pay toward a fee or for equipment, so a service
-         *       is affordable when its price is at most that number.
+         *       `town_healing_funds_gp` pools the coins the party can spend on a fee or equipment before rounding down
+         *       to whole gold pieces. A service is affordable when its price is at most that number.
          *     - `town_healing_rejections` and `town_healing_caster_levels`: in `town` mode, for each member ID and then each
          *       temple service, the rejections `purchase_healing` without `caster_level` or `spell_mode` would get, leaving the
          *       fee out, and the lowest cleric level that can perform each service the member can receive. An empty list means
@@ -3002,6 +3054,8 @@ export interface paths {
          *     `command_log` has the one-day rests and one-round waits that a long `rest` or `wait` is made of, and the
          *     `conclude_rest` that closes a long rest, rather than the command you sent.
          *     `away` includes the full records of characters waiting in town.
+         *     `winning_quests` lists active quests whose completion now would call for immediate victory. The field
+         *     is absent when no quest qualifies.
          *     On a map, `journey` shows the party's true position. Keep it private. The player view's `travel.at` shows
          *     where the party believes it is.
          *     `flag_rounds` has the round of each flag's most recent write, from which an adventure's `time_elapsed` trigger
@@ -5967,10 +6021,17 @@ export interface components {
             payers: string[];
             /**
              * Payments Gp
-             * @description What each purse in `payers` paid, in gold pieces and in the same order. The entries sum to `fee_gp`.
+             * @description The shares in `payers` order when every share is a whole number of gold pieces. Empty when any share
+             *     includes a fraction of a gold piece or `payers` is empty.
              * @default []
              */
             payments_gp: number[];
+            /**
+             * Payments Cp
+             * @description The exact amounts in copper pieces in `payers` order. Empty for a free service or an older log.
+             * @default []
+             */
+            payments_cp: number[];
         };
         /**
          * ApplyHazard
@@ -6914,6 +6975,23 @@ export interface components {
              * @default false
              */
             dead: boolean;
+            /**
+             * Level
+             * @description Their level at departure, or `null` for a companion whose sheet the referee keeps hidden or an older view.
+             */
+            level?: number | null;
+            /**
+             * Town Id
+             * @description The town ID on the current game or campaign map, or `null` without a matching map.
+             */
+            town_id?: string | null;
+            /**
+             * Town Name
+             * @description The name of the town they stayed in. Empty if this game or campaign doesn't know the town,
+             *     or in a standalone `PartyState.view`.
+             * @default
+             */
+            town_name: string;
         };
         /**
          * BattleCandidate
@@ -7349,6 +7427,9 @@ export interface components {
              *     wields one can attack with it. A torch burning on the member is in their hand, so `"torch"`
              *     names it even when no unlit torch is left, and a blow with it is fire. Whether the attack is
              *     melee or missile depends on the weapon's qualities and the group's distance.
+             *
+             *     A weapon the member throws leaves their hand for the rest of the battle. The member recovers it if
+             *     the party holds the field. If the party flees, the weapon stays in the pile where the battle took place.
              *
              *     With `null`, the member attacks with the wielded weapon that suits the attack. The member's
              *     distance to the group decides the attack: melee at 5' or less, and missile beyond 5'. It's the
@@ -7791,9 +7872,9 @@ export interface components {
              *     doesn't reach them.
              *     Neither does a member who can't act and so doesn't declare, because the gaze passes them by.
              *
-             *     A basilisk that surprises the party turns its gaze on every member once as the encounter
-             *     opens, before the party can declare anything, as the OSE SRD's "Characters surprised by a
-             *     basilisk meet its gaze" says. No guard protects against that gaze.
+             *     When basilisks surprise the party within 30 feet and aren't friendly, the front rank meets
+             *     their gaze once for the whole group. No guard protects against that gaze, because it comes
+             *     as the encounter opens, before the party can declare anything.
              *     [The adaptations register](https://mmacy.github.io/osrlib-python/adaptations/) describes the
              *     gaze in full.
              */
@@ -8394,6 +8475,18 @@ export interface components {
              * @default []
              */
             fired_last_round: string[];
+            /**
+             * Thrown Weapons
+             * @description Thrower ID, index in the wielded list, and weapon, in the order party members and NPC adventurers threw them.
+             *
+             *     The weapons are out of their inventories until the battle ends. Each side that holds the field recovers its
+             *     weapons. The rest stay in the pile on the cell or hex where the battle took place. Saves omit an empty list.
+             */
+            thrown_weapons?: [
+                string,
+                number,
+                components["schemas"]["ItemInstance"] | components["schemas"]["MagicItemInstance"]
+            ][];
             /**
              * Melee Engagements
              * @description For each party member id, the monsters that member has attacked in melee. When *protection from
@@ -9996,7 +10089,8 @@ export interface components {
          * ChartView
          * @description The hexes and dungeon entrances the party knows about.
          *
-         *     Draw the grid from `width` and `height`. Leave unknown terrain blank and overlay `sites` separately.
+         *     Draw a grid of flat-topped hexes from `width` and `height`, starting with `0101` in the northwest.
+         *     Even columns sit half a hex lower than odd columns. Leave unknown terrain blank and overlay `sites` separately.
          *     Replace the chart after a `BearingsFoundEvent` because earlier
          *     discoveries can move.
          */
@@ -14071,7 +14165,7 @@ export interface components {
         };
         /**
          * DoorEvent
-         * @description A door changed state. The event identifies the door by a cell and the side of the cell it's on.
+         * @description A door changed state or the party learned something about it. The event gives its cell and side.
          *
          *     Emitted by the door commands,
          *     `OpenDoor`,
@@ -14138,7 +14232,7 @@ export interface components {
             direction: string;
             /**
              * Character Id
-             * @description The member who forced the door, failed to force it, picked its lock, failed to pick it, or found it had none,
+             * @description The member who forced the door, found a lock when forcing it, failed to force it, tried to pick a lock,
              *     who unlocked it with its key, who cast the spell at it, who passed its wizard lock, or who broke its hold. On a
              *     referee `.hold_broken` from a chase, it's the id of the monster or NPC adventurer who broke the hold. On an
              *     `.opened` or `.closed` from a tactical battle's door action, it's the member who opened or closed the door.
@@ -14189,8 +14283,8 @@ export interface components {
             kind: "normal" | "secret";
             /**
              * Stuck
-             * @description Whether the door is stuck shut. The session refuses `OpenDoor`
-             *     on a stuck door, so the party has to force it open with
+             * @description Whether the door is stuck shut. `OpenDoor` reveals a stuck door
+             *     on the first try and refuses later tries. The party can force the door open with
              *     `ForceDoor`. Forcing is a Strength-based roll, and it makes
              *     noise whether or not it works. The session refuses `ForceDoor` on a door that isn't stuck. A stuck door is stuck
              *     again each time it shuts, until `DoorState.unstuck` is true. Play sets
@@ -14201,9 +14295,9 @@ export interface components {
             stuck: boolean;
             /**
              * Locked
-             * @description Whether the door is locked. The session refuses both `OpenDoor`
-             *     and `ForceDoor` on a locked door until it is unlocked, by a
-             *     thief's `PickLock`, by the key that `key_item_id` names, or by a referee's
+             * @description Whether the door is locked. `OpenDoor` and
+             *     `ForceDoor` report a lock the first time it blocks them. Unlock it with a
+             *     thief's `PickLock`, the key that `key_item_id` names, or a referee's
              *     `SetDoorState`. A door that is both locked and stuck has to
              *     be unlocked and then forced.
              * @default false
@@ -14220,8 +14314,8 @@ export interface components {
             /**
              * @description A gate on opening the door, or `null` for a door that opens without one. A gate
              *     (`GateSpec`) is a condition, like carrying a key, that the
-             *     session checks each time the party tries to open or force the door. The session checks it last,
-             *     after every other reason to refuse the command. It is separate from `locked`: to open a locked door with a gate,
+             *     session checks each time the party tries to open or force the door. The session checks it before
+             *     the lock, after checking whether the door sticks. It is separate from `locked`: to open a locked door with a gate,
              *     the party has to unlock it and meet the gate's condition. `PickLock` deals only
              *     with the lock, and `SetDoorState` changes the door without
              *     checking the gate. The gate guards opening the door, not passing through it, so the party walks
@@ -14239,7 +14333,7 @@ export interface components {
              *
              *     While any member carries the key, `OpenDoor` and
              *     `ForceDoor` pass the lock check. The key counts in a dead member's pack too,
-             *     as a gate's item does, so a key that rides a corpse still opens its door. When the command is accepted, the
+             *     as a gate's item does, so a key that rides a corpse still opens its door. When the key turns, the
              *     door's `DoorState.unlocked` becomes true, and a
              *     `DoorEvent` with code `exploration.door.unlocked` comes before the door's other
              *     event. Its `character_id` is the member who turns the key: the first member in marching order who carries it,
@@ -14262,8 +14356,8 @@ export interface components {
              *     door with no wizard lock. Any door can have one, with or without `locked`.
              *
              *     The OSE SRD's *wizard lock* "magically locks a door" for good. `OpenDoor` and
-             *     `ForceDoor` refuse the door with `exploration.door.locked`, as they refuse a
-             *     locked door, unless a living member is a magic-using character, one whose class casts arcane spells, at least 3
+             *     `ForceDoor` report `exploration.door.locked`, as for an ordinary
+             *     lock, unless a living member is a magic-using character, one whose class casts arcane spells, at least 3
              *     levels above this level. A thief can't pick a wizard lock, and a *knock* opens the door without ending the lock.
              *     The session copies the level into the door's
              *     `DoorState.wizard_lock_level` the first time play touches the
@@ -14337,12 +14431,26 @@ export interface components {
              */
             opened_by_party: boolean;
             /**
+             * Known Stuck
+             * @description Whether the party found the door stuck. A hidden *hold portal* gives the same impression.
+             *     Opening the door clears the observation. The door may stick again once it shuts.
+             * @default false
+             */
+            known_stuck: boolean;
+            /**
+             * Lock Observation
+             * @description What the party knew when it first found this door locked. A hidden *wizard lock* looks like any other lock
+             *     (`"locked"`). Only a discovery made under a known *wizard lock* (`"under_wizard_lock"`) clears when
+             *     that spell ends. Unlocking or opening the door clears either observation.
+             */
+            lock_observation?: ("locked" | "under_wizard_lock") | null;
+            /**
              * Known Not Locked
              * @description Whether the party has learned that this door, which has no lock, isn't locked. A thief's
              *     `PickLock` that finds no lock sets it, and so does an
              *     `OpenDoor` that opens the door or a
              *     `ForceDoor` attempt at a stuck door, whether or not the door gives, because
-             *     both commands refuse a locked door. A `CloseDoor` sets it too, because the
+             *     both checks stop at a lock. A `CloseDoor` sets it too, because the
              *     party saw the open door's edge as it shut it. Only a door whose
              *     `DoorSpec.locked` is false gets it, and nothing clears it, because a
              *     `SetDoorState` can't lock such a door. For a door with a lock, `unlocked`
@@ -14366,7 +14474,7 @@ export interface components {
              *     the party knew of the hold, and a referee event otherwise.
              *
              *     A hold the party knows of refuses `OpenDoor` and `ForceDoor` with
-             *     `exploration.door.held`. A hold the party doesn't know of plays as a stuck door: `OpenDoor` is refused with
+             *     `exploration.door.held`. A hold the party doesn't know of plays as a stuck door. `OpenDoor` reports
              *     `exploration.door.stuck`, and a `ForceDoor` is accepted and fails, with the noise and the
              *     `exploration.door.stuck` event of a failed attempt, after the roll a stuck door gets, whose result is ignored, so
              *     the hold never moves a draw. A member at least 3 levels above
@@ -15382,6 +15490,19 @@ export interface components {
              */
             door_open?: boolean | null;
             /**
+             * Door Stuck
+             * @description True if the party found this door stuck, including a hold it doesn't recognize. False means no such
+             *     discovery, so the door may still stick. Opening it clears the mark. `null` on other edges and older views.
+             */
+            door_stuck?: boolean | null;
+            /**
+             * Door Locked
+             * @description True if the party found a lock barring this door. A failed pick counts, even at a hidden wizard lock.
+             *     False leaves the lock uncertain. Unlocking or opening the door clears the mark. `null` on other edges
+             *     and older views. The party can discover both a stuck door and a lock on it.
+             */
+            door_locked?: boolean | null;
+            /**
              * Door Wedged
              * @description Whether the door has been wedged with an iron spike. `null` on an edge that is not
              *     a door.
@@ -15519,7 +15640,7 @@ export interface components {
              *     door, and, for a door with no lock, when a thief's `PickLock` finds no lock, when an
              *     `OpenDoor` opens the door, or when a
              *     `ForceDoor` tries the door while it's stuck, whether or not it gives, because
-             *     both refuse a locked door. The session records
+             *     neither opens a locked door without its key. The session records
              *     the last three in `DoorState.known_not_locked`, so the answer
              *     survives a save and a replay and stays after the door is shut. A `PickLock` at a door with no lock that the party
              *     hasn't learned about is accepted: it rolls nothing, spends no time, and reports
@@ -15527,7 +15648,7 @@ export interface components {
              *     started open, or that the referee opened, teaches the party nothing. A referee's
              *     `SetDoorState` that sets `unlocked` to false locks a door with a lock again,
              *     and the map then offers the pick again. It can't lock a door with no lock, so the party's record stays. An
-             *     `OpenDoor` refused with `exploration.door.locked` is how the player learns that the door is locked. The steps run
+             *     `OpenDoor` that finds the door locked reports `exploration.door.locked` to the party. The steps run
              *     in the command's order, so a thief at a door known to have no lock gets `exploration.lock.not_locked` even in the
              *     dark, and a thief at a door the party hasn't learned about gets `exploration.action.requires_light` in the dark,
              *     whether the door has a lock or not.
@@ -16649,6 +16770,15 @@ export interface components {
              */
             approaching: boolean;
             /**
+             * Waiting Or Unseen
+             * @description True on a grid when this group has a living monster still in the fight, isn't approaching and has
+             *     no visible figure.
+             *     Its monsters may be waiting to enter, invisible on the field, or a mix of both. This never confirms
+             *     the presence of an invisible monster.
+             * @default false
+             */
+            waiting_or_unseen: boolean;
+            /**
              * Visible Conditions
              * @description The conditions visible on the living members of the group, as
              *     `Condition` serialized values, sorted and deduplicated so
@@ -16803,8 +16933,9 @@ export interface components {
              *     In a dungeon each group's front rank gets the full width, so six
              *     skeletons in a 10' corridor strike with two at most, the smaller of `count` and the width. A
              *     monster in front that's asleep, paralysed, or turned to stone keeps its place and doesn't attack,
-             *     so fewer can strike. `condition_counts` counts those conditions across the whole group, so it
-             *     doesn't say whether they fall on the monsters in front. With the ruleset's
+             *     so fewer can strike. Check
+             *     `EncounterMemberView.conditions` on each visible monster
+             *     in front. `condition_counts` counts conditions across the whole group. With the ruleset's
              *     `formation_width_limit` flag off, every living monster can attack.
              * @default []
              */
@@ -16847,7 +16978,7 @@ export interface components {
              * Members
              * @description Every member of this group in the group's existing order, including dead and fled members.
              *
-             *     Each entry exposes only its session id and coarse status. Use an `"alive"` entry's id in
+             *     Each entry gives its id, status, visible conditions and helplessness. Use an `"alive"` entry's id in
              *     `BattleDeclaration.targets` for a spell or
              *     scroll aimed at individual creatures. The spell's range, target count, and touch checks still
              *     apply. Use an `"alive"` entry's id there for an attack or a thrown flask to choose which creature it lands on,
@@ -16903,7 +17034,7 @@ export interface components {
          *     Read these from `EncounterGroupView.members`.
          *     Use `id` in `BattleDeclaration.targets` to
          *     select an individual creature for a spell or scroll before any combat event names it. Hit
-         *     points, individual conditions, and other private statistics never appear.
+         *     points and other private statistics never appear.
          */
         EncounterMemberView: {
             /**
@@ -16937,6 +17068,16 @@ export interface components {
              * @default false
              */
             helpless: boolean;
+            /**
+             * Conditions
+             * @description The creature's visible conditions, sorted and listed once each.
+             *
+             *     Read these like `EncounterGroupView.visible_conditions`.
+             *     An invisible, defeated or fled creature shows none. On the grid only creatures the party sees on the field
+             *     show conditions. An older view without this field reads as an empty tuple.
+             * @default []
+             */
+            conditions: string[];
         };
         /**
          * EncounterRoundPassedEvent
@@ -17687,6 +17828,23 @@ export interface components {
              * @description The current battle round, counting from the first. `null` outside a battle.
              */
             battle_round?: number | null;
+            /**
+             * Grid At Feet
+             * @description While a battle on a hex awaits the grid, the distance in feet at which a group willing to fight
+             *     brings the battle onto the grid. Measure to the nearest living party member. `null` at other times.
+             */
+            grid_at_feet?: number | null;
+            /**
+             * Round Commands
+             * @description The play command types that cost an encounter round or more under the current rules, in `encounter`
+             *     mode. Check a command's `command_type` here after checking whether the command is legal. Empty in battle.
+             *
+             *     On a hex, these orders stop a flight from pursuers. A free readying leaves it going. `engage_battle` stops
+             *     flight by starting a battle directly. `evade` has its own timing and is never listed. A command that ends
+             *     the encounter can cut its round short, and a refusal always costs nothing.
+             * @default []
+             */
+            round_commands: string[];
             /**
              * Pursuit Gap Feet
              * @description The gap to the nearest pursuer in a dungeon, in feet. `null` outside a dungeon chase.
@@ -19887,8 +20045,8 @@ export interface components {
              *     `"open_sky"` for a place open to the sky, lit by day and dark by night, as
              *     `PlayerView.daytime` reports. The players can see the sky, so the view
              *     shows it for every level on the map, and your game draws it however it likes. A darkness effect can still leave
-             *     the party unlit on a daylight level, so ask
-             *     `GameSession.party_light` whether the party is lit.
+             *     the party unlit on a daylight level, so check
+             *     `PlayerView.party_light` for the light that reaches the party.
              * @default dark
              * @enum {string}
              */
@@ -21302,6 +21460,10 @@ export interface components {
          *     `TrapSpec.chance_in_six` says otherwise, unless the
          *     party has found it. The trap springs on the member who forced the door, or on the next member standing
          *     if an earlier spring killed them.
+         *
+         *     A member who first finds a lock in the way reports `exploration.door.locked` in a
+         *     `DoorEvent`. The command is accepted but stops before the shove, with no
+         *     noise, roll or time spent. Further tries while the lock holds are refused.
          *
          *     A forced door swings shut behind the party, and it's then stuck again unless
          *     `Ruleset.forced_doors_stay_unstuck` is on. With that flag
@@ -23078,7 +23240,7 @@ export interface components {
          *
          *     Emitted by `PurchaseHealing` in town,
          *     followed by the kernel events of the spell the temple casts. The fee can come from
-         *     more than one member, so `payers` and `payments_gp` show which purses paid and how
+         *     more than one member, so `payers` and `payments_cp` show which purses paid and how
          *     much each one paid.
          */
         HealingPurchasedEvent: {
@@ -23119,7 +23281,7 @@ export interface components {
              * Payers
              * @description The ids of the members whose purses paid, in the order they were charged: the treated
              *     member first, then the rest of the party in marching order, dead members included. Each purse
-             *     pays as much of the fee still owed as its coins' value covers, in whole gold pieces, until the
+             *     pays as much of the fee still owed as its coins' value covers, down to the last copper piece, until the
              *     fee is paid. A member whose purse paid nothing isn't listed. It's empty on an event loaded from
              *     a save written before the field existed.
              * @default []
@@ -23127,11 +23289,17 @@ export interface components {
             payers: string[];
             /**
              * Payments Gp
-             * @description What each purse in `payers` paid, in gold pieces and in the same order. The entries sum to
-             *     `cost_gp`.
+             * @description The shares in `payers` order when every share is a whole number of gold pieces. Empty when any share
+             *     includes a fraction of a gold piece or `payers` is empty.
              * @default []
              */
             payments_gp: number[];
+            /**
+             * Payments Cp
+             * @description The exact amounts in copper pieces in `payers` order. Empty for a free service or an older log.
+             * @default []
+             */
+            payments_cp: number[];
         };
         /**
          * Health
@@ -23147,7 +23315,9 @@ export interface components {
         };
         /**
          * HexDirection
-         * @description The six ways from a hex to its neighbours, in clockwise order from north.
+         * @description The six ways from a flat-topped hex to its neighbours, clockwise from north.
+         *
+         *     Columns start at 01 in the west. Even columns sit half a hex lower than odd columns.
          * @enum {string}
          */
         HexDirection: "north" | "northeast" | "southeast" | "south" | "southwest" | "northwest";
@@ -23196,6 +23366,27 @@ export interface components {
              * @default
              */
             name: string;
+            /**
+             * Town Id
+             * @description The town on this hex, as in `TravelView.town_id`, or `null`.
+             */
+            town_id?: string | null;
+            /**
+             * Town Name
+             * @description The name of the town, or an empty string on a hex without one.
+             * @default
+             */
+            town_name: string;
+            /**
+             * Entrances
+             * @description Dungeon names by id for the entrances the party sees here in the current adventure, in the order of
+             *     `TravelView.entrances`. Events saved before these fields were
+             *     added have no town or entrances recorded.
+             * @default {}
+             */
+            entrances: {
+                [key: string]: string;
+            };
         };
         /**
          * HexEnteredPattern
@@ -24803,15 +24994,18 @@ export interface components {
             payers: string[];
             /**
              * Payments Gp
-             * @description What each purse in `payers` paid, in gold pieces and in the same order. The entries sum to the price. Like
-             *     `payers`, it's empty when the buyer paid alone, when the goods were free or weren't bought, and on an event from a
-             *     log written before the field existed.
-             *
-             *     The serialized event has `payers` and `payments_gp` only when they aren't empty, so every other event serializes as
-             *     it did before the fields existed.
+             * @description The shares in `payers` order when every share is a whole number of gold pieces. Empty when any share
+             *     includes a fraction of a gold piece or `payers` is empty.
              * @default []
              */
             payments_gp: number[];
+            /**
+             * Payments Cp
+             * @description The exact amounts in copper pieces in `payers` order. Like `payers`, empty if the buyer paid alone,
+             *     the items were free or the origin wasn't a purchase. Also empty on events from older logs.
+             * @default []
+             */
+            payments_cp: number[];
         };
         /**
          * ItemAcquiredPattern
@@ -29340,6 +29534,12 @@ export interface components {
              * @description Whether the party owes a full day of rest, and marches with -1 on attack and damage rolls until it takes one.
              */
             rest_owed: boolean;
+            /**
+             * Days Until Rest
+             * @description Marching days still to count before a day of rest is due, including today's march if the party hasn't
+             *     slept after it yet. Zero while the party owes rest, even after a forced march. `null` in older views.
+             */
+            days_until_rest?: number | null;
         };
         /**
          * MarchEndedEvent
@@ -29591,6 +29791,11 @@ export interface components {
              */
             shown_class_id?: string | null;
             /**
+             * @description The member's kind when they stayed behind. Compare it with `kind` when a retainer
+             *     returns without their employer. `null` for a new member or an older log.
+             */
+            previous_kind?: components["schemas"]["MemberKind"] | null;
+            /**
              * Returned
              * @description Whether the member was in the party before, stayed behind in a town, and has now come back with a
              *     `Rejoin` or a `CarryOn`. A
@@ -29725,6 +29930,14 @@ export interface components {
              */
             light_source?: string | null;
             /**
+             * Light Radius Feet
+             * @description How far this light reaches in feet, or `null` for other effects and older views.
+             *
+             *     The radius belongs to the effect even while darkness suppresses it or its bearer is dead. Read
+             *     `PlayerView.party_light` to see what lights the party now.
+             */
+            light_radius_feet?: number | null;
+            /**
              * In Hand
              * @description Whether a torch's light is a torch burning in the member's hand that a battle `attack` with no
              *     `weapon_id` swings. A torch lit from a stack the member wielded is in hand, and so is one handed
@@ -29747,16 +29960,16 @@ export interface components {
             modifier_handle: string;
             /**
              * Label
-             * @description What the author calls a lasting modifier, such as `"The idol's curse"`, to show beside the member. Empty for any
-             *     other effect.
+             * @description The name of a lasting modifier, such as `"The idol's curse"`, or `"March fatigue"` for the penalty
+             *     for owing a day's rest. Empty for any other effect.
              * @default
              */
             label: string;
             /**
              * Modifiers
-             * @description What a lasting modifier does to the member, such as a `value` of -2 on `attack_bonus`. Empty for any other
-             *     effect. Show it beside the member's numbers: `MemberView`'s attack,
-             *     saves, and armour class don't count it, as they don't count a spell's bonus. Its
+             * @description What a lasting modifier or march fatigue does to the member, such as a `value` of -2 on `attack_bonus`.
+             *     Empty for any other effect. Show it beside the member's numbers. The attack, saves and armour class
+             *     in `MemberView` don't count it, as they don't count a spell's bonus. Its
              *     `effective_strength` does count a `strength_set`.
              * @default []
              */
@@ -30147,9 +30360,9 @@ export interface components {
          * MemberRemovedEvent
          * @description A member left the party during play.
          *
-         *     Remove the member from the marching order on screen. Check `PlayerView.away`
-         *     to see whether they can return. `LeaveBehind` adds them there
-         *     unless the party has fallen. `CarryOn` reports `left_behind` for every
+         *     Remove the member from the marching order on screen. Check `waits_in_town` to see whether they can return.
+         *     `LeaveBehind` lets a member wait unless the party has fallen.
+         *     `CarryOn` reports `left_behind` for every
          *     member of the fallen party, all of whom leave permanently.
          *
          *     Other departures include `RemoveMember`,
@@ -30220,6 +30433,12 @@ export interface components {
              *     an event from a log written before the field existed.
              */
             removed_with?: string | null;
+            /**
+             * Waits In Town
+             * @description Whether the member joined `PlayerView.away`. `false` means they
+             *     left for good. `null` means an older event didn't record the answer.
+             */
+            waits_in_town?: boolean | null;
             /**
              * @description Why the member left, as a `MemberLeaveReason`: `removed` for a
              *     `RemoveMember`, the retainers it takes out included, `deserted` for a retainer who fled after a failed loyalty
@@ -33259,6 +33478,21 @@ export interface components {
              */
             rounds?: number | null;
             /**
+             * Can Lose Way
+             * @description Whether the party risks a wrong turn crossing this side, given its current guide, routes, landmarks
+             *     and terrain. False for water, the map edge or a crossing with neither neighbouring direction open.
+             *     The day can still have a course roll. This never reveals how it went.
+             * @default false
+             */
+            can_lose_way: boolean;
+            /**
+             * Forced May Owe Rest
+             * @description Whether an accepted forced march at the current pace would take the party past eight hours and leave it
+             *     owing rest. An interruption can stop it sooner. False if the party already owes rest.
+             * @default false
+             */
+            forced_may_owe_rest: boolean;
+            /**
              * Arrives Today
              * @description True if the game accepts a normal march and the estimated time fits, even with zero rounds left.
              * @default false
@@ -34281,6 +34515,11 @@ export interface components {
          *     refuses one at a blank wall, so a refusal never reveals a hidden door. To open a stuck
          *     door, use `ForceDoor`. To open a locked one, use
          *     `PickLock` first.
+         *
+         *     Read the event before moving. The first attempt that finds a door stuck or locked is accepted and leaves
+         *     it shut. The `DoorEvent` reports `exploration.door.stuck` or
+         *     `exploration.door.locked` and the party remembers it on `EdgeView`.
+         *     Trying again while the same obstacle holds gives a refusal with the same code.
          *
          *     A room trap that triggers on `open` belongs to the area on either side of the door.
          *     Opening the door gives each such trap its chance to spring, 2 in 6 unless the trap's
@@ -35748,6 +35987,41 @@ export interface components {
             };
         };
         /**
+         * PaymentPreview
+         * @description What the party would pay, from `GameSession.preview_payment`.
+         *
+         *     The three payment lists have one entry per member who pays, in the same order. All three are empty for a
+         *     free service or a refusal. Check `rejections` to tell the two apart.
+         */
+        PaymentPreview: {
+            /**
+             * Rejections
+             * @description Why the session would refuse the command. Empty when it would accept.
+             * @default []
+             */
+            rejections: components["schemas"]["Rejection"][];
+            /**
+             * Payers
+             * @description The member ids in payment order, including a buyer who would pay alone.
+             * @default []
+             */
+            payers: string[];
+            /**
+             * Payments Cp
+             * @description The exact value in copper pieces each member would spend after change, zero for a member giving only goods.
+             * @default []
+             */
+            payments_cp: number[];
+            /**
+             * Item Ids
+             * @description The goods each member would give, empty for a member paying only coin. As in
+             *     `ItemsRemovedEvent.item_ids`, a mundane item's catalog id
+             *     appears once per unit and a magic item or valuable by its instance id.
+             * @default []
+             */
+            item_ids: string[][];
+        };
+        /**
          * PickLock
          * @description Pick the lock of a locked door with a thief's skill and thieves' tools (one turn).
          *
@@ -36272,11 +36546,9 @@ export interface components {
              *     one that costs more with `items.purchase.insufficient_funds`. The session computes this number with the function
              *     its funds check uses, so the two can't disagree. A
              *     `PurchaseEquipment` draws on the same funds: the shop refuses a total
-             *     above this number with the same code. Each purse pays in whole gold pieces of its total value, across
-             *     every coin type, and any value below a gold piece stays in the purse, so this is the sum over the party, dead
-             *     members included, of each purse's value rounded down to a gold piece. For example, two members who each have 12
-             *     gp and 5 sp give 24, not 25. Whoever is treated or buys, the total is the same, because the patient's or the
-             *     buyer's purse only pays first. The purse of a companion the referee controls isn't counted and never pays, because
+             *     above this number with the same code. The party pools the value of all its coins, dead members included, and
+             *     rounds down to whole gold pieces once. Two members with 12 gp and 5 sp each give 25. The patient's or buyer's
+             *     purse pays first. The purse of a companion the referee controls isn't counted and never pays, because
              *     the players don't see it.
              *
              *     The session fills it in every mode, like `town_healing_prices`. A `PlayerView` that osrlib 2.10.0 built has no
@@ -36498,6 +36770,16 @@ export interface components {
                 [key: string]: components["schemas"]["Rejection"][];
             };
             /**
+             * Town Rejoin Rejections
+             * @description Why `Rejoin` would be refused for each character in `away`, keyed by ID.
+             *     An empty tuple means they can return here. Outside town the map is empty. Acceptance doesn't promise that
+             *     the character survived their time away.
+             * @default {}
+             */
+            town_rejoin_rejections: {
+                [key: string]: components["schemas"]["Rejection"][];
+            };
+            /**
              * @description The new player character waiting in town for a class, as a `RecruitView`, or
              *     `null` when nobody waits. A `RollRecruit` brings one, and an
              *     `EnrolRecruit` adds them to the party. The session fills it in every mode,
@@ -36700,12 +36982,23 @@ export interface components {
              */
             travel?: components["schemas"]["TravelView"] | null;
             /**
+             * Party Light
+             * @description What lights the party now, in the order the session checks.
+             *
+             *     Darkness that reaches the party gives `"none"` even in daylight. Otherwise daylight comes first, then the
+             *     encounter's campfire, then `"carried"` for a light on a living member, including a spell. With no light the
+             *     value is `"none"`. This is when `GameSession.party_light`
+             *     reports the party unlit. Daylight counts only in a dungeon or on a wilderness hex. In town this may be
+             *     `"none"` even at noon, so skip low-light warnings there. Older views read as `null`.
+             */
+            party_light?: ("daylight" | "campfire" | "carried" | "none") | null;
+            /**
              * Daytime
              * @description Whether it's day by the game's hours of dawn and dusk, as
              *     `GameSession.daytime` reports it. On a wilderness hex or a level whose
              *     `ExploredLevelView.light` is `"open_sky"`, the party is lit by
-             *     daylight while this is True. The view doesn't show the hours of dawn and dusk themselves. A `PlayerView` that
-             *     osrlib 2.18.0 built has no `daytime`, and it validates with `null`.
+             *     daylight while this is True unless darkness blocks it. The view doesn't show the hours of dawn and dusk.
+             *     A `PlayerView` that osrlib 2.18.0 built has no `daytime`, and it validates with `null`.
              */
             daytime?: boolean | null;
             /**
@@ -36735,6 +37028,35 @@ export interface components {
              * @default false
              */
             expedition_open: boolean;
+            /**
+             * Expedition Members
+             * @description IDs of present and waiting characters who took part in this trip, in the order they joined it.
+             *     A waiting character keeps credit if they rejoin before settlement and survive. Empty between trips.
+             * @default []
+             */
+            expedition_members: string[];
+            /**
+             * Award Survivors
+             * @description Living participants in the party who would split a positive return award, in marching order.
+             *     Empty between trips or under immediate XP awards. The party must recover from a fall before settling.
+             * @default []
+             */
+            award_survivors: string[];
+            /**
+             * Victory Pending
+             * @description Whether a concluding quest is complete and victory still awaits a safe return to a winning town
+             *     with no trip open. A fallen party must also rescue one of the members who fell.
+             * @default false
+             */
+            victory_pending: boolean;
+            /**
+             * Fallen Members
+             * @description IDs of those who fell and are still in the party, in marching order at the fall. Restoring one to
+             *     life and flesh clears the fall. A later recruit can't do that. If `party_fallen` is true and the list
+             *     is empty, nobody remains to rescue.
+             * @default []
+             */
+            fallen_members: string[];
             /**
              * Party Fallen
              * @description Whether the party fell and has yet to rescue a member or use `CarryOn`.
@@ -36839,9 +37161,9 @@ export interface components {
             };
             /**
              * Effects
-             * @description The active effects on party members, in ledger order. For a companion the referee controls, who is in
-             *     `companions`, the tuple has only a `light` effect, because the party sees by the light they carry. Their other
-             *     effects stay with the referee, as a monster's do.
+             * @description The active effects on party members, in ledger order. For a companion the referee controls,
+             *     only `LIGHT_EFFECT_KINDS` appear here, including
+             *     `continual_light`. Their other effects stay with the referee, as a monster's do.
              */
             effects: components["schemas"]["MemberEffectView"][];
             /**
@@ -37864,7 +38186,8 @@ export interface components {
          *     which is off by default. [The adaptations
          *     register](https://mmacy.github.io/osrlib-python/adaptations/), the page that lists
          *     where osrlib settles an ambiguous rule or supplies a default, describes the
-         *     penalties and the order in which the party shares its rations. In town nobody runs short.
+         *     penalties and the order in which the party shares its rations. In town the party eats and drinks without
+         *     using any of its packed rations.
          */
         ProvisionsEvent: {
             /**
@@ -37945,8 +38268,8 @@ export interface components {
          *
          *     The party must be in town. The session adds up the price of every entry first, and the party pays it together, as it
          *     pays for a `PurchaseHealing`: the buyer's purse first, and then the other
-         *     members' in marching order, dead members included. Each purse pays in whole gold pieces and keeps any value below
-         *     one. A companion the referee controls never pays, even as the buyer, because the players don't see their purse.
+         *     members' in marching order, dead members included. Each purse pays down to its last copper piece if needed.
+         *     A companion the referee controls never pays, even as the buyer, because the players don't see their purse.
          *     `PlayerView.town_healing_funds_gp` is the most the party can
          *     pay. If the total is more, nothing is bought.
          *
@@ -37979,7 +38302,7 @@ export interface components {
          *     `ItemAcquiredEvent` with `origin="purchase"`.
          *     Its `item_ids` lists each unit in purchase order.
          *     A single `"torch"` in the command produces six entries in the event. Read `payers` and
-         *     `payments_gp` to see who helped pay.
+         *     `payments_cp` to see who helped pay.
          */
         PurchaseEquipment: {
             /**
@@ -38034,10 +38357,9 @@ export interface components {
          *     purse first, then from the other members' purses in marching order, dead members included,
          *     until the fee is paid. A service the town sets at 0 gp takes nothing from any purse.
          *
-         *     Each purse pays only in whole gold pieces, and any value below a gold piece stays in the
-         *     purse. For example, two members who each have 12 gp and
-         *     5 sp are worth 25 gp together. Each purse can pay only 12 gp, so together they can pay 24
-         *     gp, and the session refuses a 25 gp service.
+         *     The temple counts every copper piece. Two members with 12 gp and 5 sp each can pay for
+         *     a 25 gp service together. To see who would pay how much, call
+         *     `GameSession.preview_payment`.
          *
          *     Because the party pays, a dead member can be raised even when that member's purse is
          *     empty, and the party doesn't have to move coins between purses first. A companion the referee controls is
@@ -38072,8 +38394,7 @@ export interface components {
          *       that can cast the service, or above the highest level a cleric can reach. The
          *       rejection's `minimum` and `maximum` params give the lowest and highest levels the
          *       temple accepts for the service.
-         *     - `items.purchase.insufficient_funds` - the whole gold pieces in the party's
-         *       purses add up to less than the town's price for the service.
+         *     - `items.purchase.insufficient_funds` - the party's coins are worth less than the town's price for the service.
          *     - `town.healing.no_effect` - the usage would do nothing for the member. The
          *       rejection's `reason` param says why. For the healing usage of `cure_light_wounds` and
          *       `cure_serious_wounds` it's `dead`, `weakened`, `diseased`, or `full_hit_points`,
@@ -39402,6 +39723,15 @@ export interface components {
              * @default []
              */
             held_commands: (components["schemas"]["JoinParty"] | components["schemas"]["LeaveParty"] | components["schemas"]["PlaceParty"])[];
+            /**
+             * Winning Quests
+             * @description Active quest IDs in adventure order whose completion now would call for immediate victory.
+             *     This includes a win on return when the party is already home with no trip open. If completing a quest
+             *     closes a fight, the party must still survive the closing turn. Rewards and triggers can change the outcome.
+             *     Omitted from JSON when empty.
+             * @default []
+             */
+            winning_quests: string[];
             /**
              * Quests
              * @description The state of every quest in the adventure, as `QuestState`
@@ -41053,6 +41383,13 @@ export interface components {
              */
             clears_fatigue: boolean;
             /**
+             * Clears Rest Owed
+             * @description Whether completing this rest pays the day of rest the party currently owes from marching.
+             *     Only a full day's rest does, even when a night would take as long.
+             * @default false
+             */
+            clears_rest_owed: boolean;
+            /**
              * Clears Exhaustion
              * @description Whether the rest will lift the penalty that `PlayerView.exhausted`
              *     shows, from everyone who has it. It's false when nobody is exhausted. Exhaustion takes three turns of rest, and
@@ -41076,9 +41413,10 @@ export interface components {
             /**
              * Feedings
              * @description How many times the party eats and drinks during the rest. The session feeds the party at the start of each new
-             *     day of the clock, so a full day has one feeding, and a shorter rest has one when it runs past that moment. Compare
-             *     it with `SuppliesView.food_days` to warn a party whose food is
-             *     running out.
+             *     day of the clock, so a full day has one feeding, and a shorter rest has one when it runs past that moment. The town
+             *     supplies every meal during a rest there. Elsewhere, compare this count with
+             *     `SuppliesView.food_days`
+             *     to warn a party whose food is running out.
              * @default 0
              */
             feedings: number;
@@ -43650,8 +43988,8 @@ export interface components {
          *
          *     The town's `search_fee_gp` is nothing unless the
          *     adventure sets one. The party pays it as it pays a temple fee: from the members' purses in marching order,
-         *     the dead included, in whole gold pieces, but never from a companion the referee controls. The session refuses
-         *     the search when the purses can't pay, and
+         *     the dead included, down to the last copper piece, but never from a companion the referee controls.
+         *     The session refuses the search when the purses can't pay, and
          *     `PlayerView.town_seek_retainers_rejections` has
          *     that answer before you send the command. A refused search takes no time and no money.
          *
@@ -43667,7 +44005,7 @@ export interface components {
          *
          *     - `session.command.wrong_mode` - the party is not in town.
          *     - `town.service.not_offered` - the town lists its services, and none is of the kind `hiring_hall`.
-         *     - `items.purchase.insufficient_funds` - the whole gold pieces in the party's purses add up to less than the
+         *     - `items.purchase.insufficient_funds` - the party's coins are worth less than the
          *       town's search fee. The rejection has the fee as `cost_gp`.
          *
          *     **Events:**
@@ -46600,8 +46938,8 @@ export interface components {
          *     The interpreter reads a command's events after the command is done, so the trigger fires after that command's
          *     encounter round has ended, and after any battle the command opened. An `"attacks"` stance opens a battle at
          *     once. A `"hostile"` stance that an attack set opens one at the end of the same round, because that round reaches
-         *     the hostile monsters' deadline. An `"uncertain"` stance is rolled again at the end of a round in which the
-         *     monsters answered no parley, and a roll of `"attacks"` opens a battle. Neither happens while the monsters are
+         *     the hostile monsters' deadline. Unless their stance is fixed, `"uncertain"` monsters roll again at the end of a
+         *     round in which they answered no parley. A roll of `"attacks"` opens a battle. Neither happens while the monsters are
          *     still surprised. When a battle has opened, a
          *     consequence that ends the encounter, an `EndEncounter`, ends that battle
          *     with the outcome the trigger gives, so a trigger that ends the encounter on `stance="hostile"` or
@@ -47052,8 +47390,8 @@ export interface components {
              *     in `light_permanent`.
              *
              *     A *darkness* effect puts the party's light out while it lasts without ending the lights, so it doesn't change
-             *     this number. To learn whether the party has light right now, look for a `darkness` or `continual_darkness`
-             *     effect in `effects`.
+             *     this number. To learn whether the party has light right now, read
+             *     `PlayerView.party_light`.
              */
             light_burning_rounds: number;
             /**
@@ -47373,6 +47711,9 @@ export interface components {
             /**
              * Weapon Id
              * @description Wielded weapon ID for `"attack"`, or `null` to select the first wielded weapon matching target distance.
+             *
+             *     As in an abstract battle, a thrown weapon leaves the member's hand until the battle ends. The member recovers
+             *     it if the party holds the field. If the party flees, the weapon stays in the pile where the battle took place.
              */
             weapon_id?: string | null;
             /**
@@ -48761,6 +49102,17 @@ export interface components {
              * @default []
              */
             waiting: string[];
+            /**
+             * Monster Entry
+             * @description The first square `(x, y)` a living group approaching a battle on a hex will try, or `null` when
+             *     no such group is coming. Occupied squares can force a different placement. On the open field, it's on
+             *     the east edge. On a supplied field, the anchor stays hidden while any living monster outside the
+             *     approaching groups is unaccounted for, since it could reveal the position of an invisible monster.
+             */
+            monster_entry?: [
+                number,
+                number
+            ] | null;
             /**
              * Left
              * @description Party member IDs that exited the battlefield, in departure order.
@@ -50295,7 +50647,8 @@ export interface components {
             poison: boolean;
             /**
              * @description A condition the trap gives a victim who fails the save, like blindness, or `null`. A victim who
-             *     passes the save doesn't get it. With no `save`, every victim gets it.
+             *     passes the save doesn't get it. With no `save`, every victim gets it. Use `kills=True` for a lethal trap.
+             *     A `condition` of `Condition.DEAD` also resolves as `kills=True`, ignoring any condition duration.
              */
             condition?: components["schemas"]["Condition"] | null;
             /**
@@ -53244,8 +53597,8 @@ export interface components {
          *
          *     An encounter must be open. The monsters' stance is their reaction to the party:
          *     `attacks`, `hostile`, `uncertain`, `indifferent`, or `friendly`. Waiting spends a round
-         *     to see what the monsters do. Monsters whose stance is `uncertain` roll a new reaction,
-         *     and `hostile` monsters attack once their patience runs out. Wandering monsters whose stance is
+         *     to see what the monsters do. Monsters whose stance is `uncertain` roll a new reaction unless
+         *     the stance is fixed. Hostile monsters attack once their patience runs out. Wandering monsters whose stance is
          *     `indifferent` or `friendly` go their way when the party waits, so the encounter ends as `departed`,
          *     unless a `SpawnMonsters` has added a group to them.
          *     Calm monsters of any other kind stay, and `PartWays` ends the
@@ -53281,7 +53634,7 @@ export interface components {
          *     The encounter round's events, with an
          *     `EncounterRoundPassedEvent` that tells the
          *     players the round passed and the monsters' stance. Calm wandering monsters leave
-         *     instead, and the encounter ends. Monsters whose stance is `uncertain` roll a new
+         *     instead, and the encounter ends. Unless their stance is fixed, `uncertain` monsters roll a new
          *     reaction (`ReactionRolledEvent`, and a
          *     `StanceChangedEvent` when it changes).
          *     Battle opens when the monsters attack, or when `hostile` monsters run out of
@@ -55390,6 +55743,7 @@ export type PartyRanksChangedEvent = components['schemas']['PartyRanksChangedEve
 export type PartyReorderedEvent = components['schemas']['PartyReorderedEvent'];
 export type PartySpec = components['schemas']['PartySpec'];
 export type PartyView = components['schemas']['PartyView'];
+export type PaymentPreview = components['schemas']['PaymentPreview'];
 export type PickLock = components['schemas']['PickLock'];
 export type PileItemView = components['schemas']['PileItemView'];
 export type PileView = components['schemas']['PileView'];
@@ -65908,6 +66262,199 @@ export interface operations {
             };
             /**
              * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again.
+             *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `rate_limited`: Your client exceeded the per-minute request budget (`BXAPI_RATE_LIMIT_PER_MINUTE`, 600 by default). Wait the seconds in the `Retry-After` header and retry. Requests without a valid API key share a separate budget and receive 429 instead of 401 `unauthorized` when that budget is exhausted. */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying, at least `1`. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `internal_error`: The server failed because of a bug. The response says nothing about the cause, and the server logs it. Report the request to the server's operator.
+             *     - `session_unreadable`: The server's osrlib can't load the session's stored state or refuses its embedded adventure. Report the session's id and `request_id` to the server's operator.
+             */
+            500: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. Wait the 1 second in the `Retry-After` header and retry. */
+            503: {
+                headers: {
+                    /** @description For `database_busy`, wait 1 second before you retry. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `storage_full`: Stored documents for your client have reached `BXAPI_MAX_CLIENT_BYTES` (1,073,741,824 bytes by default). Generating a party or opening a campaign's run also returns this code below the limit, when the characters before the last one, or the run's new session, would bring your stored documents to it. `used_bytes` and `max_bytes` report your current usage and limit, and the request stored nothing. Delete unused sessions, saves, adventures, characters, campaigns, or settings, then retry. Stateless operations such as dice rolls return this code only when `Idempotency-Key` is set, because storing the replay response counts toward the limit. */
+            507: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_payment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-chosen key (1 to 255 printable ASCII characters with no spaces, such as a UUID) that deduplicates retries of this `POST` for 24 hours. Resending the identical request with the same key returns the stored 2xx response with `Idempotent-Replayed: true` instead of running the operation again. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description Session `id` (`ses_` followed by 22 characters), from `POST /v1/sessions`, `POST /v1/saves/{save_id}/restore`, or `GET /v1/sessions`. */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseEquipment"] | components["schemas"]["PurchaseHealing"] | components["schemas"]["SeekRetainers"] | components["schemas"]["UseFeature"];
+            };
+        };
+        responses: {
+            /** @description Each member's share of the price, or the reasons the session would refuse the command. */
+            200: {
+                headers: {
+                    "Idempotent-Replayed": components["headers"]["Idempotent-Replayed"];
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentPreview"];
+                };
+            };
+            /** @description - `bad_request`: The body doesn't decode as text, or contains a disallowed value: an integer with more than 4,300 digits, `NaN`, `Infinity`, a number too large for a 64-bit float, a string with half of a UTF-16 surrogate pair, or arrays and objects nested more than 100 levels deep. Check `detail` and send UTF-8 JSON without those values. Retrying the same body fails. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `unauthorized`: The request has no API key or has an unknown key. Send `Authorization: Bearer <key>` with a key configured on the server. Retrying the same request fails. */
+            401: {
+                headers: {
+                    /** @description `Bearer`, the authentication scheme the server accepts. */
+                    "WWW-Authenticate"?: string;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `referee_member`: A player's command orders a member whose orders only the referee gives, such as a companion listed in the player view's `companions`. `member_id` has the first such member the command orders. Nothing ran. Send the command with a `referee` key, or wait until the referee gives the member's orders to a player character.
+             *     - `referee_required`: A player set a non-`null` `source` on the command. Omit it.
+             */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `not_found`: Your client has no session with this id. `GET /v1/sessions` lists your sessions. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `request_timeout`: The full request body didn't arrive within `BXAPI_BODY_TIMEOUT_SECONDS` (30 seconds by default). Retry the request. */
+            408: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `session_busy`: The request waited more than 5 seconds for another request running on the session and made no changes. `revision` reports the session's current revision. Retry the request.
+             *     - `idempotency_key_in_progress`: The first request with this `Idempotency-Key` is still running. Wait the 1 second in the `Retry-After` header and retry.
+             *     - `idempotency_key_interrupted`: The server failed or stopped while handling the first request with this `Idempotency-Key` and has no record of whether it took effect. Inspect the target resource first. If the change didn't take effect, send the request again with a new key.
+             */
+            409: {
+                headers: {
+                    /** @description For `idempotency_key_in_progress`, wait 1 second before you retry. */
+                    "Retry-After"?: number;
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `content_too_large`: The request body exceeds 65,536 bytes (the limit for operations that take no document), or exceeds `BXAPI_MAX_BODY_BYTES` when set lower. Send a smaller body. Retrying the same body fails. */
+            413: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `unsupported_media_type`: The request includes a non-empty body without a JSON `Content-Type` header. Send `Content-Type: application/json`. */
+            415: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description - `misdirected_request`: The server runs without API keys, and the request's `Host` header isn't `localhost`, `127.0.0.1`, or `[::1]`. Call the server by one of those names, or configure API keys on the server. A server with API keys never returns this code. */
+            421: {
+                headers: {
+                    "X-Request-Id": components["headers"]["X-Request-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description - `validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has the wrong type or is out of range, or the body isn't valid JSON. `errors` lists the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again. Choose a `command_type` that has a payment preview.
              *     - `idempotency_key_reused`: Your client already sent this `Idempotency-Key` with a different method, path, query, body, or role. Generate a new key for each distinct request.
              */
             422: {

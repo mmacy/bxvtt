@@ -74,6 +74,7 @@ describe('an open expedition', () => {
     game.view.away = [
       {
         id: 'character-0009',
+        town_name: 'Hollin Ferry',
         name: 'Pim',
         class_id: 'thief',
         class_name: 'Thief',

@@ -92,7 +92,7 @@ describe('RejoinPrompt', () => {
 describe("a friend's question about an order", () => {
   const OSRIC = 'character-0003';
   /** Sam's game with Ruth, who asks for a search by one of Sam's characters. */
-  function asked(command: AskedOrder, mode: 'exploring' | 'encounter' = 'exploring') {
+  function asked(command: AskedOrder, mode: 'exploring' | 'encounter' | 'town' = 'exploring') {
     const snapshot = fixtureSnapshot(mode, 'player');
     const ruth = snapshot.table.members.find((member) => member.user_id !== snapshot.user.id)?.user_id ?? '';
     const question: OrderQuestion = {
@@ -109,6 +109,68 @@ describe("a friend's question about an order", () => {
     };
   }
   const SEARCH: AskedOrder = { command_type: 'search', character_id: OSRIC, kind: 'secret_doors' };
+
+  it('names the treatment the buyer chose when a temple spell has several uses', () => {
+    const { snapshot, question } = asked(SEARCH, 'town');
+    if (!snapshot.game) throw new Error('No game.');
+    snapshot.game.view.town_healing_mode_names = {
+      cure_light_wounds: { heal: 'Heal a living subject', cure_paralysis: 'Cure paralysis' },
+    };
+    const charge: OrderQuestion = {
+      ...question,
+      command: {
+        command_type: 'purchase_healing',
+        character_id: 'character-0002',
+        service: 'cure_light_wounds',
+        spell_mode: 'cure_paralysis',
+      },
+      payment: { payers: [OSRIC], payments_cp: [500], item_ids: [[]], rejections: [] },
+    };
+    renderWithTable(<RejoinPrompt />, { snapshot, data: { orderQuestions: [charge] } });
+    expect(screen.getByRole('group')).toHaveTextContent(
+      'Ruth wants to buy cure paralysis for Wren. Osric pays 5 gp.',
+    );
+  });
+
+  it('asks for the price in coins and goods and sends only the answer', async () => {
+    const { snapshot, question } = asked(SEARCH);
+    const api = createFakeApi();
+    api.answerOrder.mockResolvedValue({ result: null });
+    const charge: OrderQuestion = {
+      ...question,
+      command: { command_type: 'use_feature', feature_id: 'shrine', use_id: 'offering' },
+      payment: { payers: [OSRIC], payments_cp: [105], item_ids: [['torch', 'torch']], rejections: [] },
+    };
+    const { user, store } = renderWithTable(<RejoinPrompt />, {
+      snapshot,
+      api,
+      data: { orderQuestions: [charge] },
+    });
+    const asks = 'Ruth wants to pay the price. Osric pays 1 gp, 5 cp, and 2 torches.';
+    await user.click(screen.getByRole('button', { name: `Pay. ${asks}` }));
+    expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, charge.id, 'pay');
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it('names the goods, the buyer and the payer when a friend asks for a purchase', async () => {
+    const { snapshot, question } = asked(SEARCH);
+    const api = createFakeApi();
+    api.answerOrder.mockResolvedValue({ result: null });
+    const charge: OrderQuestion = {
+      ...question,
+      command: { command_type: 'purchase_equipment', character_id: 'character-0001', item_ids: ['sword'] },
+      payment: { payers: [OSRIC], payments_cp: [500], item_ids: [[]], rejections: [] },
+    };
+    const { user, store } = renderWithTable(<RejoinPrompt />, {
+      snapshot,
+      api,
+      data: { orderQuestions: [charge] },
+    });
+    const asks = 'Ruth wants to buy a sword for Brenna. Osric pays 5 gp.';
+    await user.click(screen.getByRole('button', { name: `Not now. ${asks}` }));
+    expect(api.answerOrder).toHaveBeenCalledWith(store.getState().tableId, charge.id, 'refuse');
+    expect(api.sendCommand).not.toHaveBeenCalled();
+  });
 
   it('names the order, and gives it as the person asked', async () => {
     const { snapshot, question } = asked(SEARCH);

@@ -492,9 +492,9 @@ The game goes on while a retainer or a companion is standing. During a fight, a 
 
 In The Drowned Bell, you win when you complete the concluding quest. In [The Toll at Crookback Bridge](../adventures/included-adventures.md#the-toll-at-crookback-bridge), the trip home is part of that quest.
 
-Some adventures require you to end the expedition after you complete the quest. If you finish the quest underground and play continues, return to town. If the town page says **Expedition open**, [end the expedition](table-and-town.md#come-home).
+Some adventures require a return to town after you complete the quest. The story and **Quests** tell you whether to return home or reach any town. If the town page says **Expedition open**, [end the expedition](table-and-town.md#come-home).
 
-**Victory** shows the adventure's closing words. If you complete the quest before you win, you also read those words in the story when you complete it.
+**Victory** shows the adventure's closing words.
 
 If the party falls in town, you can still try a rescue. See [End an expedition](play-with-no-referee.md#end-an-expedition) or [A fallen party in town](../refereeing/running-the-game.md#a-fallen-party-in-town). When nobody stands and the game ends, you see **The party has fallen**. An older game can show **Game over** instead.
 

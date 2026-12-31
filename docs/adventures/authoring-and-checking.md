@@ -385,7 +385,7 @@ Players never see either field. They see the monsters stand and fight or turn an
 Set `concludes_adventure: true` on the last quest. Choose when the party wins with `wins_on`.
 
 - `"completion"` ends the adventure when the party completes the quest, even underground.
-- `"return"` requires the party to be home with no expedition open. If the party finishes the quest away from home, use `narrative.completion` to tell the players to return. With `ruleset.winning_town` set to `"any"`, the party can win in any town.
+- `"return"` requires the party to be home with no expedition open. With `ruleset.winning_town` set to `"any"`, the party can win in any town. The story and **Quests** tell the players where to return. Write `narrative.completion` for the **Victory** screen.
 
 Schemas 6 and 7 default to `"return"`. For schema 5 and earlier, bxapi uses `"completion"` even if you write `"return"`. Set the ending explicitly when you upgrade an older file.
 
@@ -464,7 +464,7 @@ A trigger that fires on `area_entered` runs after the engine has opened the area
 | --- | --- | --- |
 | Quest `name`, and `narrative.offer` | Players | When the quest activates. The offer joins the journal and shows on the quest's card. The referee reads the offer on the Quests tab. |
 | Quest and objective `narrative.speaker` | Players | The story attributes each quest and objective line's text to the speaker, such as "New quest: Silence the bell. Sister Halda says, “…”". The quest's card in the Journal reads "From" and the speaker. |
-| Quest `narrative.completion` | Players | The story shows these words when the quest ends. If the same action wins the adventure, **Victory** shows them instead. If the party wins later on its return, **Victory** repeats them. |
+| Quest `narrative.completion` | Players | The journal records the words when the quest ends. The story shows them for ordinary quests. For a quest that ends the adventure, **Victory** shows them when the party wins. If several quests end together and the party must return, the story gives the return instruction once and leaves their texts in the journal. |
 | Quest `narrative.failure` | Players | When the quest fails. |
 | Objective `name` | Players once revealed | A hidden objective is referee only until `reveal_when` is met or the referee reveals it. |
 | Objective `narrative.offer` | Players | When the objective is revealed. |

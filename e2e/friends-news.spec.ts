@@ -38,12 +38,12 @@ test('a friend at a place in town reads a rest, and what their own member paid',
   const ben = await crew.person('Ben');
   const started = await startGameWithNoReferee({ starter: ana, friends: [ben] });
   const { tableId, game } = started;
-  const [buyer, payer, third] = game.view.party;
+  const [buyer, payer] = game.view.party;
   if (buyer === undefined || payer === undefined) throw new Error('The party is too small.');
   await ana.client.setSeat(tableId, payer.id, ben.id);
   // Only Ben's character has coins.
   await force(ana, started, [
-    ...takeCoins([buyer, payer, ...(third === undefined ? [] : [third])]),
+    ...takeCoins(game.view.party),
     { command_type: 'grant_coins', character_id: payer.id, coins: { gp: 40 } },
   ]);
   for (const { page } of [ana, ben]) await openGame(page, tableId);
@@ -56,13 +56,63 @@ test('a friend at a place in town reads a rest, and what their own member paid',
   await ben.page.getByRole('heading', { name: "Ostler's store" }).first().click();
   await expect(line(ben.page)).toContainText("Ana is in Ostler's store.");
 
-  await send(ana.client, tableId, {
-    command_type: 'purchase_equipment',
-    character_id: buyer.id,
-    item_ids: ['torch'],
-  });
+  const before = await ana.client.getGame(tableId);
+  await ana.page.getByRole('button', { name: /^Add Torches/ }).click();
+  const buy = ana.page.getByRole('button', { name: `Buy for ${buyer.name}` });
+  await expect(ana.page.getByText(`${payer.name} pays 1 gp.`, { exact: true })).toBeVisible();
+  await buy.click();
+  const card = ben.page.getByRole('group', { name: /Ana wants to buy .*torch/i });
+  await expect(card).toContainText(`${payer.name} pays 1 gp.`);
+  await expect(line(ana.page)).toContainText('Waiting for Ben to answer.');
+  await card.getByRole('button', { name: 'Not now' }).click();
+  await expect(line(ana.page)).toContainText('Ben said not now.');
+  expect((await ana.client.getGame(tableId)).view.party).toEqual(before.view.party);
+
+  await buy.click();
+  await expect(card).toBeVisible();
+  await ben.page.keyboard.press('q');
+  await expect(card.getByRole('button', { name: /^Pay/ })).toBeFocused();
+  await ben.page.keyboard.press('Enter');
+  await expect(ana.page.getByRole('region', { name: `${buyer.name}'s purchase` })).toBeVisible();
+  await expect(card).toHaveCount(0);
   await expect(line(ben.page)).toHaveText(
     new RegExp(`Ana.*${buyer.name} buys .*torch.*\\. ${payer.name} pays \\d+ gp\\.$`),
   );
   await expect(line(ana.page)).not.toContainText('Ana:');
+});
+
+test('both friends agree to their shares before either pays', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben');
+  const cy = await crew.person('Cy');
+  const started = await startGameWithNoReferee({ starter: ana, friends: [ben, cy] });
+  const { tableId, game } = started;
+  const [buyer, first, second] = game.view.party;
+  if (!buyer || !first || !second) throw new Error('The party is too small.');
+  await ana.client.setSeat(tableId, first.id, ben.id);
+  await ana.client.setSeat(tableId, second.id, cy.id);
+  await force(ana, started, [
+    ...takeCoins(game.view.party),
+    { command_type: 'grant_coins', character_id: first.id, coins: { cp: 55 } },
+    { command_type: 'grant_coins', character_id: second.id, coins: { cp: 45 } },
+  ]);
+  for (const { page } of [ana, ben, cy]) await openGame(page, tableId);
+  await ana.page.getByRole('button', { name: /^Buy at / }).click();
+  await ana.page.getByRole('button', { name: /^Add Torches/ }).click();
+  const bens = `${first.name} pays 5 sp and 5 cp`;
+  const cys = `${second.name} pays 4 sp and 5 cp`;
+  await expect(ana.page.getByText(`${bens} and ${cys}.`, { exact: true })).toBeVisible();
+  await ana.page.getByRole('button', { name: `Buy for ${buyer.name}` }).click();
+  const question = (page: Page) => page.getByRole('group', { name: /Ana wants to buy .*torch/i });
+  await expect(question(ben.page)).toContainText(bens);
+  await expect(question(ben.page)).not.toContainText(cys);
+  await expect(question(cy.page)).toHaveCount(0);
+  await question(ben.page).getByRole('button', { name: /^Pay/ }).click();
+  await expect(question(cy.page)).toContainText(cys);
+  await expect(question(ben.page)).toHaveCount(0);
+  await expect(line(ana.page)).toContainText('Waiting for Cy to answer.');
+  expect((await ana.client.getGame(tableId)).view.town_healing_funds_gp).toBe(1);
+  await question(cy.page).getByRole('button', { name: /^Pay/ }).click();
+  await expect(ana.page.getByRole('region', { name: `${buyer.name}'s purchase` })).toBeVisible();
+  expect((await ana.client.getGame(tableId)).view.town_healing_funds_gp).toBe(0);
 });

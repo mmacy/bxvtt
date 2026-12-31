@@ -47,7 +47,9 @@ For one save, send `POST /v1/saves/{save_id}/replay` with no body to bxapi as a 
 
 All three return HTTP 200. A save that differs or stops can still restore. Restore loads the saved state. Replay applies the current engine to the commands from the opening. Compare `recorded_engine_version` with `engine_version` and check `commands` for the length of the log. `events_match` compares events separately. It's `null` if the save has no events or replay stopped.
 
-An older save without an opening returns `409 replay_unavailable`. A busy server or a log over the replay limits also returns 409. See [bxapi's replay limits](https://github.com/mmacy/bxapi/blob/v0.28.0/docs/spec.md#replay). Keep the results private. Adding `?include=view` includes the referee's view unless replay stops.
+When you replay a game from bxapi 0.28.0, meals in town, thrown weapons and reaction rolls can change the outcome. Restore the save to continue from the recorded state.
+
+An older save without an opening returns `409 replay_unavailable`. A busy server or a log over the replay limits also returns 409. See [bxapi's replay limits](https://github.com/mmacy/bxapi/blob/v0.29.0/docs/spec.md#replay). Keep the results private. Adding `?include=view` includes the referee's view unless replay stops.
 
 ## Move the service to another server
 
@@ -70,7 +72,7 @@ Use a referee key on each bxapi server. Keep both documents private. The campaig
 5. Send `PUT /v1/campaigns/{id}/runs/{run}/session` with `{"session_id": "<restored session ID>"}`. Use the new campaign ID and its `open_run.number`. Until you attach the session, closing the run with it fails with `other_session`.
 6. Check the returned session's `campaign` for the new ID and run number. Save that session again. The imported save stays unlinked and `open_run.session_id` stays `null` even after attachment.
 
-See [Moving a campaign between servers](https://github.com/mmacy/bxapi/blob/v0.28.0/docs/spec.md#moving-a-campaign-between-servers) in the bxapi specification.
+See [Moving a campaign between servers](https://github.com/mmacy/bxapi/blob/v0.29.0/docs/spec.md#moving-a-campaign-between-servers) in the bxapi specification.
 
 ## Choose adventures for the server
 

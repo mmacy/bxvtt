@@ -204,8 +204,7 @@ test('a phone says that a friend tried a stuck door', async ({ crew }) => {
   for (let steps = 0; steps < 4; steps += 1)
     await send(ana.client, tableId, { command_type: 'move_party', direction: 'east' });
   await expect(line(dee.page)).toHaveText(/Ana moved the party\.$/);
-  const refused = await ana.client.sendCommand(tableId, { command_type: 'open_door', direction: 'north' });
-  expect(refused.accepted).toBe(false);
+  await send(ana.client, tableId, { command_type: 'open_door', direction: 'north' });
   await expect(line(dee.page)).toHaveText(/Ana tried to open a door\. The door is stuck\.$/);
 });
 

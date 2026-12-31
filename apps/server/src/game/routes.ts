@@ -7,6 +7,7 @@ import {
   CommandRequest,
   EventsQuery,
   OrderQuery,
+  PaymentPreviewRequest,
   RemoveMemberRequest,
   SessionSpellParams,
   StartGameRequest,
@@ -68,6 +69,15 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Context): void {
     tables.requireReferee(tableId, user);
     await game.end(tableId, user, parseQuery(OrderQuery, request).game_number);
     return reply.status(204).send();
+  });
+
+  app.post('/api/tables/:tableId/game/payment/preview', async (request) => {
+    const { tableId } = TableParams.parse(request.params);
+    const user = ctx.auth.user(request);
+    tables.requireMember(tableId, user);
+    if (tables.isRefereed(tableId)) notFound('game', tableId);
+    const body = parseBody(PaymentPreviewRequest, request);
+    return game.previewPayment(tableId, user, body);
   });
 
   app.post('/api/tables/:tableId/game/commands', async (request) => {

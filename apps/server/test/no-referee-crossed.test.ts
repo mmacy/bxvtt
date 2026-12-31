@@ -155,7 +155,10 @@ describe.each([
       const suits = Math.floor((game.view.town_healing_funds_gp ?? 0) / 20);
       const cart = Array.from({ length: suits }, () => 'leather');
       expect(suits).toBeGreaterThan(0);
-      expect(await crossed(game, buy(ODO, ...cart), buy(WREN, ...cart))).toBe(
+      const { table_id: id, revision } = game;
+      const purchase = await bob.client.sendCommand(id, buy(ODO, ...cart), revision);
+      if (purchase.pending_payment) await alice.client.answerOrder(id, purchase.pending_payment, 'pay');
+      expect(await outcome(alice.client.sendCommand(id, buy(WREN, ...cart), revision))).toBe(
         'items.purchase.insufficient_funds',
       );
     });

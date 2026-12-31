@@ -1,10 +1,19 @@
 /** The outfitter's cart for the chosen buyer, and the cards that show what each purchase changed. */
-import type { MemberView } from '@bxvtt/shared/bxapi';
+import type { MemberView, PaymentPreview } from '@bxvtt/shared/bxapi';
 import { formatCoins, formatGold, joinList } from '@bxvtt/shared/text';
-import { useId, useState } from 'react';
-import { usePartyMember, usePlayerView, useSendCommand, useTextContext } from '@/app';
+import { useEffect, useId, useMemo, useState } from 'react';
+import {
+  paymentText,
+  useGame,
+  useGiveOrder,
+  useNoReferee,
+  usePartyMember,
+  useSendCommand,
+  useTableId,
+  useTextContext,
+} from '@/app';
 import { Badge, Banner, Button, CoinPurse, IconButton } from '@/ui';
-import { cartLines, cartTotal } from './cartLines';
+import { cartLines, cartTotal, purchaseItemIds, type CartLine } from './cartLines';
 import { ExchangeButton } from './ExchangeDialog';
 import { isEquippable, lotSentence, type ShopItem } from './equipment';
 import { readInventory, readPurse } from './inventory';
@@ -31,6 +40,49 @@ export interface CartPanelProps {
   onCopy: () => void;
 }
 
+/** A change of cart, buyer or game makes the previous list of payers obsolete. */
+function useCartPayment(buyer: MemberView | null, lines: readonly CartLine[]) {
+  const tableId = useTableId();
+  const game = useGame();
+  const noReferee = useNoReferee();
+  const order = useGiveOrder();
+  const request = useMemo(() => {
+    if (!noReferee || !buyer || !game || lines.length === 0) return null;
+    const command = {
+      command_type: 'purchase_equipment',
+      character_id: buyer.id,
+      item_ids: purchaseItemIds(lines),
+    };
+    return { tableId, command };
+  }, [tableId, noReferee, buyer, game, lines]);
+  const [answer, setAnswer] = useState<{ request: typeof request; payment: PaymentPreview | null } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!request) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      // Read the latest price even if another purchase just went through. A new game state
+      // replaces this request, and the server prices the order again when the buyer sends it.
+      order((api) => api.previewPayment(request.tableId, request.command)).then(
+        (payment) => {
+          if (current) setAnswer({ request, payment });
+        },
+        () => {
+          // A purchase still asks each friend even if the cart couldn't name the payers.
+          if (current) setAnswer({ request, payment: null });
+        },
+      );
+    }, 150);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [order, request]);
+  if (request === null) return null;
+  return answer?.request === request ? answer.payment : undefined;
+}
+
 export function CartPanel({
   buyer,
   items,
@@ -48,10 +100,12 @@ export function CartPanel({
   onCopy,
 }: CartPanelProps) {
   const ctx = useTextContext();
-  const lines = cartLines(cart, items);
+  const lines = useMemo(() => cartLines(cart, items), [cart, items]);
+  const payment = useCartPayment(buyer, lines);
+  const shares = payment == null ? '' : paymentText(payment, ctx);
   const total = cartTotal(lines);
   // The whole party pays, and bxapi's view says how much it can.
-  const funds = usePlayerView()?.town_healing_funds_gp ?? null;
+  const funds = useGame()?.view.town_healing_funds_gp ?? null;
   const block = lines.length === 0 ? buyer && `${buyer.name}'s cart is empty.` : null;
   // The line beside the total is the reason, so the button has no other.
   const tooDear = funds !== null && total > funds;
@@ -78,6 +132,11 @@ export function CartPanel({
         {funds !== null && (
           <p id={fundsId} className={styles.funds}>{`The party can pay ${formatGold(funds)}.`}</p>
         )}
+        {shares && (
+          <p className={styles.funds} role="status">
+            {shares}
+          </p>
+        )}
       </div>
       {problem !== null && (
         <Banner
@@ -92,7 +151,7 @@ export function CartPanel({
         <Button
           variant="primary"
           icon="coins"
-          loading={pending}
+          loading={pending || payment === undefined}
           disabled={block !== null || buyer === null || tooDear}
           disabledReason={block}
           disabledBy={tooDear ? fundsId : undefined}
@@ -146,7 +205,13 @@ export function CartPanel({
             >{`Skips ${joinList(skipped)}, who ${skipped.length === 1 ? 'is' : 'are'} dead.`}</p>
           )}
           {othersWithCarts > 0 && (
-            <Button variant="secondary" size="sm" icon="users" loading={pending} onClick={onBuyEveryone}>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="users"
+              loading={pending || payment === undefined}
+              onClick={onBuyEveryone}
+            >
               {`Buy all carts (${othersWithCarts + (lines.length > 0 ? 1 : 0)})`}
             </Button>
           )}

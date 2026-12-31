@@ -71,7 +71,7 @@ All paths below sit under `/api` (for example, `GET /api/health`), and `{t}` den
 
 | Method and path | `BxvttClient` method | Authorization | Response |
 | --- | --- | --- | --- |
-| `GET /health` | `health()` | Public (`bxapi` details require a user token) | `Health`. Anyone gets `status`, `version`, `host_key_required`, `bxapi.reachable`, and `bxapi.outdated` (bxapi answers, but it is older than 0.28.0 or runs an `osrlib` older than 4.1.0, so no game runs). A user token adds `bxapi.meta` and the cause in `bxapi.error`. |
+| `GET /health` | `health()` | Public (`bxapi` details require a user token) | `Health`. Anyone gets `status`, `version`, `host_key_required`, `bxapi.reachable`, and `bxapi.outdated` (bxapi answers, but it is older than 0.29.0 or runs an `osrlib` older than 4.3.0, so no game runs). A user token adds `bxapi.meta` and the cause in `bxapi.error`. |
 | `POST /users` | `createUser(name?)` | Public (rate-limited) | `CreateUserResponse` (includes `token`). Without a `name`, the user's name is `""`. See [A person with no name](#a-person-with-no-name). |
 | `GET /users/me` | `me()` | User | `User` |
 | `PATCH /users/me` | `updateMe(body)` | User | `User` |
@@ -248,6 +248,7 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `POST /tables/{t}/game` | `startGame(tableId, body)` | Referee, or any member with a character on the roster of a game with no referee | `GameState`. The game plays by the table's `settings.ruleset`, and the body takes no `ruleset`. `GameState.ruleset` holds the ruleset the game plays by, and `GameState.max_party_size` the most members a party can have. In a game with no referee, `GameState.last_standing` states [who is left](../architecture.md#from-gathering-to-finished) when no player character stands. |
 | `GET /tables/{t}/game` | `getGame(tableId)` | Table member | `GameState` |
 | `DELETE /tables/{t}/game` | `endGame(tableId)` | Referee | `204`. Returns to the roster. During a visit, makes a save with `lobby_return: true` and leaves the visit open. |
+| `POST /tables/{t}/game/payment/preview` | `previewPayment(tableId, command, expectedRevision?)` | The person who can give the order in a game with no referee | [`PaymentPreview`](#payments) |
 | `POST /tables/{t}/game/commands` | `sendCommand(tableId, cmd, expectedRevision?, walk?)` | Command permission class | `CommandResult` |
 | `POST /tables/{t}/game/members` | `addGameMember(tableId, characterId, expectedRevision?)` | Referee, or a player for their own character in town. Nobody in a game with no referee. | `CommandResult`. See [Adding a character to a running game](#adding-a-character-to-a-running-game). |
 | `POST /tables/{t}/game/members/{member_id}/remove` | `removeGameMember(tableId, memberId, giveTo, expectedRevision?)` | Referee, or the player who gives the member's orders, with limits. Nobody in a game with no referee. | `CommandResult`. See [Removing a member from a running game](#removing-a-member-from-a-running-game). |
@@ -278,7 +279,7 @@ A user with an empty `name` can create a game with no referee and play it alone.
 | `POST /tables/{t}/saves/{save_id}/restore` | `askToRestore(tableId, saveId)` | Member of a game with no referee who is present | `RestoreAnswer`, with `201` for a restored game and `202` for a question. See [Restoring by agreement](#restoring-by-agreement). |
 | `POST /tables/{t}/restore-question/{question_id}/answer` | `answerRestore(tableId, questionId, answer)` | Member of a game with no referee: `agree` or `refuse` for anyone present except the asker, and `withdraw` for the asker | `RestoreQuestionResponse` |
 | `POST /tables/{t}/order-questions` | `askOrder(tableId, command, expectedRevision?)` | Member of a game with no referee who acts for the party | `AskOrderResponse`, with `201`. See [Asking a friend for an order](#asking-a-friend-for-an-order). |
-| `POST /tables/{t}/order-questions/{question_id}/answer` | `answerOrder(tableId, questionId, answer)` | Member of a game with no referee: `agree` or `refuse` for the member's player, and `withdraw` for the person who asked | `AnswerOrderResponse` |
+| `POST /tables/{t}/order-questions/{question_id}/answer` | `answerOrder(tableId, questionId, answer)` | In a game with no referee, the member's player can `agree` to an order, `pay` a share or `refuse` either. The person who asked can `withdraw`. | `AnswerOrderResponse` |
 | `GET /tables/{t}/saves/{save_id}/document` | `exportSave(tableId, saveId)` | Referee | `bxapi` save JSON document |
 | `GET /tables/{t}/feed` | `getFeed(tableId, query?)` | Table member | `FeedPage` |
 | `POST /tables/{t}/feed` | `postFeed(tableId, body)` | Table member | `FeedEntry` |
@@ -475,7 +476,7 @@ Every HTTP error returns an RFC 9457 `application/problem+json` object containin
 - **429:** `rate_limited` (includes `retry_after`, the seconds to wait, which the `Retry-After` header also has)
 - **500:** `internal_error`, `campaign_unreadable`
 - **502:** `bxapi_error`, `game_unreadable` (`bxapi` has the game but can't read it in a game with no referee or during a campaign visit. See [A game that can't be loaded](#a-game-that-cant-be-loaded)), `save_unreadable` (`bxapi` can't read the save to restore, because its rules engine was updated after the save was made), `invalid_response` (synthesized by SDK when a 2xx body is not JSON)
-- **503:** `restore_not_saved` (the server couldn't save the current moment before a restore, so nothing changed), `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` is older than 0.28.0 or runs an `osrlib` older than 4.1.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
+- **503:** `restore_not_saved` (the server couldn't save the current moment before a restore, so nothing changed), `bxapi_unavailable` (the server can't reach `bxapi`), `bxapi_outdated` (`bxapi` is older than 0.29.0 or runs an `osrlib` older than 4.3.0, so the server serves no game and rolls no ability scores until the host updates it; the WebSocket `error` message uses the same code), `server_unavailable` (synthesized by SDK when a proxy/tunnel returns non-JSON 502/503/504)
 - **507:** `bxapi_storage_full` (includes `used_bytes` and `max_bytes`)
 
 ### Reasons and names in a refusal
@@ -521,6 +522,7 @@ The player view (`game.view`) states everything the party perceives, and the ser
 - **Features to work:** a feature in `explored[].features[]` or `town_features` that has `uses` is one the party can work with `use_feature`, such as a lever. Each use has a `use:` handle in `id`, the author's `label`, and a `price` (`value_cp` and `items`) or `null`. `rejections` has the rejections that `use_feature` would get now when it names nobody, and `member_rejections` has them for each member it could name. Send the handle in `use_id` every time, because the use on offer can change before the command arrives. `use_label` and `use_rejections` describe a feature with one use, and are empty for one with several. `features_here` doesn't list these features.
 - **What a town offers:** `town_service_kinds`, the kinds of service that the town has, and `town_offered_services`, the places that the author named, each with its `kind`, `name`, and `description`. A town with no places of its own has every kind. In town, `GameState.commands` leaves out a command whose `town_service` in the command catalog is a kind that the town lacks, and `bxapi` refuses one that you send anyway with `town.service.not_offered`. `town_healing_funds_gp` has what the whole party can pay, and `town_sell_rejections` has the rejections that selling each valuable alone would get.
 - **Item names:** `item_names` and `item_names_plural`, the singular and plural name of every item ID that the view shows, such as `vial of holy water` and `vials of holy water`. An unidentified magic item has its masked name, such as `potion`. `PileView.contents` lists each `item_id` and `quantity` in a pile of dropped goods.
+- `party_light` reports `daylight`, `campfire`, `carried` or `none`. A light in `effects` keeps its `light_radius_feet` even when darkness covers the party or the bearer dies.
 - **The rest of the map:** `explored[].transitions`, `explored[].entrance`, `dungeons`, and `can_travel_to_town`. A transition doesn't say where it leads, and a trap doesn't state its trigger.
 
 A player's `take_treasure`, `inspect_treasure`, or `remove_treasure_trap` names a `feature:` handle or `pile` in `feature_id`, and a player's `use_feature` names a `feature:` handle, and in `use_id` a `use:` handle. The server answers any other `use_id` from a player with `accepted: false` and `exploration.feature.use_unknown`. For any other `feature_id` from a player, the server answers `accepted: false` with `exploration.feature.unknown` and doesn't call `bxapi`, because raw authored feature IDs still reach players in trap and search events and in `PlayerView.emptied_caches` ([osrlib-python#322](https://github.com/mmacy/osrlib-python/issues/322)). A referee can send either form, and the referee's tools send the handle from `RefereeState.feature_handles`, which maps each raw feature reference (`{dungeon}:{level}:{feature id}`, or a generated cache's ID) to its handle. `osrlib` refuses a hidden or guessed cache with `exploration.feature.unknown`, answers `remove_treasure_trap` with the same code whether the cache has no trap or an unfound one, and refuses to take an emptied cache with `exploration.feature.emptied`.
@@ -568,6 +570,8 @@ A game feed entry whose command changed the game's mode has `mode_change` in bot
 `names.towns` has the names of the towns where the party stood before and after the command, by the address of the town's hex in the player view, such as `{"0103": "Wethercote"}`. A `hex_entered` event states only the address, so `describeGameEntry` finds the town there. The field is missing when the party stood in no town.
 
 `names.town` has the name of the town where the party was after the command, or of the last one where it was, with a map or without. A line about a character who waits in town takes the town from here, so it reads the same after the party moves to another town, restores a save, or plays another adventure.
+
+When the party completes the last required quest and still needs to return, both copies of that feed entry include `victory_pending`. The object records `winning_town`, `town_name`, `in_town`, `expedition_open` and `party_fallen` at that moment. For the current state, read the boolean `view.victory_pending`.
 
 The `party_reordered` event lists the whole party in `order`. If a member of `PlayerView.party` or a companion in `PlayerView.companions` is dead when the order changes, the server includes `dead_members` in both the player's and the referee's feed entries. This array lists the IDs of the dead, such as `["character-0002"]`. `describeGameEntry` skips those IDs when it writes the marching order. If the field is absent, as in older entries, the story lists everyone in `order`.
 
@@ -713,9 +717,9 @@ The feed gets an `action_refused` notice when the game refuses something that a 
 
 - **`dungeon_id`** and **`level_number`:** the door's level.
 - **`edge`:** the door's key in the `edges` of that level in `view.explored`, such as `4,7:north`.
-- **`mark`:** `stuck` or `locked`, as `bxapi`'s refusal said.
+- **`mark`:** `stuck` or `locked`, as the party discovered. A door can have both marks.
 
-When a refusal changes the marks, every member receives a new `game` frame with the same `revision`. [Marks on doors](../architecture.md#marks-on-doors) in the architecture document states when a mark goes away.
+When the party discovers an obstacle, bxapi accepts the command and advances the revision. Check `door_open` before moving. When a refusal changes the marks, every member receives a new `game` frame with the same `revision`. [Marks on doors](../architecture.md#marks-on-doors) in the architecture document states when a mark goes away.
 
 ### An order names its game
 
@@ -730,6 +734,7 @@ Every order needs the number, as `game_number`. An order without it gets `400 ba
 | `POST …/game/commands`, `POST …/game/members`, `POST …/game/members/{member_id}/remove`, `PUT …/game/seats/{member_id}` | Body |
 | `PUT …/game/declarations/{member_id}`, `POST …/game/declarations/resolve`, `POST …/game/declarations/hold-for-away` | Body |
 | `PUT …/game/tactical/declarations/{member_id}`, `PUT …/game/tactical/guards/{member_id}`, `POST …/game/tactical/round` | Body |
+| `POST …/game/payment/preview` | Body |
 | `POST …/order-questions` | Body |
 | Orders under `…/campaign`, `POST …/questions/{id}/answers`, `POST …/acts/{id}/retry`, `POST …/saves/{id}/new-game` | Body |
 | `PATCH /api/tables/{t}` with `settings.ruleset` for a lasting party at a refereed table | Body |
@@ -766,6 +771,14 @@ When a question ends, `ended.reason` in the `order_questions` frame is one of th
 | `away` | The member's player is away, so anyone who is here can give the order. |
 
 A question also ends when the server restarts, and no frame says so.
+
+### Payments
+
+In a game with no referee, `previewPayment` accepts `purchase_equipment`, `purchase_healing`, `seek_retainers` and `use_feature`. Send `command`, `game_number` and optionally `expected_revision`. A preview spends nothing and asks nobody. In the returned `PaymentPreview`, the same index in `payers`, `payments_cp` and `item_ids` gives a member's ID, the copper value they would pay after change and the goods they would give. An empty list of payers means the order costs nothing or `rejections` explains why it would fail.
+
+Call `sendCommand` to place the order. If a friend needs to agree, the response has `accepted: false`, empty `rejections` and a question ID in `pending_payment`. The order is still open. In the `order_questions` message, the question's `payment` holds only the current friend's shares. Use `answerOrder` with `pay`, `refuse` or, for the buyer, `withdraw`. The server rejects `agree` on a payment, so an older page cannot authorize a payment by agreeing to a search. Its `result` is `null` for a payment.
+
+The server asks each friend under the same question ID. When the question ends, `ended.payment` is `true`. Match `ended.id` to `pending_payment`. Only the buyer receives `ended.payment_result`, the final `CommandResult` when the order goes through. See [Paying together](../architecture.md#paying-together) for what happens if someone leaves or the game changes.
 
 ### Restoring by agreement
 

@@ -9,6 +9,7 @@
 import type { GameState, WalkStep } from '@bxvtt/shared/protocol';
 import {
   contextFromPlayerView,
+  blockedDoorText,
   describeEvents,
   hasAuthorsWords,
   isPlayerVisible,
@@ -27,7 +28,7 @@ import {
 import { toast, usePageFits } from '@/ui';
 import { useMapFeedback } from './feedback';
 import { isPlainStep } from './plainStep';
-import { learnFromEvents, learnFromRefusal, useLoreStore } from './lore';
+import { isDirection, learnFromEvents, learnFromRefusal, useLoreStore } from './lore';
 
 export interface ExploreSendOptions {
   /**
@@ -218,7 +219,7 @@ export function useExploreSend(): {
           // A step that opens a door first bumps into the door that refused it.
           if (
             (command.command_type === 'move_party' || command.command_type === 'open_door') &&
-            (direction === 'north' || direction === 'east' || direction === 'south' || direction === 'west')
+            isDirection(direction)
           ) {
             bumpInto(direction);
           }
@@ -227,6 +228,15 @@ export function useExploreSend(): {
         updateLore(tableId, sessionId, (lore) =>
           learnFromEvents(lore, result.result.events, location, command),
         );
+        if (command.command_type === 'open_door') {
+          const blocked = blockedDoorText(result.result.events, ctxRef.current);
+          if (blocked) {
+            say(blocked);
+            const direction = command['direction'];
+            if (onMap && isDirection(direction)) bumpInto(direction);
+            return result;
+          }
+        }
         // The map shows a door that opens, and the story tells the rest.
         const quiet = QUIET_COMMANDS.has(command.command_type) || options.walk !== undefined;
         const shownAlready = noReferee

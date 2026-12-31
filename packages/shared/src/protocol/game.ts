@@ -193,8 +193,7 @@ export function hooksInJournal(commands: readonly RefereeView['command_log'][num
 }
 
 /**
- * A door that didn't open when the party tried it, in a `no_referee` game. The mark says what bxapi's refusal said, so
- * a door with no mark can be stuck or locked too.
+ * An obstacle the party has discovered. A door can have both marks. A missing mark leaves the obstacle unknown.
  */
 export const DoorMark = z.object({
   dungeon_id: z.string(),
@@ -205,6 +204,35 @@ export const DoorMark = z.object({
 });
 /** A door that didn't open when the party tried it. */
 export type DoorMark = z.infer<typeof DoorMark>;
+
+/** The doors the party knows from the player view and any earlier refusals that bxvtt saved. */
+export function discoveredDoors(
+  explored: PlayerView['explored'],
+  saved: readonly DoorMark[] = [],
+): DoorMark[] {
+  const marks = [...saved];
+  for (const { dungeon_id, level_number, edges } of explored) {
+    for (const [edge, door] of Object.entries(edges)) {
+      if (door.kind !== 'door' || door.door_open || !(door.door_locked || door.door_stuck)) continue;
+      const add = (mark: DoorMark['mark']) => {
+        if (
+          saved.some(
+            (m) =>
+              m.dungeon_id === dungeon_id &&
+              m.level_number === level_number &&
+              m.edge === edge &&
+              m.mark === mark,
+          )
+        )
+          return;
+        marks.push({ dungeon_id, level_number, edge, mark });
+      };
+      if (door.door_stuck) add('stuck');
+      if (door.door_locked) add('locked');
+    }
+  }
+  return marks;
+}
 
 /**
  * The state of a table's game for one user. The `game` WebSocket message carries the same object, so a client
@@ -328,6 +356,23 @@ export const Command = z.looseObject({
 /** A bxapi command. */
 export type Command = z.infer<typeof Command>;
 
+/** Commands that bxapi can price before the party pays. */
+export const PaymentCommandType = z.enum([
+  'purchase_equipment',
+  'purchase_healing',
+  'seek_retainers',
+  'use_feature',
+]);
+
+/** Body of `POST /api/tables/{table_id}/game/payment/preview`. */
+export const PaymentPreviewRequest = z.strictObject({
+  command: Command.extend({ command_type: PaymentCommandType }),
+  expected_revision: z.number().int().min(0).optional(),
+  game_number: GameNumber,
+});
+
+export type PaymentPreviewRequest = z.infer<typeof PaymentPreviewRequest>;
+
 /** Whether a command shares out the experience of the expedition and closes it. */
 function endsExpedition(command: Command): boolean {
   return (
@@ -381,6 +426,8 @@ export type CommandRequest = z.infer<typeof CommandRequest>;
  * `game` is the sender's game state after the command.
  */
 export const CommandResult = z.object({
+  /** The question ID while the party waits for a friend to pay. The command has no result or rejections yet. */
+  pending_payment: z.string().optional(),
   accepted: z.boolean(),
   rejections: z.array(z.custom<Rejection>()),
   events: z.array(z.custom<GameEvent>()),

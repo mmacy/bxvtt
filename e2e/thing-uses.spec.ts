@@ -78,6 +78,25 @@ test('each use of a thing has its price and its answer, and a use that appears i
   await expect(line(page)).toHaveText('The coins drop out of sight.');
 });
 
+test('a friend sees the goods and coin an offering takes before they agree', async ({ crew }) => {
+  const ana = await crew.person('Ana');
+  const ben = await crew.person('Ben', PHONE);
+  const { tableId, game } = await gameOnTheJetty({ starter: ana, friends: [ben] });
+  const [payer] = game.view.party;
+  if (payer === undefined) throw new Error('The party is empty.');
+  await ana.client.setSeat(tableId, payer.id, ben.id);
+  for (const { page } of [ana, ben]) await openGame(page, tableId);
+  await openScene(ana.page);
+  await row(ana.page, 'heron').getByRole('button', { name: 'Use' }).click();
+  await ana.page.getByRole('menuitem', { name: /Leave an offering/ }).click();
+  const card = ben.page.getByRole('group', { name: /Ana wants to leave an offering/ });
+  await expect(card).toContainText(`${payer.name} pays 5 gp and 2 torches.`);
+  await expect(card.getByRole('button', { name: /^Pay/ })).toBeInViewport();
+  await card.getByRole('button', { name: /^Pay/ }).click();
+  await expect(line(ana.page)).toHaveText('The coins drop out of sight.');
+  await expect(card).toHaveCount(0);
+});
+
 test('a use asks who does it only while the answers of the members differ, by keyboard', async ({ crew }) => {
   const wren = await crew.person('Wren');
   const { page } = wren;

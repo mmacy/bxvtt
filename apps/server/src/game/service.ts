@@ -2,7 +2,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { requireIdle } from '../campaigns/record';
 import { mapHash } from '../campaigns/maps';
 import { isDeepStrictEqual } from 'node:util';
-import type { CommandOutcome, RefereeView, SessionCommands, SessionInfo } from '@bxvtt/shared/bxapi';
+import type {
+  CommandOutcome,
+  PaymentPreview,
+  RefereeView,
+  SessionCommands,
+  SessionInfo,
+} from '@bxvtt/shared/bxapi';
 import type {
   AddMemberRequest,
   Arrival,
@@ -16,6 +22,7 @@ import type {
   DoorMark,
   GameState,
   LegalCommand,
+  PaymentPreviewRequest,
   PlayerView,
   RefereeState,
   Rejection,
@@ -32,9 +39,11 @@ import {
   actsForParty,
   commandOrders,
   completeRuleset,
+  discoveredDoors,
   END_TACTICAL_TURN,
   memberOf,
   OPEN_TACTICAL_ROUND,
+  PaymentCommandType,
   PURCHASE_HEALING,
   memberTest,
   REFEREE_VIEW_OMITTED_FIELDS,
@@ -45,6 +54,7 @@ import {
   REJOIN,
   type IsMember,
   orderSeat,
+  pendingVictory,
   turnsEndedTogether,
   WALK_COMMANDS,
 } from '@bxvtt/shared/protocol';
@@ -85,7 +95,7 @@ import {
 } from './authority';
 import { checkHelper, onlyRefereeOrders, unseenGoods } from './orders';
 import { CrossedActs } from './crossed';
-import { OrderQuestions } from './order-questions';
+import { OrderQuestions, type OpenQuestion } from './order-questions';
 import { RestoreQuestions } from './restores';
 import { SaveService, type TakenSave } from './saves';
 import { firstToAct, SharedRefusals } from './shared-refusals';
@@ -1017,7 +1027,10 @@ export class GameService {
       max_party_size: this.ctx.engine.maxPartySize,
       ...(refereed
         ? {}
-        : { last_standing: lastStanding(live.view), door_marks: [...(game?.record.door_marks ?? [])] }),
+        : {
+            last_standing: lastStanding(live.view),
+            door_marks: discoveredDoors(live.view.explored, game?.record.door_marks),
+          }),
     };
   }
 
@@ -1419,6 +1432,39 @@ export class GameService {
     return live;
   }
 
+  /** Checks the same order and player view as a purchase, without opening a question or spending anything. */
+  async previewPayment(tableId: string, user: User, request: PaymentPreviewRequest): Promise<PaymentPreview> {
+    const { command } = request;
+    if ('source' in command)
+      throw new ApiError('referee_required', "Only a referee can set a command's source.");
+    const entry = await callBxapi(() => this.catalog.find(command.command_type));
+    if (entry === null) throw new ApiError('unknown_command', 'Unknown action.');
+    return this.lockedOrder(
+      tableId,
+      user.id,
+      request.game_number,
+      async () => {
+        const live = await this.require(tableId);
+        this.checkRevision(live, request.expected_revision, user.id, false);
+        this.checkPermission(live, user, 'player', entry, command);
+        const unseen = rawFeatureId(command) ?? unseenGoods(command, live.view);
+        if (unseen !== null) return { rejections: [unseen], payers: [], payments_cp: [], item_ids: [] };
+        return this.priceLocked(live, command);
+      },
+      false,
+    );
+  }
+
+  /** bxapi tries the command on a copy of the game, including any price in goods. */
+  private priceLocked(live: LiveGame, command: Command): Promise<PaymentPreview> {
+    return callBxapi(() =>
+      this.ctx.bxapi.post<PaymentPreview>(
+        `/v1/sessions/${encodeURIComponent(live.sessionId)}/payment/preview`,
+        command,
+      ),
+    );
+  }
+
   /**
    * Sends a member's command through the permission check and the pipeline.
    *
@@ -1428,7 +1474,7 @@ export class GameService {
    * @param request - The command and the expected revision.
    * @param requestId - The request ID, for bxapi's log.
    * @param signInId - The sign-in of the sender's browser, for the notice of a walk.
-   * @param questionId - The friend's question that the sender answers with the command, which has to be open still.
+   * @param question - The question that the friend answers, if any.
    */
   async command(
     tableId: string,
@@ -1437,9 +1483,9 @@ export class GameService {
     request: CommandRequest,
     requestId: string,
     signInId: string | null = null,
-    questionId: string | null = null,
+    question: OpenQuestion | null = null,
   ): Promise<CommandResult> {
-    this.ctx.away.ordered(tableId, user.id);
+    if (!question?.payment) this.ctx.away.ordered(tableId, user.id);
     const command = request.command;
     const entry = await callBxapi(() => this.catalog.find(command.command_type));
     if (entry === null) {
@@ -1469,17 +1515,43 @@ export class GameService {
       // of a walk is for the square that the last step reached.
       const fits =
         late &&
+        !question?.payment &&
         !this.ctx.tables.isRefereed(tableId) &&
         request.walk === undefined &&
         this.crossed.stillFits(live, expected, entry, command);
       if (!fits) this.checkRevision(live, expected, user.id);
-      if (questionId !== null) this.orderQuestions.require(tableId, user.id, questionId);
+      if (question !== null) this.orderQuestions.require(tableId, user.id, question.id);
       const forUserId = this.checkPermission(live, user, role, entry, command);
       const unseen = role === 'referee' ? null : (rawFeatureId(command) ?? unseenGoods(command, live.view));
-      if (unseen !== null) {
+      const walk = this.ctx.tables.isRefereed(tableId) ? undefined : request.walk;
+      if (walk !== undefined) {
+        if (!WALK_COMMANDS.includes(command.command_type)) throw invalidWalk();
+        this.ctx.activities.step(live, user, walk, signInId);
+      }
+      let rejections = unseen === null ? [] : [unseen];
+      let pending: string | null = null;
+      if (
+        unseen === null &&
+        !this.ctx.tables.isRefereed(tableId) &&
+        PaymentCommandType.safeParse(command.command_type).success
+      ) {
+        const price = await this.priceLocked(live, command);
+        rejections = price.rejections;
+        if (rejections.length > 0) await this.refusals.share(live, user.id, command, entry, rejections);
+        else
+          pending = this.orderQuestions.payment(
+            live,
+            user,
+            command,
+            price,
+            question?.payment ? question : null,
+          );
+      }
+      if (pending !== null || rejections.length > 0) {
         return {
+          ...(pending === null ? {} : { pending_payment: pending }),
           accepted: false,
-          rejections: [unseen],
+          rejections,
           events: [],
           messages: [],
           mode: live.mode,
@@ -1487,11 +1559,6 @@ export class GameService {
           revision: live.revision,
           game: await this.project(live, role),
         };
-      }
-      const walk = this.ctx.tables.isRefereed(tableId) ? undefined : request.walk;
-      if (walk !== undefined) {
-        if (!WALK_COMMANDS.includes(command.command_type)) throw invalidWalk();
-        this.ctx.activities.step(live, user, walk, signInId);
       }
       const taken = await this.saves.captureLocked(live, command.command_type);
       try {
@@ -2261,6 +2328,8 @@ export class GameService {
         ? previous.away.find((character) => character.id === backId)?.kind
         : undefined;
     const returnField = kindBefore === undefined ? {} : { returned_from_kind: kindBefore };
+    const pending = previous.victory_pending ? null : pendingVictory(live.view, live.ruleset);
+    const victoryField = pending === null ? {} : { victory_pending: pending };
     const lastPlace = forPlayers.events.findLast((event) => event.event_type === 'location_entered');
     const homeField =
       lastPlace?.event_type === 'location_entered' && lastPlace.location_kind === 'town'
@@ -2302,6 +2371,7 @@ export class GameService {
         ...deadField,
         ...leftField,
         ...returnField,
+        ...victoryField,
         ...homeField,
         ...standInField,
       },
@@ -2335,6 +2405,7 @@ export class GameService {
         ...deadField,
         ...leftField,
         ...returnField,
+        ...victoryField,
         ...homeField,
       },
     });

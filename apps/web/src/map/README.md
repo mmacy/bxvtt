@@ -9,9 +9,9 @@ The module depends only on React (with no imports from `@/ui`), so it mounts ins
 1. Build a `LevelMap` from your store's view (`fromPlayerView` for players or referees with the lens off; `fromReferee` when the referee lens is on):
 
    ```tsx
-   import { fromPlayerView, fromReferee } from '@/map';
+   import { fromPlayerView, fromReferee, mapLight } from '@/map';
 
-   const map = refereeLens ? fromReferee(refereeView) : fromPlayerView(playerView);
+   const map = refereeLens ? fromReferee(refereeView, undefined, { light: mapLight(playerView) }) : fromPlayerView(playerView);
    ```
 
    Both builders accept an optional level key (such as `"crypt:2"`), default to the party's current level, and return `null` when the party is in town or the level is unknown.
@@ -69,7 +69,8 @@ The module depends only on React (with no imports from `@/ui`), so it mounts ins
 
 - **Grid scale:** Each cell `(x, y)` spans 10 feet, with `x` increasing east and `y` increasing south from `(0, 0)` in the north-west corner (`(2.5, 3.5)` is the center of cell `(2, 3)`).
 - **Canonical edge keys:** `osrlib` names every edge once from its south or east cell (`"2,0:west"` separates `(1, 0)` and `(2, 0)`; `"2,4:north"` separates `(2, 3)` and `(2, 4)`). Call `edgeKey(x, y, direction)` and `parseEdgeKey(key)` rather than formatting keys manually.
-- **`PlayerView.explored`:** Lists known cells per visited level (combining walked, remembered, and currently lit cells without distinguishing them) and classifies boundary edges as `wall`, `open`, or `door` (with `door_open` and `door_wedged` booleans, and `trap_state` read into `MapDoor.trap` for a door the party knows belongs to a trapped room, drawn as a trap mark on the door's line). Unfound secret doors appear as `wall`, passages appear as `open`, and room names, stairs, treasure traps, features, and locked/stuck/gated door flags are omitted. `fromPlayerView` defaults light radius to `30` feet unless `lightRadiusFeet` is supplied.
+- `PlayerView.explored` lists known cells on each visited level. It marks edges as `wall`, `open`, or `door`. Unfound secret doors appear as walls. A door shows what the party knows about its lock, whether it sticks, and any trap the party has found.
+- Both maps use `PlayerView.party_light` and the largest `light_radius_feet` among effects on living party members. A view without a radius draws no ring.
 - **`RefereeView`:** Combines the full `LevelSpec` (`RefereeView.adventure`) with mutable `RefereeView.dungeon_state` (door states, `explored` vs. `seen` cells, trap states, caches, piles, and resolved encounters).
 - **Supplementing `PlayerView` with `options.extras`:** Pass the player view's entered areas, known transitions, and visible features via `options.extras` (never referee data). `viewExtras` in `features/explore/levels.ts` builds them, and marks the caches whose `MapFeatureView.emptied` is true as emptied. Area labels render from `16px/cell` zoom upward, wrapping and avoiding tokens, doors, secret-door `S` marks, stairs, features, and earlier labels; pass `areaLabels={false}` if rendering custom labels.
 
@@ -77,10 +78,10 @@ The module depends only on React (with no imports from `@/ui`), so it mounts ins
 
 | Function                                                                     | Return value                                                                                                                                                                                                                   |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `fromPlayerView(view, levelKey?, options?)`                                  | Player `LevelMap` or `null` (`options.lightRadiusFeet`, `options.extras`, and `options.pileContents`, which names a pile's contents for its tooltip). Every feature's `refereeNotes` is `null`.                                |
-| `fromReferee(refereeView, levelKey?, options?)`                              | Referee `LevelMap` (reading active light radius from the effects ledger) or `null`. `options.itemPhrase` names the items in caches and piles. Each authored feature carries its `FeatureSpec.referee_notes` in `refereeNotes`. |
+| `fromPlayerView(view, levelKey?, options?)`                                  | Player `LevelMap` or `null` (`options.extras`, and `options.pileContents`, which names a pile's contents for its tooltip). Every feature's `refereeNotes` is `null`.                                |
+| `fromReferee(refereeView, levelKey?, options?)`                              | Referee `LevelMap` or `null`. Pass `mapLight(view)` as `options.light`. `options.itemPhrase` names the items in caches and piles. Each authored feature carries its `FeatureSpec.referee_notes` in `refereeNotes`. |
 | `fromRefereeView(levelSpec, dungeonState, { dungeonId, light, itemPhrase })` | Referee `LevelMap` from separate adventure and dungeon state objects.                                                                                                                                                          |
-| `refereeLight(refereeView)`                                                  | `{ radiusFeet }` from the largest active party light effect, or `null` when unlit or covered by darkness.                                                                                                                      |
+| `mapLight(view)`                                                  | `{ radiusFeet }` from the largest active party light effect, or `null` when unlit or covered by darkness.                                                                                                                      |
 | `playerLevelKeys(view)`, `refereeLevelKeys(refereeView)`                     | Known `"dungeon:level"` keys, ordered with the party's current level first.                                                                                                                                                    |
 | `currentLevelKey(view)`                                                      | Current `"dungeon:level"` key, or `null` in town.                                                                                                                                                                              |
 

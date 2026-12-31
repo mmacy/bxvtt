@@ -10,6 +10,7 @@ import { ApiError } from './errors';
  */
 const KEYED_BY_AUTHORED_ID = new Set([
   // Events and the player view.
+  'entrances',
   'item_names',
   'item_names_plural',
   'item_quantities',
@@ -81,6 +82,7 @@ const REFEREE_FIELDS: Record<string, (value: unknown, parent: string) => boolean
   dungeon_state: isObject,
   flag_rounds: isObject,
   fired_triggers: Array.isArray,
+  winning_quests: Array.isArray,
   joined_characters: isObject,
   held_commands: Array.isArray,
   death_records: isObject,

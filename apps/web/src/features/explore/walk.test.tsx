@@ -380,6 +380,17 @@ describe('the marks on doors', () => {
     edge: '3,0:west',
     mark: kind,
   });
+  it('shows both obstacles after a reload at a table with a referee', () => {
+    const { explored } = hall();
+    const door = explored[0]?.edges['3,0:west'];
+    if (!door) throw new Error('Missing door');
+    door.door_locked = true;
+    door.door_stuck = true;
+    expect(knownDoors({}, undefined, explored)).toEqual({ 'pit:1:3,0:west': { stuck: true, locked: true } });
+    door.door_locked = false;
+    expect(knownDoors({}, undefined, explored)).toEqual({ 'pit:1:3,0:west': { stuck: true } });
+  });
+
   it('take the place of what this browser remembers, in a game with no referee only', () => {
     const lore = { 'pit:1:9,9:west': { stuck: true, heard: 'noise' as const } };
     expect(knownDoors(lore, undefined)).toBe(lore);

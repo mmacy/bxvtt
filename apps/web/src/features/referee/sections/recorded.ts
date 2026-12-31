@@ -51,6 +51,7 @@ export function recordedEvents(
       if (!told.every((event, i) => log[start + i] === event)) continue;
       const record: RecordedEvent = {
         command: entry.seq,
+        ...(entry.victory_pending === undefined ? {} : { victoryPending: entry.victory_pending }),
         ...(entry.waits_in_town === undefined ? {} : { waitsInTown: entry.waits_in_town }),
         ...(entry.returned_from_kind === undefined ? {} : { returnedFromKind: entry.returned_from_kind }),
         ...(entry.names?.towns === undefined ? {} : { hexTowns: entry.names.towns }),

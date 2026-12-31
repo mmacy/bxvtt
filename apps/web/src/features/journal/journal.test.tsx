@@ -1,12 +1,14 @@
 import { BxvttProblemError } from '@bxvtt/shared/client';
 import type { GameEntry, Notes, PlayerView } from '@bxvtt/shared/protocol';
+import { osrlibDefaultRuleset } from '@bxvtt/shared/protocol';
 import { act, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureSnapshot, type FixtureRole, type Snapshot } from '@/app/testing/fixtures';
 import { createFakeApi, renderWithTable } from '@/app/testing/renderWithTable';
-import { exploredLevel } from '@/app/testing/views';
+import { exploredLevel, travelView } from '@/app/testing/views';
 import { JournalPanel } from './JournalPanel';
 import { PartyQuests } from './PartyQuests';
+import { Quests } from './Quests';
 import { initialNotesState, notesReducer, type NotesState } from './model/notes';
 import { buildQuestLog, foldQuestEvents, questChange } from './model/quests';
 
@@ -122,6 +124,32 @@ describe('the quest log', () => {
 });
 
 describe('JournalPanel', () => {
+  it('shows what remains after a return to another town, even without the quest history', () => {
+    const snapshot = exploringSnapshot();
+    const game = snapshot.game;
+    if (!game) throw new Error('The fixture has no game.');
+    const view: PlayerView = {
+      ...game.view,
+      victory_pending: true,
+      location: { kind: 'town' },
+      town_name: 'Staddon',
+      mode: 'town',
+      travel: travelView('0202'),
+      quests: [],
+      expedition_open: false,
+    };
+    game.view = view;
+    snapshot.feed.entries = [];
+    const api = createFakeApi();
+    api.listEvents.mockResolvedValue({ events: [], messages: [], next_after: 0, total: 0 });
+    const { store } = renderWithTable(<Quests />, { api, snapshot });
+    expect(screen.getByText('The party must return home to win.')).toBeInTheDocument();
+    expect(screen.queryByText(/return to Staddon/)).toBeNull();
+    act(() => store.setState({ game: { ...game, view: { ...view, party_fallen: true } } }));
+    expect(screen.getByText(/rescue a fallen member/)).toBeInTheDocument();
+    expect(screen.queryByText(/return home/)).toBeNull();
+  });
+
   it('shows the active quests with their objectives', () => {
     const api = createFakeApi();
     api.listEvents.mockResolvedValue({ events: [], messages: [], next_after: 0, total: 0 });
@@ -494,6 +522,18 @@ describe('the chronicle’s opening', () => {
 });
 
 describe('the quests under the party', () => {
+  it('shows a pending return alongside other quests and accepts any town when the ruleset says so', () => {
+    const snapshot = exploringSnapshot();
+    const game = snapshot.game;
+    if (!game) throw new Error('The fixture has no game.');
+    game.view.victory_pending = true;
+    game.view.travel = travelView('0202');
+    game.ruleset = { ...osrlibDefaultRuleset(), winning_town: 'any' };
+    renderWithTable(<PartyQuests />, { snapshot });
+    expect(screen.getByText('The party must reach a town to win.')).toBeInTheDocument();
+    expect(screen.getByText('Break the Red Thumbs')).toBeInTheDocument();
+  });
+
   function shown(kind: 'no_referee' | 'refereed') {
     const snapshot = exploringSnapshot();
     if (snapshot.table) snapshot.table.kind = kind;

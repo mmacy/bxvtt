@@ -11,19 +11,13 @@
 import type { ExploredLevelView } from '@bxvtt/shared/bxapi';
 import type { FeedEntry, PlayerView, RefereeState } from '@bxvtt/shared/protocol';
 import { wanderingCheckLine, type TextContext } from '@bxvtt/shared/text';
-import {
-  checksOff,
-  effectsOnLiving,
-  itemStackPhrase,
-  levelLabelOf,
-  ownTableLabel,
-  pileContents,
-} from '@/app';
+import { checksOff, itemStackPhrase, levelLabelOf, ownTableLabel, pileContents } from '@/app';
 import {
   edgeKey,
   fromPlayerView,
   fromReferee,
   levelKey,
+  mapLight,
   parseLevelKey,
   playerLevelKeys,
   refereeLevelKeys,
@@ -34,7 +28,6 @@ import {
   type RefereeMapSource,
 } from '@/map';
 import type { DoorLore } from './lore';
-import { packItems } from './party';
 
 /**
  * Why a control that needs the party on the level shown is unavailable.
@@ -74,8 +67,6 @@ export function refereeSource(
   return {
     adventure,
     dungeon_state: referee.dungeon_state,
-    ledger: referee.ledger,
-    party: referee.party,
   };
 }
 
@@ -174,24 +165,6 @@ export function viewExtras(level: ExploredLevelView | null): PlayerMapExtras {
   };
 }
 
-/** The light radius the party's carried light sources state, for the map's light hint. */
-export function partyLightRadiusFeet(view: PlayerView): number | undefined {
-  const lit = new Set(
-    effectsOnLiving(view.effects, view.party)
-      .filter((effect) => effect.kind === 'light')
-      .map((effect) => effect.character_id),
-  );
-  let radius: number | undefined;
-  for (const member of view.party) {
-    if (!lit.has(member.id)) continue;
-    for (const item of packItems(member)) {
-      const value = item.params['light_radius_feet'];
-      if (typeof value === 'number') radius = Math.max(radius ?? 0, value);
-    }
-  }
-  return radius;
-}
-
 /**
  * Builds a player's map of one level: the player view, the caches the party emptied, the treasure traps it knows,
  * and the door states the table learned this session.
@@ -210,7 +183,6 @@ export function buildPlayerLevel(
   const level = viewLevel(view, key);
   const map = fromPlayerView(view, key, {
     extras: viewExtras(level),
-    lightRadiusFeet: partyLightRadiusFeet(view),
     pileContents: text === undefined ? undefined : (pile) => pileContents(pile, text),
   });
   if (map === null) return null;
@@ -245,15 +217,18 @@ export function buildPlayerLevel(
  * Builds a referee's map of one level, or `null` when the adventure has no such level.
  *
  * @param source - The referee state and the adventure document.
+ * @param view - The player view that supplies the party's light.
  * @param key - The level key, such as `priory:1`.
  * @param text - The referee's text context, which names the items in caches and piles.
  */
 export function buildRefereeLevel(
   source: RefereeMapSource,
+  view: PlayerView,
   key: string,
   text?: TextContext,
 ): LevelMap | null {
   return fromReferee(source, key, {
+    light: mapLight(view),
     itemPhrase:
       text === undefined ? undefined : (itemId, quantity) => itemStackPhrase(itemId, quantity, text),
   });

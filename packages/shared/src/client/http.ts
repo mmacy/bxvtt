@@ -1,4 +1,4 @@
-import type { Adventure, AdventureSize, BattleDeclaration, EncounterTable } from '../bxapi';
+import type { Adventure, AdventureSize, BattleDeclaration, EncounterTable, PaymentPreview } from '../bxapi';
 import type {
   AddedAdventure,
   AbilityRoll,
@@ -1737,6 +1737,19 @@ export class BxvttClient {
   }
 
   /**
+   * Checks what the party would pay for an order in a game with no referee.
+   *
+   * @param tableId - The game's table ID.
+   * @param command - The purchase or use.
+   * @param expectedRevision - The revision of the state the user acted on.
+   */
+  previewPayment(tableId: string, command: Command, expectedRevision?: number): Promise<PaymentPreview> {
+    return this.request('POST', `/api/tables/${enc(tableId)}/game/payment/preview`, {
+      body: { command, expected_revision: expectedRevision, ...this.orderFor(tableId) },
+    });
+  }
+
+  /**
    * Asks a friend in a game with no referee to have their character talk or search.
    *
    * @param tableId - The game's table ID.
@@ -1755,8 +1768,8 @@ export class BxvttClient {
    *
    * @param tableId - The game's table ID.
    * @param questionId - The question's ID.
-   * @param answer - `agree`, which gives the order, or `refuse`, or `withdraw` from the person who asked.
-   * @returns What the order did after `agree`, and otherwise `null`.
+   * @param answer - `agree` to give the order, `pay` to pay your share, `refuse` for either or `withdraw` if you asked.
+   * @returns The result if you agree to talk or search. For a payment the buyer receives it in `order_questions`.
    */
   answerOrder(
     tableId: string,

@@ -95,7 +95,14 @@ describe('daylight on a hex', () => {
     expect(partyLevelDaylit(on({}), false)).toBe(false);
   });
 
-  it('is the day itself, whatever magic darkens a member', () => {
+  it('uses the reported light except when playback shows another time of day', () => {
+    expect(partyLevelDaylit(on({ party_light: 'none', daytime: true }))).toBe(false);
+    const dusk = on({ party_light: 'carried', daytime: false });
+    expect(partyLevelDaylit(dusk)).toBe(false);
+    expect(partyLevelDaylit(dusk, true)).toBe(true);
+  });
+
+  it('uses the time of day on a stored hex without the reported light', () => {
     const effects = [memberEffect({ character_id: brenna?.id ?? '', kind: 'darkness' })];
     expect(partyLevelDaylit(on({ effects, party }), true)).toBe(true);
   });

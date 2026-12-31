@@ -335,9 +335,12 @@ async function passDoor(session, direction, door) {
   for (let attempt = 0; attempt <= DOOR_ATTEMPTS; attempt += 1) {
     if (!reason) {
       const result = await order({ command_type: 'open_door', direction });
-      reason = result.rejections[0]?.code;
-      if (result.accepted || reason === 'exploration.door.already_open')
-        return session.mode === 'exploring' && session.at(dungeon_id, level_number, position);
+      if (session.mode !== 'exploring' || !session.at(dungeon_id, level_number, position)) return false;
+      const level = session.view.explored.find(
+        (entry) => entry.dungeon_id === dungeon_id && entry.level_number === level_number,
+      );
+      if (level?.edges[edgeKey(position, direction)]?.door_open) return true;
+      reason = result.rejections[0]?.code ?? result.events.find((event) => event.event_type === 'door')?.code;
     }
     if (attempt === DOOR_ATTEMPTS) break;
     if (reason === 'exploration.door.gate_refused') {

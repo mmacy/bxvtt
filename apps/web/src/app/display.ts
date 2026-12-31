@@ -30,7 +30,7 @@ export function tokenClass(classId: string | null | undefined): CharacterClassKe
  * The parts of a person that name their class: a member of the party, an applicant in town, or a companion the
  * referee controls, whose entry has no level.
  */
-export type ClassedPerson = Pick<MemberView, 'class_id' | 'class_name'> & { level?: number };
+export type ClassedPerson = Pick<MemberView, 'class_id' | 'class_name'> & { level?: number | null };
 
 /**
  * The name of a person's class, such as `Fighter`. The player view states it from the class definition the

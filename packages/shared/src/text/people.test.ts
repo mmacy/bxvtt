@@ -183,6 +183,13 @@ describe('hiring', () => {
     );
   });
 
+  it('shows what each purse paid for a search down to the copper piece', () => {
+    const [line] = lines([search({ fee_gp: 10, payers: [HILD, BREE], payments_cp: [750, 250] })]);
+    expect(line?.detail).toBe(
+      "The search cost 10 gp. Hild's purse: 7 gp and 5 sp. Bree's purse: 2 gp and 5 sp.",
+    );
+  });
+
   it('says when a search finds no one, or no one new', () => {
     expect(texts([search({})])).toEqual(['The party spends a day looking for retainers and finds no one.']);
     expect(texts([search({ applicants: [brenna] })])).toEqual([

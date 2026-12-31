@@ -1,4 +1,16 @@
-/** What an expedition's award covers, in the events or in the lines that describe them. */
+/** The party's return and the expedition's award. */
+import type { PendingVictory } from '../protocol/feed';
+
+/** What remains after the party completes the quest that ends the adventure. */
+export function victoryRequirement(pending: PendingVictory): string {
+  if (pending.party_fallen) return 'The party must rescue a fallen member to win.';
+  const home = pending.winning_town === 'home';
+  if (pending.in_town && pending.expedition_open)
+    return `The party must be ${home ? 'home' : 'in town'} with no expedition open to win.`;
+  if (!home) return 'The party must reach a town to win.';
+  const town = pending.in_town ? '' : pending.town_name.trim();
+  return `The party must return ${town ? `to ${town}` : 'home'} to win.`;
+}
 
 /** An `adventure_xp_award` event, as far as its shares go. */
 export interface ExpeditionAward {

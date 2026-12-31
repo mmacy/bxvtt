@@ -349,6 +349,29 @@ async function agreeToOrder(api: OrderApi, tableId: string, questionId: string):
   return result;
 }
 
+/** The buyer gets the result on the table's connection once every friend has answered. */
+function awaitPayment(
+  store: TableStore,
+  chosenIn: ChosenGame,
+  id: string,
+  sentAtSnapshot: number,
+): Promise<CommandResult | null> {
+  return new Promise((resolve) => {
+    const check = () => {
+      const { paymentEnd, status, removed, snapshotNumber, orderQuestions } = store.getState();
+      const ended = paymentEnd?.id === id;
+      // A reconnect can miss the final answer. Wait through it if the question is still open.
+      const gone =
+        snapshotNumber !== sentAtSnapshot && !orderQuestions.some((question) => question.id === id);
+      if (!ended && !gone && status !== 'closed' && removed === null && stillPlays(store, chosenIn)) return;
+      unsubscribe();
+      resolve(ended ? (paymentEnd.payment_result ?? null) : null);
+    };
+    const unsubscribe = store.subscribe(check);
+    check();
+  });
+}
+
 /** The answer to a request, or the error of a server that doesn't respond when none has come within the limit. */
 async function answerWithin<T>(request: Promise<T>, limitMs: number | undefined): Promise<T> {
   if (limitMs === undefined) return request;
@@ -409,7 +432,13 @@ function transmit(
             ? api.sendCommand(state.tableId, command, game.revision)
             : api.sendCommand(state.tableId, command, game.revision, walk),
       );
-      const result = await answerWithin(request, timeLimitMs);
+      const answer = await answerWithin(request, timeLimitMs);
+      const result =
+        answer.pending_payment === undefined
+          ? answer
+          : await awaitPayment(store, chosenIn, answer.pending_payment, state.snapshotNumber);
+      // The line beside the actions tells the buyer when a friend says no.
+      if (result === null) return { status: 'conflict', message: null };
       store.getState().receiveGame(result.game);
       if (!result.accepted) {
         const sentences = describeRejections(result.rejections, ctx.current, {
@@ -473,7 +502,7 @@ function transmit(
       return errorResult(error, display, store);
     } finally {
       lane.inFlight = null;
-      store.setState({ pendingCommand: null });
+      store.setState({ pendingCommand: null, paymentEnd: null });
       pump(store, lane);
     }
   };

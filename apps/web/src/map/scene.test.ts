@@ -110,6 +110,7 @@ describe('Scene', () => {
           unlocked: false,
           unstuck: false,
           opened_by_party: true,
+          known_stuck: false,
           known_not_locked: false,
           known_held: false,
           known_wizard_locked: false,

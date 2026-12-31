@@ -206,7 +206,9 @@ A feed entry also records the members whose turns the session played because of 
 
 The server compares the modes before and after each command under the table's lock. If they differ, it adds `mode_change` with `from` and `to` to both copies of the entry. The browser can't infer a move to the grid from `battlefield_set` alone. A referee can replace a field that's already on screen.
 
-`names.towns` maps the public hex addresses of towns the party stood in before and after the command to their names. `names.town` records the current or last town from the player view. Earlier entries still identify the town after the party moves or restores a save.
+`names.towns` maps the public hex addresses of towns the party stood in before and after the command to their names. `names.town` records the current town from the player view, or the adventure's home town while the party travels or explores. Earlier entries still identify the town after the party moves or restores a save.
+
+When `PlayerView.victory_pending` changes from false to true during play, the server records `victory_pending` on both copies of the feed entry. It records the town name, whether the party is in town, has fallen or has an expedition open, and whether any town on the map counts under the game's `winning_town` rule. The story and the referee log use that record to show the return requirement in place of the closing words. If several quests end in that command, the player view doesn't identify which one ends the adventure. The journal records their texts and the story gives the requirement once. **Quests** reads the current player view, so players who join later or restore a save see what remains even without that entry.
 
 When the marching order changes, the server records the IDs of the dead from `PlayerView.party` and `PlayerView.companions` in the feed entry's `dead_members` field. The story omits those names from the order that bxapi returns, which includes the dead. A later death or a _raise dead_ spell leaves earlier entries unchanged.
 
@@ -460,6 +462,14 @@ A question ends in these cases:
 
 Trading places in a battle and taking goods from a friend's helpless character have no question.
 
+### Paying together
+
+In a game with no referee, the server checks the sender's right to give the order and asks bxapi to price `purchase_equipment`, `purchase_healing`, `seek_retainers` and `use_feature`. The cart can [read the price](reference/http-and-websocket.md#payments) without placing the order. The server always prices the order again when it arrives. Only bxapi chooses which members pay and how much. The buyer or patient pays first, then bxapi uses marching order. It can charge a friend's character before another character the buyer plays.
+
+When a friend who is present would pay, the server holds the order and asks that friend about all their characters' shares together. Each payer sees their own shares. The server asks one friend at a time. A refusal or withdrawal stops the whole order. If a payer goes away, including after two minutes without input, the order can go ahead without their answer.
+
+The server checks the revision, the seats and the price again under the table lock before it spends anything. A change of payer, price or game revision ends the question. Once everyone present agrees, the server sends the original order as the buyer's. The buyer receives the result over the table connection. The server keeps open questions in memory, so a restart cancels them.
+
 ### Restoring by agreement
 
 A save belongs to one visit once the party goes on. Only a save of the open visit can restore that party. The server matches campaign ID and run number, so a second restore still works after the session ID changes. Closing or undoing the visit removes its autosaves. In a game with no referee, a member can start a separate game from an earlier save without changing the original table.
@@ -519,15 +529,11 @@ The roster follows the seats by these rules:
 
 ### Marks on doors
 
-In a game with no referee, a door that `bxapi` refuses to open gets a mark for everyone, so nobody has to remember which doors the party tried. `apps/server/src/game/door-marks.ts` sets and removes the marks, and `GameState.door_marks` sends them to every member.
+The player view records the obstacles the party discovers on each door in `view.explored`. Both `door_stuck` and `door_locked` can be true. A false value leaves that obstacle unknown. When an attempt reveals a new obstacle, bxapi accepts the command and advances the revision. The door stays shut. The browser checks `door_open` before the party moves through.
 
-- **Set:** only when `bxapi` refuses a command with `exploration.door.stuck` or `exploration.door.locked`, for a door that the player view shows shut. A door that refuses in a battle on a grid gets no mark, because that order names a side of a member's square and not of the party's cell. A failed try to force a door is an event and not a refusal, so it sets no mark. The server never works out a mark from anything else, because `bxapi` alone knows the rules for doors.
-- **Removed:** when a door event or the player view says that the door is open. A `locked` mark also goes when an event says that somebody unlocked the door, dispelled its wizard lock, or found that it has no lock. A `stuck` mark also goes when `bxapi` refuses to force the door because it isn't stuck.
-- **Stored:** in the table's game record, and with each save in `saves.door_marks_json`.
+In a game with no referee, the server combines these observations with marks from earlier refusals in the table's game record. It sends the result to every member in `GameState.door_marks`. A restore brings back the observations in bxapi's save and any earlier marks in `saves.door_marks_json`. Opening a door clears both marks. Unlocking a door clears its lock mark.
 
-A restore brings back the marks that the save was made with. The doors go back to how they were at that moment, so a later mark could be on a door that the restored party never tried, and a door that opened later is shut again. A save from before the server recorded marks has none.
-
-A table with a referee has no marks from the server. In every game, the browser also remembers what it learned about doors for one sitting (`apps/web/src/features/explore/lore.ts`), such as a noise that someone heard at a door, or who listened and heard nothing. It forgets what was heard when a door event or the player view says that the door is open. In a game with no referee, `door_marks` replaces the stuck and locked doors in that memory (`doorMarks.ts`).
+At a table with a referee, the browser reads the observations directly from the player view. In every game, the browser also remembers what the party heard at each door for one sitting (`apps/web/src/features/explore/lore.ts`). It forgets what the party heard when a door event or the player view shows that the door opened.
 
 ### Coming back through a friend
 

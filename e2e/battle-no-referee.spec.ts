@@ -5,7 +5,7 @@
  */
 import type { GameState } from '@bxvtt/shared/protocol';
 import type { Page } from '@playwright/test';
-import { battleBoard, declarationRow, declareSuggested, declaring } from './support/combat';
+import { battleBoard, declarationRow, declareHold, declareSuggested, declaring } from './support/combat';
 import { expect, test } from './support/fixtures';
 import {
   force,
@@ -39,7 +39,7 @@ const story = (page: Page) => page.getByRole('region', { name: 'Story' });
 test('one person alone fights without a grid, and the story keeps pace with the board', async ({ crew }) => {
   const wren = await crew.person('Wren', { playbackSpeed: 'normal' });
   const { page, client } = wren;
-  const { tableId } = await gameInThePriory({ starter: wren, seed: WIN_SEED });
+  const { tableId } = await gameInThePriory({ starter: wren, seed: WIN_SEED, partySeed: 31 });
   let game = await meetTheGoblins(client, tableId);
   const names = namesOf(game);
   await openGame(page, tableId);
@@ -89,18 +89,16 @@ test('one person alone fights without a grid, and the story keeps pace with the 
     )
     .toBeGreaterThan(early);
 
-  // From round 2, one button repeats everyone's action.
-  for (let round = 2; round <= 20 && game.mode === 'battle'; round += 1) {
-    await expect(board.getByRole('heading', { name: `Round ${round}` })).toBeVisible();
-    const revision = game.revision;
-    const all = footer.getByRole('button', { name: 'Declare all' });
-    if (await all.isVisible()) await declaring(page, () => all.click());
-    else for (const name of names) await declareSuggested(page, name);
-    game = await waitForGame(client, tableId, (next) => next.revision > revision, 'the round to resolve');
-    // The browser may hear of the round after this client does, and Escape skips only a round that plays.
-    await expect(board.getByRole('button', { name: 'Pause' })).toBeVisible();
-    await page.keyboard.press('Escape');
-  }
+  // Edda threw her dagger. She holds while the other two repeat their actions.
+  await expect(board.getByRole('heading', { name: 'Round 2' })).toBeVisible();
+  const revision = game.revision;
+  await declaring(page, () => footer.getByRole('button', { name: 'Declare all 2' }).click());
+  await expect(footer).toContainText('2 of 3 declared');
+  await declareHold(page, 'Edda');
+  game = await waitForGame(client, tableId, (next) => next.revision > revision, 'round 2 to resolve');
+  // The browser may hear of the round after this client does, and Escape skips only a round that plays.
+  await expect(board.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await page.keyboard.press('Escape');
 
   // The party won. The summary says whom it beat, and stays until the party moves.
   expect(game.mode).toBe('exploring');

@@ -338,8 +338,8 @@ describe('monster targets by ID', () => {
     const { view, encounter } = battle();
     const roster = withGroup(encounter, {
       members: [
-        { id: 'monster-0001', status: 'defeated', helpless: false },
-        { id: 'monster-0002', status: 'alive', helpless: false },
+        { id: 'monster-0001', status: 'defeated', helpless: false, conditions: [] },
+        { id: 'monster-0002', status: 'alive', helpless: false, conditions: [] },
       ],
     });
     const ctx = contextFromPlayerView({ ...view, encounter: roster });

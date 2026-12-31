@@ -89,6 +89,7 @@ const ROUTES: Record<string, 'member' | 'starter' | 'referee'> = {
   'POST /api/tables/:tableId/game': 'member',
   'DELETE /api/tables/:tableId/game': 'referee',
   'POST /api/tables/:tableId/game/commands': 'member',
+  'POST /api/tables/:tableId/game/payment/preview': 'member',
   'POST /api/tables/:tableId/game/members': 'referee',
   'POST /api/tables/:tableId/game/members/:memberId/remove': 'referee',
   'GET /api/tables/:tableId/game/events': 'member',
@@ -433,7 +434,7 @@ describe.each([
     const south = { command_type: 'open_door', direction: 'south' } as const;
     const { accepted, game } = await alice.client.sendCommand(tableId, south);
     const marks = [{ dungeon_id: 'mill', level_number: 1, edge: '0,1:north', mark: 'stuck' }];
-    expect([accepted, game.door_marks]).toEqual([false, marks]);
+    expect([accepted, game.door_marks]).toEqual([true, marks]);
     const lastGame = () => bobs?.messages.findLast((message) => message.type === 'game')?.game;
     await waitFor(() => lastGame()?.door_marks?.length === 1);
     expect(lastGame()?.door_marks).toEqual(marks);
@@ -538,6 +539,7 @@ describe.each([
     await bob.client.setSeat(tableId, 'character-0001', alice.id);
 
     // Hire a retainer in town.
+    await alice.client.previewPayment(tableId, { command_type: 'seek_retainers' });
     const { view } = await must(alice, tableId, { command_type: 'seek_retainers' });
     let party = view.party.length;
     for (const applicant of view.town_applicants) {

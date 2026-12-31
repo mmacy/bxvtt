@@ -92,7 +92,8 @@ export function useSessionDoors(): Readonly<Lore['doors']> {
   const sessionId = useTableStore((s) => s.game?.session_id ?? null);
   const marks = useTableStore((s) => s.game?.door_marks);
   const lore = useLorePart(tableId, sessionId, 'doors');
-  const doors = useMemo(() => knownDoors(lore, marks), [lore, marks]);
+  const explored = useTableStore((s) => s.game?.view.explored);
+  const doors = useMemo(() => knownDoors(lore, marks, explored), [lore, marks, explored]);
   const behind = useBoardBehind();
   const [kept, setKept] = useState({ sessionId, doors });
   if ((!behind || kept.sessionId !== sessionId) && kept.doors !== doors) setKept({ sessionId, doors });

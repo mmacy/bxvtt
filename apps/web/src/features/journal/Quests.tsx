@@ -1,3 +1,5 @@
+import { pendingVictory } from '@bxvtt/shared/protocol';
+import { victoryRequirement } from '@bxvtt/shared/text';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAdventureDocument, useGame, useShownGame } from '@/app';
 import { Badge, EmptyState, Icon, Prose, SectionLabel, cx } from '@/ui';
@@ -154,7 +156,9 @@ export function Quests() {
   if (view === null) {
     return <EmptyState icon="flag" size="compact" title="No active game" />;
   }
+  const pending = pendingVictory(view, game?.ruleset);
   if (
+    !pending &&
     log.active.length === 0 &&
     log.failed.length === 0 &&
     log.completed.length === 0 &&
@@ -164,16 +168,28 @@ export function Quests() {
   }
   return (
     <div className={styles.questLog}>
-      <section aria-label="Active quests">
-        <SectionLabel level={2} count={log.active.length}>
-          Active quests
-        </SectionLabel>
-        {log.active.length === 0 ? (
-          <p className={styles.quiet}>No active quests</p>
-        ) : (
-          log.active.map((quest) => <QuestItem key={quest.id} quest={quest} seen={seen} />)
-        )}
-      </section>
+      {pending && (
+        <div className={styles.quest}>
+          <div className={styles.questHeader}>
+            <span className={styles.questIcon} aria-hidden="true">
+              <Icon name="flag" size={14} />
+            </span>
+            <p className={styles.partyQuestName}>{victoryRequirement(pending)}</p>
+          </div>
+        </div>
+      )}
+      {(!pending || log.active.length > 0) && (
+        <section aria-label="Active quests">
+          <SectionLabel level={2} count={log.active.length}>
+            Active quests
+          </SectionLabel>
+          {log.active.length === 0 ? (
+            <p className={styles.quiet}>No active quests</p>
+          ) : (
+            log.active.map((quest) => <QuestItem key={quest.id} quest={quest} seen={seen} />)
+          )}
+        </section>
+      )}
       {log.failed.length > 0 && (
         <section aria-label="Failed quests">
           <SectionLabel level={2} count={log.failed.length}>

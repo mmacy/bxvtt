@@ -10,7 +10,7 @@ import {
   fromRefereeView,
   labelAnchor,
   playerLevelKeys,
-  refereeLight,
+  mapLight,
   type LevelMap,
 } from './model';
 
@@ -34,6 +34,39 @@ describe('fromPlayerView', () => {
     expect(map?.light).toEqual({ radiusFeet: 30 });
     expect(map?.cells).toHaveLength(explored.view.explored[0]?.cells.length ?? -1);
     expect(map?.cells.every((c) => c.known && c.walked === null && c.areaId === null)).toBe(true);
+  });
+
+  const torch = explored.view.effects.find((effect) => effect.kind === 'light') ?? never();
+
+  it.each([
+    ['light', 'torch', 30],
+    ['light', 'lantern', 60],
+    ['light', null, 15],
+    ['continual_light', null, 90],
+    ['light', 'sword', 20],
+  ] as const)('uses the radius of %s from %s', (kind, light_source, light_radius_feet) => {
+    const effects = [{ ...torch, kind, light_source, light_radius_feet }];
+    expect(fromPlayerView({ ...explored.view, effects })?.light).toEqual({ radiusFeet: light_radius_feet });
+  });
+
+  it('uses the largest radius on a living member and hides the ring when darkness falls', () => {
+    const effects = [
+      { ...torch, character_id: 'character-0002', light_radius_feet: 90 },
+      { ...torch, light_radius_feet: 60 },
+      torch,
+    ];
+    const party = explored.view.party.map((member) =>
+      member.id === 'character-0002' ? { ...member, conditions: ['dead'] } : member,
+    );
+    const view = { ...explored.view, effects, party };
+    expect(fromPlayerView(view)?.light).toEqual({ radiusFeet: 60 });
+    expect(fromPlayerView({ ...view, party_light: 'none' })?.light).toBeNull();
+  });
+
+  it('draws no ring without a reported radius', () => {
+    expect(fromPlayerView(fixture('showcase-dark').view)?.light).toBeNull();
+    const effects = [{ ...torch, light_radius_feet: null }];
+    expect(fromPlayerView({ ...explored.view, effects })?.light).toBeNull();
   });
 
   it('reports door state as the view does and leaves what players cannot know as null', () => {
@@ -157,10 +190,8 @@ describe('fromPlayerView', () => {
   it('adds stairs and features the client learned from events', () => {
     const map = fromPlayerView(explored.view, undefined, {
       extras: { transitions: [{ kind: 'trapdoor', x: 16, y: 18 }] },
-      lightRadiusFeet: 60,
     });
     expect(map?.transitions[0]).toMatchObject({ kind: 'trapdoor', known: true, to: null });
-    expect(map?.light).toEqual({ radiusFeet: 60 });
   });
 
   it('builds the tiny barrow and the large hills map', () => {
@@ -248,6 +279,7 @@ describe('fromRefereeView', () => {
       unlocked: false,
       unstuck: false,
       opened_by_party: false,
+      known_stuck: false,
       known_not_locked: false,
       known_held: false,
       known_wizard_locked: false,
@@ -335,18 +367,9 @@ describe('fromRefereeView', () => {
     for (const [x, y] of hills.view.explored[0]?.cells ?? []) expect(known.has(`${x},${y}`)).toBe(true);
   });
 
-  it('reads the party light from the ledger', () => {
-    const source = {
-      ...explored.referee,
-      party: { members: [{ id: 'character-0001' }] },
-      ledger: {
-        effects: [
-          { target_ref: 'character-0001', definition: { kind: 'light', params: { light_radius_feet: 60 } } },
-        ],
-      },
-    };
-    expect(refereeLight(source)).toEqual({ radiusFeet: 60 });
-    expect(refereeLight(explored.referee)).toBeNull();
+  it('draws the same light through the referee lens', () => {
+    const map = fromReferee(explored.referee, undefined, { light: mapLight(explored.view) });
+    expect(map?.light).toEqual({ radiusFeet: 30 });
   });
 });
 

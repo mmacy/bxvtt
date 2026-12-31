@@ -68,10 +68,16 @@ test('friends see who plays whom, what a friend does, and who acted first', asyn
 test('two friends buy at the same moment, and both read what became of it', async ({ crew }) => {
   const ana = await crew.person('Ana');
   const ben = await crew.person('Ben');
-  const { tableId, game } = await startGameWithNoReferee({ starter: ana, friends: [ben] });
-  const second = game.view.party[1];
-  if (second === undefined) throw new Error('The party is too small.');
+  const started = await startGameWithNoReferee({ starter: ana, friends: [ben] });
+  const { tableId, game } = started;
+  const [first, second] = game.view.party;
+  if (first === undefined || second === undefined) throw new Error('The party is too small.');
   await ana.client.setSeat(tableId, second.id, ben.id);
+  // Each buyer has enough for torches, so neither purchase waits for the other's permission.
+  await force(ana, started, [
+    { command_type: 'grant_coins', character_id: first.id, coins: { gp: 1 } },
+    { command_type: 'grant_coins', character_id: second.id, coins: { gp: 1 } },
+  ]);
   for (const { page } of [ana, ben]) {
     await openGame(page, tableId);
     await page.getByRole('button', { name: /^Buy at / }).click();

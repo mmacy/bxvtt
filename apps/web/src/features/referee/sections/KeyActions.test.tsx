@@ -272,6 +272,7 @@ describe('a door held or wizard locked', () => {
           unlocked: false,
           unstuck: false,
           opened_by_party: false,
+          known_stuck: false,
           known_not_locked: false,
           known_held: false,
           known_wizard_locked: false,

@@ -260,8 +260,14 @@ function applicantsFound(event: EventOf<'applicants_found'>, ctx: TextContext): 
     (person) => `${person.name} (${classAndLevel(person.level, classWords(person.class_id))})`,
   );
   const payers = event.payers.map((id) => possessive(memberName(id, ctx)));
+  const shares =
+    event.payers.length > 1 && event.payments_cp?.length === event.payers.length
+      ? whoPaid(purses([event]), ctx)
+      : undefined;
   const from =
-    payers.length === 0 ? '' : `, from ${joinList(payers)} ${payers.length === 1 ? 'purse' : 'purses'}`;
+    shares !== undefined || payers.length === 0
+      ? ''
+      : `, from ${joinList(payers)} ${payers.length === 1 ? 'purse' : 'purses'}`;
   const finds = people.length > 0 ? joinList(people) : others.length > 0 ? 'no one new' : 'no one';
   return {
     text: `The party spends a day looking for retainers and finds ${finds}.`,
@@ -269,6 +275,7 @@ function applicantsFound(event: EventOf<'applicants_found'>, ctx: TextContext): 
       others.length > 0 &&
         `${joinList(others.map((person) => person.name))} ${others.length === 1 ? 'is' : 'are'} still for hire.`,
       event.fee_gp > 0 && `The search cost ${formatInteger(event.fee_gp)} gp${from}.`,
+      shares,
     ),
     category: 'town',
     tone: found.length > 0 ? 'good' : 'neutral',
